@@ -477,6 +477,7 @@ if (WEBKIT_PLATFORM_MAC)
         Tests/WebKit/WKWebView/mac/NSRefreshControllerTests.mm
         Tests/WebKit/WKWebView/mac/PasteboardFileTypeBlocklist.mm
         Tests/WebKit/WKWebView/mac/RunningBoardManagement.mm
+        Tests/WebKit/WKWebView/mac/WKWebViewMacBench.mm
         Tests/WebKit/WKWebView/mac/WordBoundaryTypingAttributes.mm
     )
 else ()

@@ -1379,6 +1379,7 @@
 				WebKit/WKWebView/mac/WindowlessWebViewWithMedia.mm,
 				WebKit/WKWebView/mac/WKInspectorAttachment.mm,
 				WebKit/WKWebView/mac/WKWebViewCoders.mm,
+				WebKit/WKWebView/mac/WKWebViewMacBench.mm,
 				WebKit/WKWebView/mac/WKWebViewMacEditingTests.mm,
 				WebKit/WKWebView/mac/WKWebViewMagnification.mm,
 				WebKit/WKWebView/mac/WKWebViewTitlebarSeparatorTests.mm,
