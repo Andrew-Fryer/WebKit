@@ -786,6 +786,12 @@ Status WebMParser::OnTrackEntry(const ElementMetadata&, const TrackEntry& trackE
         return Status(Status::Code(ErrorCode::UnsupportedAudioCodec));
     }
 
+    if ((trackType == TrackType::kVideo || trackType == TrackType::kAudio) && !m_initializationSegment) {
+        // A Tracks element after the first one: OnElementEnd(kTracks) has consumed the initialization segment.
+        ERROR_LOG_IF_POSSIBLE(LOGIDENTIFIER, "Encountered a video or audio track outside an initialization segment");
+        return Status(Status::kInvalidElementValue);
+    }
+
     if (trackType == TrackType::kVideo) {
         if (m_initializationSegment->videoTracks.size() >= kMaxNumberOfTracksAllowed) {
             ERROR_LOG_IF_POSSIBLE(LOGIDENTIFIER, "Encountered too many video tracks for codec ID ", codecId);
@@ -821,6 +827,10 @@ Status WebMParser::OnTrackEntry(const ElementMetadata&, const TrackEntry& trackE
                 continue;
 
             auto& keyId = keyIdElement.value();
+            if (!trackEntry.track_uid.is_present()) {
+                ERROR_LOG_IF_POSSIBLE(LOGIDENTIFIER, "Encountered a content encryption key ID on a track without a track UID");
+                return Status(Status::kInvalidElementValue);
+            }
             m_keyIds.append(std::make_pair(trackEntry.track_uid.value(), SharedBuffer::create(std::span { keyId })));
         }
     }
