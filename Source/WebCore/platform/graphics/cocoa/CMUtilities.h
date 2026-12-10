@@ -124,8 +124,8 @@ WEBCORE_EXPORT std::optional<MediaChannelLayout> mediaChannelLayoutFromChannelLa
 // Retrieve channel layout name string for debugging.
 WEBCORE_EXPORT String channelLayoutDescription(UInt32);
 
-class PacketDurationParser final {
-    WTF_MAKE_TZONE_ALLOCATED(PacketDurationParser);
+class WEBCORE_EXPORT PacketDurationParser final {
+    WTF_MAKE_TZONE_ALLOCATED_EXPORT(PacketDurationParser, WEBCORE_EXPORT);
 public:
     explicit PacketDurationParser(const AudioInfo&);
     ~PacketDurationParser();

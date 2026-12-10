@@ -49,8 +49,8 @@ class SharedBuffer;
 // We intentionally do not reuse ISOBox::peekBox here because it requires
 // JSC::DataView, which routes through Gigacage — accessing non-Gigacaged
 // memory (e.g. from SharedBuffer) causes EXC_BAD_ACCESS. See rdar://171573373.
-class ISOBMFFPreParser {
-    WTF_MAKE_TZONE_ALLOCATED(ISOBMFFPreParser);
+class WEBCORE_EXPORT ISOBMFFPreParser {
+    WTF_MAKE_TZONE_ALLOCATED_EXPORT(ISOBMFFPreParser, WEBCORE_EXPORT);
     WTF_MAKE_NONCOPYABLE(ISOBMFFPreParser);
 public:
     using AppendFlags = SourceBufferParser::AppendFlags;

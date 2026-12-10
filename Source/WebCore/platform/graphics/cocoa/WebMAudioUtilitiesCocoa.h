@@ -42,7 +42,7 @@ class SharedBuffer;
 WEBCORE_EXPORT bool isVorbisDecoderAvailable();
 WEBCORE_EXPORT bool registerVorbisDecoderIfNeeded();
 static constexpr size_t kVorbisMinimumFrameDataSize = 1;
-RefPtr<AudioInfo> createVorbisAudioInfo(std::span<const uint8_t>);
+WEBCORE_EXPORT RefPtr<AudioInfo> createVorbisAudioInfo(std::span<const uint8_t>);
 
 struct OpusCookieContents {
     uint8_t version { 0 };
@@ -66,10 +66,10 @@ WEBCORE_EXPORT bool isOpusDecoderAvailable();
 WEBCORE_EXPORT bool registerOpusDecoderIfNeeded();
 static constexpr size_t kOpusHeaderSize = 19;
 static constexpr size_t kOpusMinimumFrameDataSize = 2;
-std::optional<OpusCookieContents> parseOpusPrivateData(std::span<const uint8_t> privateData, std::span<const uint8_t> frameData);
-NODELETE bool parseOpusTOCData(std::span<const uint8_t> frameData, OpusCookieContents&);
-RefPtr<AudioInfo> createOpusAudioInfo(const OpusCookieContents&);
-Vector<uint8_t> createOpusPrivateData(const AudioStreamBasicDescription&, uint16_t preSkip = 0);
+WEBCORE_EXPORT std::optional<OpusCookieContents> parseOpusPrivateData(std::span<const uint8_t> privateData, std::span<const uint8_t> frameData);
+NODELETE WEBCORE_EXPORT bool parseOpusTOCData(std::span<const uint8_t> frameData, OpusCookieContents&);
+WEBCORE_EXPORT RefPtr<AudioInfo> createOpusAudioInfo(const OpusCookieContents&);
+WEBCORE_EXPORT Vector<uint8_t> createOpusPrivateData(const AudioStreamBasicDescription&, uint16_t preSkip = 0);
 
 #if ENABLE(OPUS)
 NODELETE WEBCORE_EXPORT void setHasOpusDecoder(bool);
