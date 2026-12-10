@@ -58,7 +58,7 @@ class PacketDurationParser;
 class TrackInfo;
 template<typename> class ExceptionOr;
 
-class WebMParser
+class SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT WebMParser
     : public CanMakeThreadSafeCheckedPtr<WebMParser>
     , private webm::Callback
     , private LoggerHelper {
@@ -76,7 +76,7 @@ public:
         virtual ~Callback() = default;
     };
 
-    WEBCORE_EXPORT WebMParser(Callback&);
+    SWIFT_UNSAFE static UniqueRef<WebMParser> create(Callback& callback) { return makeUniqueRefWithoutFastMallocCheck<WebMParser>(callback); }
     WEBCORE_EXPORT ~WebMParser();
 
     class SegmentReader;
@@ -133,7 +133,7 @@ public:
 
     using ConsumeFrameDataResult = Variant<MediaTime, webm::Status>;
 
-    class TrackData : public CanMakeThreadSafeCheckedPtr<TrackData> {
+    class SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT TrackData : public CanMakeThreadSafeCheckedPtr<TrackData> {
         WTF_MAKE_TZONE_ALLOCATED(TrackData);
         WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(TrackData);
     public:
@@ -264,7 +264,7 @@ public:
 #if ENABLE(VP9)
         vp9_parser::Vp9HeaderParser m_headerParser;
 #endif
-    };
+    } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
     class AudioTrackData : public TrackData {
         WTF_MAKE_TZONE_ALLOCATED(AudioTrackData);
@@ -294,12 +294,15 @@ public:
         MediaTime m_lastPresentationEndTime { MediaTime::invalidTime() };
         MediaTime m_remainingTrimDuration;
         MediaTime m_presentationTimeShift;
-    };
+    } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
 
     void formatDescriptionChangedForTrackData(TrackData&);
 
     void allowLimitedMatroska() { m_allowLimitedMatroska = true; }
 private:
+    template<typename T, class... Args> friend WTF::UniqueRef<T> WTF::makeUniqueRefWithoutFastMallocCheck(Args&&...);
+    WEBCORE_EXPORT WebMParser(Callback&);
+
     NODELETE TrackData* trackDataForTrackNumber(uint64_t);
     bool isSupportedVideoCodec(StringView);
     bool isSupportedAudioCodec(StringView);

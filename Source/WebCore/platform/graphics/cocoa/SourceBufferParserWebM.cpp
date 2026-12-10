@@ -1479,7 +1479,7 @@ bool WebMParser::isSupportedAudioCodec(StringView name)
 }
 
 SourceBufferParserWebM::SourceBufferParserWebM()
-    : m_parser(makeUniqueRef<WebMParser>(*this))
+    : m_parser(WebMParser::create(*this))
 {
 }
 
