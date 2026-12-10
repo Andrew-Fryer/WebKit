@@ -59,8 +59,8 @@ public:
     TrackID trackID() const final { return m_trackID; }
     size_t sizeInBytes() const final { return m_sizeInBytes; }
     FloatSize presentationSize() const final { return m_presentationSize; }
-    void offsetTimestampsBy(const MediaTime& offset) final { m_presentationTime += offset; m_decodeTime += offset; }
-    void setTimestamps(const MediaTime& presentationTime, const MediaTime& decodeTime) final {
+    void offsetTimestampsBy(MediaTime offset) final { m_presentationTime += offset; m_decodeTime += offset; }
+    void setTimestamps(MediaTime presentationTime, MediaTime decodeTime) final {
         m_presentationTime = presentationTime;
         m_decodeTime = decodeTime;
     };
