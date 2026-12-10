@@ -27,24 +27,28 @@
 
 #if ENABLE(MEDIA_SOURCE)
 
-#include "MediaDescription.h"
-#include "MediaSample.h"
-#include "PlatformTimeRanges.h"
-#include "SampleMap.h"
+#include <WebCore/MediaDescription.h>
+#include <WebCore/MediaSample.h>
+#include <WebCore/PlatformTimeRanges.h>
+#include <WebCore/SampleMap.h>
+#include <wtf/CheckedPtr.h>
 #include <wtf/Logger.h>
 #include <wtf/LoggerHelper.h>
 #include <wtf/MediaTime.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/UniqueRef.h>
 
 namespace WebCore {
 
 class TrackBuffer final
+    : public CanMakeCheckedPtr<TrackBuffer>
 #if !RELEASE_LOG_DISABLED
-    : public LoggerHelper
+    , public LoggerHelper
 #endif
 {
     WTF_MAKE_TZONE_ALLOCATED(TrackBuffer);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(TrackBuffer);
 public:
     // Returns true if the timestamp gap between `fromTime` and `toTime`
     // is acceptable per the gap-skipping policy. Used both with DTS gaps
@@ -56,7 +60,7 @@ public:
     // is reported to clients) and never reach the lambda.
     using IsAcceptableEnqueueGapFn = Function<bool(const MediaTime& fromTime, const MediaTime& toTime)>;
 
-    NODELETE static UniqueRef<TrackBuffer> create(RefPtr<MediaDescription>&&, IsAcceptableEnqueueGapFn&& = nullptr);
+    NODELETE SWIFT_UNSAFE static UniqueRef<TrackBuffer> create(RefPtr<MediaDescription>&&, IsAcceptableEnqueueGapFn&& = nullptr);
 
     NODELETE MediaTime maximumBufferedTime() const;
     void addBufferedRange(MediaTime start, MediaTime end, AddTimeRangeOption = AddTimeRangeOption::None);

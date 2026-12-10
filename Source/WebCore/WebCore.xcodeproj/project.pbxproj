@@ -6964,6 +6964,7 @@
 		CDD08ABD277E542600EA3755 /* PlatformTrackConfiguration.h in Headers */ = {isa = PBXBuildFile; fileRef = CDD08ABC277E542600EA3755 /* PlatformTrackConfiguration.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDD08AC0277E54F000EA3755 /* PlatformAudioTrackConfiguration.h in Headers */ = {isa = PBXBuildFile; fileRef = CDD08ABF277E54F000EA3755 /* PlatformAudioTrackConfiguration.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDD08AC2277E554E00EA3755 /* PlatformVideoTrackConfiguration.h in Headers */ = {isa = PBXBuildFile; fileRef = CDD08AC1277E554E00EA3755 /* PlatformVideoTrackConfiguration.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		40FEDC21343E33B2DE0D1CBB /* TrackBuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = 5A67F23C284966AC00964D2E /* TrackBuffer.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDD7089718359F6F002B3DC6 /* SampleMap.h in Headers */ = {isa = PBXBuildFile; fileRef = CDD7089518359F6F002B3DC6 /* SampleMap.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDDC1E7A18A952F30027A9D4 /* MediaSourcePrivateClient.h in Headers */ = {isa = PBXBuildFile; fileRef = CDDC1E7918A952F30027A9D4 /* MediaSourcePrivateClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDDE02EC18B3ED6D00CF7FF1 /* CDMSessionAVFoundationObjC.h in Headers */ = {isa = PBXBuildFile; fileRef = CDDE02EA18B3ED6D00CF7FF1 /* CDMSessionAVFoundationObjC.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -52208,6 +52209,7 @@
 				0F54DD091881D5F5003EEDBB /* TouchEvent.h in Headers */,
 				0F54DD0A1881D5F5003EEDBB /* TouchList.h in Headers */,
 				070334D71459FFD5008D8D45 /* TrackBase.h in Headers */,
+				40FEDC21343E33B2DE0D1CBB /* TrackBuffer.h in Headers */,
 				513C7B6E2E7C2E7A00079881 /* TrackInfo.h in Headers */,
 				5CA1B0161234567890ABCDEF /* TrackingPreventionTypes.h in Headers */,
 				BE88E0C21715CE2600658D98 /* TrackListBase.h in Headers */,

@@ -895,7 +895,6 @@ list(REMOVE_ITEM WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/GraphicsLayerTransform.h
     platform/graphics/PathStream.h
     platform/graphics/PlatformDisplay.h
-    platform/graphics/TrackBuffer.h
 
     platform/graphics/angle/ANGLEHeaders.h
 
