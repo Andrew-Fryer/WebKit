@@ -324,7 +324,7 @@ DecodeOrderSampleMap::iterator DecodeOrderSampleMap::findSyncSampleAfterDecodeIt
 
 PresentationOrderSampleMap::iterator_range PresentationOrderSampleMap::findSamplesBetweenPresentationTimes(const MediaTime& beginTime, const MediaTime& endTime) LIFETIME_BOUND
 {
-    if (endTime <= beginTime)
+    if (!(beginTime < endTime))
         return { end(), end() };
 
     // startTime is inclusive, so use lower_bound to include samples wich start exactly at startTime.
@@ -338,7 +338,7 @@ PresentationOrderSampleMap::iterator_range PresentationOrderSampleMap::findSampl
 
 PresentationOrderSampleMap::iterator_range PresentationOrderSampleMap::findSamplesBetweenPresentationTimesFromEnd(const MediaTime& beginTime, const MediaTime& endTime) LIFETIME_BOUND
 {
-    if (endTime <= beginTime)
+    if (!(beginTime < endTime))
         return { end(), end() };
 
     reverse_iterator rangeEnd = std::find_if(rbegin(), rend(), [&endTime](const auto& value) {
@@ -365,7 +365,7 @@ DecodeOrderSampleMap::reverse_iterator_range DecodeOrderSampleMap::findDependent
 
 Vector<DecodeOrderSampleMap::value_type> DecodeOrderSampleMap::findSamplesBetweenDecodeKeys(const KeyType& beginKey, const KeyType& endKey)
 {
-    if (endKey <= beginKey)
+    if (!(beginKey < endKey))
         return { };
 
     // beginKey is inclusive, so use lower_bound to include samples wich start exactly at beginKey.
