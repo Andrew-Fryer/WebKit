@@ -41,6 +41,7 @@
 #include <wtf/Observer.h>
 #include <wtf/RefPtr.h>
 #include <wtf/RetainPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeWeakPtr.h>
 #include <wtf/Vector.h>
 
@@ -76,7 +77,7 @@ class SharedBuffer;
 
 class TrackInfo;
 
-class SourceBufferPrivateAVFObjC final
+class SWIFT_PRIVATE_FILEID("WebCore/SourceBufferPrivateAVFObjC.swift") SourceBufferPrivateAVFObjC final
     : public SourceBufferPrivate
 {
 public:
