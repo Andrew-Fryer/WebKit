@@ -26,34 +26,75 @@
 #include "config.h"
 #include "TestPageHarness.h"
 
+#include <WebCore/BarcodeDetectorInterface.h>
+#include <WebCore/BarcodeFormatInterface.h>
 #include <WebCore/CSSPropertyNames.h>
 #include <WebCore/CSSValueKeywords.h>
+#include <WebCore/ChromeClient.h>
+#include <WebCore/Color.h>
+#include <WebCore/ColorAppearance.h>
+#include <WebCore/ColorChooser.h>
+#include <WebCore/ColorSpace.h>
 #include <WebCore/ContainerNodeInlines.h>
+#include <WebCore/DataListSuggestionPicker.h>
+#include <WebCore/DateTimeChooser.h>
 #include <WebCore/Document.h>
+#include <WebCore/DocumentView.h>
 #include <WebCore/Element.h>
+#include <WebCore/ElementInlines.h>
+#include <WebCore/EmptyClients.h>
 #include <WebCore/ExceptionOr.h>
+#include <WebCore/FaceDetectorInterface.h>
+#include <WebCore/FloatRect.h>
+#include <WebCore/GraphicsContext.h>
 #include <WebCore/HTMLBodyElement.h>
 #include <WebCore/HTMLDivElement.h>
 #include <WebCore/HTMLNames.h>
+#include <WebCore/HitTestLocation.h>
 #include <WebCore/HitTestRequest.h>
 #include <WebCore/HitTestResult.h>
+#include <WebCore/Icon.h>
+#include <WebCore/ImageBuffer.h>
 #include <WebCore/IntPoint.h>
+#include <WebCore/IntRect.h>
+#include <WebCore/LayerTreeAsTextOptions.h>
+#include <WebCore/LocalFrameView.h>
+#include <WebCore/Page.h>
+#include <WebCore/PageConfiguration.h>
+#include <WebCore/PaintPhase.h>
+#include <WebCore/PixelBuffer.h>
+#include <WebCore/PixelBufferFormat.h>
+#include <WebCore/PointerLockController.h>
+#include <WebCore/PopupMenu.h>
+#include <WebCore/ProcessWarming.h>
 #include <WebCore/RenderElement.h>
 #include <WebCore/RenderLayer.h>
+#include <WebCore/RenderLayerCompositor.h>
 #include <WebCore/RenderLayerModelObject.h>
+#include <WebCore/RenderLayerScrollableArea.h>
 #include <WebCore/RenderView.h>
+#include <WebCore/ScrollTypes.h>
+#include <WebCore/SearchPopupMenu.h>
+#include <WebCore/Settings.h>
 #include <WebCore/StyledElement.h>
+#include <WebCore/TextDetectorInterface.h>
+#include <WebCore/TextIndicator.h>
 #include <algorithm>
-#include <limits>
-#include <optional>
-#include <wtf/HashMap.h>
-#include <wtf/MonotonicTime.h>
-#include <wtf/Vector.h>
-#include <wtf/text/AtomString.h>
-#include <wtf/text/MakeString.h>
-#include <wtf/text/StringBuilder.h>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
+#include <optional>
+#include <pal/SessionID.h>
+#include <wtf/ASCIICType.h>
+#include <wtf/HashMap.h>
+#include <wtf/MonotonicTime.h>
+#include <wtf/StdLibExtras.h>
+#include <wtf/TZoneMallocInlines.h>
+#include <wtf/Vector.h>
+#include <wtf/text/AtomString.h>
+#include <wtf/text/CString.h>
+#include <wtf/text/MakeString.h>
+#include <wtf/text/StringBuilder.h>
 
 // A benchmark of RenderLayer's paint-order lists (the negative and positive z-order lists and the
 // normal-flow list).
@@ -1901,6 +1942,809 @@ TEST(RenderLayerListBench, DestroyAndRebuildAround256Layers)
     }
     EXPECT_LT(fewestLayers, 255u);
     EXPECT_GT(mostLayers, 257u);
+}
+
+// Empty test used to calibrate process start-up cost when running individual benchmarks.
+TEST(RenderLayerListBench, StartUp)
+{
+}
+
+namespace {
+
+// Subsystem benchmarks covering painting, filters, clipping, hit-testing, compositing, scrolling, and SVG layers.
+constexpr uint64_t kExpectedPaintFlatLayers1000 = 0x1035cdf5e63c9563ULL;
+constexpr uint64_t kExpectedPaintFilteredAndClipped250 = 0x69ecad4b305c0a7bULL;
+constexpr uint64_t kExpectedHitTestDeepStacking1000 = 0x8e630151dcd358e3ULL;
+constexpr uint64_t kExpectedCompositingUpdateAndFlush1000 = 0xd4e7e2437e7aecd3ULL;
+constexpr uint64_t kExpectedLayerTreeAsTextDump500 = 0xba8e2c36640442b4ULL;
+constexpr uint64_t kExpectedScrollableAreaChurnAndScroll500 = 0xe95d288c3f5479a9ULL;
+constexpr uint64_t kExpectedSVGLayerPaintAndTransform300 = 0xc45a3511e052009aULL;
+
+TestPageHarness createPinnedHarness(IntSize viewport, bool composited, bool lbse = false)
+{
+    TestPageHarness harness = TestPageHarness::create({
+        viewport,
+        [composited, lbse](Settings& s) {
+            s.setAcceleratedCompositingEnabled(composited);
+            s.setAsyncOverflowScrollingEnabled(composited);
+            s.setAsyncFrameScrollingEnabled(composited);
+            s.setCSSCornerShapeEnabled(true);
+            s.setCSSUnprefixedBackdropFilterEnabled(true);
+            s.setLayerBasedSVGEngineEnabled(lbse);
+        }
+    });
+    harness.page().setCompositingPolicyOverride(CompositingPolicy::Normal);
+    harness.page().setScrollbarStyleOverride(ScrollbarStyle::AlwaysVisible);
+    harness.page().setUseColorAppearance(UseDarkAppearance::No, UseElevatedUserInterfaceLevel::No);
+    harness.page().setIsVisible(true);
+    harness.page().setIsInWindow(true);
+    return harness;
+}
+
+void flushPageAndCompositing(TestPageHarness& harness, bool composited)
+{
+    harness.document().updateLayoutIgnorePendingStylesheets();
+    RefPtr view = harness.frame().view();
+    RELEASE_ASSERT(view);
+    view->updateLayoutAndStyleIfNeededRecursive({
+        LayoutOptions::IgnorePendingStylesheets,
+        LayoutOptions::UpdateCompositingLayers,
+        LayoutOptions::RunPostLayoutTasksSynchronously,
+    });
+    if (composited) {
+        harness.page().updateRendering();
+        view->flushCompositingStateIncludingSubframes();
+    }
+}
+
+void mixSampledPixels(Digest& digest, ImageBuffer& buffer, IntSize size)
+{
+    PixelBufferFormat format { AlphaPremultiplication::Unpremultiplied, PixelFormat::BGRA8, ColorSpace::SRGB() };
+    RefPtr pixels = buffer.getPixelBuffer(format, IntRect({ 0, 0 }, size));
+    RELEASE_ASSERT(pixels);
+    auto bytes = pixels->bytes();
+    IntSize pbSize = pixels->size();
+    int width = pbSize.width();
+    int height = pbSize.height();
+    RELEASE_ASSERT(width > 0 && height > 0);
+    for (int gy = 0; gy < 16; ++gy) {
+        int y = (gy * height + height / 32) / 16;
+        for (int gx = 0; gx < 16; ++gx) {
+            int x = (gx * width + width / 32) / 16;
+            size_t offset = (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * 4;
+            uint32_t bgra = static_cast<uint32_t>(bytes[offset])
+                | (static_cast<uint32_t>(bytes[offset + 1]) << 8)
+                | (static_cast<uint32_t>(bytes[offset + 2]) << 16)
+                | (static_cast<uint32_t>(bytes[offset + 3]) << 24);
+            digest.mix(bgra);
+        }
+    }
+}
+
+// Mixes an ASCII engine dump into Digest while replacing raw pointer addresses (0x...) and
+// monotonic layer/scrolling node identifiers with per-dump ordinals so single-test and
+// full-suite invocations agree bit-for-bit.
+void mixCanonicalLayerTreeText(Digest& digest, const String& text)
+{
+    auto ascii = text.ascii();
+    auto span = ascii.span();
+    const char* data = span.data();
+    size_t n = span.size();
+
+    static constexpr ASCIILiteral idPrefixes[] = {
+        "primary layer ID "_s,
+        "ScrollingNode "_s,
+        "scrolling node "_s,
+        "layerID "_s,
+        "nodeID "_s,
+        "(node "_s,
+    };
+
+    HashMap<String, unsigned> ptrOrdinals;
+    HashMap<String, unsigned> idOrdinals;
+
+    auto mixBytes = [&](const char* ptr, size_t len) {
+        for (size_t k = 0; k < len; ++k)
+            digest.mix(static_cast<unsigned char>(ptr[k]));
+    };
+
+    size_t i = 0;
+    while (i < n) {
+        if (i + 8 <= n && data[i] == '0' && (data[i + 1] == 'x' || data[i + 1] == 'X') && isASCIIHexDigit(data[i + 2])) {
+            size_t j = i + 2;
+            while (j < n && isASCIIHexDigit(data[j]))
+                ++j;
+            if (j - (i + 2) >= 6) {
+                String key = String::fromLatin1(std::span<const char> { data + i, j - i });
+                auto result = ptrOrdinals.add(key, ptrOrdinals.size());
+                digest.mix(0x90000000ULL | result.iterator->value);
+                i = j;
+                continue;
+            }
+        }
+
+        bool matchedPrefix = false;
+        for (ASCIILiteral prefix : idPrefixes) {
+            size_t plen = prefix.length();
+            if (i + plen < n && spanHasPrefix(span.subspan(i), prefix.span8()) && isASCIIDigit(data[i + plen])) {
+                size_t j = i + plen;
+                while (j < n && isASCIIDigit(data[j]))
+                    ++j;
+                mixBytes(prefix.characters(), plen);
+                String key = String::fromLatin1(std::span<const char> { data + i + plen, j - (i + plen) });
+                auto result = idOrdinals.add(key, idOrdinals.size());
+                digest.mix(0xa0000000ULL | result.iterator->value);
+                i = j;
+                matchedPrefix = true;
+                break;
+            }
+        }
+        if (matchedPrefix)
+            continue;
+
+        digest.mix(static_cast<unsigned char>(data[i]));
+        ++i;
+    }
+}
+
+} // namespace
+
+// Offscreen GraphicsContext painting 1,000 stacked and overflow-clipped layers (RenderLayer::paint,
+// ClipRectsCache, LayerFragments inline-capacity-1 path, paintContentForRenderer).
+TEST(RenderLayerListBench, PaintFlatLayers1000)
+{
+    constexpr size_t layerCount = 1000;
+    constexpr IntSize canvasSize { 640, 480 };
+    TestPageHarness harness = createPinnedHarness(canvasSize, false);
+
+    StringBuilder markup;
+    markup.append("<!DOCTYPE html><html><body style=\"margin:0;background:#ffffff;\"><div id=\"root\" style=\"position:relative;z-index:0;width:640px;height:480px;\">"_s);
+    Rng rng(0x7061696e7431ULL);
+    for (size_t i = 0; i < layerCount; ++i) {
+        int left = rng.between(0, 580);
+        int top = rng.between(0, 420);
+        int z = rng.between(-8, 16);
+        unsigned r = 32 + (i * 37) % 192;
+        unsigned g = 32 + (i * 73) % 192;
+        unsigned b = 32 + (i * 113) % 192;
+        if (!(i % 4)) {
+            markup.append("<div style=\"position:absolute;overflow:hidden;left:"_s, left, "px;top:"_s, top, "px;width:56px;height:48px;z-index:"_s, z, ";background:rgb("_s, r, ","_s, g, ","_s, b, ");\">"_s);
+            markup.append("<div style=\"position:relative;left:6px;top:6px;width:64px;height:52px;background:rgb("_s, b, ","_s, r, ","_s, g, ");\"></div></div>"_s);
+            ++i;
+        } else
+            markup.append("<div style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:44px;height:36px;z-index:"_s, z, ";background:rgb("_s, r, ","_s, g, ","_s, b, ");\"></div>"_s);
+    }
+    markup.append("</div></body></html>"_s);
+    harness.loadHTML(markup.toString());
+    flushPageAndCompositing(harness, false);
+
+    RefPtr view = harness.frame().view();
+    RELEASE_ASSERT(view);
+    RenderView* renderView = harness.document().renderView();
+    RELEASE_ASSERT(renderView && renderView->layer());
+
+    RefPtr buffer = ImageBuffer::create(FloatSize(canvasSize), RenderingMode::Unaccelerated, RenderingPurpose::Unspecified, 1.0f, ColorSpace::SRGB(), PixelFormat::BGRA8);
+    RELEASE_ASSERT(buffer);
+
+    runTreeShape("PaintFlatLayers-1000", layerCount, kExpectedPaintFlatLayers1000, [&](bool computeChecksum, TreePassTimer& timer) -> uint64_t {
+        GraphicsContext& ctx = buffer->context();
+        timer.measure([&] {
+            ctx.fillRect(IntRect({ 0, 0 }, canvasSize), Color::white);
+            view->paintContents(ctx, IntRect({ 0, 0 }, canvasSize));
+        });
+        if (!computeChecksum)
+            return 0;
+        Digest digest;
+        digest.mix(renderLayerPreorderWalkForTesting(*renderView->layer()));
+        mixSampledPixels(digest, *buffer, canvasSize);
+        return digest.value();
+    });
+}
+
+// Offscreen painting of 250 layers exercising CSS filters (RenderLayerFilters), border-radius
+// (clipToInnerBorderShape), clip-path, and -webkit-box-reflect reflections.
+TEST(RenderLayerListBench, PaintFilteredAndClipped250)
+{
+    constexpr size_t layerCount = 250;
+    constexpr IntSize canvasSize { 480, 360 };
+    TestPageHarness harness = createPinnedHarness(canvasSize, false);
+
+    StringBuilder markup;
+    markup.append("<!DOCTYPE html><html><body style=\"margin:0;background:#f0f4f8;\"><div style=\"position:relative;z-index:0;width:480px;height:360px;\">"_s);
+    Rng rng(0x66696c74323530ULL);
+    for (size_t i = 0; i < layerCount; ++i) {
+        int left = rng.between(0, 410);
+        int top = rng.between(0, 290);
+        int z = rng.between(-4, 12);
+        unsigned r = 40 + (i * 53) % 180;
+        unsigned g = 40 + (i * 89) % 180;
+        unsigned b = 40 + (i * 131) % 180;
+        switch (i % 4) {
+        case 0:
+            markup.append("<div style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:52px;height:40px;z-index:"_s, z, ";filter:blur(2px) contrast(120%);background:rgb("_s, r, ","_s, g, ","_s, b, ");\"></div>"_s);
+            break;
+        case 1:
+            markup.append("<div style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:54px;height:42px;z-index:"_s, z, ";overflow:hidden;border-radius:14px;border:2px solid #222;background:rgb("_s, r, ","_s, g, ","_s, b, ");\"></div>"_s);
+            break;
+        case 2:
+            markup.append("<div style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:50px;height:40px;z-index:"_s, z, ";clip-path:inset(4px round 8px);filter:invert(30%);background:rgb("_s, r, ","_s, g, ","_s, b, ");\"></div>"_s);
+            break;
+        default:
+            markup.append("<div style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:44px;height:26px;z-index:"_s, z, ";-webkit-box-reflect:below 2px;background:rgb("_s, r, ","_s, g, ","_s, b, ");\"></div>"_s);
+            break;
+        }
+    }
+    markup.append("</div></body></html>"_s);
+    harness.loadHTML(markup.toString());
+    flushPageAndCompositing(harness, false);
+
+    RefPtr view = harness.frame().view();
+    RELEASE_ASSERT(view);
+    RenderView* renderView = harness.document().renderView();
+    RELEASE_ASSERT(renderView && renderView->layer());
+
+    RefPtr buffer = ImageBuffer::create(FloatSize(canvasSize), RenderingMode::Unaccelerated, RenderingPurpose::Unspecified, 1.0f, ColorSpace::SRGB(), PixelFormat::BGRA8);
+    RELEASE_ASSERT(buffer);
+
+    runTreeShape("PaintFilteredAndClipped-250", layerCount, kExpectedPaintFilteredAndClipped250, [&](bool computeChecksum, TreePassTimer& timer) -> uint64_t {
+        GraphicsContext& ctx = buffer->context();
+        timer.measure([&] {
+            ctx.fillRect(IntRect({ 0, 0 }, canvasSize), Color::white);
+            view->paintContents(ctx, IntRect({ 0, 0 }, canvasSize));
+        });
+        if (!computeChecksum)
+            return 0;
+        Digest digest;
+        digest.mix(renderLayerPreorderWalkForTesting(*renderView->layer()));
+        mixSampledPixels(digest, *buffer, canvasSize);
+        return digest.value();
+    });
+}
+
+// Deterministic grid Document::hitTest probes across 1,000 overlapping 2D/3D transformed,
+// clipped, and scrollable layers.
+TEST(RenderLayerListBench, HitTestDeepStacking1000)
+{
+    constexpr size_t layerCount = 1000;
+    constexpr IntSize viewport { 640, 480 };
+    TestPageHarness harness = createPinnedHarness(viewport, false);
+
+    StringBuilder markup;
+    markup.append("<!DOCTYPE html><html><body style=\"margin:0;\"><div style=\"position:relative;z-index:0;width:640px;height:480px;perspective:400px;\">"_s);
+    Rng rng(0x68697431303030ULL);
+    for (size_t i = 0; i < layerCount; ++i) {
+        int left = rng.between(0, 560);
+        int top = rng.between(0, 400);
+        int z = rng.between(-6, 18);
+        switch (i % 5) {
+        case 0:
+            markup.append("<div id=\"h"_s, i, "\" style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:68px;height:52px;z-index:"_s, z, ";transform:translate(12px,8px);background:#47a;\"></div>"_s);
+            break;
+        case 1:
+            markup.append("<div id=\"h"_s, i, "\" style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:64px;height:48px;z-index:"_s, z, ";transform:translate3d(6px,4px,10px);background:#a47;\"></div>"_s);
+            break;
+        case 2:
+            markup.append("<div id=\"h"_s, i, "\" style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:72px;height:56px;z-index:"_s, z, ";overflow:hidden;border-radius:16px;clip-path:inset(4px);background:#4a7;\"></div>"_s);
+            break;
+        case 3:
+            markup.append("<div id=\"h"_s, i, "\" style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:76px;height:54px;z-index:"_s, z, ";overflow:scroll;\"><div id=\"hc"_s, i, "\" style=\"width:140px;height:120px;background:#74a;\"></div></div>"_s);
+            break;
+        default:
+            markup.append("<div id=\"h"_s, i, "\" style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:60px;height:44px;z-index:"_s, z, ";pointer-events:"_s, (i % 10 == 4 ? "none"_s : "auto"_s), ";background:#aa6;\"></div>"_s);
+            break;
+        }
+    }
+    markup.append("</div></body></html>"_s);
+    harness.loadHTML(markup.toString());
+    flushPageAndCompositing(harness, false);
+
+    HashMap<const Element*, unsigned> elementIds;
+    unsigned nextId = 1;
+    for (size_t i = 0; i < layerCount; ++i) {
+        if (RefPtr el = harness.getElementById(makeString("h"_s, i))) {
+            elementIds.add(el.get(), nextId++);
+            if (i % 5 == 3) {
+                if (auto* modelObj = dynamicDowncast<RenderLayerModelObject>(el->renderer())) {
+                    if (RenderLayer* layer = modelObj->layer(); layer && layer->scrollableArea())
+                        layer->scrollableArea()->scrollToOffset({ 18, 24 });
+                }
+            }
+        }
+        if (i % 5 == 3) {
+            if (RefPtr child = harness.getElementById(makeString("hc"_s, i)))
+                elementIds.add(child.get(), nextId++);
+        }
+    }
+    flushPageAndCompositing(harness, false);
+
+    Document& doc = harness.document();
+    HitTestRequest request({ HitTestRequest::Type::ReadOnly, HitTestRequest::Type::Active });
+
+    runTreeShape("HitTestDeepStacking-1000", layerCount, kExpectedHitTestDeepStacking1000, [&](bool computeChecksum, TreePassTimer& timer) -> uint64_t {
+        Digest digest;
+        timer.measure([&] {
+            for (int gy = 0; gy < 25; ++gy) {
+                int y = 8 + gy * 18;
+                for (int gx = 0; gx < 40; ++gx) {
+                    int x = 8 + gx * 15;
+                    HitTestResult result(LayoutPoint(x, y));
+                    bool hit = doc.hitTest(request, result);
+                    if (computeChecksum) {
+                        digest.mix(hit);
+                        if (RefPtr hitEl = result.innerNonSharedElement())
+                            digest.mix(elementIds.get(hitEl.get()));
+                        digest.mix(static_cast<uint32_t>(result.localPoint().x().toInt()));
+                        digest.mix(static_cast<uint32_t>(result.localPoint().y().toInt()));
+                        digest.mix(static_cast<bool>(result.scrollbar()));
+                    } else
+                        treeBenchmarkSink ^= static_cast<uint64_t>(hit);
+                }
+            }
+        });
+        return digest.value();
+    });
+}
+
+// Style mutations (transform, opacity, will-change, position: fixed/sticky) +
+// flushCompositingStateIncludingSubframes across 1,000 layers.
+TEST(RenderLayerListBench, CompositingUpdateAndFlush1000)
+{
+    constexpr size_t layerCount = 1000;
+    constexpr IntSize viewport { 640, 480 };
+    TestPageHarness harness = createPinnedHarness(viewport, true);
+
+    StringBuilder markup;
+    markup.append("<!DOCTYPE html><html><body style=\"margin:0;height:1200px;\"><div style=\"position:relative;z-index:0;width:640px;height:480px;\">"_s);
+    Rng rng(0x636f6d7031303030ULL);
+    for (size_t i = 0; i < layerCount; ++i) {
+        int left = rng.between(0, 560);
+        int top = rng.between(0, 400);
+        switch (i % 5) {
+        case 0:
+            markup.append("<div id=\"c"_s, i, "\" style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:48px;height:36px;z-index:1;transform:translateZ(0);background:#369;\"></div>"_s);
+            break;
+        case 1:
+            markup.append("<div id=\"c"_s, i, "\" style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:52px;height:40px;overflow:hidden;border-radius:10px;background:#693;\"></div>"_s);
+            break;
+        case 2:
+            markup.append("<div id=\"c"_s, i, "\" style=\"position:relative;width:50px;height:34px;opacity:0.9;touch-action:pan-y;background:#936;\"></div>"_s);
+            break;
+        case 3:
+            markup.append("<div id=\"c"_s, i, "\" style=\"position:fixed;left:"_s, left % 200, "px;top:"_s, top % 150, "px;width:40px;height:30px;background:#396;\"></div>"_s);
+            break;
+        default:
+            markup.append("<div id=\"c"_s, i, "\" style=\"position:sticky;top:8px;width:44px;height:28px;will-change:transform;background:#963;\"></div>"_s);
+            break;
+        }
+    }
+    markup.append("</div></body></html>"_s);
+    harness.loadHTML(markup.toString());
+    flushPageAndCompositing(harness, true);
+
+    Vector<Ref<Element>> mutated;
+    Vector<AtomString> baseStyles;
+    Vector<AtomString> altStyles;
+    for (size_t i = 0; i < layerCount; i += 4) {
+        RefPtr el = harness.getElementById(makeString("c"_s, i));
+        RELEASE_ASSERT(el);
+        baseStyles.append(el->attributeWithoutSynchronization(HTMLNames::styleAttr));
+        String alt = !(i % 8)
+            ? makeString("position:absolute;left:"_s, (i * 7) % 500, "px;top:"_s, (i * 11) % 360, "px;width:48px;height:36px;z-index:3;will-change:opacity;opacity:0.75;background:#369;"_s)
+            : makeString("position:relative;width:52px;height:40px;transform:translate3d(8px,4px,6px);border-radius:8px;overflow:hidden;background:#693;"_s);
+        altStyles.append(AtomString { alt });
+        mutated.append(el.releaseNonNull());
+    }
+
+    RenderView* renderView = harness.document().renderView();
+    RELEASE_ASSERT(renderView && renderView->layer());
+    OptionSet<LayerTreeAsTextOptions> dumpOptions {
+        LayerTreeAsTextOptions::IncludeVisibleRects,
+        LayerTreeAsTextOptions::IncludePaintingPhases,
+        LayerTreeAsTextOptions::IncludeContentLayers,
+        LayerTreeAsTextOptions::IncludeClipping,
+        LayerTreeAsTextOptions::IncludeEventRegion,
+    };
+
+    runTreeShape("CompositingUpdateAndFlush-1000", layerCount, kExpectedCompositingUpdateAndFlush1000, [&](bool computeChecksum, TreePassTimer& timer) -> uint64_t {
+        timer.measure([&] {
+            for (size_t k = 0; k < mutated.size(); ++k)
+                mutated[k]->setAttributeWithoutSynchronization(HTMLNames::styleAttr, altStyles[k]);
+            flushPageAndCompositing(harness, true);
+            for (size_t k = 0; k < mutated.size(); ++k)
+                mutated[k]->setAttributeWithoutSynchronization(HTMLNames::styleAttr, baseStyles[k]);
+            flushPageAndCompositing(harness, true);
+        });
+        if (!computeChecksum)
+            return 0;
+        Digest digest;
+        digest.mix(renderView->usesCompositing());
+        digest.mix(renderLayerPreorderWalkForTesting(*renderView->layer()));
+        mixCanonicalLayerTreeText(digest, renderView->compositor().layerTreeAsText(dumpOptions));
+        return digest.value();
+    });
+}
+
+// RenderLayerCompositor::layerTreeAsText with full options across 500 composited layers.
+TEST(RenderLayerListBench, LayerTreeAsTextDump500)
+{
+    constexpr size_t layerCount = 500;
+    constexpr IntSize viewport { 640, 480 };
+    TestPageHarness harness = createPinnedHarness(viewport, true);
+
+    StringBuilder markup;
+    markup.append("<!DOCTYPE html><html><body style=\"margin:0;\"><div style=\"position:relative;z-index:0;width:640px;height:480px;\">"_s);
+    Rng rng(0x64756d70353030ULL);
+    for (size_t i = 0; i < layerCount; ++i) {
+        int left = rng.between(0, 560);
+        int top = rng.between(0, 400);
+        switch (i % 4) {
+        case 0:
+            markup.append("<div style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:56px;height:42px;transform:translate3d(4px,2px,8px);touch-action:none;background:#46a;\"></div>"_s);
+            break;
+        case 1:
+            markup.append("<div style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:60px;height:46px;overflow:hidden;border-radius:12px;will-change:transform;clip-path:inset(3px round 6px);background:#a64;\"></div>"_s);
+            break;
+        case 2:
+            markup.append("<div style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:52px;height:38px;backdrop-filter:blur(3px);background:rgba(80,160,120,0.5);\"></div>"_s);
+            break;
+        default:
+            markup.append("<div style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:64px;height:48px;overflow:scroll;transform:translateZ(0);\"><div style=\"width:120px;height:110px;background:#64a;\"></div></div>"_s);
+            break;
+        }
+    }
+    markup.append("</div></body></html>"_s);
+    harness.loadHTML(markup.toString());
+    flushPageAndCompositing(harness, true);
+
+    RenderView* renderView = harness.document().renderView();
+    RELEASE_ASSERT(renderView && renderView->usesCompositing());
+    RenderLayerCompositor& compositor = renderView->compositor();
+    OptionSet<LayerTreeAsTextOptions> options {
+        LayerTreeAsTextOptions::IncludeVisibleRects,
+        LayerTreeAsTextOptions::IncludePaintingPhases,
+        LayerTreeAsTextOptions::IncludeContentLayers,
+        LayerTreeAsTextOptions::IncludeAcceleratesDrawing,
+        LayerTreeAsTextOptions::IncludeClipping,
+        LayerTreeAsTextOptions::IncludeBackingStoreAttached,
+        LayerTreeAsTextOptions::IncludeRootLayerProperties,
+        LayerTreeAsTextOptions::IncludeEventRegion,
+        LayerTreeAsTextOptions::IncludeExtendedColor,
+        LayerTreeAsTextOptions::IncludeRootLayers,
+    };
+
+    constexpr unsigned dumpsPerPass = 6;
+    runTreeShape("LayerTreeAsTextDump-500", layerCount * dumpsPerPass, kExpectedLayerTreeAsTextDump500, [&](bool computeChecksum, TreePassTimer& timer) -> uint64_t {
+        String text;
+        timer.measure([&] {
+            for (unsigned i = 0; i < dumpsPerPass; ++i)
+                text = compositor.layerTreeAsText(options);
+        });
+        RELEASE_ASSERT(!text.isEmpty());
+        if (!computeChecksum)
+            return text.length();
+        Digest digest;
+        mixCanonicalLayerTreeText(digest, text);
+        return digest.value();
+    });
+}
+
+// 500 overflow:scroll containers undergoing scrollbar style/visibility churn, layout scroll-info
+// updates, and scrollToOffset (RenderLayerScrollableArea).
+TEST(RenderLayerListBench, ScrollableAreaChurnAndScroll500)
+{
+    constexpr size_t scrollerCount = 500;
+    constexpr IntSize viewport { 640, 480 };
+    TestPageHarness harness = createPinnedHarness(viewport, true);
+
+    StringBuilder markup;
+    markup.append("<!DOCTYPE html><html><body style=\"margin:0;\"><div style=\"position:relative;width:640px;height:480px;\">"_s);
+    for (size_t i = 0; i < scrollerCount; ++i) {
+        int left = static_cast<int>((i * 23) % 540);
+        int top = static_cast<int>((i * 17) % 390);
+        markup.append("<div id=\"sa"_s, i, "\" style=\"position:absolute;left:"_s, left, "px;top:"_s, top, "px;width:84px;height:68px;overflow:scroll;scrollbar-gutter:stable;\">"_s);
+        markup.append("<div id=\"sac"_s, i, "\" style=\"width:220px;height:190px;background:#58a;\"></div></div>"_s);
+    }
+    markup.append("</div></body></html>"_s);
+    harness.loadHTML(markup.toString());
+    flushPageAndCompositing(harness, true);
+
+    Vector<Ref<Element>> scrollers;
+    Vector<Ref<Element>> contents;
+    scrollers.reserveInitialCapacity(scrollerCount);
+    contents.reserveInitialCapacity(scrollerCount);
+    for (size_t i = 0; i < scrollerCount; ++i) {
+        RefPtr sc = harness.getElementById(makeString("sa"_s, i));
+        RefPtr ct = harness.getElementById(makeString("sac"_s, i));
+        RELEASE_ASSERT(sc && ct);
+        scrollers.append(sc.releaseNonNull());
+        contents.append(ct.releaseNonNull());
+    }
+
+    AtomString tallContent { "width:260px;height:240px;background:#58a;"_s };
+    AtomString baseContent { "width:220px;height:190px;background:#58a;"_s };
+
+    runTreeShape("ScrollableAreaChurnAndScroll-500", scrollerCount, kExpectedScrollableAreaChurnAndScroll500, [&](bool computeChecksum, TreePassTimer& timer) -> uint64_t {
+        timer.measure([&] {
+            harness.page().setScrollbarStyleOverride(ScrollbarStyle::Overlay);
+            for (size_t i = 0; i < scrollerCount; i += 5)
+                contents[i]->setAttributeWithoutSynchronization(HTMLNames::styleAttr, tallContent);
+            harness.document().updateLayout();
+            for (size_t i = 0; i < scrollerCount; ++i) {
+                if (auto* modelObj = dynamicDowncast<RenderLayerModelObject>(scrollers[i]->renderer())) {
+                    if (RenderLayer* layer = modelObj->layer(); layer && layer->scrollableArea())
+                        layer->scrollableArea()->scrollToOffset({ static_cast<int>((i * 7) % 90), static_cast<int>((i * 11) % 80) });
+                }
+            }
+            harness.page().setScrollbarStyleOverride(ScrollbarStyle::AlwaysVisible);
+            for (size_t i = 0; i < scrollerCount; i += 5)
+                contents[i]->setAttributeWithoutSynchronization(HTMLNames::styleAttr, baseContent);
+            harness.document().updateLayout();
+            for (size_t i = 0; i < scrollerCount; ++i) {
+                if (auto* modelObj = dynamicDowncast<RenderLayerModelObject>(scrollers[i]->renderer())) {
+                    if (RenderLayer* layer = modelObj->layer(); layer && layer->scrollableArea())
+                        layer->scrollableArea()->scrollToOffset({ static_cast<int>((i * 3) % 50), static_cast<int>((i * 5) % 45) });
+                }
+            }
+        });
+        if (!computeChecksum)
+            return 0;
+        Digest digest;
+        for (size_t i = 0; i < scrollerCount; ++i) {
+            auto* modelObj = dynamicDowncast<RenderLayerModelObject>(scrollers[i]->renderer());
+            RELEASE_ASSERT(modelObj && modelObj->layer() && modelObj->layer()->scrollableArea());
+            ScrollableArea& sa = *modelObj->layer()->scrollableArea();
+            ScrollPosition pos = sa.scrollPosition();
+            ScrollPosition maxPos = sa.maximumScrollPosition();
+            IntSize intrusion = sa.scrollbarIntrusion();
+            digest.mix(static_cast<uint32_t>(pos.x()));
+            digest.mix(static_cast<uint32_t>(pos.y()));
+            digest.mix(static_cast<uint32_t>(maxPos.x()));
+            digest.mix(static_cast<uint32_t>(maxPos.y()));
+            digest.mix(static_cast<uint32_t>(intrusion.width()));
+            digest.mix(static_cast<uint32_t>(intrusion.height()));
+            digest.mix(sa.allowsHorizontalScrolling());
+            digest.mix(sa.allowsVerticalScrolling());
+        }
+        return digest.value();
+    });
+}
+
+namespace {
+
+class NonUtilityChromeClient final : public ChromeClient {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(NonUtilityChromeClient);
+public:
+    void chromeDestroyed() final { }
+    void setWindowRect(const FloatRect&) final { }
+    FloatRect windowRect() const final { return { }; }
+    FloatRect pageRect() const final { return { }; }
+    void focus() final { }
+    void unfocus() final { }
+    bool canTakeFocus(FocusDirection) const final { return false; }
+    void takeFocus(FocusDirection) final { }
+    void focusedElementChanged(Element*, LocalFrame*, FocusOptions) final { }
+    void focusedFrameChanged(Frame*) final { }
+    RefPtr<Page> createWindow(LocalFrame&, const String&, const WindowFeatures&, const NavigationAction&) final { return nullptr; }
+    void show() final { }
+    bool canRunModal() const final { return false; }
+    void runModal() final { }
+    bool isPopup() const final { return false; }
+    void setResizable(bool) final { }
+    void addMessageToConsole(JSC::MessageSource, JSC::MessageLevel, const String&, unsigned, unsigned, const String&) final { }
+    bool canRunBeforeUnloadConfirmPanel() final { return false; }
+    bool runBeforeUnloadConfirmPanel(String&&, LocalFrame&) final { return false; }
+    void closeWindow() final { }
+    void rootFrameAdded(const LocalFrame&) final { }
+    void rootFrameRemoved(const LocalFrame&) final { }
+    void runJavaScriptAlert(LocalFrame&, const String&) final { }
+    bool runJavaScriptConfirm(LocalFrame&, const String&) final { return false; }
+    bool runJavaScriptPrompt(LocalFrame&, const String&, const String&, String&) final { return false; }
+    KeyboardUIMode keyboardUIMode() final { return KeyboardAccessDefault; }
+    bool hasAccessoryMousePointingDevice() const final { return false; }
+    bool hoverSupportedByPrimaryPointingDevice() const final { return false; }
+    bool hoverSupportedByAnyAvailablePointingDevice() const final { return false; }
+    std::optional<PointerCharacteristics> pointerCharacteristicsOfPrimaryPointingDevice() const final { return std::nullopt; }
+    OptionSet<PointerCharacteristics> pointerCharacteristicsOfAllAvailablePointingDevices() const final { return { }; }
+    void invalidateRootView(const IntRect&) final { }
+    void invalidateContentsAndRootView(const IntRect&) final { }
+    void invalidateContentsForSlowScroll(const IntRect&) final { }
+    void scroll(const IntSize&, const IntRect&, const IntRect&) final { }
+    IntPoint screenToRootView(const IntPoint& point) const final { return point; }
+    IntPoint rootViewToScreen(const IntPoint& point) const final { return point; }
+    IntRect rootViewToScreen(const IntRect& rect) const final { return rect; }
+    IntPoint accessibilityScreenToRootView(const IntPoint& point) const final { return point; }
+    IntRect rootViewToAccessibilityScreen(const IntRect& rect) const final { return rect; }
+    void didFinishLoadingImageForElement(HTMLImageElement&) final { }
+    PlatformPageClient platformPageClient() const final { return nullptr; }
+    void setCursor(const Cursor&) final { }
+    void setCursorHiddenUntilMouseMoves(bool) final { }
+    void contentsSizeChanged(LocalFrame&, const IntSize&) const final { }
+    void intrinsicContentsSizeChanged(const IntSize&) const final { }
+    void mouseDidMoveOverElement(const HitTestResult&, OptionSet<PlatformEventModifier>, const String&, TextDirection) final { }
+    void print(LocalFrame&, const StringWithDirection&) final { }
+    void exceededDatabaseQuota(LocalFrame&, const String&, DatabaseDetails) final { }
+    RefPtr<ColorChooser> createColorChooser(ColorChooserClient&, const Color&) final { return nullptr; }
+    RefPtr<DataListSuggestionPicker> createDataListSuggestionPicker(DataListSuggestionsClient&) final { return nullptr; }
+    bool canShowDataListSuggestionLabels() const final { return false; }
+    RefPtr<DateTimeChooser> createDateTimeChooser(DateTimeChooserClient&) final { return nullptr; }
+    void setTextIndicator(RefPtr<TextIndicator>&&) const final { }
+    void updateTextIndicator(RefPtr<TextIndicator>&&) const final { }
+    void runOpenPanel(LocalFrame&, FileChooser&) final { }
+    void loadIconForFiles(const Vector<String>&, FileIconLoader&) final { }
+    RefPtr<ShapeDetection::BarcodeDetector> createBarcodeDetector(const ShapeDetection::BarcodeDetectorOptions&) const final { return nullptr; }
+    void getBarcodeDetectorSupportedFormats(CompletionHandler<void(Vector<ShapeDetection::BarcodeFormat>&&)>&& completionHandler) const final { completionHandler({ }); }
+    RefPtr<ShapeDetection::FaceDetector> createFaceDetector(const ShapeDetection::FaceDetectorOptions&) const final { return nullptr; }
+    RefPtr<ShapeDetection::TextDetector> createTextDetector() const final { return nullptr; }
+    void attachRootGraphicsLayer(LocalFrame&, GraphicsLayer*) final { }
+    void attachViewOverlayGraphicsLayer(GraphicsLayer*) final { }
+    void setNeedsOneShotDrawingSynchronization() final { }
+    void triggerRenderingUpdate() final { }
+#if ENABLE(FULLSCREEN_API)
+    void enterFullScreenForElement(Element&, HTMLMediaElementEnums::VideoFullscreenMode, CompletionHandler<void(ExceptionOr<void>)>&& willEnterFullscreen, CompletionHandler<bool(bool)>&& didEnterFullscreen) final
+    {
+        willEnterFullscreen({ });
+        didEnterFullscreen(false);
+    }
+#endif
+    RefPtr<PopupMenu> createPopupMenu(PopupMenuClient&) const final { return nullptr; }
+    RefPtr<SearchPopupMenu> createSearchPopupMenu(PopupMenuClient&) const final { return nullptr; }
+    void wheelEventHandlersChanged(bool) final { }
+#if ENABLE(POINTER_LOCK)
+    void requestPointerLock(CompletionHandler<void(PointerLockRequestResult)>&& completionHandler) final { completionHandler(PointerLockRequestResult::Unsupported); }
+#endif
+    RefPtr<Icon> createIconForFiles(const Vector<String>&) final { return nullptr; }
+#if ENABLE(CONTENT_CHANGE_OBSERVER)
+    void didFinishContentChangeObserving(LocalFrame&, ContentChange) final { }
+#endif
+#if ENABLE(ORIENTATION_EVENTS)
+    IntDegrees deviceOrientation() const final { return 0; }
+#endif
+#if ENABLE(IOS_TOUCH_EVENTS)
+    void didPreventDefaultForEvent() final { }
+#endif
+#if PLATFORM(IOS_FAMILY)
+    void updateViewportDefaultConfiguration(bool) final { }
+    void setNeedsScrollNotifications(LocalFrame&, bool) final { }
+    void notifyRevealedSelectionByScrollingFrame(LocalFrame&) final { }
+    void didLayout(LayoutType) final { }
+    void didStartOverflowScroll() final { }
+    void didEndOverflowScroll() final { }
+    void suppressFormNotifications() final { }
+    void restoreFormNotifications() final { }
+    void addOrUpdateScrollingLayer(Node*, PlatformLayer*, PlatformLayer*, const IntSize&, bool, bool) final { }
+    void removeScrollingLayer(Node*, PlatformLayer*, PlatformLayer*) final { }
+    void webAppOrientationsUpdated() final { }
+    void showPlaybackTargetPicker(bool, RouteSharingPolicy, const String&) final { }
+    bool showDataDetectorsUIForElement(const Element&, const Event&) final { return false; }
+    bool isStopping() final { return false; }
+#endif
+};
+
+// TestPageHarness installs EmptyChromeClient, which marks its Page as a utility page and leaves
+// Page::nonUtilityPageCount() at zero; SMILTimeContainer::begin() asserts that at least one
+// non-utility Page exists when an <svg> document finishes parsing.
+class NonUtilityPageScope {
+public:
+    NonUtilityPageScope()
+        : m_page(createPage())
+    {
+        RELEASE_ASSERT(Page::nonUtilityPageCount());
+    }
+
+private:
+    static Ref<Page> createPage()
+    {
+        JSC::initialize();
+        WTF::initializeMainThread();
+        ensureTestPlatformStrategiesInstalled();
+        ProcessWarming::prewarmGlobally();
+        auto configuration = pageConfigurationWithEmptyClients(std::nullopt, PAL::SessionID::defaultSessionID());
+        configuration.chromeClient = makeUniqueRef<NonUtilityChromeClient>();
+        return Page::create(WTF::move(configuration));
+    }
+
+    Ref<Page> m_page;
+};
+
+} // namespace
+
+// 300 LBSE SVG elements with transforms, <clipPath>, <mask>, <filter>, and composited SVG
+// paint-order segments (RenderLayerSVGAdditions + RenderLayerBackingSVGAdditions + RenderLayerModelObject).
+TEST(RenderLayerListBench, SVGLayerPaintAndTransform300)
+{
+    constexpr size_t elementCount = 300;
+    constexpr IntSize canvasSize { 480, 360 };
+    NonUtilityPageScope nonUtilityPage;
+    TestPageHarness harness = createPinnedHarness(canvasSize, true, true);
+
+    StringBuilder markup;
+    markup.append("<!DOCTYPE html><html><body style=\"margin:0;background:#ffffff;\">"_s);
+    markup.append("<svg id=\"svgRoot\" width=\"480\" height=\"360\" viewBox=\"0 0 480 360\" xmlns=\"http://www.w3.org/2000/svg\">"_s);
+    markup.append("<defs>"_s);
+    markup.append("<clipPath id=\"cpBench\"><rect x=\"4\" y=\"4\" width=\"52\" height=\"42\"/></clipPath>"_s);
+    markup.append("<mask id=\"mskBench\"><rect x=\"0\" y=\"0\" width=\"64\" height=\"52\" fill=\"white\" fill-opacity=\"0.8\"/></mask>"_s);
+    markup.append("<filter id=\"fltBench\" x=\"-10%\" y=\"-10%\" width=\"120%\" height=\"120%\"><feGaussianBlur stdDeviation=\"1\"/></filter>"_s);
+    markup.append("</defs>"_s);
+    markup.append("<g id=\"segRoot\" style=\"isolation:isolate;\">"_s);
+
+    for (size_t i = 0; i < elementCount; ++i) {
+        int x = static_cast<int>((i * 19) % 410);
+        int y = static_cast<int>((i * 13) % 300);
+        unsigned r = 36 + (i * 47) % 180;
+        unsigned g = 36 + (i * 83) % 180;
+        unsigned b = 36 + (i * 127) % 180;
+        switch (i % 6) {
+        case 0:
+            markup.append("<rect id=\"sv"_s, i, "\" x=\""_s, x, "\" y=\""_s, y, "\" width=\"44\" height=\"34\" fill=\"rgb("_s, r, ","_s, g, ","_s, b, ")\" style=\"transform:translate(6px,4px);\"/>"_s);
+            break;
+        case 1:
+            markup.append("<g id=\"sv"_s, i, "\" style=\"transform:translate3d(4px,6px,2px);opacity:0.9;\"><circle cx=\""_s, x + 20, "\" cy=\""_s, y + 20, "\" r=\"16\" fill=\"rgb("_s, r, ","_s, g, ","_s, b, ")\"/></g>"_s);
+            break;
+        case 2:
+            markup.append("<g id=\"sv"_s, i, "\" clip-path=\"url(#cpBench)\" style=\"transform:translate("_s, x, "px,"_s, y, "px);\"><rect x=\"0\" y=\"0\" width=\"56\" height=\"44\" fill=\"rgb("_s, r, ","_s, g, ","_s, b, ")\"/></g>"_s);
+            break;
+        case 3:
+            markup.append("<g id=\"sv"_s, i, "\" mask=\"url(#mskBench)\" style=\"transform:translate("_s, x, "px,"_s, y, "px);\"><rect x=\"2\" y=\"2\" width=\"48\" height=\"38\" fill=\"rgb("_s, r, ","_s, g, ","_s, b, ")\"/></g>"_s);
+            break;
+        case 4:
+            markup.append("<g id=\"sv"_s, i, "\" filter=\"url(#fltBench)\" style=\"transform:translate("_s, x, "px,"_s, y, "px);\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"30\" fill=\"rgb("_s, r, ","_s, g, ","_s, b, ")\"/></g>"_s);
+            break;
+        default:
+            markup.append("<rect id=\"sv"_s, i, "\" x=\""_s, x, "\" y=\""_s, y, "\" width=\"38\" height=\"30\" fill=\"rgb("_s, r, ","_s, g, ","_s, b, ")\" style=\"will-change:transform;\"/>"_s);
+            break;
+        }
+    }
+    markup.append("</g></svg></body></html>"_s);
+    harness.loadHTML(markup.toString());
+    flushPageAndCompositing(harness, true);
+
+    Vector<Ref<Element>> mutated;
+    Vector<AtomString> baseStyles;
+    Vector<AtomString> altStyles;
+    for (size_t i = 0; i < elementCount; i += 5) {
+        RefPtr el = harness.getElementById(makeString("sv"_s, i));
+        RELEASE_ASSERT(el);
+        baseStyles.append(el->attributeWithoutSynchronization(HTMLNames::styleAttr));
+        altStyles.append(AtomString { makeString("transform:translate("_s, static_cast<int>((i * 11) % 360), "px,"_s, static_cast<int>((i * 7) % 260), "px) scale(2,1);"_s) });
+        mutated.append(el.releaseNonNull());
+    }
+
+    RefPtr view = harness.frame().view();
+    RELEASE_ASSERT(view);
+    RenderView* renderView = harness.document().renderView();
+    RELEASE_ASSERT(renderView && renderView->layer());
+    RefPtr buffer = ImageBuffer::create(FloatSize(canvasSize), RenderingMode::Unaccelerated, RenderingPurpose::Unspecified, 1.0f, ColorSpace::SRGB(), PixelFormat::BGRA8);
+    RELEASE_ASSERT(buffer);
+
+    OptionSet<LayerTreeAsTextOptions> dumpOptions {
+        LayerTreeAsTextOptions::IncludeVisibleRects,
+        LayerTreeAsTextOptions::IncludePaintingPhases,
+        LayerTreeAsTextOptions::IncludeContentLayers,
+    };
+
+    runTreeShape("SVGLayerPaintAndTransform-300", elementCount, kExpectedSVGLayerPaintAndTransform300, [&](bool computeChecksum, TreePassTimer& timer) -> uint64_t {
+        GraphicsContext& ctx = buffer->context();
+        auto savedBehavior = view->paintBehavior();
+        view->setPaintBehavior({ PaintBehavior::FlattenCompositingLayers });
+        timer.measure([&] {
+            for (size_t k = 0; k < mutated.size(); ++k)
+                mutated[k]->setAttributeWithoutSynchronization(HTMLNames::styleAttr, altStyles[k]);
+            flushPageAndCompositing(harness, true);
+            ctx.fillRect(IntRect({ 0, 0 }, canvasSize), Color::white);
+            view->paintContents(ctx, IntRect({ 0, 0 }, canvasSize));
+            for (size_t k = 0; k < mutated.size(); ++k)
+                mutated[k]->setAttributeWithoutSynchronization(HTMLNames::styleAttr, baseStyles[k]);
+            flushPageAndCompositing(harness, true);
+        });
+        view->setPaintBehavior(savedBehavior);
+        if (!computeChecksum)
+            return 0;
+        Digest digest;
+        digest.mix(renderLayerPreorderWalkForTesting(*renderView->layer()));
+        mixCanonicalLayerTreeText(digest, renderView->compositor().layerTreeAsText(dumpOptions));
+        mixSampledPixels(digest, *buffer, canvasSize);
+        return digest.value();
+    });
 }
 
 } // namespace TestWebKitAPI
