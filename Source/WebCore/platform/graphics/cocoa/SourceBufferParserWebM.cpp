@@ -938,7 +938,7 @@ webm::Status WebMParser::OnBlockGroupEnd(const webm::ElementMetadata&, const web
         return Status(Status::kOkCompleted);
 
     auto trackNumber = blockGroup.block.value().track_number;
-    auto* trackData = trackDataForTrackNumber(trackNumber);
+    CheckedPtr trackData = trackDataForTrackNumber(trackNumber);
     if (!trackData) {
         ERROR_LOG_IF_POSSIBLE(LOGIDENTIFIER, "Ignoring unknown track number ", trackNumber);
         return Status(Status::kOkCompleted);
@@ -977,7 +977,7 @@ webm::Status WebMParser::OnFrame(const FrameMetadata& metadata, Reader* reader, 
         return Status(Status::kInvalidElementId);
 
     auto trackNumber = block->track_number;
-    auto* trackData = trackDataForTrackNumber(trackNumber);
+    CheckedPtr trackData = trackDataForTrackNumber(trackNumber);
     if (!trackData) {
         ERROR_LOG_IF_POSSIBLE(LOGIDENTIFIER, "Ignoring unknown track number ", trackNumber);
         return Status(Status::kInvalidElementId);
