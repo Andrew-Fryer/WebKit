@@ -27,11 +27,11 @@
 
 #if ENABLE(MEDIA_SOURCE) && USE(AVFOUNDATION)
 
-#include "AudioVideoRenderer.h"
-#include "MediaSourceConfiguration.h"
-#include "ProcessIdentity.h"
-#include "SourceBufferParser.h"
-#include "SourceBufferPrivate.h"
+#include <WebCore/AudioVideoRenderer.h>
+#include <WebCore/MediaSourceConfiguration.h>
+#include <WebCore/ProcessIdentity.h>
+#include <WebCore/SourceBufferParser.h>
+#include <WebCore/SourceBufferPrivate.h>
 #include <dispatch/group.h>
 #include <wtf/Box.h>
 #include <wtf/Deque.h>

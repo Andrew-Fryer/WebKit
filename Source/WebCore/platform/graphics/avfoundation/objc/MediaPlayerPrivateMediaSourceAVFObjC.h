@@ -27,12 +27,12 @@
 
 #if ENABLE(MEDIA_SOURCE) && USE(AVFOUNDATION)
 
-#include "AudioVideoRenderer.h"
-#include "HTMLMediaElementIdentifier.h"
-#include "MediaPlayerIdentifier.h"
-#include "MediaPlayerPrivate.h"
-#include "SourceBufferPrivateClient.h"
-#include "VideoFrameMetadata.h"
+#include <WebCore/AudioVideoRenderer.h>
+#include <WebCore/HTMLMediaElementIdentifier.h>
+#include <WebCore/MediaPlayerIdentifier.h>
+#include <WebCore/MediaPlayerPrivate.h>
+#include <WebCore/SourceBufferPrivateClient.h>
+#include <WebCore/VideoFrameMetadata.h>
 #include <CoreMedia/CMTime.h>
 #include <wtf/Deque.h>
 #include <wtf/Function.h>

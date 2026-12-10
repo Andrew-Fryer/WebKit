@@ -27,9 +27,9 @@
 
 #if ENABLE(MEDIA_SOURCE) && USE(AVFOUNDATION)
 
-#include "ProcessIdentity.h"
-#include "MediaSourcePrivate.h"
-#include "MediaSourcePrivateClient.h"
+#include <WebCore/ProcessIdentity.h>
+#include <WebCore/MediaSourcePrivate.h>
+#include <WebCore/MediaSourcePrivateClient.h>
 #include <wtf/Deque.h>
 #include <wtf/LoggerHelper.h>
 #include <wtf/RefPtr.h>

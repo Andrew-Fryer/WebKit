@@ -1204,11 +1204,14 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/avfoundation/objc/InbandTextTrackPrivateAVFObjC.h
     platform/graphics/avfoundation/objc/LocalSampleBufferDisplayLayer.h
     platform/graphics/avfoundation/objc/MediaPlayerPrivateAVFoundationObjC.h
+    platform/graphics/avfoundation/objc/MediaPlayerPrivateMediaSourceAVFObjC.h
     platform/graphics/avfoundation/objc/MediaPlayerPrivateMediaStreamAVFObjC.h
     platform/graphics/avfoundation/objc/MediaSampleAVFObjC.h
+    platform/graphics/avfoundation/objc/MediaSourcePrivateAVFObjC.h
     platform/graphics/avfoundation/objc/OutOfBandTextTrackPrivateAVF.h
     platform/graphics/avfoundation/objc/QueuedVideoOutput.h
     platform/graphics/avfoundation/objc/SourceBufferParserAVFObjC.h
+    platform/graphics/avfoundation/objc/SourceBufferPrivateAVFObjC.h
     platform/graphics/avfoundation/objc/TextTrackPrivateMediaSourceAVFObjC.h
     platform/graphics/avfoundation/objc/VideoLayerManagerObjC.h
     platform/graphics/avfoundation/objc/VideoTrackPrivateAVFObjC.h
