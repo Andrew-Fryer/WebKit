@@ -27,7 +27,7 @@
 
 #if ENABLE(MEDIA_SOURCE)
 
-#include "VideoTrackPrivate.h"
+#include <WebCore/VideoTrackPrivate.h>
 #include <webm/dom_types.h>
 #include <wtf/TZoneMalloc.h>
 

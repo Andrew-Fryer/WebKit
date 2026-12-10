@@ -3275,7 +3275,10 @@
 		59C27F07138D28CF0079B7E2 /* NetworkResourcesData.h in Headers */ = {isa = PBXBuildFile; fileRef = 59C27F06138D28CF0079B7E2 /* NetworkResourcesData.h */; };
 		59C28046138DC2410079B7E2 /* XMLErrors.h in Headers */ = {isa = PBXBuildFile; fileRef = 59C28044138DC2410079B7E2 /* XMLErrors.h */; };
 		5A574F29131DB96D00471B88 /* StyleQuotes.h in Headers */ = {isa = PBXBuildFile; fileRef = 5A574F27131DB96D00471B88 /* StyleQuotes.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		5A7CBA0C28B01A1B000A23D9 /* MediaPlayerPrivateWebM.h in Headers */ = {isa = PBXBuildFile; fileRef = 5AEBAD8B283583AE0069741F /* MediaPlayerPrivateWebM.h */; };
+		9E4C076E1CEDBAE0855628EC /* AudioTrackPrivateWebM.h in Headers */ = {isa = PBXBuildFile; fileRef = CDF9950024C28149002EA062 /* AudioTrackPrivateWebM.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		503CC2BA32009142BC2E4697 /* VideoTrackPrivateWebM.h in Headers */ = {isa = PBXBuildFile; fileRef = CDF994FE24C28136002EA062 /* VideoTrackPrivateWebM.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		C0AD6F40CCEE62A9D0891B69 /* WebMResourceClient.h in Headers */ = {isa = PBXBuildFile; fileRef = 5AB19B9728650168004B5DE2 /* WebMResourceClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		5A7CBA0C28B01A1B000A23D9 /* MediaPlayerPrivateWebM.h in Headers */ = {isa = PBXBuildFile; fileRef = 5AEBAD8B283583AE0069741F /* MediaPlayerPrivateWebM.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5B2D767227B1460800F9BA3C /* ScrollAlignment.h in Headers */ = {isa = PBXBuildFile; fileRef = 5B2D767027B1460800F9BA3C /* ScrollAlignment.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5B30695E18B3D3450099D5E8 /* WebGLDrawBuffers.h in Headers */ = {isa = PBXBuildFile; fileRef = 5B30695B18B3D3450099D5E8 /* WebGLDrawBuffers.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5B416B5E29C4F1F4002ECA1B /* FontSizeAdjust.h in Headers */ = {isa = PBXBuildFile; fileRef = 5B416B5D29C4F1F3002ECA1B /* FontSizeAdjust.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -46458,6 +46461,7 @@
 				CD1F9B162702360F00617EB6 /* AudioTrackPrivateClient.h in Headers */,
 				CD54A763180F9F7000B076C9 /* AudioTrackPrivateMediaSourceAVFObjC.h in Headers */,
 				07D6A4F81BF2307D00174146 /* AudioTrackPrivateMediaStream.h in Headers */,
+				9E4C076E1CEDBAE0855628EC /* AudioTrackPrivateWebM.h in Headers */,
 				FD31608B12B026F700C1A359 /* AudioUtilities.h in Headers */,
 				7BC9642F291E827200377DF1 /* AudioUtilitiesCocoa.h in Headers */,
 				5128B7202E4B221B00975E0A /* AudioVideoRenderer.h in Headers */,
@@ -52369,6 +52373,7 @@
 				CD1F9B14270235F700617EB6 /* VideoTrackPrivateClient.h in Headers */,
 				CD8B5A43180D149A008B8E65 /* VideoTrackPrivateMediaSourceAVFObjC.h in Headers */,
 				070E81D11BF27656001FDA48 /* VideoTrackPrivateMediaStream.h in Headers */,
+				503CC2BA32009142BC2E4697 /* VideoTrackPrivateWebM.h in Headers */,
 				AA0CE5D02E6F00A100C0FFEE /* ViewCoordinateSpaceRect.h in Headers */,
 				CEF418CF1179678C009D112C /* ViewportArguments.h in Headers */,
 				26F9A83918A046AC00AEB88A /* ViewportConfiguration.h in Headers */,
@@ -52622,6 +52627,7 @@
 				4644F7F7272A1C1B0055599E /* WebLockMode.h in Headers */,
 				464CAF09274331A7003B9E41 /* WebLockRegistry.h in Headers */,
 				07F5CFF52582A51D00662EF5 /* WebMAudioUtilitiesCocoa.h in Headers */,
+				C0AD6F40CCEE62A9D0891B69 /* WebMResourceClient.h in Headers */,
 				A1E4C7012F60A11000B3D4E1 /* WebMediaDevicePlatformRoute.h in Headers */,
 				0709D78F1AE55554004E42F8 /* WebMediaSessionManager.h in Headers */,
 				0709D7951AE55A29004E42F8 /* WebMediaSessionManagerClient.h in Headers */,

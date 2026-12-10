@@ -1168,6 +1168,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/MediaPlaybackTargetWirelessPlayback.h
     platform/graphics/MediaSourceTypeSupportedCache.h
     platform/graphics/Model.h
+    platform/graphics/WebMResourceClient.h
 
     platform/graphics/angle/ANGLEUtilities.h
 
@@ -1248,6 +1249,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/cg/UTIRegistry.h
 
     platform/graphics/cocoa/AV1UtilitiesCocoa.h
+    platform/graphics/cocoa/AudioTrackPrivateWebM.h
     platform/graphics/cocoa/CMUtilities.h
     platform/graphics/cocoa/CVPixelBufferUtilities.h
     platform/graphics/cocoa/ColorCocoa.h
@@ -1267,6 +1269,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/cocoa/ISOBMFFPreParser.h
     platform/graphics/cocoa/ISOBMFFTrackInfoParser.h
     platform/graphics/cocoa/MediaPlayerEnumsCocoa.h
+    platform/graphics/cocoa/MediaPlayerPrivateWebM.h
     platform/graphics/cocoa/MeshGradientRendererMetal.h
     platform/graphics/cocoa/NativeImageCocoa.h
     platform/graphics/cocoa/NullPlaybackSessionInterface.h
@@ -1281,6 +1284,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/cocoa/TextTrackRepresentationCocoa.h
     platform/graphics/cocoa/VP9UtilitiesCocoa.h
     platform/graphics/cocoa/VideoTargetFactory.h
+    platform/graphics/cocoa/VideoTrackPrivateWebM.h
     platform/graphics/cocoa/WebActionDisablingCALayerDelegate.h
     platform/graphics/cocoa/WebCoreCALayerExtras.h
     platform/graphics/cocoa/WebCoreDecompressionSession.h

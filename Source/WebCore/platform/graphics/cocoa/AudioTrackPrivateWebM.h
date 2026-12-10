@@ -27,7 +27,7 @@
 
 #if ENABLE(MEDIA_SOURCE)
 
-#include "AudioTrackPrivate.h"
+#include <WebCore/AudioTrackPrivate.h>
 #include <webm/dom_types.h>
 #include <wtf/TZoneMalloc.h>
 
