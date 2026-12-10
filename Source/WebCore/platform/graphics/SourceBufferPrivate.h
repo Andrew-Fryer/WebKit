@@ -86,19 +86,19 @@ public:
 
     virtual constexpr MediaPlatformType platformType() const = 0;
 
-    void setActive(bool);
+    WEBCORE_EXPORT void setActive(bool);
 
-    Ref<MediaPromise> append(Ref<SharedBuffer>&&);
+    WEBCORE_EXPORT Ref<MediaPromise> append(Ref<SharedBuffer>&&);
 
-    NODELETE void abort();
+    NODELETE WEBCORE_EXPORT void abort();
     // Overrides must call the base class.
     virtual void resetParserState();
     virtual void removedFromMediaSource();
 
     virtual bool canSwitchToType(const ContentType&) { return false; }
 
-    void setMediaSourceEnded(bool);
-    void setMode(SourceBufferAppendMode);
+    WEBCORE_EXPORT void setMediaSourceEnded(bool);
+    WEBCORE_EXPORT void setMode(SourceBufferAppendMode);
     void reenqueueMediaIfNeeded(const MediaTime& currentMediaTime);
     void addTrackBuffer(TrackID, RefPtr<MediaDescription>&&);
     void resetTrackBuffers();
@@ -107,18 +107,18 @@ public:
     void setGroupStartTimestamp(MediaTime);
     void setGroupStartTimestampToEndTimestamp();
     void setShouldGenerateTimestamps(bool);
-    Ref<MediaPromise> removeCodedFrames(const MediaTime& start, const MediaTime& end, const MediaTime& currentMediaTime);
-    bool evictCodedFrames(uint64_t newDataSize, MediaTime currentTime);
+    WEBCORE_EXPORT Ref<MediaPromise> removeCodedFrames(const MediaTime& start, const MediaTime& end, const MediaTime& currentMediaTime);
+    WEBCORE_EXPORT bool evictCodedFrames(uint64_t newDataSize, MediaTime currentTime);
     void asyncEvictCodedFrames(uint64_t newDataSize, const MediaTime& currentTime);
     WEBCORE_EXPORT virtual size_t platformEvictionThreshold() const;
     NODELETE WEBCORE_EXPORT uint64_t contentSize() const;
     void resetTimestampOffsetInTrackBuffers();
     virtual void startChangingType();
-    NODELETE void setTimestampOffset(const MediaTime&);
+    NODELETE WEBCORE_EXPORT void setTimestampOffset(const MediaTime&);
     NODELETE WEBCORE_EXPORT MediaTime timestampOffset() const;
-    NODELETE void setAppendWindowStart(const MediaTime&);
-    NODELETE void setAppendWindowEnd(const MediaTime&);
-    NODELETE std::pair<MediaTime, MediaTime> appendWindow() const;
+    NODELETE WEBCORE_EXPORT void setAppendWindowStart(const MediaTime&);
+    NODELETE WEBCORE_EXPORT void setAppendWindowEnd(const MediaTime&);
+    NODELETE WEBCORE_EXPORT std::pair<MediaTime, MediaTime> appendWindow() const;
 
     WEBCORE_EXPORT MediaTime computeSeekTime(const SeekTarget&);
     void reenqueueMediaForTime(MediaTime);
@@ -126,7 +126,7 @@ public:
 
     NODELETE WEBCORE_EXPORT void setClient(SourceBufferPrivateClient&);
 
-    NODELETE void setMediaSourceDuration(const MediaTime&);
+    NODELETE WEBCORE_EXPORT void setMediaSourceDuration(const MediaTime&);
 
     NODELETE WEBCORE_EXPORT bool isBufferFullFor(uint64_t requiredSize) const;
     NODELETE WEBCORE_EXPORT bool canAppend(uint64_t requiredSize) const;

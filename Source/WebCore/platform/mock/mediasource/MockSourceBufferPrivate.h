@@ -39,7 +39,7 @@ class MockSampleBox;
 class TimeRanges;
 class VideoTrackPrivate;
 
-class MockSourceBufferPrivate final : public SourceBufferPrivate {
+class WEBCORE_EXPORT MockSourceBufferPrivate final : public SourceBufferPrivate {
 public:
     NODELETE static Ref<MockSourceBufferPrivate> create(MockMediaSourcePrivate&);
     virtual ~MockSourceBufferPrivate();

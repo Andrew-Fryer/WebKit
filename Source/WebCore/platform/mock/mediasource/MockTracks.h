@@ -35,7 +35,7 @@
 
 namespace WebCore {
 
-class MockAudioTrackPrivate : public AudioTrackPrivate {
+class WEBCORE_EXPORT MockAudioTrackPrivate : public AudioTrackPrivate {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(MockAudioTrackPrivate);
 public:
     static Ref<MockAudioTrackPrivate> create(const MockTrackBox& box) { return adoptRef(*new MockAudioTrackPrivate(box)); }
@@ -53,7 +53,7 @@ protected:
     TrackID m_id;
 };
 
-class MockTextTrackPrivate : public InbandTextTrackPrivate {
+class WEBCORE_EXPORT MockTextTrackPrivate : public InbandTextTrackPrivate {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(MockTextTrackPrivate);
 public:
     static Ref<MockTextTrackPrivate> create(const MockTrackBox& box) { return adoptRef(*new MockTextTrackPrivate(box)); }
@@ -73,7 +73,7 @@ protected:
 };
 
 
-class MockVideoTrackPrivate : public VideoTrackPrivate {
+class WEBCORE_EXPORT MockVideoTrackPrivate : public VideoTrackPrivate {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(MockVideoTrackPrivate);
 public:
     static Ref<MockVideoTrackPrivate> create(const MockTrackBox& box) { return adoptRef(*new MockVideoTrackPrivate(box)); }

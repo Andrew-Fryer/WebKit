@@ -36,7 +36,7 @@ namespace WebCore {
 class MockMediaPlayerMediaSource;
 class MockSourceBufferPrivate;
 
-class MockMediaSourcePrivate final
+class WEBCORE_EXPORT MockMediaSourcePrivate final
     : public MediaSourcePrivate
 #if !RELEASE_LOG_DISABLED
     , private LoggerHelper

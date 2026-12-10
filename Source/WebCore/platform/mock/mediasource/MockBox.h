@@ -43,7 +43,7 @@ namespace WebCore {
 // 4 bytes : 4CC : identifier
 // 4 bytes : unsigned : length
 // 
-class MockBox {
+class WEBCORE_EXPORT MockBox {
 public:
     static String peekType(JSC::ArrayBuffer*);
     static size_t peekLength(JSC::ArrayBuffer*);
@@ -67,7 +67,7 @@ protected:
 // 4 bytes : 4CC : codec
 // 1 byte  : unsigned : kind
 // 
-class MockTrackBox final : public MockBox {
+class WEBCORE_EXPORT MockTrackBox final : public MockBox {
 public:
     static const String& type();
     MockTrackBox(JSC::ArrayBuffer*);
@@ -94,7 +94,7 @@ private:
 // 4 bytes : signed : duration time scale
 // N bytes : MockTrackBoxes : tracks
 //
-class MockInitializationBox final : public MockBox {
+class WEBCORE_EXPORT MockInitializationBox final : public MockBox {
 public:
     static const String& type();
     MockInitializationBox(JSC::ArrayBuffer*);
@@ -119,7 +119,7 @@ private:
 // 1 byte  : unsigned : flags
 // 1 byte  : unsigned : generation
 //
-class MockSampleBox final : public MockBox {
+class WEBCORE_EXPORT MockSampleBox final : public MockBox {
 public:
     static const String& type();
     MockSampleBox(JSC::ArrayBuffer*);
