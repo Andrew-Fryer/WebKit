@@ -6885,7 +6885,7 @@
 		CDA00F532998D0C800A6829A /* JSNodeCustomInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = CDA00F522998D0C800A6829A /* JSNodeCustomInlines.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDA00F552998D4AB00A6829A /* WebCoreOpaqueRootInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = CDA00F542998D4AB00A6829A /* WebCoreOpaqueRootInlines.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDA079172F7C6F2000A6CD99 /* PitchShiftAudioUnit.h in Headers */ = {isa = PBXBuildFile; fileRef = CDFCFC582F7C54CB003C3B03 /* PitchShiftAudioUnit.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		CDA1ED16294138640047D69A /* SourceBufferParserAVFObjC.h in Headers */ = {isa = PBXBuildFile; fileRef = CDF994FA24C12A6A002EA062 /* SourceBufferParserAVFObjC.h */; };
+		CDA1ED16294138640047D69A /* SourceBufferParserAVFObjC.h in Headers */ = {isa = PBXBuildFile; fileRef = CDF994FA24C12A6A002EA062 /* SourceBufferParserAVFObjC.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDA29A0B1CBD9A7400901CCF /* PlaybackSessionModel.h in Headers */ = {isa = PBXBuildFile; fileRef = CDA29A0A1CBD9A7400901CCF /* PlaybackSessionModel.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDA29A0F1CBD9CFE00901CCF /* PlaybackSessionModelMediaElement.h in Headers */ = {isa = PBXBuildFile; fileRef = CDA29A0D1CBD9CFE00901CCF /* PlaybackSessionModelMediaElement.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		CDA29A161CBDA56C00901CCF /* PlaybackSessionInterfaceMac.mm in Sources */ = {isa = PBXBuildFile; fileRef = CDA29A141CBDA56C00901CCF /* PlaybackSessionInterfaceMac.mm */; };

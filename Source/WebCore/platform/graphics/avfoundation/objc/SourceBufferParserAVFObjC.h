@@ -27,10 +27,10 @@
 
 #if ENABLE(MEDIA_SOURCE)
 
-#include "ISOBMFFTrackInfoParser.h"
-#include "Logging.h"
-#include "MediaSourceConfiguration.h"
-#include "SourceBufferParser.h"
+#include <WebCore/ISOBMFFTrackInfoParser.h>
+#include <WebCore/Logging.h>
+#include <WebCore/MediaSourceConfiguration.h>
+#include <WebCore/SourceBufferParser.h>
 #include <wtf/Box.h>
 #include <wtf/HashMap.h>
 #include <wtf/LoggerHelper.h>
