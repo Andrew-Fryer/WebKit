@@ -86,6 +86,36 @@ public:
 
     static void registerMediaEngine(MediaEngineRegistrar);
 
+    // Accessors for the std::atomic members below. Swift cannot import a std::atomic<T> member (the type has a deleted
+    // copy constructor and is not imported as a usable value), so Swift reaches each through one getter and one setter,
+    // with the atomic's default (sequentially consistent) ordering, as the operators the C++ uses have.
+    MediaPlayer::Preload preloadAtomic() const { return m_preload.load(); }
+    void setPreloadAtomic(MediaPlayer::Preload value) { m_preload.store(value); }
+    MediaPlayer::NetworkState networkStateAtomic() const { return m_networkState.load(); }
+    void setNetworkStateAtomic(MediaPlayer::NetworkState value) { m_networkState.store(value); }
+    MediaPlayer::ReadyState readyStateAtomic() const { return m_readyState.load(); }
+    void setReadyStateAtomic(MediaPlayer::ReadyState value) { m_readyState.store(value); }
+#if PLATFORM(IOS_FAMILY)
+    bool applicationIsActiveAtomic() const { return m_applicationIsActive.load(); }
+    void setApplicationIsActiveAtomic(bool value) { m_applicationIsActive.store(value); }
+#endif
+    bool hasAudioAtomic() const { return m_hasAudio.load(); }
+    void setHasAudioAtomic(bool value) { m_hasAudio.store(value); }
+    bool hasVideoAtomic() const { return m_hasVideo.load(); }
+    void setHasVideoAtomic(bool value) { m_hasVideo.store(value); }
+    bool videoFrameHasAlphaAtomic() const { return m_videoFrameHasAlpha.load(); }
+    void setVideoFrameHasAlphaAtomic(bool value) { m_videoFrameHasAlpha.store(value); }
+    bool loadingProgressedAtomic() const { return m_loadingProgressed.load(); }
+    void setLoadingProgressedAtomic(bool value) const { m_loadingProgressed.store(value); }
+    bool erroredAtomic() const { return m_errored.load(); }
+    void setErroredAtomic(bool value) { m_errored.store(value); }
+    bool processingInitializationSegmentAtomic() const { return m_processingInitializationSegment.load(); }
+    void setProcessingInitializationSegmentAtomic(bool value) { m_processingInitializationSegment.store(value); }
+    bool hasPendingSeekAtomic() const { return m_hasPendingSeek.load(); }
+    void setHasPendingSeekAtomic(bool value) { m_hasPendingSeek.store(value); }
+    bool seekingAtomic() const { return m_seeking.load(); }
+    void setSeekingAtomic(bool value) { m_seeking.store(value); }
+
     WTF_ABSTRACT_THREAD_SAFE_REF_COUNTED_AND_CAN_MAKE_WEAK_PTR_IMPL;
 
 private:
