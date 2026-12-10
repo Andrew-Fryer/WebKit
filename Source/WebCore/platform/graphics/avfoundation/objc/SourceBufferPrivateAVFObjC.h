@@ -32,6 +32,7 @@
 #include <WebCore/ProcessIdentity.h>
 #include <WebCore/SourceBufferParser.h>
 #include <WebCore/SourceBufferPrivate.h>
+#include <WebCore/TrackBuffer.h>
 #include <dispatch/group.h>
 #include <wtf/Box.h>
 #include <wtf/Deque.h>

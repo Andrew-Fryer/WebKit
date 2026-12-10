@@ -33,6 +33,7 @@
 #include <WebCore/MediaPlayerPrivate.h>
 #include <WebCore/PlatformLayer.h>
 #include <WebCore/TimeRanges.h>
+#include <WebCore/TrackBuffer.h>
 #include <WebCore/VideoFrameMetadata.h>
 #include <WebCore/SourceBufferParserWebM.h>
 #include <WebCore/WebMResourceClient.h>
@@ -67,7 +68,6 @@ class ResourceError;
 class SecurityOrigin;
 class SharedBuffer;
 class TextTrackRepresentation;
-class TrackBuffer;
 class VideoFrame;
 class VideoFrameCV;
 class VideoTrackPrivateWebM;
