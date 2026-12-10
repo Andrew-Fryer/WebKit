@@ -3914,7 +3914,7 @@ void MediaPlayerPrivateGStreamer::acceleratedRenderingStateChanged()
     m_canRenderingBeAccelerated = player && player->acceleratedCompositingEnabled();
 }
 
-bool MediaPlayerPrivateGStreamer::performTaskAtTime(Function<void(const MediaTime&)>&& task, const MediaTime& time)
+bool MediaPlayerPrivateGStreamer::performTaskAtTime(Function<void(const MediaTime&)>&& task, MediaTime time)
 {
     ASSERT(isMainThread());
 
@@ -4403,12 +4403,12 @@ void MediaPlayerPrivateGStreamer::managePlayerSuspend()
     }
 }
 
-void MediaPlayerPrivateGStreamer::setPresentationSize(const IntSize& size)
+void MediaPlayerPrivateGStreamer::setPresentationSize(IntSize size)
 {
     m_size = size;
 }
 
-void MediaPlayerPrivateGStreamer::paint(GraphicsContext& context, const FloatRect& rect)
+void MediaPlayerPrivateGStreamer::paint(GraphicsContext& context, FloatRect rect)
 {
     if (context.paintingDisabled())
         return;

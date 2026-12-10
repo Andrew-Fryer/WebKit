@@ -97,8 +97,8 @@ private:
     MediaTime maxTimeSeekable() const override;
     const PlatformTimeRanges& buffered() const override;
     bool didLoadingProgress() const override;
-    void setPresentationSize(const IntSize&) override;
-    void paint(GraphicsContext&, const FloatRect&) override;
+    void setPresentationSize(IntSize) override;
+    void paint(GraphicsContext&, FloatRect) override;
     MediaTime duration() const override;
     std::optional<VideoPlaybackQualityMetrics> videoPlaybackQualityMetrics() override;
     ColorSpace colorSpace() override;

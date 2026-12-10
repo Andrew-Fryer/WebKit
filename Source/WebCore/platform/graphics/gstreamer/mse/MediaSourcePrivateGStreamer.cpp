@@ -184,7 +184,7 @@ RefPtr<MediaPlayerPrivateGStreamerMSE> MediaSourcePrivateGStreamer::platformPlay
     return m_playerPrivate.get();
 }
 
-void MediaSourcePrivateGStreamer::durationChanged(const MediaTime& duration)
+void MediaSourcePrivateGStreamer::durationChanged(MediaTime duration)
 {
     ASSERT(isMainThread());
 

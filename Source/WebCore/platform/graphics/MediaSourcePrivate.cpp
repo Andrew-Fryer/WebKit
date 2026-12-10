@@ -38,7 +38,7 @@
 
 namespace WebCore {
 
-bool MediaSourcePrivate::hasFutureTime(const MediaTime& currentTime) const
+bool MediaSourcePrivate::hasFutureTime(MediaTime currentTime) const
 {
     return hasFutureTime(currentTime, futureDataThreshold());
 }
@@ -51,7 +51,7 @@ bool MediaSourcePrivate::hasFutureTime() const
     return hasFutureTime(currentTime(), threshold);
 }
 
-bool MediaSourcePrivate::hasFutureTime(const MediaTime& currentTime, const MediaTime& threshold) const
+bool MediaSourcePrivate::hasFutureTime(MediaTime currentTime, MediaTime threshold) const
 {
     if (currentTime >= duration())
         return false;
@@ -79,7 +79,7 @@ bool MediaSourcePrivate::hasFutureTime(const MediaTime& currentTime, const Media
     return localEnd - currentTime > threshold;
 }
 
-bool MediaSourcePrivate::hasBufferedTime(const MediaTime& time) const
+bool MediaSourcePrivate::hasBufferedTime(MediaTime time) const
 {
     if (m_readyState.load() == MediaSourceReadyState::Closed)
         return false;
@@ -349,7 +349,7 @@ void MediaSourcePrivate::updateTracksType()
     }
 }
 
-void MediaSourcePrivate::durationChanged(const MediaTime& duration)
+void MediaSourcePrivate::durationChanged(MediaTime duration)
 {
     {
         Locker locker { m_lock };
@@ -659,12 +659,12 @@ void MediaSourcePrivate::shutdown()
 {
 }
 
-MediaTime MediaSourcePrivate::nextStallTime(const MediaTime& currentTime) const
+MediaTime MediaSourcePrivate::nextStallTime(MediaTime currentTime) const
 {
     return nextStallTime(currentTime, buffered());
 }
 
-MediaTime MediaSourcePrivate::nextStallTime(const MediaTime& currentTime, const PlatformTimeRanges& ranges) const
+MediaTime MediaSourcePrivate::nextStallTime(MediaTime currentTime, const PlatformTimeRanges& ranges) const
 {
     auto stallAtTime = duration();
     size_t index = ranges.find(currentTime);
@@ -690,7 +690,7 @@ MediaTime MediaSourcePrivate::nextStallTime(const MediaTime& currentTime, const 
     return stallAtTime;
 }
 
-MediaTime MediaSourcePrivate::gapToleranceAtTime(const MediaTime& time, std::optional<TrackID> excluded) const
+MediaTime MediaSourcePrivate::gapToleranceAtTime(MediaTime time, std::optional<TrackID> excluded) const
 {
     // Start-of-stream allowance: gap is before the first buffered range and
     // close to presentation start time.
@@ -720,7 +720,7 @@ MediaTime MediaSourcePrivate::gapToleranceAtTime(const MediaTime& time, std::opt
 
 
 
-bool MediaSourcePrivate::isWithinStartGapAllowance(const MediaTime& time) const
+bool MediaSourcePrivate::isWithinStartGapAllowance(MediaTime time) const
 {
     // MSE 2 §presentation-start-time:
     // "For the purposes of determining if HTMLMediaElement's buffered contains

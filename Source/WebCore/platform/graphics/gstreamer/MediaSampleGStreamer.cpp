@@ -140,7 +140,7 @@ void MediaSampleGStreamer::updateSampleTimestamps([[maybe_unused]] const String&
     gst_sample_set_buffer(m_sample.get(), writableBuffer.get());
 }
 
-void MediaSampleGStreamer::setTimestamps(const MediaTime& presentationTime, const MediaTime& decodeTime)
+void MediaSampleGStreamer::setTimestamps(MediaTime presentationTime, MediaTime decodeTime)
 {
     m_pts = presentationTime;
     m_dts = decodeTime;
@@ -151,7 +151,7 @@ void MediaSampleGStreamer::setTimestamps(const MediaTime& presentationTime, cons
     updateSampleTimestamps("Setting timestamps"_s);
 }
 
-void MediaSampleGStreamer::offsetTimestampsBy(const MediaTime& timestampOffset)
+void MediaSampleGStreamer::offsetTimestampsBy(MediaTime timestampOffset)
 {
     if (!timestampOffset)
         return;
@@ -197,7 +197,7 @@ Ref<MediaSample> MediaSampleGStreamer::createNonDisplayingCopy() const
     return adoptRef(*new MediaSampleGStreamer(WTF::move(sample), m_presentationSize, m_trackId));
 }
 
-Ref<MediaSample> MediaSampleGStreamer::createCopyWithAdjustedStartTime(const MediaTime& offset) const
+Ref<MediaSample> MediaSampleGStreamer::createCopyWithAdjustedStartTime(MediaTime offset) const
 {
     MediaTime clampedOffset = std::max(MediaTime::zeroTime(), std::min(offset, m_duration));
 

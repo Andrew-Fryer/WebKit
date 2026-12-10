@@ -492,7 +492,7 @@ bool MediaPlayerPrivateMediaSourceAVFObjC::timeIsProgressing() const
     return m_renderer->timeIsProgressing();
 }
 
-MediaTime MediaPlayerPrivateMediaSourceAVFObjC::clampTimeToSensicalValue(const MediaTime& time) const
+MediaTime MediaPlayerPrivateMediaSourceAVFObjC::clampTimeToSensicalValue(MediaTime time) const
 {
     assertIsMainThread();
     if (m_lastSeekTime.isFinite() && time < m_lastSeekTime)
@@ -533,14 +533,14 @@ void MediaPlayerPrivateMediaSourceAVFObjC::stall()
     });
 }
 
-bool MediaPlayerPrivateMediaSourceAVFObjC::playAtHostTime(const MonotonicTime& time)
+bool MediaPlayerPrivateMediaSourceAVFObjC::playAtHostTime(MonotonicTime time)
 {
     ALWAYS_LOG(LOGIDENTIFIER);
     playInternal(time);
     return true;
 }
 
-bool MediaPlayerPrivateMediaSourceAVFObjC::pauseAtHostTime(const MonotonicTime& time)
+bool MediaPlayerPrivateMediaSourceAVFObjC::pauseAtHostTime(MonotonicTime time)
 {
     ALWAYS_LOG(LOGIDENTIFIER);
     pauseInternal(time);
@@ -923,12 +923,12 @@ Ref<MediaPlayer::BitmapImagePromise> MediaPlayerPrivateMediaSourceAVFObjC::bitma
     return m_renderer->currentBitmapImage();
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::paint(GraphicsContext& context, const FloatRect& rect)
+void MediaPlayerPrivateMediaSourceAVFObjC::paint(GraphicsContext& context, FloatRect rect)
 {
     paintCurrentFrameInContext(context, rect);
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::paintCurrentFrameInContext(GraphicsContext& context, const FloatRect& outputRect)
+void MediaPlayerPrivateMediaSourceAVFObjC::paintCurrentFrameInContext(GraphicsContext& context, FloatRect outputRect)
 {
     m_renderer->paintCurrentVideoFrameInContext(context, outputRect);
 }
@@ -960,7 +960,7 @@ bool MediaPlayerPrivateMediaSourceAVFObjC::supportsAcceleratedRendering() const
     return true;
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::setPresentationSize(const IntSize& newSize)
+void MediaPlayerPrivateMediaSourceAVFObjC::setPresentationSize(IntSize newSize)
 {
     m_renderer->setPresentationSize(newSize);
 }
@@ -1109,7 +1109,7 @@ void MediaPlayerPrivateMediaSourceAVFObjC::notifyEndOfMediaIfNeeded()
     timeChanged();
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::setNaturalSize(const FloatSize& size)
+void MediaPlayerPrivateMediaSourceAVFObjC::setNaturalSize(FloatSize size)
 {
     assertIsMainThread();
     if (size == m_naturalSize)
@@ -1322,7 +1322,7 @@ void MediaPlayerPrivateMediaSourceAVFObjC::setVideoFullscreenLayer(PlatformLayer
     m_renderer->setVideoFullscreenLayer(videoFullscreenLayer, WTF::move(completionHandler));
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::setVideoFullscreenFrame(const FloatRect& frame)
+void MediaPlayerPrivateMediaSourceAVFObjC::setVideoFullscreenFrame(FloatRect frame)
 {
     m_renderer->setVideoFullscreenFrame(frame);
 }
@@ -1371,7 +1371,7 @@ bool MediaPlayerPrivateMediaSourceAVFObjC::isCurrentPlaybackTargetWireless() con
 }
 #endif
 
-bool MediaPlayerPrivateMediaSourceAVFObjC::performTaskAtTime(WTF::Function<void(const MediaTime&)>&& task, const MediaTime& time)
+bool MediaPlayerPrivateMediaSourceAVFObjC::performTaskAtTime(WTF::Function<void(const MediaTime&)>&& task, MediaTime time)
 {
     m_renderer->performTaskAtTime(time, [task = WTF::move(task)](const MediaTime& time) mutable {
         ensureOnMainThread([time, task = WTF::move(task)] {
@@ -1462,7 +1462,7 @@ void MediaPlayerPrivateMediaSourceAVFObjC::setPlatformDynamicRangeLimit(Platform
     m_renderer->setPlatformDynamicRangeLimit(platformDynamicRangeLimit);
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::playerContentBoxRectChanged(const LayoutRect& newRect)
+void MediaPlayerPrivateMediaSourceAVFObjC::playerContentBoxRectChanged(LayoutRect newRect)
 {
     m_renderer->contentBoxRectChanged(newRect);
 }
@@ -1578,7 +1578,7 @@ Ref<MediaPlayer::HostingContextPromise> MediaPlayerPrivateMediaSourceAVFObjC::re
     return m_renderer->requestHostingContext();
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::setVideoLayerSizeFenced(const WebCore::FloatSize& size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
+void MediaPlayerPrivateMediaSourceAVFObjC::setVideoLayerSizeFenced(WebCore::FloatSize size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
 {
     m_renderer->setVideoLayerSizeFenced(size, WTF::move(sendRightAnnotated));
 }

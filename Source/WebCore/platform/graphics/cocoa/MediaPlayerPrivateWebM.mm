@@ -502,7 +502,7 @@ bool MediaPlayerPrivateWebM::paused() const
     return m_renderer->paused();
 }
 
-bool MediaPlayerPrivateWebM::playAtHostTime(const MonotonicTime& hostTime)
+bool MediaPlayerPrivateWebM::playAtHostTime(MonotonicTime hostTime)
 {
     assertIsMainThread();
     ALWAYS_LOG(LOGIDENTIFIER);
@@ -510,7 +510,7 @@ bool MediaPlayerPrivateWebM::playAtHostTime(const MonotonicTime& hostTime)
     return true;
 }
 
-bool MediaPlayerPrivateWebM::pauseAtHostTime(const MonotonicTime& hostTime)
+bool MediaPlayerPrivateWebM::pauseAtHostTime(MonotonicTime hostTime)
 {
     assertIsMainThread();
     ALWAYS_LOG(LOGIDENTIFIER);
@@ -539,7 +539,7 @@ void MediaPlayerPrivateWebM::playInternal(std::optional<MonotonicTime> hostTime)
     });
 }
 
-bool MediaPlayerPrivateWebM::performTaskAtTime(Function<void(const MediaTime&)>&& task, const MediaTime& time)
+bool MediaPlayerPrivateWebM::performTaskAtTime(Function<void(const MediaTime&)>&& task, MediaTime time)
 {
     assertIsMainThread();
     ALWAYS_LOG(LOGIDENTIFIER, time);
@@ -916,13 +916,13 @@ bool MediaPlayerPrivateWebM::updateLastImage()
     return !!m_lastImage;
 }
 
-void MediaPlayerPrivateWebM::paint(GraphicsContext& context, const FloatRect& rect)
+void MediaPlayerPrivateWebM::paint(GraphicsContext& context, FloatRect rect)
 {
     assertIsMainThread();
     paintCurrentFrameInContext(context, rect);
 }
 
-void MediaPlayerPrivateWebM::paintCurrentFrameInContext(GraphicsContext& context, const FloatRect& outputRect)
+void MediaPlayerPrivateWebM::paintCurrentFrameInContext(GraphicsContext& context, FloatRect outputRect)
 {
     assertIsMainThread();
     m_renderer->paintCurrentVideoFrameInContext(context, outputRect);
@@ -1134,7 +1134,7 @@ void MediaPlayerPrivateWebM::setPreservesPitch(bool preservesPitch)
         m_renderer->setPreservesPitchAndCorrectionAlgorithm(preservesPitch, player->pitchCorrectionAlgorithm());
 }
 
-void MediaPlayerPrivateWebM::setPresentationSize(const IntSize& newSize)
+void MediaPlayerPrivateWebM::setPresentationSize(IntSize newSize)
 {
     assertIsMainThread();
     m_renderer->setPresentationSize(newSize);
@@ -1159,7 +1159,7 @@ void MediaPlayerPrivateWebM::setVideoFullscreenLayer(PlatformLayer *videoFullscr
     m_renderer->setVideoFullscreenLayer(videoFullscreenLayer, WTF::move(completionHandler));
 }
 
-void MediaPlayerPrivateWebM::setVideoFullscreenFrame(const FloatRect& frame)
+void MediaPlayerPrivateWebM::setVideoFullscreenFrame(FloatRect frame)
 {
     assertIsMainThread();
     m_renderer->setVideoFullscreenFrame(frame);
@@ -1291,7 +1291,7 @@ void MediaPlayerPrivateWebM::reenqueSamples(TrackID trackId, NeedsFlush needsFlu
     reenqueueMediaForTime(trackBuffer, trackId, currentTime(), needsFlush);
 }
 
-void MediaPlayerPrivateWebM::reenqueueMediaForTime(const MediaTime& time)
+void MediaPlayerPrivateWebM::reenqueueMediaForTime(MediaTime time)
 {
     assertIsCurrent(runningQueue());
     for (auto& trackBufferPair : m_trackBufferMap) {
@@ -1301,7 +1301,7 @@ void MediaPlayerPrivateWebM::reenqueueMediaForTime(const MediaTime& time)
     }
 }
 
-void MediaPlayerPrivateWebM::reenqueueMediaForTime(TrackBuffer& trackBuffer, TrackID trackId, const MediaTime& time, NeedsFlush needsFlush)
+void MediaPlayerPrivateWebM::reenqueueMediaForTime(TrackBuffer& trackBuffer, TrackID trackId, MediaTime time, NeedsFlush needsFlush)
 {
     assertIsCurrent(runningQueue());
 
@@ -1735,7 +1735,7 @@ void MediaPlayerPrivateWebM::stopVideoFrameMetadataGathering()
     m_renderer->notifyWhenHasAvailableVideoFrame(nullptr);
 }
 
-void MediaPlayerPrivateWebM::checkNewVideoFrameMetadata(const MediaTime& presentationTime, double displayTime)
+void MediaPlayerPrivateWebM::checkNewVideoFrameMetadata(MediaTime presentationTime, double displayTime)
 {
     assertIsMainThread();
     RefPtr player = m_player.get();
@@ -1849,7 +1849,7 @@ void MediaPlayerPrivateWebM::setPlatformDynamicRangeLimit(PlatformDynamicRangeLi
     m_renderer->setPlatformDynamicRangeLimit(platformDynamicRangeLimit);
 }
 
-void MediaPlayerPrivateWebM::playerContentBoxRectChanged(const LayoutRect& newRect)
+void MediaPlayerPrivateWebM::playerContentBoxRectChanged(LayoutRect newRect)
 {
     assertIsMainThread();
     m_renderer->contentBoxRectChanged(newRect);
@@ -1994,7 +1994,7 @@ Ref<MediaPlayer::HostingContextPromise> MediaPlayerPrivateWebM::requestHostingCo
     return m_renderer->requestHostingContext();
 }
 
-void MediaPlayerPrivateWebM::setVideoLayerSizeFenced(const WebCore::FloatSize& size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
+void MediaPlayerPrivateWebM::setVideoLayerSizeFenced(WebCore::FloatSize size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
 {
     assertIsMainThread();
     m_renderer->setVideoLayerSizeFenced(size, WTF::move(sendRightAnnotated));

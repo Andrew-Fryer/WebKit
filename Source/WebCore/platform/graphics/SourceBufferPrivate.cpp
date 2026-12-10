@@ -312,7 +312,7 @@ MediaTime SourceBufferPrivate::computeSeekTime(const SeekTarget& target)
     return seekTime;
 }
 
-void SourceBufferPrivate::reenqueueMediaForTime(const MediaTime& time)
+void SourceBufferPrivate::reenqueueMediaForTime(MediaTime time)
 {
     assertIsCurrent(m_dispatcher.get());
 
@@ -700,7 +700,7 @@ void SourceBufferPrivate::asyncEvictCodedFrames(uint64_t newDataSize, const Medi
     });
 }
 
-bool SourceBufferPrivate::evictCodedFrames(uint64_t newDataSize, const MediaTime& currentTime)
+bool SourceBufferPrivate::evictCodedFrames(uint64_t newDataSize, MediaTime currentTime)
 {
     // 3.5.13 Coded Frame Eviction Algorithm
     // http://www.w3.org/TR/media-source/#sourcebuffer-coded-frame-eviction
@@ -727,7 +727,7 @@ bool SourceBufferPrivate::evictCodedFrames(uint64_t newDataSize, const MediaTime
     return returnValue;
 }
 
-bool SourceBufferPrivate::evictCodedFramesInternal(uint64_t newDataSize, const MediaTime& currentTime)
+bool SourceBufferPrivate::evictCodedFramesInternal(uint64_t newDataSize, MediaTime currentTime)
 {
     // If the algorithm here is modified, computeEvictionData() must be updated accordingly.
 
@@ -871,7 +871,7 @@ void SourceBufferPrivate::setAllTrackBuffersNeedRandomAccess()
     });
 }
 
-void SourceBufferPrivate::setGroupStartTimestamp(const MediaTime& mediaTime)
+void SourceBufferPrivate::setGroupStartTimestamp(MediaTime mediaTime)
 {
     // Called on SourceBuffer's thread.
     ASSERT(isOnCreationThread());

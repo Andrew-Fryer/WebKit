@@ -221,11 +221,11 @@ bool MockMediaPlayerMediaSource::didLoadingProgress() const
     return false;
 }
 
-void MockMediaPlayerMediaSource::setPresentationSize(const IntSize&)
+void MockMediaPlayerMediaSource::setPresentationSize(IntSize)
 {
 }
 
-void MockMediaPlayerMediaSource::paint(GraphicsContext&, const FloatRect&)
+void MockMediaPlayerMediaSource::paint(GraphicsContext&, FloatRect)
 {
 }
 

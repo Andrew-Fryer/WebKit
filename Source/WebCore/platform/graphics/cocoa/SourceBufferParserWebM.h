@@ -63,7 +63,7 @@ class WebMParser
 public:
     class Callback {
     public:
-        virtual void parsedTrimmingData(uint64_t, const MediaTime&) { }
+        virtual void parsedTrimmingData(uint64_t, MediaTime) { }
         virtual void parsedInitializationData(SourceBufferParser::InitializationSegment&&) = 0;
         virtual void parsedMediaData(MediaSamplesBlock&&) = 0;
         virtual bool canDecrypt() const { return false; }
@@ -247,7 +247,7 @@ public:
         ConsumeFrameDataResult consumeFrameData(webm::Reader&, const webm::FrameMetadata&, uint64_t*, const MediaTime&, std::optional<bool>) final;
         void consumeAdditionalBlockData(const webm::BlockAdditions&) final;
         void resetCompletedFramesState() final;
-        void processPendingMediaSamples(const MediaTime&);
+        void processPendingMediaSamples(MediaTime);
         WTF::Deque<MediaSamplesBlock::MediaSampleItem> m_pendingMediaSamples;
         std::optional<MediaTime> m_lastDuration;
         std::optional<MediaTime> m_lastPresentationTime;
@@ -381,7 +381,7 @@ private:
     void parsedMediaData(MediaSamplesBlock&&) final;
     bool canDecrypt() const final { return !!m_didProvideContentKeyRequestInitializationDataForTrackIDCallback; }
     void contentKeyRequestInitializationDataForTrackID(Ref<SharedBuffer>&&, uint64_t) final;
-    void parsedTrimmingData(uint64_t, const MediaTime&) final;
+    void parsedTrimmingData(uint64_t, MediaTime) final;
     void formatDescriptionChangedForTrackID(Ref<TrackInfo>&&, uint64_t) final;
 
     void returnSamples(MediaSamplesBlock&&, CMFormatDescriptionRef);

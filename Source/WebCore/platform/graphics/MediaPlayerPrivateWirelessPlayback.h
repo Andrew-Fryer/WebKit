@@ -103,7 +103,7 @@ private:
     MediaPlayer::ReadyState readyState() const final { return m_readyState; }
     const PlatformTimeRanges& buffered() const LIFETIME_BOUND final { return m_buffered; }
     bool didLoadingProgress() const final { return m_didLoadingProgress; }
-    void paint(GraphicsContext&, const FloatRect&) final { }
+    void paint(GraphicsContext&, FloatRect) final { }
     ColorSpace colorSpace() final { return ColorSpace::SRGB(); }
     static OptionSet<MediaPlaybackTargetType> playbackTargetTypes();
     String wirelessPlaybackTargetName() const final;

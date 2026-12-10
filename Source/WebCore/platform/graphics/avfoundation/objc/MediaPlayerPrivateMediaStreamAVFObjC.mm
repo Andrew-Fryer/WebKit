@@ -333,7 +333,7 @@ void MediaPlayerPrivateMediaStreamAVFObjC::ensureLayers()
     });
 }
 
-void MediaPlayerPrivateMediaStreamAVFObjC::setPresentationSize(const IntSize& newSize)
+void MediaPlayerPrivateMediaStreamAVFObjC::setPresentationSize(IntSize newSize)
 {
     if (!m_sampleBufferDisplayLayer && !newSize.isEmpty())
         updateLayersAsNeeded();
@@ -630,7 +630,7 @@ void MediaPlayerPrivateMediaStreamAVFObjC::setVideoFullscreenLayer(PlatformLayer
     m_videoLayerManager->setVideoFullscreenLayer(videoFullscreenLayer, WTF::move(completionHandler), m_imagePainter.cgImage ? RefPtr { m_imagePainter.cgImage }->platformImage() : nullptr);
 }
 
-void MediaPlayerPrivateMediaStreamAVFObjC::setVideoFullscreenFrame(const FloatRect& frame)
+void MediaPlayerPrivateMediaStreamAVFObjC::setVideoFullscreenFrame(FloatRect frame)
 {
     m_videoLayerManager->setVideoFullscreenFrame(frame);
 }
@@ -820,7 +820,7 @@ const PlatformTimeRanges& MediaPlayerPrivateMediaStreamAVFObjC::buffered() const
     return PlatformTimeRanges::emptyRanges();
 }
 
-void MediaPlayerPrivateMediaStreamAVFObjC::paint(GraphicsContext& context, const FloatRect& rect)
+void MediaPlayerPrivateMediaStreamAVFObjC::paint(GraphicsContext& context, FloatRect rect)
 {
     paintCurrentFrameInContext(context, rect);
 }
@@ -846,7 +846,7 @@ void MediaPlayerPrivateMediaStreamAVFObjC::updateCurrentFrameImage()
         m_imagePainter.cgImage = m_imagePainter.pixelBufferConformer->createImageFromPixelBuffer(pixelBuffer);
 }
 
-void MediaPlayerPrivateMediaStreamAVFObjC::paintCurrentFrameInContext(GraphicsContext& context, const FloatRect& destRect)
+void MediaPlayerPrivateMediaStreamAVFObjC::paintCurrentFrameInContext(GraphicsContext& context, FloatRect destRect)
 {
     if (m_displayMode == None || !metaDataAvailable() || context.paintingDisabled())
         return;
@@ -953,7 +953,7 @@ void MediaPlayerPrivateMediaStreamAVFObjC::logFromSwift(WTFLogLevel level, WTF::
 #endif
 }
 
-void MediaPlayerPrivateMediaStreamAVFObjC::setVideoLayerSizeFenced(const FloatSize& size, WTF::MachSendRightAnnotated&& fence)
+void MediaPlayerPrivateMediaStreamAVFObjC::setVideoLayerSizeFenced(FloatSize size, WTF::MachSendRightAnnotated&& fence)
 {
     m_isMediaLayerRehosting = false;
 

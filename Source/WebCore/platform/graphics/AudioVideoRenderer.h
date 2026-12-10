@@ -102,7 +102,7 @@ public:
     virtual WebCore::FloatSize videoLayerSize() const { return { }; }
     virtual void notifyVideoLayerSizeChanged(Function<void(const MediaTime&, FloatSize)>&&) { }
     virtual void setVideoLayerSize(const FloatSize&) { }
-    virtual void setVideoLayerSizeFenced(const FloatSize&, WTF::MachSendRightAnnotated&&) { }
+    virtual void setVideoLayerSizeFenced(FloatSize, WTF::MachSendRightAnnotated&&) { }
 };
 
 class VideoFullscreenInterface {

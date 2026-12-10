@@ -97,7 +97,7 @@ public:
     Vector<Ref<SourceBufferPrivate>> sourceBuffers() const;
     void sourceBufferPrivateDidChangeActiveState(SourceBufferPrivate&, bool active);
     virtual void notifyActiveSourceBuffersChanged() = 0;
-    virtual void durationChanged(const MediaTime&); // Base class method must be called in overrides. Must be thread-safe
+    virtual void durationChanged(MediaTime); // Base class method must be called in overrides. Must be thread-safe
     virtual void bufferedChanged(PlatformTimeRanges&&); // Base class method must be called in overrides. Must be thread-safe.
     void trackBufferedChanged(SourceBufferPrivate&, Vector<PlatformTimeRanges>&&);
 
@@ -153,8 +153,8 @@ public:
     // audio-buffered cache and may be called from any thread. When
     // `excluded` is set the caller MUST be on the dispatcher (used by
     // TrackBuffer's IsCoveredByOtherTracks callback).
-    MediaTime gapToleranceAtTime(const MediaTime&, std::optional<TrackID> excluded = std::nullopt) const;
-    bool isWithinStartGapAllowance(const MediaTime&) const;
+    MediaTime gapToleranceAtTime(MediaTime, std::optional<TrackID> excluded = std::nullopt) const;
+    bool isWithinStartGapAllowance(MediaTime) const;
 
     NODELETE MediaTime duration() const;
     PlatformTimeRanges buffered() const;
@@ -171,14 +171,14 @@ public:
     // The overload taking ranges lets callers (e.g. per-SourceBuffer coded frame
     // eviction) evaluate the stall against their own buffered ranges rather than
     // the cross-SourceBuffer intersection.
-    MediaTime nextStallTime(const MediaTime& currentTime) const;
-    MediaTime nextStallTime(const MediaTime& currentTime, const PlatformTimeRanges&) const;
+    MediaTime nextStallTime(MediaTime currentTime) const;
+    MediaTime nextStallTime(MediaTime currentTime, const PlatformTimeRanges&) const;
     NODELETE bool hasBufferedData() const;
     bool hasCurrentTime() const;
     bool hasFutureTime() const;
-    bool hasFutureTime(const MediaTime& currentTime) const;
+    bool hasFutureTime(MediaTime currentTime) const;
     static constexpr MediaTime futureDataThreshold() { return MediaTime { 1001, 24000 }; }
-    bool hasFutureTime(const MediaTime& currentTime, const MediaTime& threshold) const;
+    bool hasFutureTime(MediaTime currentTime, MediaTime threshold) const;
     NODELETE bool hasAudio() const;
     NODELETE bool hasVideo() const;
     using TracksType = OptionSet<TrackInfoTrackType>;
@@ -215,7 +215,7 @@ private:
     bool canCompleteWaitForTarget() const WTF_REQUIRES_CAPABILITY(m_dispatcher.get());
     void completeWaitForTarget() WTF_REQUIRES_CAPABILITY(m_dispatcher.get());
     void tryCompleteWaitForTarget() WTF_REQUIRES_CAPABILITY(m_dispatcher.get());
-    bool hasBufferedTime(const MediaTime&) const;
+    bool hasBufferedTime(MediaTime) const;
 
     MediaTime m_duration WTF_GUARDED_BY_LOCK(m_lock) { MediaTime::invalidTime() };
     PlatformTimeRanges m_buffered WTF_GUARDED_BY_LOCK(m_lock);

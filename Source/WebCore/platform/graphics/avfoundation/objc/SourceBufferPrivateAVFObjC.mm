@@ -729,7 +729,7 @@ bool SourceBufferPrivateAVFObjC::canSetMinimumUpcomingPresentationTime(TrackID t
     return isEnabledVideoTrackID(trackId);
 }
 
-void SourceBufferPrivateAVFObjC::setMinimumUpcomingPresentationTime(TrackID trackId, const MediaTime& presentationTime)
+void SourceBufferPrivateAVFObjC::setMinimumUpcomingPresentationTime(TrackID trackId, MediaTime presentationTime)
 {
     ASSERT_UNUSED(canSetMinimumUpcomingPresentationTime(trackId), trackId);
     if (auto trackIdentifier = trackIdentifierFor(trackId))

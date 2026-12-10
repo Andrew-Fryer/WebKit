@@ -104,11 +104,11 @@ public:
     void resetTrackBuffers();
     void clearTrackBuffers(bool shouldReportToClient = false);
     void setAllTrackBuffersNeedRandomAccess();
-    void setGroupStartTimestamp(const MediaTime&);
+    void setGroupStartTimestamp(MediaTime);
     void setGroupStartTimestampToEndTimestamp();
     void setShouldGenerateTimestamps(bool);
     Ref<MediaPromise> removeCodedFrames(const MediaTime& start, const MediaTime& end, const MediaTime& currentMediaTime);
-    bool evictCodedFrames(uint64_t newDataSize, const MediaTime& currentTime);
+    bool evictCodedFrames(uint64_t newDataSize, MediaTime currentTime);
     void asyncEvictCodedFrames(uint64_t newDataSize, const MediaTime& currentTime);
     WEBCORE_EXPORT virtual size_t platformEvictionThreshold() const;
     NODELETE WEBCORE_EXPORT uint64_t contentSize() const;
@@ -121,7 +121,7 @@ public:
     NODELETE std::pair<MediaTime, MediaTime> appendWindow() const;
 
     WEBCORE_EXPORT MediaTime computeSeekTime(const SeekTarget&);
-    void reenqueueMediaForTime(const MediaTime&);
+    void reenqueueMediaForTime(MediaTime);
     WEBCORE_EXPORT virtual void updateTrackIds(Vector<std::pair<TrackID, TrackID>>&& trackIdPairs);
 
     NODELETE WEBCORE_EXPORT void setClient(SourceBufferPrivateClient&);
@@ -203,7 +203,7 @@ protected:
     virtual void notifyClientWhenReadyForMoreSamples(TrackID) { }
 
     virtual bool canSetMinimumUpcomingPresentationTime(TrackID) const { return false; }
-    virtual void setMinimumUpcomingPresentationTime(TrackID, const MediaTime&) { }
+    virtual void setMinimumUpcomingPresentationTime(TrackID, MediaTime) { }
 
     enum class NeedsFlush: bool {
         No = 0,
@@ -250,7 +250,7 @@ private:
     void setBufferedDirty(bool);
     void trySignalAllSamplesInTrackEnqueued(TrackBuffer&, TrackID);
     MediaTime findPreviousSyncSamplePresentationTime(const MediaTime&);
-    bool evictCodedFramesInternal(uint64_t newDataSize, const MediaTime& currentTime);
+    bool evictCodedFramesInternal(uint64_t newDataSize, MediaTime currentTime);
     void removeCodedFramesInternal(const MediaTime& start, const MediaTime& end, const MediaTime& currentMediaTime);
     bool evictFrames(uint64_t newDataSize, const MediaTime& currentTime);
     bool hasTooManySamples() const;

@@ -180,7 +180,7 @@ FloatSize MediaSampleAVFObjC::presentationSize() const
     return FloatSize(PAL::CMVideoFormatDescriptionGetPresentationDimensions(formatDescription.get(), true, true));
 }
 
-void MediaSampleAVFObjC::offsetTimestampsBy(const MediaTime& offset)
+void MediaSampleAVFObjC::offsetTimestampsBy(MediaTime offset)
 {
     CMItemCount itemCount = 0;
     if (noErr != PAL::CMSampleBufferGetSampleTimingInfoArray(m_sample.get(), 0, nullptr, &itemCount))
@@ -206,7 +206,7 @@ void MediaSampleAVFObjC::offsetTimestampsBy(const MediaTime& offset)
     m_sample = adoptCF(newSample);
 }
 
-void MediaSampleAVFObjC::setTimestamps(const WTF::MediaTime &presentationTimestamp, const WTF::MediaTime &decodeTimestamp)
+void MediaSampleAVFObjC::setTimestamps(WTF::MediaTime presentationTimestamp, WTF::MediaTime decodeTimestamp)
 {
     CMItemCount itemCount = 0;
     if (noErr != PAL::CMSampleBufferGetSampleTimingInfoArray(m_sample.get(), 0, nullptr, &itemCount))
@@ -253,7 +253,7 @@ Vector<Ref<MediaSampleAVFObjC>> MediaSampleAVFObjC::divide()
     return samples;
 }
 
-std::pair<RefPtr<MediaSample>, RefPtr<MediaSample>> MediaSampleAVFObjC::divide(const MediaTime& presentationTime, UseEndTime useEndTime)
+std::pair<RefPtr<MediaSample>, RefPtr<MediaSample>> MediaSampleAVFObjC::divide(MediaTime presentationTime, UseEndTime useEndTime)
 {
     if (!isDivisable())
         return { nullptr, nullptr };
@@ -297,7 +297,7 @@ std::pair<RefPtr<MediaSample>, RefPtr<MediaSample>> MediaSampleAVFObjC::divide(c
     return { MediaSampleAVFObjC::create(sampleBefore.get(), m_id), MediaSampleAVFObjC::create(sampleAfter.get(), m_id) };
 }
 
-Ref<MediaSample> MediaSampleAVFObjC::createCopyWithAdjustedStartTime(const MediaTime& offset) const
+Ref<MediaSample> MediaSampleAVFObjC::createCopyWithAdjustedStartTime(MediaTime offset) const
 {
     MediaTime clampedOffset = std::max(MediaTime::zeroTime(), std::min(offset, duration()));
 

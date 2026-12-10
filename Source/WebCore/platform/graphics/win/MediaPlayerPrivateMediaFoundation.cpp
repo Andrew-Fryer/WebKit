@@ -411,7 +411,7 @@ bool MediaPlayerPrivateMediaFoundation::didLoadingProgress() const
     return m_loadingProgress;
 }
 
-void MediaPlayerPrivateMediaFoundation::paint(GraphicsContext& context, const FloatRect& rect)
+void MediaPlayerPrivateMediaFoundation::paint(GraphicsContext& context, FloatRect rect)
 {
     if (context.paintingDisabled() || !m_visible)
         return;

@@ -87,15 +87,15 @@ public:
     virtual TrackID trackID() const = 0;
     virtual size_t sizeInBytes() const = 0;
     virtual FloatSize presentationSize() const = 0;
-    virtual void offsetTimestampsBy(const MediaTime&) = 0;
-    virtual void setTimestamps(const MediaTime&, const MediaTime&) = 0;
+    virtual void offsetTimestampsBy(MediaTime) = 0;
+    virtual void setTimestamps(MediaTime, MediaTime) = 0;
     virtual bool isDivisable() const { return false; };
     enum DivideFlags { BeforePresentationTime, AfterPresentationTime };
     enum class UseEndTime : bool {
         DoNotUse,
         Use,
     };
-    virtual std::pair<RefPtr<MediaSample>, RefPtr<MediaSample>> divide(const MediaTime&, UseEndTime = UseEndTime::DoNotUse)
+    virtual std::pair<RefPtr<MediaSample>, RefPtr<MediaSample>> divide(MediaTime, UseEndTime = UseEndTime::DoNotUse)
     {
         ASSERT_NOT_REACHED();
         return { nullptr, nullptr };
@@ -109,7 +109,7 @@ public:
     // removal in that case). Payload, format description, and attachments are copied unchanged.
     // Callers use this instead of mutating an existing sample, which would alter an object
     // already referenced by SampleMap keys / enqueued decoders.
-    virtual Ref<MediaSample> createCopyWithAdjustedStartTime(const MediaTime& /*offset*/) const
+    virtual Ref<MediaSample> createCopyWithAdjustedStartTime(MediaTime /*offset*/) const
     {
         ASSERT_NOT_REACHED();
         return const_cast<MediaSample&>(*this);

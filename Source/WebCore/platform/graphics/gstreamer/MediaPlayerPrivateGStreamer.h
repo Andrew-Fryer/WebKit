@@ -160,7 +160,7 @@ public:
     MediaPlayer::ReadyState readyState() const final;
     void setPageIsVisible(bool visible) final { m_pageIsVisible = visible; }
     void setViewportVisibility(ViewportVisibility) final;
-    void setPresentationSize(const IntSize&) final;
+    void setPresentationSize(IntSize) final;
     MediaTime duration() const override;
     MediaTime currentTime() const override;
     const PlatformTimeRanges& buffered() const override;
@@ -173,7 +173,7 @@ public:
 #if ENABLE(WEB_AUDIO)
     AudioSourceProvider* audioSourceProvider() final;
 #endif
-    void paint(GraphicsContext&, const FloatRect&) final;
+    void paint(GraphicsContext&, FloatRect) final;
     ColorSpace colorSpace() final;
     bool supportsFullscreen() const final;
     MediaPlayer::MovieLoadType movieLoadType() const final;
@@ -182,7 +182,7 @@ public:
     unsigned decodedFrameCount() const final;
     unsigned droppedFrameCount() const final;
     void acceleratedRenderingStateChanged() final;
-    bool performTaskAtTime(Function<void(const MediaTime&)>&&, const MediaTime&) override;
+    bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) override;
     void isLoopingChanged() final;
     void audioOutputDeviceChanged() final;
 

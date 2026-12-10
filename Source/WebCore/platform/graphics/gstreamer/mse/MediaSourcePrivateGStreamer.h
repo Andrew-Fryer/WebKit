@@ -66,7 +66,7 @@ public:
 
     AddStatus addSourceBuffer(const ContentType&, const MediaSourceConfiguration&, RefPtr<SourceBufferPrivate>&) override;
 
-    void durationChanged(const MediaTime&) override;
+    void durationChanged(MediaTime) override;
     void markEndOfStream(EndOfStreamStatus) override;
     void unmarkEndOfStream() override;
 

@@ -1718,7 +1718,7 @@ void AudioVideoRendererRemote::setVideoLayerSize(const WebCore::FloatSize& size)
     });
 }
 
-void AudioVideoRendererRemote::setVideoLayerSizeFenced(const WebCore::FloatSize& size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
+void AudioVideoRendererRemote::setVideoLayerSizeFenced(WebCore::FloatSize size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
 {
     {
         Locker locker { m_lock };

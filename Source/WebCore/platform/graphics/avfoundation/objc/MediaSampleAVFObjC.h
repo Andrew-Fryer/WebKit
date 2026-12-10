@@ -61,14 +61,14 @@ public:
     SampleFlags flags() const override;
     PlatformSample platformSample() const override;
     Type type() const override { return Type::CMSampleBuffer; }
-    void offsetTimestampsBy(const MediaTime&) override;
-    void setTimestamps(const MediaTime&, const MediaTime&) override;
+    void offsetTimestampsBy(MediaTime) override;
+    void setTimestamps(MediaTime, MediaTime) override;
     WEBCORE_EXPORT bool isDivisable() const override;
     Vector<Ref<MediaSampleAVFObjC>> divide();
 
-    WEBCORE_EXPORT std::pair<RefPtr<MediaSample>, RefPtr<MediaSample>> divide(const MediaTime& presentationTime, UseEndTime) override;
+    WEBCORE_EXPORT std::pair<RefPtr<MediaSample>, RefPtr<MediaSample>> divide(MediaTime presentationTime, UseEndTime) override;
     WEBCORE_EXPORT Ref<MediaSample> createNonDisplayingCopy() const override;
-    Ref<MediaSample> createCopyWithAdjustedStartTime(const MediaTime& offset) const override;
+    Ref<MediaSample> createCopyWithAdjustedStartTime(MediaTime offset) const override;
 
     CMSampleBufferRef sampleBuffer() const { return m_sample.get(); }
 

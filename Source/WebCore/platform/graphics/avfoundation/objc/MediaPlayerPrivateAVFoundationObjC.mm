@@ -571,7 +571,7 @@ void MediaPlayerPrivateAVFoundationObjC::setVideoFullscreenLayer(PlatformLayer* 
         completion();
 }
 
-void MediaPlayerPrivateAVFoundationObjC::setVideoFullscreenFrame(const FloatRect& frame)
+void MediaPlayerPrivateAVFoundationObjC::setVideoFullscreenFrame(FloatRect frame)
 {
     ALWAYS_LOG(LOGIDENTIFIER, "width = ", frame.size().width(), ", height = ", frame.size().height());
     m_videoLayerManager->setVideoFullscreenFrame(frame);
@@ -600,7 +600,7 @@ void MediaPlayerPrivateAVFoundationObjC::sceneIdentifierDidChange()
 }
 #endif
 
-bool MediaPlayerPrivateAVFoundationObjC::playAtHostTime(const MonotonicTime& hostTime)
+bool MediaPlayerPrivateAVFoundationObjC::playAtHostTime(MonotonicTime hostTime)
 {
     if (!metaDataAvailable())
         return false;
@@ -612,7 +612,7 @@ bool MediaPlayerPrivateAVFoundationObjC::playAtHostTime(const MonotonicTime& hos
     return true;
 }
 
-bool MediaPlayerPrivateAVFoundationObjC::pauseAtHostTime(const MonotonicTime& hostTime)
+bool MediaPlayerPrivateAVFoundationObjC::pauseAtHostTime(MonotonicTime hostTime)
 {
     if (!metaDataAvailable())
         return false;
@@ -746,7 +746,7 @@ MediaPlayer::SupportsType MediaPlayerPrivateAVFoundationObjC::canDecodeContentTy
     return AVAssetMIMETypeCache::singleton().canDecodeType(type.raw());
 }
 
-void MediaPlayerPrivateAVFoundationObjC::paintCurrentFrameInContext(GraphicsContext& context, const FloatRect& rect)
+void MediaPlayerPrivateAVFoundationObjC::paintCurrentFrameInContext(GraphicsContext& context, FloatRect rect)
 {
     if (!metaDataAvailable() || context.paintingDisabled() || isCurrentPlaybackTargetWireless())
         return;
@@ -760,7 +760,7 @@ void MediaPlayerPrivateAVFoundationObjC::paintCurrentFrameInContext(GraphicsCont
     m_videoFrameHasDrawn = true;
 }
 
-void MediaPlayerPrivateAVFoundationObjC::paint(GraphicsContext& context, const FloatRect& rect)
+void MediaPlayerPrivateAVFoundationObjC::paint(GraphicsContext& context, FloatRect rect)
 {
     if (!metaDataAvailable() || context.paintingDisabled())
         return;
@@ -1378,7 +1378,7 @@ auto MediaPlayerPrivateAVFoundationObjC::asyncVideoPlaybackQualityMetrics() -> R
     });
 }
 
-bool MediaPlayerPrivateAVFoundationObjC::performTaskAtTime(WTF::Function<void(const MediaTime&)>&& task, const MediaTime& time)
+bool MediaPlayerPrivateAVFoundationObjC::performTaskAtTime(WTF::Function<void(const MediaTime&)>&& task, MediaTime time)
 {
     if (!m_avPlayer)
         return false;

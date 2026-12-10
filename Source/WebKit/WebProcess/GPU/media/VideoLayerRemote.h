@@ -46,7 +46,7 @@ public:
     virtual bool inVideoFullscreenOrPictureInPicture() const = 0;
     virtual WebCore::FloatSize naturalSize() const = 0;
 #if PLATFORM(COCOA)
-    virtual void setVideoLayerSizeFenced(const WebCore::FloatSize&, WTF::MachSendRightAnnotated&&) = 0;
+    virtual void setVideoLayerSizeFenced(WebCore::FloatSize, WTF::MachSendRightAnnotated&&) = 0;
 #endif
 };
 

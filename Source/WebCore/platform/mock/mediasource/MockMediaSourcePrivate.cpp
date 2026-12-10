@@ -87,7 +87,7 @@ void MockMediaSourcePrivate::setPlayer(MediaPlayerPrivateInterface* player)
     m_player = downcast<MockMediaPlayerMediaSource>(player);
 }
 
-void MockMediaSourcePrivate::durationChanged(const MediaTime& duration)
+void MockMediaSourcePrivate::durationChanged(MediaTime duration)
 {
     MediaSourcePrivate::durationChanged(duration);
     if (RefPtr player = m_player.get())

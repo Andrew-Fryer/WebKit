@@ -666,7 +666,7 @@ void AudioVideoRendererAVFObjC::setVideoLayerSize(const FloatSize& newSize)
     m_core->swift.videoSizeChanged(newSize.isEmpty());
 }
 
-void AudioVideoRendererAVFObjC::setVideoLayerSizeFenced(const FloatSize& newSize, WTF::MachSendRightAnnotated&&)
+void AudioVideoRendererAVFObjC::setVideoLayerSizeFenced(FloatSize newSize, WTF::MachSendRightAnnotated&&)
 {
     setVideoLayerSize(newSize);
 }

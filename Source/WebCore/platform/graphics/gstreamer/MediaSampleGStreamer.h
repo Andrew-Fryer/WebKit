@@ -45,10 +45,10 @@ public:
     TrackID trackID() const override { return m_trackId; }
     size_t sizeInBytes() const override { return m_size; }
     FloatSize presentationSize() const override { return m_presentationSize; }
-    void offsetTimestampsBy(const MediaTime&) override;
-    void setTimestamps(const MediaTime&, const MediaTime&) override;
+    void offsetTimestampsBy(MediaTime) override;
+    void setTimestamps(MediaTime, MediaTime) override;
     Ref<MediaSample> createNonDisplayingCopy() const override;
-    Ref<MediaSample> createCopyWithAdjustedStartTime(const MediaTime& offset) const override;
+    Ref<MediaSample> createCopyWithAdjustedStartTime(MediaTime offset) const override;
     SampleFlags flags() const override { return m_flags; }
     PlatformSample platformSample() const override;
     Type type() const override { return Type::GStreamerSample; }

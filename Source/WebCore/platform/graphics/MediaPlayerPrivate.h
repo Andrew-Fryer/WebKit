@@ -92,7 +92,7 @@ public:
     virtual RetainPtr<PlatformLayer> createVideoFullscreenLayer() { return nullptr; }
     virtual void setVideoFullscreenLayer(PlatformLayer*, Function<void()>&& completionHandler) { completionHandler(); }
     virtual void updateVideoFullscreenInlineImage() { }
-    virtual void setVideoFullscreenFrame(const FloatRect&) { }
+    virtual void setVideoFullscreenFrame(FloatRect) { }
     virtual void setVideoFullscreenGravity(MediaPlayer::VideoGravity) { }
     virtual void setVideoFullscreenMode(MediaPlayer::VideoFullscreenMode) { }
     virtual void videoFullscreenStandbyChanged() { }
@@ -102,7 +102,7 @@ public:
     virtual Ref<HostingContextPromise> requestHostingContext();
     virtual HostingContext hostingContext() const { return { }; }
     virtual FloatSize videoLayerSize() const { return { }; }
-    virtual void setVideoLayerSizeFenced(const FloatSize&, WTF::MachSendRightAnnotated&&) { }
+    virtual void setVideoLayerSizeFenced(FloatSize, WTF::MachSendRightAnnotated&&) { }
 
 #if PLATFORM(IOS_FAMILY)
     virtual NSArray *timedMetadata() const { return nil; }
@@ -200,11 +200,11 @@ public:
     // override didLoadingProgressAsync to create a more proper async implementation.
     virtual void didLoadingProgressAsync(MediaPlayer::DidLoadingProgressCompletionHandler&& callback) const { callback(didLoadingProgress()); }
 
-    virtual void setPresentationSize(const IntSize&) { }
+    virtual void setPresentationSize(IntSize) { }
 
-    virtual void paint(GraphicsContext&, const FloatRect&) = 0;
+    virtual void paint(GraphicsContext&, FloatRect) = 0;
 
-    virtual void paintCurrentFrameInContext(GraphicsContext& c, const FloatRect& r) { paint(c, r); }
+    virtual void paintCurrentFrameInContext(GraphicsContext& c, FloatRect r) { paint(c, r); }
 
     virtual RefPtr<VideoFrame> videoFrameForCurrentTime();
     virtual RefPtr<NativeImage> nativeImageForCurrentTime() { return nullptr; }
@@ -335,7 +335,7 @@ public:
     virtual AVPlayer *objCAVFoundationAVPlayer() const { return nullptr; }
 #endif
 
-    virtual bool performTaskAtTime(Function<void(const MediaTime&)>&&, const MediaTime&) { return false; }
+    virtual bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) { return false; }
 
     virtual bool shouldIgnoreIntrinsicSize() { return false; }
 
@@ -348,14 +348,14 @@ public:
 
     virtual bool supportsPlayAtHostTime() const { return false; }
     virtual bool supportsPauseAtHostTime() const { return false; }
-    virtual bool playAtHostTime(const MonotonicTime&) { return false; }
-    virtual bool pauseAtHostTime(const MonotonicTime&) { return false; }
+    virtual bool playAtHostTime(MonotonicTime) { return false; }
+    virtual bool pauseAtHostTime(MonotonicTime) { return false; }
 
     virtual std::optional<VideoFrameMetadata> videoFrameMetadata();
     virtual void startVideoFrameMetadataGathering() { }
     virtual void stopVideoFrameMetadataGathering() { }
 
-    virtual void playerContentBoxRectChanged(const LayoutRect&) { }
+    virtual void playerContentBoxRectChanged(LayoutRect) { }
 
     virtual void setResourceOwner(const ProcessIdentity&) { }
 

@@ -108,7 +108,7 @@ public:
 
     bool didLoadingProgress() const final;
 
-    void paint(GraphicsContext&, const FloatRect&) final;
+    void paint(GraphicsContext&, FloatRect) final;
 
     ColorSpace colorSpace() final;
 

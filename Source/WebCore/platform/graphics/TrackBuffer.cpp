@@ -67,7 +67,7 @@ TrackBuffer::TrackBuffer(RefPtr<MediaDescription>&& description, IsAcceptableEnq
 {
 }
 
-bool TrackBuffer::isAcceptableEnqueueGap(const MediaTime& fromTime, const MediaTime& toTime) const
+bool TrackBuffer::isAcceptableEnqueueGap(MediaTime fromTime, MediaTime toTime) const
 {
     if (toTime - fromTime <= PlatformTimeRanges::timeFudgeFactor())
         return true;
@@ -81,7 +81,7 @@ MediaTime TrackBuffer::maximumBufferedTime() const
     return m_buffered.maximumBufferedTime();
 }
 
-void TrackBuffer::addBufferedRange(const MediaTime& start, const MediaTime& end, AddTimeRangeOption addTimeRangeOption)
+void TrackBuffer::addBufferedRange(MediaTime start, MediaTime end, AddTimeRangeOption addTimeRangeOption)
 {
     m_buffered.add(start, end, addTimeRangeOption);
 }
@@ -267,7 +267,7 @@ void TrackBuffer::updateMinimumUpcomingPresentationTime()
         m_minimumEnqueuedPresentationTime = MediaTime::invalidTime();
 }
 
-bool TrackBuffer::reenqueueMediaForTime(const MediaTime& time, bool isEnded)
+bool TrackBuffer::reenqueueMediaForTime(MediaTime time, bool isEnded)
 {
     clearDecodeQueue();
     m_lastEnqueueDecodeEnd = time;
@@ -684,7 +684,7 @@ void TrackBuffer::clearDecodeQueue()
     m_samplesSinceMaxPresentationTime = 0;
 }
 
-void TrackBuffer::setRoundedTimestampOffset(const MediaTime& time, uint32_t timeScale, const MediaTime& roundingMargin)
+void TrackBuffer::setRoundedTimestampOffset(MediaTime time, uint32_t timeScale, MediaTime roundingMargin)
 {
     m_roundedTimestampOffset = roundTowardsTimeScaleWithRoundingMargin(time, timeScale, roundingMargin);
 }

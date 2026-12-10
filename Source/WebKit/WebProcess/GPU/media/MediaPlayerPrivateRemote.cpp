@@ -1035,7 +1035,7 @@ void MediaPlayerPrivateRemote::updateVideoFullscreenInlineImage()
     protect(connection())->send(Messages::RemoteMediaPlayerProxy::UpdateVideoFullscreenInlineImage(), m_id);
 }
 
-void MediaPlayerPrivateRemote::setVideoFullscreenFrame(const WebCore::FloatRect& rect)
+void MediaPlayerPrivateRemote::setVideoFullscreenFrame(WebCore::FloatRect rect)
 {
 #if PLATFORM(COCOA)
     ALWAYS_LOG(LOGIDENTIFIER, "width = ", rect.size().width(), ", height = ", rect.size().height());
@@ -1138,17 +1138,17 @@ unsigned long long MediaPlayerPrivateRemote::totalBytes() const
     return 0;
 }
 
-void MediaPlayerPrivateRemote::setPresentationSize(const IntSize& size)
+void MediaPlayerPrivateRemote::setPresentationSize(IntSize size)
 {
     protect(connection())->send(Messages::RemoteMediaPlayerProxy::SetPresentationSize(size), m_id);
 }
 
-void MediaPlayerPrivateRemote::paint(GraphicsContext& context, const FloatRect& rect)
+void MediaPlayerPrivateRemote::paint(GraphicsContext& context, FloatRect rect)
 {
     paintCurrentFrameInContext(context, rect);
 }
 
-void MediaPlayerPrivateRemote::paintCurrentFrameInContext(GraphicsContext& context, const FloatRect& rect)
+void MediaPlayerPrivateRemote::paintCurrentFrameInContext(GraphicsContext& context, FloatRect rect)
 {
     if (context.paintingDisabled())
         return;
@@ -1518,7 +1518,7 @@ void MediaPlayerPrivateRemote::setPlatformDynamicRangeLimit(WebCore::PlatformDyn
     protect(connection())->send(Messages::RemoteMediaPlayerProxy::SetPlatformDynamicRangeLimit(platformDynamicRangeLimit), m_id);
 }
 
-bool MediaPlayerPrivateRemote::performTaskAtTime(WTF::Function<void(const MediaTime&)>&& task, const MediaTime& mediaTime)
+bool MediaPlayerPrivateRemote::performTaskAtTime(WTF::Function<void(const MediaTime&)>&& task, MediaTime mediaTime)
 {
     auto asyncReplyHandler = [weakThis = ThreadSafeWeakPtr { *this }, task = WTF::move(task)](std::optional<MediaTime> currentTime) mutable {
         RefPtr protectedThis = weakThis.get();
@@ -1533,7 +1533,7 @@ bool MediaPlayerPrivateRemote::performTaskAtTime(WTF::Function<void(const MediaT
     return true;
 }
 
-bool MediaPlayerPrivateRemote::playAtHostTime(const MonotonicTime& time)
+bool MediaPlayerPrivateRemote::playAtHostTime(MonotonicTime time)
 {
     if (!m_configuration.supportsPlayAtHostTime)
         return false;
@@ -1541,7 +1541,7 @@ bool MediaPlayerPrivateRemote::playAtHostTime(const MonotonicTime& time)
     return true;
 }
 
-bool MediaPlayerPrivateRemote::pauseAtHostTime(const MonotonicTime& time)
+bool MediaPlayerPrivateRemote::pauseAtHostTime(MonotonicTime time)
 {
     if (!m_configuration.supportsPauseAtHostTime)
         return false;
@@ -1570,7 +1570,7 @@ void MediaPlayerPrivateRemote::stopVideoFrameMetadataGathering()
     protect(connection())->send(Messages::RemoteMediaPlayerProxy::StopVideoFrameMetadataGathering(), m_id);
 }
 
-void MediaPlayerPrivateRemote::playerContentBoxRectChanged(const LayoutRect& contentRect)
+void MediaPlayerPrivateRemote::playerContentBoxRectChanged(LayoutRect contentRect)
 {
     protect(connection())->send(Messages::RemoteMediaPlayerProxy::PlayerContentBoxRectChanged(contentRect), m_id);
 }

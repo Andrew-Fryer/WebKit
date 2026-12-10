@@ -129,12 +129,12 @@ private:
 
     bool supportsPlayAtHostTime() const final { return true; }
     bool supportsPauseAtHostTime() const final { return true; }
-    bool playAtHostTime(const MonotonicTime&) final;
-    bool pauseAtHostTime(const MonotonicTime&) final;
+    bool playAtHostTime(MonotonicTime) final;
+    bool pauseAtHostTime(MonotonicTime) final;
 
     FloatSize naturalSize() const final;
 
-    bool performTaskAtTime(Function<void(const MediaTime&)>&&, const MediaTime&) final;
+    bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) final;
     void audioOutputDeviceChanged() final;
 
     bool hasVideo() const final { return m_hasVideo.load(std::memory_order_relaxed); }
@@ -173,8 +173,8 @@ private:
     RefPtr<NativeImage> nativeImageForCurrentTime() final;
     bool updateLastVideoFrame();
     bool updateLastImage();
-    void paint(GraphicsContext&, const FloatRect&) final;
-    void paintCurrentFrameInContext(GraphicsContext&, const FloatRect&) final;
+    void paint(GraphicsContext&, FloatRect) final;
+    void paintCurrentFrameInContext(GraphicsContext&, FloatRect) final;
     RefPtr<VideoFrame> videoFrameForCurrentTime() final;
     ColorSpace colorSpace() final;
     Ref<BitmapImagePromise> bitmapImageForCurrentTime() final;
@@ -193,13 +193,13 @@ private:
     void errorOccurred();
 
     void setPreservesPitch(bool) final;
-    void setPresentationSize(const IntSize&) final;
+    void setPresentationSize(IntSize) final;
     bool supportsAcceleratedRendering() const final { return true; }
     void acceleratedRenderingStateChanged() final;
 
     RetainPtr<PlatformLayer> createVideoFullscreenLayer() final;
     void setVideoFullscreenLayer(PlatformLayer*, Function<void()>&& completionHandler) final;
-    void setVideoFullscreenFrame(const FloatRect&) final;
+    void setVideoFullscreenFrame(FloatRect) final;
 
     void setTextTrackRepresentation(TextTrackRepresentation*) final;
     void syncTextTrackBounds() final;
@@ -225,8 +225,8 @@ private:
         Yes
     };
     void reenqueSamples(TrackID, NeedsFlush = NeedsFlush::Yes);
-    void reenqueueMediaForTime(const MediaTime&);
-    void reenqueueMediaForTime(TrackBuffer&, TrackID, const MediaTime&, NeedsFlush = NeedsFlush::Yes);
+    void reenqueueMediaForTime(MediaTime);
+    void reenqueueMediaForTime(TrackBuffer&, TrackID, MediaTime, NeedsFlush = NeedsFlush::Yes);
     void notifyClientWhenReadyForMoreSamples(TrackID);
 
     bool isReadyForMoreSamples(TrackID);
@@ -255,11 +255,11 @@ private:
     std::optional<VideoFrameMetadata> videoFrameMetadata() final;
     void setResourceOwner(const ProcessIdentity&) final;
 
-    void checkNewVideoFrameMetadata(const MediaTime& presentationTime, double displayTime);
+    void checkNewVideoFrameMetadata(MediaTime presentationTime, double displayTime);
 
     void setShouldDisableHDR(bool) final;
     void setPlatformDynamicRangeLimit(PlatformDynamicRangeLimit) final;
-    void playerContentBoxRectChanged(const LayoutRect&) final;
+    void playerContentBoxRectChanged(LayoutRect) final;
     void setShouldMaintainAspectRatio(bool) final;
     bool m_shouldMaintainAspectRatio WTF_GUARDED_BY_CAPABILITY(mainThread) { true };
 
@@ -298,7 +298,7 @@ private:
     // Remote layer support
     WebCore::HostingContext hostingContext() const final;
     Ref<HostingContextPromise> requestHostingContext() final;
-    void setVideoLayerSizeFenced(const WebCore::FloatSize&, WTF::MachSendRightAnnotated&&) final;
+    void setVideoLayerSizeFenced(WebCore::FloatSize, WTF::MachSendRightAnnotated&&) final;
     std::optional<MediaPlayerIdentifier> identifier() const final { return m_playerIdentifier; }
 
     const Logger& logger() const final { return m_logger.get(); }

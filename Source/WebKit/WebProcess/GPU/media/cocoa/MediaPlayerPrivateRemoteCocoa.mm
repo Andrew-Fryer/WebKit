@@ -105,7 +105,7 @@ WebCore::FloatSize MediaPlayerPrivateRemote::videoLayerSize() const
     return { };
 }
 
-void MediaPlayerPrivateRemote::setVideoLayerSizeFenced(const FloatSize& size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
+void MediaPlayerPrivateRemote::setVideoLayerSizeFenced(FloatSize size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
 {
     protect(connection())->send(Messages::RemoteMediaPlayerProxy::SetVideoLayerSizeFenced(size, WTF::move(sendRightAnnotated)), m_id);
 }

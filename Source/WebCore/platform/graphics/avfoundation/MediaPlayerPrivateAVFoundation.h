@@ -196,9 +196,9 @@ protected:
     MediaTime minTimeSeekable() const override;
     const PlatformTimeRanges& buffered() const override;
     bool didLoadingProgress() const override;
-    void paint(GraphicsContext&, const FloatRect&) override = 0;
+    void paint(GraphicsContext&, FloatRect) override = 0;
     ColorSpace colorSpace() override = 0;
-    void paintCurrentFrameInContext(GraphicsContext&, const FloatRect&) override = 0;
+    void paintCurrentFrameInContext(GraphicsContext&, FloatRect) override = 0;
     void setPreload(MediaPlayer::Preload) override;
     PlatformLayer* platformLayer() override { return 0; }
     bool supportsAcceleratedRendering() const override = 0;

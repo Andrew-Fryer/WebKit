@@ -183,9 +183,9 @@ public:
     unsigned long long totalBytes() const final { return 0; }
     bool didLoadingProgress() const final { return false; }
 
-    void setPresentationSize(const IntSize&) final { }
+    void setPresentationSize(IntSize) final { }
 
-    void paint(GraphicsContext&, const FloatRect&) final { }
+    void paint(GraphicsContext&, FloatRect) final { }
     ColorSpace colorSpace() final { return ColorSpace::SRGB(); }
 private:
     explicit NullMediaPlayerPrivate(MediaPlayer&) { }

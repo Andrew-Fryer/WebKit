@@ -133,7 +133,7 @@ public:
 #if PLATFORM(COCOA)
     void layerHostingContextChanged(WebCore::HostingContext&&, const WebCore::FloatSize&);
     WebCore::FloatSize videoLayerSize() const final;
-    void setVideoLayerSizeFenced(const WebCore::FloatSize&, WTF::MachSendRightAnnotated&&) final;
+    void setVideoLayerSizeFenced(WebCore::FloatSize, WTF::MachSendRightAnnotated&&) final;
 #endif
 
     void currentTimeChanged(MediaTimeUpdateData&&);
@@ -282,7 +282,7 @@ private:
     PlatformLayerContainer createVideoFullscreenLayer() final;
     void setVideoFullscreenLayer(PlatformLayer*, WTF::Function<void()>&& completionHandler) final;
     void updateVideoFullscreenInlineImage() final;
-    void setVideoFullscreenFrame(const WebCore::FloatRect&) final;
+    void setVideoFullscreenFrame(WebCore::FloatRect) final;
     void setVideoFullscreenGravity(WebCore::MediaPlayer::VideoGravity) final;
     void setVideoFullscreenMode(WebCore::MediaPlayer::VideoFullscreenMode) final;
     void videoFullscreenStandbyChanged() final;
@@ -340,10 +340,10 @@ private:
     bool didLoadingProgress() const final;
     void didLoadingProgressAsync(WebCore::MediaPlayer::DidLoadingProgressCompletionHandler&&) const final;
 
-    void setPresentationSize(const WebCore::IntSize&) final;
+    void setPresentationSize(WebCore::IntSize) final;
 
-    void paint(WebCore::GraphicsContext&, const WebCore::FloatRect&) final;
-    void paintCurrentFrameInContext(WebCore::GraphicsContext&, const WebCore::FloatRect&) final;
+    void paint(WebCore::GraphicsContext&, WebCore::FloatRect) final;
+    void paintCurrentFrameInContext(WebCore::GraphicsContext&, WebCore::FloatRect) final;
     RefPtr<WebCore::VideoFrame> videoFrameForCurrentTime() final;
     RefPtr<WebCore::NativeImage> nativeImageForCurrentTime() final;
     WebCore::ColorSpace colorSpace() final;
@@ -441,19 +441,19 @@ private:
     AVPlayer *objCAVFoundationAVPlayer() const final { return nullptr; }
 #endif
 
-    bool performTaskAtTime(Function<void(const MediaTime&)>&&, const MediaTime&) final;
+    bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) final;
 
     bool supportsPlayAtHostTime() const final { return m_configuration.supportsPlayAtHostTime; }
     bool supportsPauseAtHostTime() const final { return m_configuration.supportsPauseAtHostTime; }
-    bool playAtHostTime(const MonotonicTime&) final;
-    bool pauseAtHostTime(const MonotonicTime&) final;
+    bool playAtHostTime(MonotonicTime) final;
+    bool pauseAtHostTime(MonotonicTime) final;
     void updateConfiguration(RemoteMediaPlayerConfiguration&&);
 
     std::optional<WebCore::VideoFrameMetadata> videoFrameMetadata() final;
     void startVideoFrameMetadataGathering() final;
     void stopVideoFrameMetadataGathering() final;
 
-    void playerContentBoxRectChanged(const WebCore::LayoutRect&) final;
+    void playerContentBoxRectChanged(WebCore::LayoutRect) final;
 
     void setShouldDisableHDR(bool) final;
 

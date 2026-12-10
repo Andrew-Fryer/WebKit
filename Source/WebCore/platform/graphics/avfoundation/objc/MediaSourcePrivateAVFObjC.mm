@@ -160,7 +160,7 @@ RefPtr<MediaPlayerPrivateInterface> MediaSourcePrivateAVFObjC::player() const
     return m_player.get();
 }
 
-void MediaSourcePrivateAVFObjC::durationChanged(const MediaTime& duration)
+void MediaSourcePrivateAVFObjC::durationChanged(MediaTime duration)
 {
     MediaSourcePrivate::durationChanged(duration);
     callOnMainThreadWithPlayer([](auto& player) {

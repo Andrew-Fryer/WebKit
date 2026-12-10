@@ -165,9 +165,9 @@ private:
     void reenqueueCurrentVideoFrameIfNeeded();
     void requestNotificationWhenReadyForVideoData();
 
-    void setPresentationSize(const IntSize&) final;
-    void paint(GraphicsContext&, const FloatRect&) override;
-    void paintCurrentFrameInContext(GraphicsContext&, const FloatRect&) override;
+    void setPresentationSize(IntSize) final;
+    void paint(GraphicsContext&, FloatRect) override;
+    void paintCurrentFrameInContext(GraphicsContext&, FloatRect) override;
     RefPtr<VideoFrame> videoFrameForCurrentTime() override;
     ColorSpace colorSpace() override;
     bool metaDataAvailable() const { return m_mediaStreamPrivate && m_readyState >= MediaPlayer::ReadyState::HaveMetadata; }
@@ -248,7 +248,7 @@ private:
 #if ENABLE(VIDEO_PRESENTATION_MODE)
     RetainPtr<PlatformLayer> createVideoFullscreenLayer() override;
     void setVideoFullscreenLayer(PlatformLayer*, Function<void()>&& completionHandler) override;
-    void setVideoFullscreenFrame(const FloatRect&) override;
+    void setVideoFullscreenFrame(FloatRect) override;
 #endif
 
     AudioSourceProvider* audioSourceProvider() final;
@@ -260,7 +260,7 @@ private:
     MediaStreamTrackPrivate* activeVideoTrack() const;
 
     HostingContext hostingContext() const final;
-    void setVideoLayerSizeFenced(const FloatSize&, WTF::MachSendRightAnnotated&&) final;
+    void setVideoLayerSizeFenced(FloatSize, WTF::MachSendRightAnnotated&&) final;
     Ref<HostingContextPromise> requestHostingContext() final;
 
 

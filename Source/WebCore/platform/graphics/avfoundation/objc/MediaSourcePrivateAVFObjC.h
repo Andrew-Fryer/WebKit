@@ -72,7 +72,7 @@ public:
     void willShutdown() final;
 
     AddStatus addSourceBuffer(const ContentType&, const MediaSourceConfiguration&, RefPtr<SourceBufferPrivate>&) final;
-    void durationChanged(const MediaTime&) final;
+    void durationChanged(MediaTime) final;
 
     FloatSize naturalSize() const;
 

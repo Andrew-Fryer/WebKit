@@ -66,10 +66,10 @@ private:
     Type type() const override { return Type::MockSampleBox; }
     FloatSize presentationSize() const override { return FloatSize(); }
     void dump(PrintStream&) const override;
-    void offsetTimestampsBy(const MediaTime& offset) override { m_box.offsetTimestampsBy(offset); }
-    void setTimestamps(const MediaTime& presentationTimestamp, const MediaTime& decodeTimestamp) override { m_box.setTimestamps(presentationTimestamp, decodeTimestamp); }
+    void offsetTimestampsBy(MediaTime offset) override { m_box.offsetTimestampsBy(offset); }
+    void setTimestamps(MediaTime presentationTimestamp, MediaTime decodeTimestamp) override { m_box.setTimestamps(presentationTimestamp, decodeTimestamp); }
     Ref<MediaSample> createNonDisplayingCopy() const override;
-    Ref<MediaSample> createCopyWithAdjustedStartTime(const MediaTime& offset) const override;
+    Ref<MediaSample> createCopyWithAdjustedStartTime(MediaTime offset) const override;
 
     NODELETE unsigned generation() const { return m_box.generation(); }
 
@@ -104,7 +104,7 @@ Ref<MediaSample> MockMediaSample::createNonDisplayingCopy() const
     return copy;
 }
 
-Ref<MediaSample> MockMediaSample::createCopyWithAdjustedStartTime(const MediaTime& offset) const
+Ref<MediaSample> MockMediaSample::createCopyWithAdjustedStartTime(MediaTime offset) const
 {
     MediaTime clampedOffset = std::max(MediaTime::zeroTime(), std::min(offset, m_box.duration()));
 

@@ -201,14 +201,14 @@ private:
     void setVolume(float) final;
     // Implemented in Swift.
     void setMuted(bool) final;
-    void paint(GraphicsContext&, const FloatRect&) final;
-    void paintCurrentFrameInContext(GraphicsContext&, const FloatRect&) final;
+    void paint(GraphicsContext&, FloatRect) final;
+    void paintCurrentFrameInContext(GraphicsContext&, FloatRect) final;
     PlatformLayer* platformLayer() final;
 #if ENABLE(VIDEO_PRESENTATION_MODE)
     RetainPtr<PlatformLayer> createVideoFullscreenLayer() final;
     void setVideoFullscreenLayer(PlatformLayer*, Function<void()>&& completionHandler) final;
     void updateVideoFullscreenInlineImage() final;
-    void setVideoFullscreenFrame(const FloatRect&) final;
+    void setVideoFullscreenFrame(FloatRect) final;
     void setVideoFullscreenGravity(MediaPlayer::VideoGravity) final;
     void setVideoFullscreenMode(MediaPlayer::VideoFullscreenMode) final;
     void videoFullscreenStandbyChanged() final;
@@ -441,7 +441,7 @@ private:
 
     AVPlayer *objCAVFoundationAVPlayer() const final { return m_avPlayer.get(); }
 
-    bool performTaskAtTime(Function<void(const MediaTime&)>&&, const MediaTime&) final;
+    bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) final;
 
     void setPreferredDynamicRangeMode(DynamicRangeMode) final;
     void setPlatformDynamicRangeLimit(PlatformDynamicRangeLimit) final;
@@ -455,8 +455,8 @@ private:
 
     bool supportsPlayAtHostTime() const final { return true; }
     bool supportsPauseAtHostTime() const final { return true; }
-    bool playAtHostTime(const MonotonicTime&) final;
-    bool pauseAtHostTime(const MonotonicTime&) final;
+    bool playAtHostTime(MonotonicTime) final;
+    bool pauseAtHostTime(MonotonicTime) final;
     bool haveBeenAskedToPaint() const { return m_haveBeenAskedToPaint; }
 
     void startVideoFrameMetadataGathering() final;

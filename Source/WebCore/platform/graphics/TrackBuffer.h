@@ -59,7 +59,7 @@ public:
     NODELETE static UniqueRef<TrackBuffer> create(RefPtr<MediaDescription>&&, IsAcceptableEnqueueGapFn&& = nullptr);
 
     NODELETE MediaTime maximumBufferedTime() const;
-    void addBufferedRange(const MediaTime& start, const MediaTime& end, AddTimeRangeOption = AddTimeRangeOption::None);
+    void addBufferedRange(MediaTime start, MediaTime end, AddTimeRangeOption = AddTimeRangeOption::None);
     void addSample(MediaSample&);
     // Replace an already-buffered sample with a copy whose presentation and
     // decode timestamps are shifted forward by `offset` (duration shrinks
@@ -67,7 +67,7 @@ public:
     // SampleMap and m_decodeQueue, and adjusts m_buffered to match.
     void adjustSampleStartTime(MediaSample& original, const MediaTime& offset);
 
-    bool reenqueueMediaForTime(const MediaTime&, bool isEnded = false);
+    bool reenqueueMediaForTime(MediaTime, bool isEnded = false);
     MediaTime findSeekTimeForTargetTime(const MediaTime& targetTime, const MediaTime& negativeThreshold, const MediaTime& positiveThreshold);
     int64_t removeCodedFrames(const MediaTime& start, const MediaTime& end, const MediaTime& currentTime);
     PlatformTimeRanges removeSamples(const DecodeOrderSampleMap::MapType&, ASCIILiteral);
@@ -108,7 +108,7 @@ public:
 
     const MediaTime& roundedTimestampOffset() const LIFETIME_BOUND { return m_roundedTimestampOffset; }
     void setRoundedTimestampOffset(MediaTime offset) { m_roundedTimestampOffset = WTF::move(offset); }
-    void setRoundedTimestampOffset(const MediaTime&, uint32_t, const MediaTime&);
+    void setRoundedTimestampOffset(MediaTime, uint32_t, MediaTime);
 
     uint32_t lastFrameTimescale() const { return m_lastFrameTimescale; }
     void setLastFrameTimescale(uint32_t timescale) { m_lastFrameTimescale = timescale; }
@@ -143,7 +143,7 @@ private:
     // buffered range itself would be reported as contiguous); larger
     // gaps consult the constructor-supplied callback (when set —
     // currently MSE only).
-    bool isAcceptableEnqueueGap(const MediaTime& fromTime, const MediaTime& toTime) const;
+    bool isAcceptableEnqueueGap(MediaTime fromTime, MediaTime toTime) const;
 
     const DecodeOrderSampleMap::MapType& decodeQueue() const LIFETIME_BOUND { return m_decodeQueue; }
     DecodeOrderSampleMap::MapType& decodeQueue() LIFETIME_BOUND { return m_decodeQueue; }

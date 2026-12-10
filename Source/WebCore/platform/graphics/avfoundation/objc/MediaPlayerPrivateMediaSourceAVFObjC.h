@@ -108,19 +108,19 @@ public:
 
     void effectiveRateChanged();
     void notifyEndOfMediaIfNeeded();
-    void setNaturalSize(const FloatSize&);
+    void setNaturalSize(FloatSize);
     void characteristicsFromMediaSourceChanged() final;
     void seekableRangesFromMediaSourceChanged() final;
 
     MediaTime currentTime() const override;
     MediaTime currentOrPendingSeekTime() const final { return currentTime(); }
     bool timeIsProgressing() const final;
-    MediaTime clampTimeToSensicalValue(const MediaTime&) const;
+    MediaTime clampTimeToSensicalValue(MediaTime) const;
 
 #if ENABLE(VIDEO_PRESENTATION_MODE)
     RetainPtr<PlatformLayer> createVideoFullscreenLayer() override;
     void setVideoFullscreenLayer(PlatformLayer*, Function<void()>&& completionHandler) override;
-    void setVideoFullscreenFrame(const FloatRect&) override;
+    void setVideoFullscreenFrame(FloatRect) override;
 #endif
 
     void setTextTrackRepresentation(TextTrackRepresentation*) override;
@@ -235,8 +235,8 @@ private:
     bool updateLastVideoFrame();
     bool updateLastImage();
     void maybePurgeLastImage();
-    void paint(GraphicsContext&, const FloatRect&) override;
-    void paintCurrentFrameInContext(GraphicsContext&, const FloatRect&) override;
+    void paint(GraphicsContext&, FloatRect) override;
+    void paintCurrentFrameInContext(GraphicsContext&, FloatRect) override;
     RefPtr<VideoFrame> videoFrameForCurrentTime() final;
     Ref<BitmapImagePromise> bitmapImageForCurrentTime() final;
     ColorSpace colorSpace() final;
@@ -246,7 +246,7 @@ private:
     void acceleratedRenderingStateChanged() override;
     void notifyActiveSourceBuffersChanged() override;
 
-    void setPresentationSize(const IntSize&) final;
+    void setPresentationSize(IntSize) final;
 
     NODELETE Ref<AudioVideoRenderer> audioVideoRenderer() const;
 
@@ -273,7 +273,7 @@ private:
     bool wirelessVideoPlaybackDisabled() const override { return false; }
 #endif
 
-    bool performTaskAtTime(Function<void(const MediaTime&)>&&, const MediaTime&) final;
+    bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) final;
     void audioOutputDeviceChanged() final;
 
     bool shouldBePlaying() const;
@@ -281,8 +281,8 @@ private:
 
     bool supportsPlayAtHostTime() const final { return true; }
     bool supportsPauseAtHostTime() const final { return true; }
-    bool playAtHostTime(const MonotonicTime&) final;
-    bool pauseAtHostTime(const MonotonicTime&) final;
+    bool playAtHostTime(MonotonicTime) final;
+    bool pauseAtHostTime(MonotonicTime) final;
 
     void startVideoFrameMetadataGathering() final;
     void stopVideoFrameMetadataGathering() final;
@@ -294,7 +294,7 @@ private:
 
     void setShouldDisableHDR(bool) final;
     void setPlatformDynamicRangeLimit(PlatformDynamicRangeLimit) final;
-    void playerContentBoxRectChanged(const LayoutRect&) final;
+    void playerContentBoxRectChanged(LayoutRect) final;
     void setShouldMaintainAspectRatio(bool) final;
 
 #if HAVE(SPATIAL_TRACKING_LABEL)
@@ -339,7 +339,7 @@ private:
     // Remote layer support
     WebCore::HostingContext hostingContext() const final;
     Ref<HostingContextPromise> requestHostingContext() final;
-    void setVideoLayerSizeFenced(const WebCore::FloatSize&, WTF::MachSendRightAnnotated&&) final;
+    void setVideoLayerSizeFenced(WebCore::FloatSize, WTF::MachSendRightAnnotated&&) final;
     std::optional<MediaPlayerIdentifier> identifier() const final { return m_playerIdentifier; }
 
     static Ref<AudioVideoRenderer> createRenderer(LoggerHelper&, HTMLMediaElementIdentifier, MediaPlayerIdentifier);

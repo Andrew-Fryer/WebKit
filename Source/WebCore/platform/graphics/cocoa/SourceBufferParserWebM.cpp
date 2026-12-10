@@ -1204,7 +1204,7 @@ void WebMParser::VideoTrackData::consumeAdditionalBlockData(const webm::BlockAdd
     }
 }
 
-void WebMParser::VideoTrackData::processPendingMediaSamples(const MediaTime& presentationTime)
+void WebMParser::VideoTrackData::processPendingMediaSamples(MediaTime presentationTime)
 {
     // WebM container doesn't contain information about duration; the end time of a frame is the start time of the next.
     // Some frames however may have a duration of 0 which typically indicates that they should be decoded but not displayed.
@@ -1670,7 +1670,7 @@ void SourceBufferParserWebM::returnSamples(MediaSamplesBlock&& block, CMFormatDe
     });
 }
 
-void SourceBufferParserWebM::parsedTrimmingData(uint64_t trackID, const MediaTime& padding)
+void SourceBufferParserWebM::parsedTrimmingData(uint64_t trackID, MediaTime padding)
 {
     m_callOnClientThreadCallback([protectedThis = Ref { *this }, trackID, padding] () {
         if (protectedThis->m_didParseTrimmingDataCallback)
