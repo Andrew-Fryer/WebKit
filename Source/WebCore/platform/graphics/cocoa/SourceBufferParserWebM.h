@@ -37,9 +37,11 @@
 #include <webm/callback.h>
 #include <webm/common/vp9_header_parser.h>
 #include <webm/status.h>
+#include <wtf/CheckedPtr.h>
 #include <wtf/Deque.h>
 #include <wtf/LoggerHelper.h>
 #include <wtf/MediaTime.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/UniqueRef.h>
 #include <wtf/Vector.h>
@@ -57,9 +59,11 @@ class TrackInfo;
 template<typename> class ExceptionOr;
 
 class WebMParser
-    : private webm::Callback
+    : public CanMakeThreadSafeCheckedPtr<WebMParser>
+    , private webm::Callback
     , private LoggerHelper {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(WebMParser, WEBCORE_EXPORT);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(WebMParser);
 public:
     class Callback {
     public:
@@ -129,21 +133,15 @@ public:
 
     using ConsumeFrameDataResult = Variant<MediaTime, webm::Status>;
 
-    class TrackData {
+    class TrackData : public CanMakeThreadSafeCheckedPtr<TrackData> {
         WTF_MAKE_TZONE_ALLOCATED(TrackData);
+        WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(TrackData);
     public:
-        static auto create(CodecType codecType, const webm::TrackEntry& trackEntry, WebMParser& parser) -> UniqueRef<TrackData>
+        SWIFT_UNSAFE static auto create(CodecType codecType, const webm::TrackEntry& trackEntry, WebMParser& parser) -> UniqueRef<TrackData>
         {
-            return makeUniqueRef<TrackData>(codecType, trackEntry, TrackInfo::TrackType::Unknown, parser);
+            return makeUniqueRefWithoutFastMallocCheck<TrackData>(codecType, trackEntry, TrackInfo::TrackType::Unknown, parser);
         }
 
-        TrackData(CodecType codecType, const webm::TrackEntry& trackEntry, TrackInfo::TrackType trackType, WebMParser& parser)
-            : m_codec { codecType }
-            , m_track { webm::TrackEntry { trackEntry } }
-            , m_trackType { trackType }
-            , m_parser { parser }
-        {
-        }
         virtual ~TrackData() = default;
 
         CodecType codec() const { return m_codec; }
@@ -205,6 +203,15 @@ public:
         }
 
     protected:
+        template<typename T, class... Args> friend WTF::UniqueRef<T> WTF::makeUniqueRefWithoutFastMallocCheck(Args&&...);
+        TrackData(CodecType codecType, const webm::TrackEntry& trackEntry, TrackInfo::TrackType trackType, WebMParser& parser)
+            : m_codec { codecType }
+            , m_track { webm::TrackEntry { trackEntry } }
+            , m_trackType { trackType }
+            , m_parser { parser }
+        {
+        }
+
         RefPtr<SharedBuffer> contiguousCompleteBlockBuffer(size_t offset, size_t length) const;
         webm::Status readFrameData(webm::Reader&, const webm::FrameMetadata&, uint64_t* bytesRemaining);
         WTFLogChannel& logChannel() const LIFETIME_BOUND { return m_parser.logChannel(); }
@@ -228,21 +235,23 @@ public:
 
     class VideoTrackData : public TrackData {
         WTF_MAKE_TZONE_ALLOCATED(VideoTrackData);
+        WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(VideoTrackData);
     public:
-        static auto create(CodecType codecType, const webm::TrackEntry& trackEntry, WebMParser& parser) -> UniqueRef<VideoTrackData>
+        SWIFT_UNSAFE static auto create(CodecType codecType, const webm::TrackEntry& trackEntry, WebMParser& parser) -> UniqueRef<VideoTrackData>
         {
-            return makeUniqueRef<VideoTrackData>(codecType, trackEntry, parser);
-        }
-
-        VideoTrackData(CodecType codecType, const webm::TrackEntry& trackEntry, WebMParser& parser)
-            : TrackData(codecType, trackEntry, TrackInfo::TrackType::Video, parser)
-        {
+            return makeUniqueRefWithoutFastMallocCheck<VideoTrackData>(codecType, trackEntry, parser);
         }
 
         void flushPendingSamples();
         void discardPendingSamples();
 
     private:
+        template<typename T, class... Args> friend WTF::UniqueRef<T> WTF::makeUniqueRefWithoutFastMallocCheck(Args&&...);
+        VideoTrackData(CodecType codecType, const webm::TrackEntry& trackEntry, WebMParser& parser)
+            : TrackData(codecType, trackEntry, TrackInfo::TrackType::Video, parser)
+        {
+        }
+
         ASCIILiteral logClassName() const { return "VideoTrackData"_s; }
         ConsumeFrameDataResult consumeFrameData(webm::Reader&, const webm::FrameMetadata&, uint64_t*, const MediaTime&, std::optional<bool>) final;
         void consumeAdditionalBlockData(const webm::BlockAdditions&) final;
@@ -259,16 +268,19 @@ public:
 
     class AudioTrackData : public TrackData {
         WTF_MAKE_TZONE_ALLOCATED(AudioTrackData);
+        WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(AudioTrackData);
     public:
-        static auto create(CodecType codecType, const webm::TrackEntry& trackEntry, WebMParser& parser) -> UniqueRef<AudioTrackData>
+        SWIFT_UNSAFE static auto create(CodecType codecType, const webm::TrackEntry& trackEntry, WebMParser& parser) -> UniqueRef<AudioTrackData>
         {
-            return makeUniqueRef<AudioTrackData>(codecType, trackEntry, parser);
+            return makeUniqueRefWithoutFastMallocCheck<AudioTrackData>(codecType, trackEntry, parser);
         }
 
-        AudioTrackData(CodecType, const webm::TrackEntry&, WebMParser&);
         ~AudioTrackData();
 
     private:
+        template<typename T, class... Args> friend WTF::UniqueRef<T> WTF::makeUniqueRefWithoutFastMallocCheck(Args&&...);
+        AudioTrackData(CodecType, const webm::TrackEntry&, WebMParser&);
+
         ConsumeFrameDataResult consumeFrameData(webm::Reader&, const webm::FrameMetadata&, uint64_t*, const MediaTime&, std::optional<bool>) final;
         void resetCompletedFramesState() final;
         ASCIILiteral logClassName() const { return "AudioTrackData"_s; }
@@ -358,7 +370,7 @@ public:
     Type type() const { return Type::WebM; }
     WEBCORE_EXPORT std::expected<void, PlatformMediaError> appendData(Ref<const SharedBuffer>&&, AppendFlags = AppendFlags::None) final;
     void flushPendingMediaData() final;
-    void resetParserState() final { m_parser.resetState(); }
+    void resetParserState() final { m_parser->resetState(); }
     void invalidate() final;
 
     using DidParseTrimmingDataCallback = Function<void(uint64_t trackID, const MediaTime& discardPadding)>;
@@ -372,7 +384,7 @@ public:
 
     WEBCORE_EXPORT void setLogger(const Logger&, uint64_t identifier) final;
 
-    void allowLimitedMatroska() { m_parser.allowLimitedMatroska(); };
+    void allowLimitedMatroska() { m_parser->allowLimitedMatroska(); };
 
 private:
     SourceBufferParserWebM();
@@ -393,7 +405,7 @@ private:
     WTFLogChannel& logChannel() const final;
 
     DidParseTrimmingDataCallback m_didParseTrimmingDataCallback;
-    WebMParser m_parser;
+    UniqueRef<WebMParser> m_parser;
     RetainPtr<CMFormatDescriptionRef> m_audioFormatDescription;
     RefPtr<const TrackInfo> m_audioInfo;
     RetainPtr<CMFormatDescriptionRef> m_videoFormatDescription;

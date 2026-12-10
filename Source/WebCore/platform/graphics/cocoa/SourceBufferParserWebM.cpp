@@ -1469,7 +1469,7 @@ bool WebMParser::isSupportedAudioCodec(StringView name)
 }
 
 SourceBufferParserWebM::SourceBufferParserWebM()
-    : m_parser(*this)
+    : m_parser(makeUniqueRef<WebMParser>(*this))
 {
 }
 
@@ -1711,11 +1711,11 @@ std::expected<void, PlatformMediaError> SourceBufferParserWebM::appendData(Ref<c
     INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER, "flags(", appendFlags == AppendFlags::Discontinuity ? "Discontinuity" : "", "), size(", segment->size(), ")");
 
     if (appendFlags == AppendFlags::Discontinuity) {
-        m_parser.reset();
+        m_parser->reset();
         m_audioDiscontinuity = true;
     }
 
-    auto result = m_parser.parse(WTF::move(segment));
+    auto result = m_parser->parse(WTF::move(segment));
     if (result.hasException() || result.returnValue())
         return makeUnexpected(PlatformMediaError::ParsingError);
 
@@ -1734,7 +1734,7 @@ void SourceBufferParserWebM::flushPendingMediaData()
 void SourceBufferParserWebM::invalidate()
 {
     INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER);
-    m_parser.invalidate();
+    m_parser->invalidate();
 }
 
 void SourceBufferParserWebM::setLogger(const Logger& newLogger, uint64_t newLogIdentifier)
@@ -1743,7 +1743,7 @@ void SourceBufferParserWebM::setLogger(const Logger& newLogger, uint64_t newLogI
     m_logIdentifier = newLogIdentifier;
     ALWAYS_LOG(LOGIDENTIFIER);
 
-    m_parser.setLogger(newLogger, newLogIdentifier);
+    m_parser->setLogger(newLogger, newLogIdentifier);
 }
 
 WTFLogChannel& SourceBufferParserWebM::logChannel() const
