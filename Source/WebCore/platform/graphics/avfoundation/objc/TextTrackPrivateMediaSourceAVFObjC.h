@@ -25,7 +25,7 @@
 
 #pragma once
 
-#include "InbandTextTrackPrivateAVF.h"
+#include <WebCore/InbandTextTrackPrivateAVF.h>
 #include <wtf/TZoneMalloc.h>
 
 #if ENABLE(MEDIA_SOURCE)

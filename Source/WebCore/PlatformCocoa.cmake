@@ -1196,6 +1196,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/avfoundation/objc/AVAssetMIMETypeCacheSwift.h
     platform/graphics/avfoundation/objc/AVAssetTrackUtilities.h
     platform/graphics/avfoundation/objc/AudioTrackPrivateAVFObjC.h
+    platform/graphics/avfoundation/objc/AudioTrackPrivateMediaSourceAVFObjC.h
     platform/graphics/avfoundation/objc/CDMInstanceFairPlayStreamingAVFObjC.h
     platform/graphics/avfoundation/objc/CDMSessionAVFoundationObjC.h
     platform/graphics/avfoundation/objc/ImageDecoderAVFObjC.h
@@ -1207,8 +1208,10 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/avfoundation/objc/MediaSampleAVFObjC.h
     platform/graphics/avfoundation/objc/OutOfBandTextTrackPrivateAVF.h
     platform/graphics/avfoundation/objc/QueuedVideoOutput.h
+    platform/graphics/avfoundation/objc/TextTrackPrivateMediaSourceAVFObjC.h
     platform/graphics/avfoundation/objc/VideoLayerManagerObjC.h
     platform/graphics/avfoundation/objc/VideoTrackPrivateAVFObjC.h
+    platform/graphics/avfoundation/objc/VideoTrackPrivateMediaSourceAVFObjC.h
     platform/graphics/avfoundation/objc/WebCoreAVFResourceLoader.h
 
     platform/graphics/ca/FrameProcessIndicators.h

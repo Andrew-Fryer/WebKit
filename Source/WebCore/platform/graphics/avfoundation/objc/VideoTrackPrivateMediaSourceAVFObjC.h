@@ -26,8 +26,8 @@
 #ifndef VideoTrackPrivateMediaSourceAVFObjC_h
 #define VideoTrackPrivateMediaSourceAVFObjC_h
 
-#include "IntSize.h"
-#include "VideoTrackPrivateAVF.h"
+#include <WebCore/IntSize.h>
+#include <WebCore/VideoTrackPrivateAVF.h>
 #include <wtf/TZoneMalloc.h>
 
 #if ENABLE(MEDIA_SOURCE)

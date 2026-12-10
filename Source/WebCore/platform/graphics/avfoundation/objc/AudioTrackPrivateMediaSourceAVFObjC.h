@@ -25,7 +25,7 @@
 
 #pragma once
 
-#include "AudioTrackPrivateAVF.h"
+#include <WebCore/AudioTrackPrivateAVF.h>
 #include <wtf/TZoneMalloc.h>
 
 #if ENABLE(MEDIA_SOURCE)
