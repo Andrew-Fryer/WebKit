@@ -88,6 +88,7 @@ class RenderLayerBacking final : public GraphicsLayerClient, public CanMakeCheck
     WTF_MAKE_TZONE_ALLOCATED(RenderLayerBacking);
     WTF_MAKE_NONCOPYABLE(RenderLayerBacking);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(RenderLayerBacking);
+    friend void updateGraphicsLayerEventRegion(RenderLayerBacking*, GraphicsLayer&, const FloatRoundedRect&, RenderObject*, unsigned, IntRect, IntSize, bool, bool, bool);
 public:
     SWIFT_UNAVAILABLE_IN_SWIFT explicit RenderLayerBacking(RenderLayer&);
     ~RenderLayerBacking();
@@ -123,13 +124,9 @@ public:
     void clearBackingSharingLayers(OptionSet<UpdateBackingSharingFlags>);
 
     void updateConfigurationAfterStyleChange();
-    // The body of updateConfigurationAfterStyleChange(), called inside its LayerFreeForbiddenScope.
-    SWIFT_UNSAFE void updateConfigurationAfterStyleChangeInScope();
 
     // Returns true if layer configuration changed.
     bool updateConfiguration(const RenderLayer* compositingAncestor);
-    // The body of updateConfiguration(), called inside its LayerFreeForbiddenScope.
-    SWIFT_UNSAFE bool updateConfigurationInScope(const RenderLayer* compositingAncestor);
 
     // Update graphics layer position and bounds.
     void updateGeometry(const RenderLayer* compositingAncestor);
@@ -137,13 +134,9 @@ public:
 
     // Update state the requires that descendant layers have been updated.
     void updateAfterDescendants();
-    // The body of updateAfterDescendants(), called inside its LayerFreeForbiddenScope.
-    SWIFT_UNSAFE void updateAfterDescendantsInScope();
 
     // Update contents and clipping structure.
     void updateDrawsContent();
-    // The body of updateDrawsContent(), called inside its LayerFreeForbiddenScope.
-    SWIFT_UNSAFE void updateDrawsContentInScope();
     
     void updateAfterLayout(bool needsClippingUpdate, bool needsFullRepaint);
     
@@ -159,6 +152,11 @@ public:
     bool hasAncestorClippingLayers() const { return !!m_ancestorClippingStack; }
     LayerAncestorClippingStack* ancestorClippingStack() const LIFETIME_BOUND { return m_ancestorClippingStack.get(); }
     bool updateAncestorClippingStack(Vector<CompositedClipData>&&);
+    void appendPendingAncestorClippingData(RenderLayer& clippingLayer, LayoutRoundedRect clipRect, bool isOverflowScroll, const RenderBox* shapeBox);
+    bool commitPendingAncestorClippingData()
+    {
+        return updateAncestorClippingStack(std::exchange(m_pendingAncestorClipData, { }));
+    }
 
     void ensureOverflowControlsHostLayerAncestorClippingStack(const RenderLayer* compositedAncestor);
     LayerAncestorClippingStack* overflowControlsHostLayerAncestorClippingStack() const LIFETIME_BOUND { return m_overflowControlsHostLayerAncestorClippingStack.get(); }
@@ -197,15 +195,10 @@ public:
     GraphicsLayer* backgroundLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_backgroundLayer.get(); }
     bool backgroundLayerPaintsFixedRootBackground() const { return m_backgroundLayerPaintsFixedRootBackground; }
 
-    bool hasSVGPaintOrderSegments() const { return !m_svgPaintOrderSegments.isEmpty(); }
-    size_t svgSegmentCountForSwift() const { return m_svgPaintOrderSegments.size(); }
-    GraphicsLayer* svgSegmentLayerForSwift(size_t index) const { return m_svgPaintOrderSegments[index].graphicsLayer.get(); }
-    RenderLayer* svgSegmentPrecedingCompositedChildForSwift(size_t index) const { return m_svgPaintOrderSegments[index].precedingCompositedChild.get(); }
-    FloatRect svgSegmentBoundsInLayerSpaceForSwift(size_t index) const { return m_svgPaintOrderSegments[index].segmentBoundsInLayerSpace; }
-    void setSVGSegmentBoundsInLayerSpaceForSwift(size_t index, FloatRect bounds) { m_svgPaintOrderSegments[index].segmentBoundsInLayerSpace = bounds; }
-    FloatRect computeSVGSegmentBoundsForSwift(size_t index) { return computeSVGSegmentBounds(m_svgPaintOrderSegments[index]); }
-    bool svgSegmentHasInlineContentForSwift(size_t index) { return svgSegmentHasInlineContent(m_svgPaintOrderSegments[index]); }
     NODELETE std::optional<WTF::Range<unsigned>> svgSegmentRangeForGraphicsLayer(const GraphicsLayer&) const;
+    GraphicsLayer* svgSegmentLayerAt(size_t index) const;
+    void appendSVGSegmentLayer(GraphicsLayer&);
+    void clearSVGSegmentLayers();
 
 #if USE(SYSTEM_PREVIEW) && ENABLE(MODEL_PROCESS)
     GraphicsLayer* systemPreviewBadgeLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_systemPreviewBadgeLayer.get(); }
@@ -315,9 +308,6 @@ public:
     void transformRelatedPropertyDidChange();
 
     const IntOutsets& filterAnimationOutsets() const LIFETIME_BOUND { return m_filterAnimationOutsets; }
-    IntOutsets filterAnimationOutsetsForSwift() const { return m_filterAnimationOutsets; }
-    // max() of two outsets, which Swift cannot call.
-    static IntOutsets maxOutsetsForSwift(const IntOutsets& a, const IntOutsets& b) { return max(a, b); }
 
 #if ENABLE(THREADED_ANIMATIONS)
     NODELETE const AcceleratedEffectStack* acceleratedEffectStack() const;
@@ -335,19 +325,9 @@ public:
 #if ENABLE(ASYNC_SCROLLING)
     bool maintainsEventRegion() const;
     void updateEventRegion();
-    // The document and page conditions of maintainsEventRegion() that depend on the platform's features.
-    bool documentOrPageRequiresEventRegion() const;
     
     bool needsEventRegionUpdate() const { return m_needsEventRegionUpdate; }
     NODELETE void setNeedsEventRegionUpdate(bool needsUpdate = true);
-#endif
-
-#if ENABLE(INTERACTION_REGIONS_IN_EVENT_REGION)
-    void clearInteractionRegions();
-#endif
-
-#if HAVE(CORE_ANIMATION_SEPARATED_LAYERS)
-    void updateSeparatedProperties();
 #endif
 
     void updateAfterWidgetResize();
@@ -457,39 +437,39 @@ public:
     void purgeFrontBufferForTesting();
     void purgeBackBufferForTesting();
     void markFrontBufferVolatileForTesting();
+
 private:
     // Called only by the constructor and the destructor.
-    SWIFT_UNSAFE void createPrimaryGraphicsLayer();
-    SWIFT_UNSAFE void destroyGraphicsLayers();
-    SWIFT_UNSAFE void clearAncestorClippingStack();
+    SWIFT_UNSAFE void didConstruct(bool requiresFullscreenBackdropLayer);
+    SWIFT_UNSAFE void didDestroy(uint64_t owningLayerHandle);
+
+    bool rendererHasNonZeroTransformOrigin() const;
+    bool rendererHasLocalBackgroundAttachmentImage() const;
 
     OptionSet<RenderLayer::PaintLayerFlag> paintFlagsForLayer(const GraphicsLayer&) const;
     LayoutRect compositedBoundsIncludingMargin() const;
 
     FloatRect backgroundBoxForSimpleContainerPainting() const;
 
-
     void updateAppliesPageScale();
-    
+
     void willDestroyLayer(const GraphicsLayer*);
+    bool hasCurrentTransformForGraphicsLayer(const GraphicsLayer*) const;
+    TransformationMatrix currentTransformForGraphicsLayer() const;
 
     SWIFT_UNAVAILABLE_IN_SWIFT Ref<GraphicsLayer> createGraphicsLayer(const String&, GraphicsLayerType = GraphicsLayerType::Normal);
 
-    // GraphicsLayer creation for Swift, which cannot pass the backing as the layer's client or compose the layer's name.
 public:
-    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
+    // Public so Swift methods can name GraphicsLayerName without triggering a SerializeSILPass crash.
     enum class GraphicsLayerName : uint8_t {
         Primary, PageTiledBackingContainment, Foreground, Background, ContentsContainment, ViewportAnchor, ViewportClipping,
         ChildClipping, Mask, TransformFlattening, HorizontalScrollbar, VerticalScrollbar, ScrollCorner, OverflowControlsContainer,
-        ScrollContainer, ScrolledContents,
+        ScrollContainer, ScrolledContents, SVGSegment,
     };
 private:
     // Each name has its own field. A field's layer has the backing as its client, so the backing clears it before dropping it.
-    void createGraphicsLayer(GraphicsLayerName, GraphicsLayerType);
-    void unparentAndClearGraphicsLayer(GraphicsLayerName);
-    // Drops the layer of the name if there is one, after willDestroyLayer(), and returns whether there was one.
-    bool destroyGraphicsLayer(GraphicsLayerName);
-    void clearGraphicsLayer(GraphicsLayerName);
+    RefPtr<GraphicsLayer> createGraphicsLayer(GraphicsLayerName, GraphicsLayerType, size_t segmentNumber = 0);
+    void clearGraphicsLayer(GraphicsLayerName, bool unparent = true);
     GraphicsLayer* graphicsLayerForSwift(GraphicsLayerName name) { return graphicsLayerField(name).get(); }
     SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<GraphicsLayer>& graphicsLayerField(GraphicsLayerName);
     static bool isSameGraphicsLayer(const GraphicsLayer* a, const GraphicsLayer* b) { return a == b; }
@@ -503,10 +483,9 @@ private:
     size_t clippingStackSize(ClippingStackName) const;
     bool clippingStackEntryIsOverflowScroll(ClippingStackName, size_t) const;
     bool clippingStackEntryNeedsShapeMask(ClippingStackName, size_t) const;
-    LayoutRect clippingStackEntryClipRect(ClippingStackName, size_t) const;
+    LayoutRoundedRect clippingStackEntryClipRect(ClippingStackName, size_t, LayoutRect& boundsOut) const;
     RenderLayer* clippingStackEntryClippingLayer(ClippingStackName, size_t) const;
-    // Sets the entry's clipping rect, and its shape mask when the clip is not a rounded rect.
-    void updateClippingStackEntryContentsClipping(ClippingStackName, size_t, FloatSize snappedClippingLayerSize);
+    void syncOverflowControlsHostClippingStackData();
     GraphicsLayer* clippingStackEntryLayer(ClippingStackName, size_t, ClippingStackLayerName) const;
     void createClippingStackEntryLayer(ClippingStackName, size_t, ClippingStackLayerName);
     void unparentAndClearClippingStackEntryLayer(ClippingStackName, size_t, ClippingStackLayerName);
@@ -528,38 +507,23 @@ private:
     bool canvasShouldAccelerate() const;
     void clearCanvasContentsFromLayer();
     bool clipPathIsReferencePath() const;
-    bool viewHasTransparentBackgroundForSwift() const { return compositor().viewHasTransparentBackground(); }
-    bool viewHasTransparentBackgroundForSwift(Color& backgroundColor) const { return compositor().viewHasTransparentBackground(&backgroundColor); }
     bool canDirectlyCompositeBackgroundImage() const;
     bool boxPaintsOwnBackground() const;
     bool updateSystemPreviewBadgeLayerForSwift();
-    bool scrollContainerClipHasNonZeroRadii() const;
     bool updateContentsLayerForReplacedRenderer();
-    LayoutRect clippingLayerBoxForSwift() const;
-    bool rendererHasNonZeroTransformOrigin() const;
-    RenderLayer::OptionalLayoutRect viewTransitionCaptureOverflowRect() const;
-    FloatRoundedRect innerBorderShapeContentsClippingRect(FloatSize offsetFromRenderer) const;
-    // The replaced content's clipping rect for its border shape (and a video's box), setting the primary layer's clip shape path.
-    FloatRoundedRect replacedContentsClippingRect(const RenderReplaced&, bool clipToVideoBox);
-    // Sets the contents clipping of a separated layer's box (and of a spatial portal's) to its border shape.
-    bool updateContentsClippingForSeparatedLayer(bool includeSpatialPortal);
-    // The backdrop filters' rect for a box's rounded border shape, setting the primary layer's backdrop shape path.
-    FloatRoundedRect backdropFiltersRoundedRect(const RenderBox&);
-    // Sets the clip shape path of the layer that clips children (m_childContainmentLayer) to a box's border shape.
-    void setClippingLayerContentsClipShapePath(GraphicsLayer&) const;
-    bool rendererIsRunningOrAboutToRunAcceleratedTransformRelatedAnimation() const;
     void rendererSizeMayHaveChanged();
     // The spatial portal calls of updateAfterDescendants(), updateGeometry() and createPrimaryGraphicsLayer(), and whether
     // the layer is a promoted child of a spatial portal or in one, which do nothing or are false without ENABLE(SPATIAL_PORTAL).
     void updatePortalPromotedChildrenForSwift();
     void updateIsHostedInSpatialPortalSceneForSwift();
     bool isInPromotedSpatialPortalChildForSwift() const;
-    void updateSystemPreviewBadgeLayerGeometryForSwift();
+    void notifyPromotedChildDidPaint();
+    void notifyPromotedChildEventRegionDidChange();
+    void updateSystemPreviewBadgeGeometryIfNeeded();
+    void paintIntoNullGraphicsContext(const GraphicsLayer&, IntRect paintDirtyRect, RegionContext*);
     void setNeedsTextBackdropUpdateForCustomColorMode();
     unsigned frameTreeDepthForSwift() const;
-    void scrollableAreaScrollbarLayerDidChange(ScrollbarOrientation);
     void setNeedsFixedContainerEdgesUpdateViaChromeClient();
-    bool updateContentsContainmentLayerForSwift();
 #if USE(SYSTEM_PREVIEW) && ENABLE(MODEL_PROCESS)
     GraphicsLayer* systemPreviewWrapperLayerForSwift() const { return m_systemPreviewWrapperLayer.get(); }
     GraphicsLayer* systemPreviewBadgeLayerForSwift() const { return m_systemPreviewBadgeLayer.get(); }
@@ -586,20 +550,6 @@ private:
     bool updateForegroundLayer(bool needsForegroundLayer);
     bool updateBackgroundLayer(bool needsBackgroundLayer);
 
-    // SVG paint-order segmentation. Out-of-line methods are defined in RenderLayerBackingSVGAdditions.cpp.
-    struct SVGPaintOrderSegment;
-    bool updateSVGSegmentLayers();
-    void clearSVGSegmentLayers();
-    template<typename Function> void forEachSVGSegmentLayer(NOESCAPE const Function& function) const
-    {
-        for (auto& segment : m_svgPaintOrderSegments) {
-            if (segment.graphicsLayer)
-                function(*segment.graphicsLayer);
-        }
-    }
-    FloatRect computeSVGSegmentBounds(const SVGPaintOrderSegment&);
-    bool svgSegmentHasInlineContent(const SVGPaintOrderSegment&);
-
 #if ENABLE(MODEL_PROCESS)
     bool updateContentsContainmentLayer();
 #endif
@@ -610,7 +560,7 @@ private:
     bool updateSystemPreviewBadgeLayer(bool needsLayer);
     bool needsSystemPreviewBadgeLayer() const;
     void updateSystemPreviewBadgeLayerGeometry();
-    void paintSystemPreviewBadgeLayer(GraphicsContext&, const FloatRect& clip);
+    void paintSystemPreviewBadgeLayer(NOESCAPE LentGraphicsContext, FloatRect clip);
 #endif
 
     bool requiresLayerForScrollbar(Scrollbar*) const;
@@ -618,9 +568,6 @@ private:
     bool requiresVerticalScrollbarLayer() const;
     bool requiresScrollCornerLayer() const;
     bool updateScrollingLayers(bool scrollingLayers);
-    
-    // The mask layer's shape for a clip-path, in the renderer's coordinates.
-    Path clipPathForMaskLayer(LayoutRect referenceBoxForClippedInline, LayoutSize offset, WindRule&) const;
 
     void setBackgroundLayerPaintsFixedRootBackground(bool);
 
@@ -642,7 +589,6 @@ private:
     void updateIsHostedInSpatialPortalScene();
     SpatialPortalController* promotedChildPortalController() const;
 #endif
-    void updateTransform(const Style::ComputedStyle&);
     void updateChildrenTransformAndAnchorPoint(LayoutRect primaryGraphicsLayerRect, LayoutSize offsetFromParentGraphicsLayer);
     void updateFilters(const Style::ComputedStyle&);
     void updateBackdropFilters(const Style::ComputedStyle&);
@@ -657,27 +603,18 @@ private:
     Color rendererBackgroundColor() const;
 
     bool isMainFrameRenderViewLayer() const;
-    
-#if HAVE(SUPPORT_HDR_DISPLAY)
-    void updateDrawsHDRContent(bool);
-#endif
 
     // Swift has no downcast of a renderer or an image. Each is null when it is not of the type.
     const RenderReplaced* rendererAsRenderReplaced() const;
-    const RenderVideo* rendererAsRenderVideo() const;
-    // The canvas and view transition capture facts, for a renderer of that type, which Swift cannot name.
-    bool canvasHasDrawableContent() const;
-    IntSize canvasElementSize() const;
+    // View transition capture facts for the given renderer.
     bool viewTransitionCaptureHasDisplayOnlyImage() const;
     bool viewTransitionCaptureImageIsDirectlyComposited() const;
     void setViewTransitionCaptureImageAsContents();
     LayoutRect viewTransitionCaptureLocalOverflowRect() const;
     static BitmapImage* asBitmapImage(Image*);
     bool rendererMayHaveNonZeroOpacity() const;
-    bool rendererIsSpatialPortal() const;
     bool rendererHostsRemoteFrame() const;
     static RefPtr<NativeImage> nativeImageForDirectlyCompositedImage(Image&);
-    bool isBitmapOnly() const;
 
     bool updateDirectlyCompositedBackgroundImage(bool isSimpleContainer);
 
@@ -685,8 +622,6 @@ private:
 
     bool shouldClipCompositedBounds() const;
     static IntOutsets filterSamplingOutsets(const RenderLayer&);
-    static IntOutsets accumulatedFilterSamplingOutsets(const IntOutsets& accumulatedOutsets, const IntOutsets&);
-    static bool ancestorLayerMayClipForSwift(const RenderLayer&, const RenderLayer& ancestorLayer, bool isContainingBlockChain);
     void updateFilterAnimationOutsets();
     // Records the filter outsets of the keyframes' animation when hasFilterAnimationOutsets, and forgets them otherwise.
     void updateFilterAnimationOutsetsForSwift(NOESCAPE BlendingKeyframesView, bool hasFilterAnimationOutsets, IntOutsets filterAnimationOutsets);
@@ -698,8 +633,14 @@ private:
     bool hasTiledBackingFlatteningLayer() const { return (m_childContainmentLayer && m_isFrameLayerWithTiledBacking); }
     GraphicsLayer* tileCacheFlatteningLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_isFrameLayerWithTiledBacking ? m_childContainmentLayer.get() : nullptr; }
 
-    void paintIntoLayer(const GraphicsLayer*, GraphicsContext&, const IntRect& paintDirtyRect, OptionSet<PaintBehavior>, RegionContext* = nullptr);
-    void paintDebugOverlays(const GraphicsLayer*, GraphicsContext&);
+    void paintIntoLayer(const GraphicsLayer*, NOESCAPE LentGraphicsContext, IntRect paintDirtyRect, RenderLayer::PaintBehaviors, RegionContext* = nullptr);
+    void paintDebugOverlays(const GraphicsLayer*, NOESCAPE LentGraphicsContext);
+    SWIFT_UNSAFE void paintIntoLayerInScope(const GraphicsLayer*, NOESCAPE LentGraphicsContext, IntRect paintDirtyRect, RenderLayer::PaintBehaviors, RegionContext*, bool isCollectingEventRegion);
+    void paintOneLayerWithInstrumentationForSwift(RenderLayer&, const GraphicsLayer&, NOESCAPE LentGraphicsContext, IntRect paintDirtyRect, RenderLayer::PaintBehaviors, RenderLayer::PaintLayerFlags, RegionContext*);
+    SWIFT_UNSAFE void paintContentsInScope(const GraphicsLayer*, NOESCAPE LentGraphicsContext, FloatRect clip, GraphicsLayerPaintBehaviors);
+#if ENABLE(ASYNC_SCROLLING)
+    SWIFT_UNSAFE void updateEventRegionInScope();
+#endif
 
 
     bool canIssueSetNeedsDisplay() const { return !paintsIntoWindow() && !paintsIntoCompositedAncestor(); }
@@ -717,26 +658,11 @@ private:
 
     SWIFT_UNSAFE std::unique_ptr<LayerAncestorClippingStack> m_ancestorClippingStack; // Only used if we are clipped by an ancestor which is not a stacking context.
     SWIFT_UNSAFE std::unique_ptr<LayerAncestorClippingStack> m_overflowControlsHostLayerAncestorClippingStack; // Used when we have an overflow controls host layer which was reparented, and needs clipping by ancestors.
+    SWIFT_UNSAFE Vector<CompositedClipData> m_pendingAncestorClipData;
 
     SWIFT_UNSAFE RefPtr<GraphicsLayer> m_contentsContainmentLayer; // Only used if we have a background layer; takes the transform.
     SWIFT_UNSAFE RefPtr<GraphicsLayer> m_graphicsLayer;
     SWIFT_UNSAFE RefPtr<GraphicsLayer> m_foregroundLayer; // Only used in cases where we need to draw the foreground separately.
-
-    // A composited SVG child splits its container's DOM-order paint list (childrenInDOMOrderForSVG) at its
-    // index. Non-composited content painting after a composited child goes into a single overlay
-    // "(svg segment N)" GraphicsLayer above the composited child's layer, rather than giving each such
-    // sibling its own RenderLayer. Segments cover the flat list in order: the primary segment =
-    // [0, firstCompositedChild] paints into the primary graphics layer (null graphicsLayer). Each later
-    // segment = (prevCompositedChild, thisCompositedChild] paints into its own overlay.
-    struct SVGPaintOrderSegment {
-        WTF::Range<unsigned> childIndexRange { 0, 0 }; // Half-open [begin, end) into childrenInDOMOrderForSVG().
-        InlineWeakPtr<RenderLayer> precedingCompositedChild; // null for the primary segment.
-        RefPtr<GraphicsLayer> graphicsLayer; // null for the primary segment (paints into the primary graphics layer).
-        // Visual bounds of this segment's inline-painted content in the overlay's own (foreground-local)
-        // coordinate space. Set in updateGeometry, empty if not cropped. Scopes the overlay's invalidation.
-        FloatRect segmentBoundsInLayerSpace;
-    };
-    SWIFT_UNSAFE Vector<SVGPaintOrderSegment> m_svgPaintOrderSegments; // Only used for SVG container layers; empty unless a composited child splits the paint list.
     SWIFT_UNSAFE RefPtr<GraphicsLayer> m_backgroundLayer; // Only used in cases where we need to draw the background separately.
     SWIFT_UNSAFE RefPtr<GraphicsLayer> m_childContainmentLayer; // Only used if we have clipping on a stacking context with compositing children, or if the layer has a tile cache.
     SWIFT_UNSAFE RefPtr<GraphicsLayer> m_viewportClippingLayer; // Only used on fixed/sticky elements. Contains the viewport anchor layer.
@@ -755,6 +681,7 @@ private:
 
     SWIFT_UNSAFE RefPtr<GraphicsLayer> m_scrollContainerLayer; // Only used if the layer is using composited scrolling.
     SWIFT_UNSAFE RefPtr<GraphicsLayer> m_scrolledContentsLayer; // Only used if the layer is using composited scrolling.
+    SWIFT_UNSAFE Vector<RefPtr<GraphicsLayer>> m_svgSegmentLayers;
 
     LayoutRect m_compositedBounds;
     LayoutSize m_subpixelOffsetFromRenderer; // This is the subpixel distance between the primary graphics layer and the associated renderer's bounds.

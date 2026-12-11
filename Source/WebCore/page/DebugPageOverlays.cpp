@@ -346,11 +346,11 @@ std::optional<std::pair<RenderLayer&, GraphicsLayer&>> InteractionRegionOverlay:
     if (!hitNode || !hitNode->renderer())
         return std::nullopt;
 
-    auto* rendererLayer = protect(hitNode->renderer())->enclosingLayer();
+    CheckedPtr rendererLayer = protect(hitNode->renderer())->enclosingLayer();
     if (!rendererLayer)
         return std::nullopt;
 
-    RenderLayer* layer = rendererLayer->enclosingCompositingLayerForRepaint().layer;
+    CheckedPtr layer = rendererLayer->enclosingCompositingLayerForRepaint().layer();
     if (!layer)
         return std::nullopt;
 

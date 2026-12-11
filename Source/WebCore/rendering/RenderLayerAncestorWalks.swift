@@ -111,100 +111,79 @@
  * version of this file under any of the LGPL, the MPL or the GPL.
  */
 
-// The walks that take no count per step, for RenderLayerTree.swift. WebCore.RenderLayerAncestorWalker names this file in
-// SWIFT_PRIVATE_FILEID: only this file can name a layer by LayerRef and step along its links. Each walk starts from a
-// layer the caller holds a reference to, and between its steps, which read or write the layers' own members and call
-// nothing, it holds a LayerRef, so nothing can free a layer the walk names. A walk that does work on a layer on its way
-// takes a reference to it first, and holds no LayerRef across that work. No walk returns or stores a LayerRef.
+// Ancestor walks over RenderLayer links.
 
 internal import WebCore_Private
 
-// The walker's private members are reachable only from an extension in this file.
-extension WebCore.RenderLayerAncestorWalker {
-    /// Marks the layer's ancestors as having a descendant that needs a position update, up to the first that already has.
-    static func setAncestorsDescendantNeedsPositionUpdate(_ layer: WebCore.RenderLayer) {
-        setAncestorsDescendantNeedsPositionUpdate(WebCore.LayerRef(layer))
+extension WebCore.RenderLayer {
+    /// Marks this layer's ancestors as having a descendant that needs a position update, up to the first that already has.
+    func setAncestorsDescendantNeedsPositionUpdate() {
+        var next = parent()
+        while let current = next.take(), current.addDescendantNeedsPositionUpdateBit() {
+            next = current.parent()
+        }
     }
 
-    /// Marks the layer and its ancestors as having a dirty self-painting-descendant status, up to the first already marked,
+    /// Marks this layer and its ancestors as having a dirty self-painting-descendant status, up to the first already marked,
     /// and each layer marked as needing a position update.
-    static func dirtyAncestorChainHasSelfPaintingLayerDescendantStatus(_ layer: WebCore.RenderLayer) {
-        var current = WebCore.LayerRef(layer)
-        while dirtyHasSelfPaintingLayerDescendantStatus(current) {
-            setNeedsPositionUpdate(current)
-            current = parent(current)
+    func dirtyAncestorChainHasSelfPaintingLayerDescendantStatus() {
+        var next: WebCore.RenderLayer? = self
+        while let current = next.take(), current.markHasSelfPaintingLayerDescendantDirty() {
+            current.setNeedsPositionUpdateBody()
+            next = current.parent()
         }
     }
 
-    /// Marks the layer as needing a position update, and the layer and its ancestors as having a dirty visible-descendant
-    /// status, up to the first already marked. The walk tests for the end after each step, so the layer's own step is
-    /// the loop's first.
+    /// Marks this layer as needing a position update, and this layer and its ancestors as having a dirty visible-descendant
+    /// status, up to the first already marked.
     @inline(always)
-    static func dirtyAncestorChainVisibleDescendantStatus(_ layer: WebCore.RenderLayer) {
-        var current = WebCore.LayerRef(layer)
-        setNeedsPositionUpdate(current)
-        repeat {
-            guard dirtyVisibleDescendantStatus(current) else {
-                break
-            }
-            current = parent(current)
-        } while !(current == WebCore.LayerRef())
+    func dirtyAncestorChainVisibleDescendantStatus() {
+        setNeedsPositionUpdateBody()
+        var next: WebCore.RenderLayer? = self
+        while let current = next.take(), current.markVisibleDescendantStatusDirty() {
+            next = current.parent()
+        }
     }
 
-    /// RenderLayer::dirtyPaintOrderListsOnChildChange(child): dirties layer's normal-flow and SVG children DOM order
-    /// lists and the z-order lists of child's stacking context, testing child by LayerRef.
+    /// Dirties this layer's normal-flow and SVG children DOM order lists and the z-order lists of child's stacking context.
     @inline(always)
-    static func dirtyPaintOrderListsOnChildChange(_ layer: WebCore.RenderLayer, _ child: WebCore.RenderLayer) {
-        if isNormalFlowOnly(WebCore.LayerRef(child)) {
-            layer.dirtyNormalFlowListBody()
+    func dirtyPaintOrderListsOnChildChange(_ child: WebCore.RenderLayer) {
+        if child.isNormalFlowOnly() {
+            dirtyNormalFlowListBody()
         }
-        if !isNormalFlowOnly(WebCore.LayerRef(child)) || hasChildren(WebCore.LayerRef(child)) {
+        if !child.isNormalFlowOnly() || child.lastChild() != nil {
             // Dirty the z-order list in which we are contained. The stacking context can be null in the
             // case where we're building up generated content layers. This is ok, since the lists will start
             // off dirty in that case anyway.
-            stackingContext(child)?.dirtyZOrderListsBody()
+            child.stackingContextLayer()?.dirtyZOrderListsBody()
         }
 
         // SVG layers that are not normal-flow-only still need to dirty the parent's
         // SVG children DOM order list. dirtyNormalFlowList() handles this for normal-flow
         // children, and dirtyStackingContextZOrderLists() dirties the stacking context
         // ancestor (not necessarily this layer).
-        if layer.isSVGLayer() && child.renderer().isSVGLayerAwareRenderer() && !isNormalFlowOnly(WebCore.LayerRef(child)) {
-            layer.dirtyChildrenInDOMOrderForSVG()
+        if isSVGLayer() && child.renderer().isSVGLayerAwareRenderer() && !child.isNormalFlowOnly() {
+            dirtyChildrenInDOMOrderForSVG()
         }
     }
 
-    /// dirtyPaintOrderListsOnChildChange(_:_:) on the child's own parent, for a removal from a layer that is not its
-    /// parent. Out of line: no valid removal reaches it.
+    /// Dirties paint-order lists on this child's own parent, for a removal from a layer that is not its parent.
     @inline(never)
-    static func dirtyPaintOrderListsOfParent(_ child: WebCore.RenderLayer) {
-        if let parent = layer(parent(WebCore.LayerRef(child))) {
-            dirtyPaintOrderListsOnChildChange(parent, child)
+    func dirtyPaintOrderListsOfParent() {
+        if let parent = parent() {
+            parent.dirtyPaintOrderListsOnChildChange(self)
         }
     }
 
-    /// The layer's nearest ancestor that is a stacking context, as a reference the caller holds.
-    static func stackingContext(_ layer: WebCore.RenderLayer) -> WebCore.RenderLayer? {
-        var current = parent(WebCore.LayerRef(layer))
-        while isNonStackingContext(current) {
-            current = parent(current)
+    /// This layer's nearest ancestor that is a stacking context.
+    func stackingContextLayer() -> WebCore.RenderLayer? {
+        var next = parent()
+        while let current = next.take() {
+            if current.isStackingContext() {
+                return current
+            }
+            next = current.parent()
         }
-        return self.layer(current)
-    }
-
-    // The `layer` of the loops below is the LayerRef of a layer the caller holds a reference to, or one reached from it
-    // through its links, with nothing called between.
-    fileprivate static func setAncestorsDescendantNeedsPositionUpdate(_ layer: WebCore.LayerRef) {
-        var current = parent(layer)
-        while addDescendantNeedsPositionUpdate(current) {
-            current = parent(current)
-        }
-    }
-
-    // RenderLayer::setNeedsPositionUpdate().
-    @inline(always)
-    fileprivate static func setNeedsPositionUpdate(_ layer: WebCore.LayerRef) {
-        addNeedsPositionUpdate(layer)
-        setAncestorsDescendantNeedsPositionUpdate(layer)
+        return nil
     }
 }

@@ -128,11 +128,11 @@ ScrollableArea* FrameView::enclosingScrollableArea() const
     if (!ownerRenderer)
         return nullptr;
 
-    auto* layer = ownerRenderer->enclosingLayer();
+    CheckedPtr layer = ownerRenderer->enclosingLayer();
     if (!layer)
         return nullptr;
 
-    auto* enclosingScrollableLayer = layer->enclosingScrollableLayer(IncludeSelfOrNot::IncludeSelf, CrossFrameBoundaries::No);
+    CheckedPtr enclosingScrollableLayer = layer->enclosingScrollableLayer(IncludeSelfOrNot::IncludeSelf, CrossFrameBoundaries::No);
     if (!enclosingScrollableLayer)
         return nullptr;
 

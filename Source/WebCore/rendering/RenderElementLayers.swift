@@ -73,18 +73,18 @@ extension WebCore.RenderElement {
         _ siblingToTraverseFrom: WebCore.RenderObject?,
         _ checkParent: Bool
     ) -> WebCore.RenderLayer? {
-        let parentRef = WebCore.LayerRef(parentLayer)
+        let parentHandle = parentLayer.ownerHandleValue
 
         // Step 1: If our layer is a child of the desired parent, then return our layer.
         let ourLayer = hasLayer() ? asRenderLayerModelObject()!.layer() : nil
-        let ourRef = WebCore.LayerRef(ourLayer)
-        if let ourLayer, WebCore.LayerRef(ourLayer.parent()) == parentRef {
+        let ourHandle = ourLayer?.ownerHandleValue ?? 0
+        if let ourLayer, (ourLayer.parent()?.ownerHandleValue ?? 0) == parentHandle {
             return ourLayer
         }
 
         // Step 2: If we don't have a layer, or our layer is the desired parent, then descend
         // into our siblings trying to find the next layer whose parent is the desired parent.
-        if ourLayer == nil || ourRef == parentRef {
+        if ourLayer == nil || ourHandle == parentHandle {
             var child = siblingToTraverseFrom != nil ? siblingToTraverseFrom!.nextSibling() : firstChild()
             while let current = child {
                 if let element = current.asRenderElement(), element.mayHaveLayerInSubtree() {
@@ -98,7 +98,7 @@ extension WebCore.RenderElement {
 
         // Step 3: If our layer is the desired parent layer, then we're finished. We didn't
         // find anything.
-        if ourRef == parentRef {
+        if ourHandle == parentHandle {
             return nil
         }
 
@@ -132,8 +132,8 @@ extension WebCore.RenderElement {
 
     @cxx
     @implementation
-    public func linkLayerParent() -> WebCore.LayerRef {
-        WebCore.LayerRef(parentLayerRespectingTopLayer())
+    public func linkLayerParent() -> UInt64 {
+        parentLayerRespectingTopLayer()?.ownerHandleValue ?? 0
     }
 
     @cxx
@@ -150,7 +150,7 @@ extension WebCore.RenderElement {
                 // The special handling of a toplayer/backdrop content may result in trying to insert the associated
                 // layer twice as we connect subtrees.
                 if let parentOfLayer = layer.parent() {
-                    assert(WebCore.LayerRef(parentOfLayer) == WebCore.LayerRef(view().layer()))
+                    assert(parentOfLayer.ownerHandleValue == (view().layer()?.ownerHandleValue ?? 0))
                     return
                 }
                 layerToUse = insertedRenderer.view().layer()!

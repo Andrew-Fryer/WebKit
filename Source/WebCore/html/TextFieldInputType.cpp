@@ -264,7 +264,7 @@ void TextFieldInputType::elementDidBlur()
     if (!innerTextRenderer)
         return;
 
-    auto* innerLayer = innerTextRenderer->layer();
+    CheckedPtr innerLayer = innerTextRenderer->layer();
     if (!innerLayer)
         return;
 

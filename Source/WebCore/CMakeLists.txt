@@ -3441,10 +3441,14 @@ set(WebCore_RENDER_LAYER_SWIFT_SOURCES
     rendering/RenderElementLayers.swift
     rendering/RenderLayerAncestorWalks.swift
     rendering/RenderLayerBacking.swift
+    rendering/RenderLayerBackingSVGAdditions.swift
     rendering/RenderLayerCompositor.swift
+    rendering/RenderLayerFilters.swift
     rendering/RenderLayerModelObjectLayer.swift
     rendering/RenderLayerOwners.swift
     rendering/RenderLayerPaintOrderLists.swift
+    rendering/RenderLayerSVGAdditions.swift
+    rendering/RenderLayerScrollableArea.swift
     rendering/RenderLayerTree.swift
     rendering/UniqueOwner.swift
 )
@@ -4262,6 +4266,24 @@ if (APPLE)
     # platform-enabled-swift-args.resp gives it.
     if (NOT WEBKIT_SDK_IS_IOS_FAMILY)
         webkit_target_add_swift_options(WebCore "-D ENABLE_SCROLLING_THREAD")
+    endif ()
+    if (NOT WEBKIT_SDK_IS_TVOS AND NOT WEBKIT_SDK_IS_WATCHOS)
+        webkit_target_add_swift_options(WebCore "-D ENABLE_WHEEL_EVENT_REGIONS" "-D HAVE_SUPPORT_HDR_DISPLAY")
+    endif ()
+    if (WEBKIT_SDK_IS_IOS_FAMILY)
+        webkit_target_add_swift_options(WebCore "-D ENABLE_TOUCH_ACTION_REGIONS" "-D ENABLE_TOUCH_EVENT_REGIONS")
+    endif ()
+    if (WEBKIT_SDK_IS_IOS OR WEBKIT_SDK_IS_XROS)
+        webkit_target_add_swift_options(WebCore "-D ENABLE_EDITABLE_REGION" "-D USE_SYSTEM_PREVIEW")
+    endif ()
+    if (WEBKIT_SDK_IS_XROS)
+        webkit_target_add_swift_options(WebCore "-D ENABLE_INTERACTION_REGIONS_IN_EVENT_REGION" "-D HAVE_CORE_ANIMATION_SEPARATED_LAYERS")
+        if (ENABLE_MODEL_ELEMENT)
+            webkit_target_add_swift_options(WebCore "-D ENABLE_MODEL_PROCESS")
+        endif ()
+    endif ()
+    if (ENABLE_GPU_PROCESS_SPATIAL_PORTAL OR ENABLE_SPATIAL_PORTAL)
+        webkit_target_add_swift_options(WebCore "-D ENABLE_SPATIAL_PORTAL")
     endif ()
     # WebCore soft-links these frameworks, so its Swift doesn't autolink them or their overlays, and a stray use of
     # their symbols fails the link. As WebCore.xcconfig's WK_SOFT_LINKED_FRAMEWORKS_SWIFT_FLAGS. The check at the end of

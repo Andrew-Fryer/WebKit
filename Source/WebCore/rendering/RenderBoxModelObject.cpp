@@ -603,7 +603,7 @@ void RenderBoxModelObject::computeStickyPositionConstraints(StickyPositionViewpo
 
     auto enclosingClipping = enclosingClippingBoxForStickyPosition();
     CheckedRef enclosingClippingBox = enclosingClipping.first;
-    auto* enclosingClippingLayer = enclosingClipping.second;
+    CheckedPtr enclosingClippingLayer = enclosingClipping.second;
 
     LayoutRect containerContentRect;
     if (!enclosingClippingLayer || (containingBlock != enclosingClippingBox.ptr())) {
@@ -721,7 +721,7 @@ void RenderBoxModelObject::computeStickyPositionConstraints(StickyPositionViewpo
 
 FloatRect RenderBoxModelObject::constrainingRectForStickyPosition() const
 {
-    auto* enclosingClippingLayer = hasLayer() ? layer()->enclosingOverflowClipLayer(ExcludeSelf) : nullptr;
+    CheckedPtr enclosingClippingLayer = hasLayer() ? layer()->enclosingOverflowClipLayer(ExcludeSelf) : nullptr;
 
     if (enclosingClippingLayer) {
         RenderBox& enclosingClippingBox = downcast<RenderBox>(enclosingClippingLayer->renderer());
@@ -1630,7 +1630,7 @@ auto RenderBoxModelObject::computeVisibleRectsInContainer(const RepaintRects& re
         // in the parent's coordinate space that encloses us.
         if (hasLayer() && layer()->isTransformed()) {
             state.hasPositionFixedDescendant = styleToUse.position() == PositionType::Fixed;
-            adjustedRects.transform(layer()->currentTransform(), document().deviceScaleFactor());
+            adjustedRects.transform(protect(layer())->currentTransform(), document().deviceScaleFactor());
         } else if (styleToUse.position() == PositionType::Fixed)
             state.hasPositionFixedDescendant = true;
     }

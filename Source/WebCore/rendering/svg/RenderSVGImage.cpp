@@ -276,7 +276,7 @@ void RenderSVGImage::repaintOrMarkForLayout(const IntRect* rect)
 
     // Tell any potential compositing layers that the image needs updating.
     if (hasLayer())
-        layer()->contentChanged(ContentChangeType::Image);
+        protect(layer())->contentChanged(ContentChangeType::Image);
 }
 
 void RenderSVGImage::imageFinishedLoading(const Style::Image& image)
@@ -290,7 +290,7 @@ void RenderSVGImage::imageFinishedLoading(const Style::Image& image)
         // tell any potential compositing layers
         // that the image is done and they can reference it directly.
         if (hasLayer())
-            layer()->contentChanged(ContentChangeType::Image);
+            protect(layer())->contentChanged(ContentChangeType::Image);
     }
 
     RenderSVGModelObject::imageFinishedLoading(image);

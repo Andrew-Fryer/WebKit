@@ -794,7 +794,11 @@
 		EDF56E5363AA49E0A52859CD /* RenderLayerOwnership.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 415F5D70B7E441B0985D5420 /* RenderLayerOwnership.cpp */; };
 		6B3F927939844494B4AF4772 /* UniqueOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3ABD46149114A2DBD92F5D5 /* UniqueOwner.swift */; };
 		585E272FB5324DA88485EF04 /* RenderLayerBacking.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451C717524E14808B4AA7ADC /* RenderLayerBacking.swift */; };
+		B645167C41B148DD8C124417 /* RenderLayerBackingSVGAdditions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00B36C8BE1C84D6B937F5F6A /* RenderLayerBackingSVGAdditions.swift */; };
 		6632A7FE9A2146CAA1AB31C9 /* RenderLayerCompositor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DFE27566A504F7BB14D5F2F /* RenderLayerCompositor.swift */; };
+		687FA587D3BE4A4E9455AFE6 /* RenderLayerFilters.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1ACC9CAD9164B57B1A76F91 /* RenderLayerFilters.swift */; };
+		2AA7FA88791D4E97903C2991 /* RenderLayerScrollableArea.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5F6699078554DD59B6B9944 /* RenderLayerScrollableArea.swift */; };
+		6FD46F5E3D1A4CE6B37C9F46 /* RenderLayerSVGAdditions.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCA9B22F8A1D41B6A0D9E699 /* RenderLayerSVGAdditions.swift */; };
 		9AB8AC29E7094142A8466E5E /* RenderElementLayers.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE529DB816954AC98AB8DA68 /* RenderElementLayers.swift */; };
 		07E047C7305A9DB000DFCC4B /* WebCore-Swift.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E047C6305A9DB000DFCC4B /* WebCore-Swift.h */; };
 		07E2C0732C1396FE00BE6743 /* WritingToolsTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E2C0722C1396F600BE6743 /* WritingToolsTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -1790,7 +1794,7 @@
 		3C6A59722E5B011000A908CC /* LocalNetworkAccess.h in Headers */ = {isa = PBXBuildFile; fileRef = 3C6A59712E5B011000A908CC /* LocalNetworkAccess.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		3C8D24EE2E25CF1A00D2A929 /* IPAddressSpace.h in Headers */ = {isa = PBXBuildFile; fileRef = 3C8D24ED2E25CF1A00D2A929 /* IPAddressSpace.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		3D42BC4514B0E28F44D62E77 /* UnifiedSource51-header-RenderStyleGetters.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6D90699809046B96AE290168 /* UnifiedSource51-header-RenderStyleGetters.cpp */; };
-		3D4E6A98F12B0C85A2C173D6 /* RenderLayerSVGAdditions.h in Headers */ = {isa = PBXBuildFile; fileRef = 2C7B5F48E0A31D9467FB8C52 /* RenderLayerSVGAdditions.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		09BDEC01AB3203C484D81128 /* RenderLayerSwiftImports.h in Headers */ = {isa = PBXBuildFile; fileRef = 2E465CA84F873CEE7C761620 /* RenderLayerSwiftImports.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		3E326C97BF9F6FDF63B47CAC /* CanvasImageSource.h in Headers */ = {isa = PBXBuildFile; fileRef = DD5AAD1212AE3CBE3022D00C /* CanvasImageSource.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		3F42B31D1881191B00278AAC /* WebVideoFullscreenControllerAVKit.h in Headers */ = {isa = PBXBuildFile; fileRef = 3F42B31B1881191B00278AAC /* WebVideoFullscreenControllerAVKit.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		3F8020371E9E47C500DEC61D /* CoreAudioCaptureDeviceManager.h in Headers */ = {isa = PBXBuildFile; fileRef = 3F8020341E9E381D00DEC61D /* CoreAudioCaptureDeviceManager.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -9330,8 +9334,6 @@
 		0F53FB83213B1BB800C40D34 /* CSSFilterRenderer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = CSSFilterRenderer.h; sourceTree = "<group>"; };
 		0F53FB83213B786400C40D34 /* RenderLayerScrollableArea.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = RenderLayerScrollableArea.cpp; sourceTree = "<group>"; };
 		0F53FB84213B786400C40D34 /* RenderLayerScrollableArea.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RenderLayerScrollableArea.h; sourceTree = "<group>"; };
-		0F53FB89213B768400C40D34 /* RenderLayerFilters.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RenderLayerFilters.h; sourceTree = "<group>"; };
-		0F53FB8B213B768400C40D34 /* RenderLayerFilters.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = RenderLayerFilters.cpp; sourceTree = "<group>"; };
 		0F54DCE31881051D003EEDBB /* TextAutoSizing.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = TextAutoSizing.cpp; sourceTree = "<group>"; };
 		0F54DCE41881051D003EEDBB /* TextAutoSizing.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = TextAutoSizing.h; sourceTree = "<group>"; };
 		0F54DD051881D5F5003EEDBB /* Touch.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = Touch.h; sourceTree = "<group>"; };
@@ -11044,7 +11046,7 @@
 		2BF6455E2878D75F0072285F /* CompressionStreamEncoder.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = CompressionStreamEncoder.idl; sourceTree = "<group>"; };
 		2BF6455F2878D7600072285F /* CompressionStreamEncoder.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = CompressionStreamEncoder.cpp; sourceTree = "<group>"; };
 		2BF645602878D7600072285F /* CompressionStream.js */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.javascript; path = CompressionStream.js; sourceTree = "<group>"; };
-		2C7B5F48E0A31D9467FB8C52 /* RenderLayerSVGAdditions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = RenderLayerSVGAdditions.h; sourceTree = "<group>"; };
+		2E465CA84F873CEE7C761620 /* RenderLayerSwiftImports.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = RenderLayerSwiftImports.h; sourceTree = "<group>"; };
 		2D0621421DA6398800A7FB26 /* WebKitMediaKeyMessageEvent.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WebKitMediaKeyMessageEvent.cpp; sourceTree = "<group>"; };
 		2D0621431DA6398800A7FB26 /* WebKitMediaKeyMessageEvent.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WebKitMediaKeyMessageEvent.h; sourceTree = "<group>"; };
 		2D0621471DA63A7900A7FB26 /* WebKitMediaKeyNeededEvent.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WebKitMediaKeyNeededEvent.cpp; sourceTree = "<group>"; };
@@ -11345,7 +11347,6 @@
 		314DDE5A2C6AB3FD000524AF /* CSSGridLineValue.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSSGridLineValue.cpp; sourceTree = "<group>"; };
 		314F169B2640B67E00663ECE /* WebXROpaqueFramebuffer.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = WebXROpaqueFramebuffer.cpp; sourceTree = "<group>"; };
 		314F169D2640B67E00663ECE /* WebXROpaqueFramebuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebXROpaqueFramebuffer.h; sourceTree = "<group>"; };
-		31555628AC7907F546B223A0 /* RenderLayerSVGAdditions.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = RenderLayerSVGAdditions.cpp; sourceTree = "<group>"; };
 		315574CC218F66D000D88F66 /* PointerEventIOS.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = PointerEventIOS.cpp; sourceTree = "<group>"; };
 		316DCB121E78BE43001B5F87 /* RTCOfferAnswerOptions.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = RTCOfferAnswerOptions.idl; sourceTree = "<group>"; };
 		316DCB171E78C330001B5F87 /* RTCRtpTransceiverDirection.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = RTCRtpTransceiverDirection.idl; sourceTree = "<group>"; };
@@ -19742,7 +19743,6 @@
 		B5A684230FFABEAA00D24689 /* SQLiteFileSystem.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SQLiteFileSystem.cpp; sourceTree = "<group>"; };
 		B5B7A16E17C1048000E4AA0A /* ElementData.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ElementData.h; sourceTree = "<group>"; };
 		B5B7A16F17C1080600E4AA0A /* ElementData.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ElementData.cpp; sourceTree = "<group>"; };
-		B5E7A1C20D4F8A2E91C3F6D8 /* RenderLayerBackingSVGAdditions.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = RenderLayerBackingSVGAdditions.cpp; sourceTree = "<group>"; };
 		B65462106F804C6D97FED16D /* FallbackPopupMenu.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = FallbackPopupMenu.cpp; sourceTree = "<group>"; };
 		B656626E120B1227006EA85C /* JSIDBTransaction.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSIDBTransaction.h; sourceTree = "<group>"; };
 		B658FF9F1522EF3A00DD5595 /* JSRadioNodeList.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = JSRadioNodeList.cpp; sourceTree = "<group>"; };
@@ -21696,7 +21696,11 @@
 		415F5D70B7E441B0985D5420 /* RenderLayerOwnership.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = RenderLayerOwnership.cpp; sourceTree = "<group>"; };
 		C3ABD46149114A2DBD92F5D5 /* UniqueOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniqueOwner.swift; sourceTree = "<group>"; };
 		451C717524E14808B4AA7ADC /* RenderLayerBacking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerBacking.swift; sourceTree = "<group>"; };
+		00B36C8BE1C84D6B937F5F6A /* RenderLayerBackingSVGAdditions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerBackingSVGAdditions.swift; sourceTree = "<group>"; };
 		9DFE27566A504F7BB14D5F2F /* RenderLayerCompositor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerCompositor.swift; sourceTree = "<group>"; };
+		C1ACC9CAD9164B57B1A76F91 /* RenderLayerFilters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerFilters.swift; sourceTree = "<group>"; };
+		D5F6699078554DD59B6B9944 /* RenderLayerScrollableArea.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerScrollableArea.swift; sourceTree = "<group>"; };
+		DCA9B22F8A1D41B6A0D9E699 /* RenderLayerSVGAdditions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerSVGAdditions.swift; sourceTree = "<group>"; };
 		CE529DB816954AC98AB8DA68 /* RenderElementLayers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderElementLayers.swift; sourceTree = "<group>"; };
 		BCEA483B097D93020094C9E4 /* RenderLayer.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = RenderLayer.h; sourceTree = "<group>"; };
 		BCEA4840097D93020094C9E4 /* RenderObject.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = RenderObject.cpp; sourceTree = "<group>"; };
@@ -43906,12 +43910,11 @@
 				0F580CFC0F12DE9B0051D689 /* RenderLayerBacking.cpp */,
 				0F580CFB0F12DE9B0051D689 /* RenderLayerBacking.h */,
 				451C717524E14808B4AA7ADC /* RenderLayerBacking.swift */,
-				B5E7A1C20D4F8A2E91C3F6D8 /* RenderLayerBackingSVGAdditions.cpp */,
+				00B36C8BE1C84D6B937F5F6A /* RenderLayerBackingSVGAdditions.swift */,
 				0F580CFA0F12DE9B0051D689 /* RenderLayerCompositor.cpp */,
 				0F580CF90F12DE9B0051D689 /* RenderLayerCompositor.h */,
 				9DFE27566A504F7BB14D5F2F /* RenderLayerCompositor.swift */,
-				0F53FB8B213B768400C40D34 /* RenderLayerFilters.cpp */,
-				0F53FB89213B768400C40D34 /* RenderLayerFilters.h */,
+				C1ACC9CAD9164B57B1A76F91 /* RenderLayerFilters.swift */,
 				9331BACE29EC9FF900137ED2 /* RenderLayerInlines.h */,
 				3C244FE5A375AC633F88BE6F /* RenderLayerModelObject.cpp */,
 				3C244FE4A375AC633F88BE6F /* RenderLayerModelObject.h */,
@@ -43922,10 +43925,11 @@
 				8A2C5E9F17D34B06C9E8F1A2 /* RenderLayerPaintOrderLists.swift */,
 				0F53FB83213B786400C40D34 /* RenderLayerScrollableArea.cpp */,
 				0F53FB84213B786400C40D34 /* RenderLayerScrollableArea.h */,
+				D5F6699078554DD59B6B9944 /* RenderLayerScrollableArea.swift */,
 				F9914A6B5F554CD08FA0432C /* RenderLayerStyleInlines.h */,
-				31555628AC7907F546B223A0 /* RenderLayerSVGAdditions.cpp */,
-				2C7B5F48E0A31D9467FB8C52 /* RenderLayerSVGAdditions.h */,
 				B7D4ED519BC985D5E5E97AE2 /* RenderLayerSVGAdditionsInlines.h */,
+				DCA9B22F8A1D41B6A0D9E699 /* RenderLayerSVGAdditions.swift */,
+				2E465CA84F873CEE7C761620 /* RenderLayerSwiftImports.h */,
 				9E6890CAB6984C8DADA47FC5 /* RenderLayerTree.swift */,
 				2D9066040BE141D400956998 /* RenderLayoutState.cpp */,
 				2D9066050BE141D400956998 /* RenderLayoutState.h */,
@@ -50285,8 +50289,8 @@
 				3C244FEAA375AC633F88BE6F /* RenderLayerModelObject.h in Headers */,
 				0F53FB84213B7A6400C40D34 /* RenderLayerScrollableArea.h in Headers */,
 				7B94B369F4A4487A804E59BD /* RenderLayerStyleInlines.h in Headers */,
-				3D4E6A98F12B0C85A2C173D6 /* RenderLayerSVGAdditions.h in Headers */,
 				9CBFA6F4E27C12C915C9256B /* RenderLayerSVGAdditionsInlines.h in Headers */,
+				09BDEC01AB3203C484D81128 /* RenderLayerSwiftImports.h in Headers */,
 				2D9066070BE141D400956998 /* RenderLayoutState.h in Headers */,
 				BCEA4864097D93020094C9E4 /* RenderLineBreak.h in Headers */,
 				ABB5419F0ACDDFE4002820EB /* RenderListBox.h in Headers */,
@@ -53399,11 +53403,15 @@
 				9AB8AC29E7094142A8466E5E /* RenderElementLayers.swift in Sources */,
 				5C8E2A41B7D94F06A3E1C9D2 /* RenderLayerAncestorWalks.swift in Sources */,
 				585E272FB5324DA88485EF04 /* RenderLayerBacking.swift in Sources */,
+				B645167C41B148DD8C124417 /* RenderLayerBackingSVGAdditions.swift in Sources */,
 				6632A7FE9A2146CAA1AB31C9 /* RenderLayerCompositor.swift in Sources */,
+				687FA587D3BE4A4E9455AFE6 /* RenderLayerFilters.swift in Sources */,
 				B81A64D3863243669C915029 /* RenderLayerModelObjectLayer.swift in Sources */,
 				92594931CE9C4C0BAFCC2F7F /* RenderLayerOwners.swift in Sources */,
 				EDF56E5363AA49E0A52859CD /* RenderLayerOwnership.cpp in Sources */,
 				6E4B1D7A93F25C08A1B2C3D4 /* RenderLayerPaintOrderLists.swift in Sources */,
+				2AA7FA88791D4E97903C2991 /* RenderLayerScrollableArea.swift in Sources */,
+				6FD46F5E3D1A4CE6B37C9F46 /* RenderLayerSVGAdditions.swift in Sources */,
 				D892CF2398CC44A1BD6750C8 /* RenderLayerTree.swift in Sources */,
 				5EDFB67C16D4423C90F5327F /* ResourceCryptographicDigest.swift in Sources */,
 				66832BEB727D4A6B860F7FF8 /* ResourceLoadInfo.swift in Sources */,

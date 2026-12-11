@@ -52,7 +52,6 @@
 #include <WebCore/PaintFrequencyTracker.h>
 #include <WebCore/PaintInfo.h>
 #include <WebCore/RenderBox.h>
-#include <WebCore/RenderLayerSVGAdditions.h>
 #include <WebCore/RenderObjectDocument.h>
 #include <WebCore/RenderPtr.h>
 #include <WebCore/RenderSVGModelObject.h>
@@ -61,11 +60,12 @@
 #include <WebCore/ScrollBehavior.h>
 #include <WebCore/ScrollIntoViewContainer.h>
 #include <WebCore/TransformationMatrix.h>
-#include <bit>
+#include <wtf/CheckedPtr.h>
 #include <wtf/InlineWeakPtr.h>
 #include <wtf/Markable.h>
 #include <wtf/Range.h>
 #include <wtf/RefCountedWithInlineWeakPtr.h>
+#include <wtf/text/TextStream.h>
 
 #if defined(__swift__)
 // WebCore's headers only forward declare these reference-counted JavaScriptCore types. Swift's importer rejects a
@@ -77,13 +77,12 @@
 #include <JavaScriptCore/WasmInstanceAnchor.h>
 #include <JavaScriptCore/WasmModule.h>
 #include <JavaScriptCore/WasmModuleDebugInfo.h>
+#include <WebCore/CSSFilterRenderer.h>
 #endif
 
 namespace WTF {
 class TextStream;
 }
-
-void outputLayerPositionTreeRecursive(TextStream&, const WebCore::RenderLayer&, unsigned, const WebCore::RenderLayer*);
 
 namespace WebCore {
 
@@ -93,9 +92,12 @@ struct Filter;
 enum class TransformResolverOption : uint8_t;
 }
 
+class CSSFilterRenderer;
 class ClipRects;
 class ClipRectsCache;
 class Element;
+class GraphicsContextSwitcher;
+struct RenderLayerAttachmentObjects;
 class HitTestRequest;
 class HitTestResult;
 class LentGraphicsContext;
@@ -109,7 +111,6 @@ class RegionContext;
 class RenderFragmentedFlow;
 class RenderLayerBacking;
 class RenderLayerCompositor;
-class RenderLayerFilters;
 class RenderLayerScrollableArea;
 class RenderMarquee;
 class RenderReplica;
@@ -199,23 +200,9 @@ enum class UpdateBackingSharingFlags {
     DuringCompositingUpdate = 1 << 0,
 };
 using UpdateBackingSharingFlagSet = OptionSet<UpdateBackingSharingFlags>;
+using MapCoordinatesModes = OptionSet<MapCoordinatesMode>;
 
 using ScrollingScope = uint64_t;
-
-// A layer pointer that the link members, which Swift defines, return by value. It holds the address as an integer:
-// Swift counts a RenderLayer pointer as a strong reference, and would release the layer when it destroys the value.
-class LayerRef {
-public:
-    LayerRef() = default;
-    explicit LayerRef(RenderLayer* layer)
-        : m_address(std::bit_cast<uintptr_t>(layer))
-    {
-    }
-    operator RenderLayer*() const { return std::bit_cast<RenderLayer*>(m_address); }
-    friend bool operator==(const LayerRef& a, const LayerRef& b) { return a.m_address == b.m_address; }
-private:
-    uintptr_t m_address { 0 };
-};
 
 // A layer's tree links, written only by RenderLayerLinks (RenderLayerOwners.swift), through RenderLayerFactory. The drop
 // of a layer unlinks it before it frees the layer.
@@ -224,28 +211,21 @@ class RenderLayerTreeLinks {
     WTF_MAKE_NONMOVABLE(RenderLayerTreeLinks);
 public:
     RenderLayerTreeLinks() = default;
+    inline ~RenderLayerTreeLinks();
 
-    RenderLayer* parent() const { return m_parent; }
-    RenderLayer* previousSibling() const { return m_previous; }
-    // Null for a layer whose drop has begun, as the weak pointers of these links would read. No link names such a layer:
-    // a drop clears the links that name a layer before it marks it dropping.
+    inline RenderLayer* parent() const;
+    inline RenderLayer* previousSibling() const;
     inline RenderLayer* nextSibling() const;
     inline RenderLayer* firstChild() const;
-    RenderLayer* lastChild() const { return m_last; }
+    inline RenderLayer* lastChild() const;
 
 private:
     friend class RenderLayerFactory;
-    RenderLayer* m_parent { nullptr };
-    RenderLayer* m_previous { nullptr };
-    RenderLayer* m_next { nullptr };
-    RenderLayer* m_first { nullptr };
-    RenderLayer* m_last { nullptr };
-};
-
-// A layer that RenderLayerOwners made for a renderer, and the store's handle for the layer's owner.
-struct CreatedRenderLayer {
-    uint64_t owner;
-    LayerRef layer;
+    InlineWeakPtr<RenderLayer> m_parent;
+    InlineWeakPtr<RenderLayer> m_previous;
+    InlineWeakPtr<RenderLayer> m_next;
+    InlineWeakPtr<RenderLayer> m_first;
+    InlineWeakPtr<RenderLayer> m_last;
 };
 
 enum class PaintOrderList : uint8_t { Positive, Negative, NormalFlow };
@@ -260,7 +240,6 @@ class RenderLayer final : private RefCountedWithInlineWeakPtr<RenderLayer> {
     friend class WTF::RefCountedWithInlineWeakPtr<RenderLayer>;
     friend class WTF::RefCountHeader; // The release of the last reference: the only caller of ~RenderLayer.
     friend class RenderLayerFactory;
-    friend class RenderLayerAncestorWalker;
     friend class RenderLayerPaintOrderListWriter;
     friend class RenderLayerTreeLinks;
     friend class RenderLayerModelObject; // willBeDropped().
@@ -283,14 +262,32 @@ class RenderLayer final : private RefCountedWithInlineWeakPtr<RenderLayer> {
 
 public:
     using RefCountedWithInlineWeakPtr<RenderLayer>::RefCountedType; // For InlineWeakPtr.
+    SWIFT_UNSAFE void incrementCheckedPtrCount() const
+    {
+        ref();
+    }
+    SWIFT_UNSAFE void decrementCheckedPtrCount() const
+    {
+        releaseForSwift();
+    }
+    uint32_t checkedPtrCount() const
+    {
+        ASSERT(!refCountDebugger().deletionHasBegun());
+        return refCount() - 1;
+    }
+    uint32_t checkedPtrCountWithoutThreadCheck() const
+    {
+        ASSERT(!refCountDebugger().deletionHasBegun());
+        return refCount() - 1;
+    }
+
+    WEBCORE_EXPORT static RenderLayer* fromOwnerHandle(uint64_t);
 
     friend class RenderReplica;
-    friend class RenderLayerFilters;
     friend class RenderLayerBacking;
     friend class RenderLayerCompositor;
     friend class RenderLayerScrollableArea;
     friend class LayerListMutationDetector;
-    friend void ::outputLayerPositionTreeRecursive(TextStream&, const WebCore::RenderLayer&, unsigned, const WebCore::RenderLayer*);
 
     NODELETE WEBCORE_EXPORT RenderLayerScrollableArea* scrollableArea() const;
     WEBCORE_EXPORT RenderLayerScrollableArea* ensureLayerScrollableArea();
@@ -307,7 +304,10 @@ public:
     RenderLayer* firstChild() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_links.firstChild(); }
     RenderLayer* lastChild() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_links.lastChild(); }
     NODELETE bool isDescendantOf(const RenderLayer&) const;
-    RenderLayer* commonAncestorWithLayer(const RenderLayer& layer) const { return linkCommonAncestorWithLayer(layer); }
+    RenderLayer* commonAncestorWithLayer(const RenderLayer& layer) const
+    {
+        return fromOwnerHandle(linkCommonAncestorWithLayer(layer));
+    }
 
     // Out-of-line so that a client built once can read the layer tree in any build of WebCore.
     WEBCORE_EXPORT RenderLayer* parentForTesting() const;
@@ -364,7 +364,10 @@ public:
     bool isCSSStackingContext() const { return m_isCSSStackingContext || m_forcedStackingContext; }
 
     // Gets the enclosing stacking context for this layer, excluding this layer itself.
-    RenderLayer* stackingContext() const { return linkStackingContext(); }
+    RenderLayer* stackingContext() const
+    {
+        return fromOwnerHandle(linkStackingContext());
+    }
 
     // Gets the enclosing stacking container for this layer, possibly the layer
     // itself, if it is a stacking container.
@@ -417,7 +420,6 @@ private:
         return true;
     }
 
-    bool needsPositionUpdate() const;
     void clearLayerPositionDirtyBits() { m_layerPositionDirtyBits = { }; }
 
     OptionSet<LayerPositionUpdates> m_layerPositionDirtyBits;
@@ -430,7 +432,7 @@ private:
     {
         if (!hasVisibleContent())
             return false;
-        if (!m_svgData) [[likely]]
+        if (!m_isSVGLayer) [[likely]]
             return true;
         return hasVisibleContentForPaintingForSVG();
     }
@@ -551,8 +553,8 @@ public:
     class LayerList {
         friend class RenderLayer;
     public:
-        using iterator = RenderLayer**;
-        using const_iterator = RenderLayer * const *;
+        using iterator = InlineWeakPtr<RenderLayer>*;
+        using const_iterator = const InlineWeakPtr<RenderLayer>*;
         using reverse_iterator = std::reverse_iterator<iterator>;
         using const_reverse_iterator = std::reverse_iterator<const_iterator>;
 
@@ -570,13 +572,18 @@ public:
 
         size_t size() const { return m_layerList ? m_layerList->size() : 0; }
 
+        RenderLayer* at(size_t index) const
+        {
+            return m_layerList->at(index).get();
+        }
+
     private:
-        LayerList(Vector<RenderLayer*>* layerList)
+        LayerList(Vector<InlineWeakPtr<RenderLayer>>* layerList)
             : m_layerList(layerList)
         {
         }
-        
-        Vector<RenderLayer*>* m_layerList;
+
+        Vector<InlineWeakPtr<RenderLayer>>* m_layerList;
     };
 
     LayerList normalFlowLayers() const
@@ -612,21 +619,29 @@ public:
             || m_hasAlwaysIncludedInZOrderListsDescendantsStatusDirty;
     }
 
-    // SVG-specific methods -- defined in RenderLayerSVGAdditionsInlines.h / RenderLayerSVGAdditions.cpp.
-    bool isSVGLayer() const { return !!m_svgData; }
+    // SVG-specific methods -- defined in RenderLayerSVGAdditionsInlines.h / RenderLayerSVGAdditions.swift.
+    bool isSVGLayer() const
+    {
+        return m_isSVGLayer;
+    }
     inline bool isPaintingResourceLayerForSVG() const;
     inline RenderSVGHiddenContainer* enclosingHiddenOrResourceContainerForSVG() const;
+    void setEnclosingSVGContainerRenderer(RenderElement*);
+    RenderElement* enclosingSVGContainerRenderer() const;
+    void clearSVGChildRenderers();
+    void appendSVGChildRenderer(RenderElement&);
+    RenderElement* svgChildRendererAt(size_t index) const;
+    struct LayerPaintingInfo;
     void paintResourceLayerForSVG(GraphicsContext&, const AffineTransform&);
+    void paintResourceLayerForSwiftForSVG(LentGraphicsContext, LayerPaintingInfo, AffineTransform);
     void dirtyChildrenInDOMOrderForSVG();
     void invalidateEnclosingSVGContainerSegmentation();
     bool shouldSkipRepaintAfterLayoutForSVG() const;
-    std::optional<TransformationMatrix> computeContainerTransformForRepaintForSVG() const;
     void setNeedsFullRepaintIfSVGContainerTransformChanged(const RenderLayerModelObject* repaintContainer);
-    bool hasFailedFilterForSVG() const;
-    void updateAncestorDependentStateForSVG();
     NODELETE bool isCompositedSVGPaintOrderChild() const;
     NODELETE bool paintsInlineInSVGContainer() const;
     bool isFlattenedByEnclosingSVGReferenceFilter() const;
+    unsigned childrenInDOMOrderCountForSVG();
 
     void repaintIncludingDescendants();
 
@@ -648,7 +663,10 @@ public:
 
     bool hasReflection() const { return renderer().hasReflection(); }
     bool isReflection() const { return renderer().isRenderReplica(); }
-    NODELETE RenderLayer* reflectionLayer() const;
+    NODELETE RenderLayer* reflectionLayer() const
+    {
+        return m_reflection ? fromOwnerHandle(linkReflectionLayer()) : nullptr;
+    }
     NODELETE bool isReflectionLayer(const RenderLayer&) const;
 
     inline const LayoutPoint& location() const LIFETIME_BOUND;
@@ -684,7 +702,7 @@ public:
 
     // Returns true if this RenderLayer is a candidate for scrolling during scrollIntoView operations.
     bool shouldTryToScrollForScrollIntoView(ScrollRectToVisibleOptions) const;
-    void autoscroll(const IntPoint&);
+    void autoscroll(IntPoint);
 
     NODELETE bool canResize() const;
     LayoutSize minimumSizeForResizing(float zoomFactor) const;
@@ -782,16 +800,8 @@ public:
     NODELETE bool isVisibilityHiddenOrOpacityZero() const;
     NODELETE bool isSubtreeVisibilityHiddenOrOpacityZero() const;
 
-    // Returns true if this layer has visible content (ignoring any child layers).
-    bool isVisuallyNonEmpty(PaintedContentRequest* = nullptr) const;
-    bool isVisuallyNonEmptyForSwift() const { return isVisuallyNonEmpty(); }
-    bool isVisuallyNonEmptyForSwift(PaintedContentRequest& request) const { return isVisuallyNonEmpty(&request); }
-    // True if this layer container renderers that paint.
-    void determineNonLayerDescendantsPaintedContent(PaintedContentRequest&) const;
-#if HAVE(SUPPORT_HDR_DISPLAY)
-    // True if renderer itself draws HDR content, no traversal is done.
-    bool rendererHasHDRContent() const;
-#endif
+    static bool textChildHasNonWhitespacePaintedContent(const RenderObject&, bool userSelectIsNone);
+    bool imageDocumentDrawsHDRContent() const;
 
     inline bool isViewportConstrained() const;
 
@@ -803,47 +813,80 @@ public:
 
     // Gets the nearest enclosing positioned ancestor layer (also includes
     // the <html> layer and the root layer).
-    RenderLayer* enclosingAncestorForPosition(PositionType position) const { return linkEnclosingAncestorForPosition(position); }
+    RenderLayer* enclosingAncestorForPosition(PositionType position) const
+    {
+        return fromOwnerHandle(linkEnclosingAncestorForPosition(position));
+    }
     
-    RenderLayer* enclosingLayerInContainingBlockOrder() const { return linkEnclosingLayerInContainingBlockOrder(); }
-    RenderLayer* enclosingContainingBlockLayer(CrossFrameBoundaries crossFrameBoundaries) const { return linkEnclosingContainingBlockLayer(crossFrameBoundaries); }
-    RenderLayer* enclosingFrameRenderLayer() const { return linkEnclosingFrameRenderLayer(); }
+    RenderLayer* enclosingLayerInContainingBlockOrder() const
+    {
+        return fromOwnerHandle(linkEnclosingLayerInContainingBlockOrder());
+    }
+    RenderLayer* enclosingContainingBlockLayer(CrossFrameBoundaries crossFrameBoundaries) const
+    {
+        return fromOwnerHandle(linkEnclosingContainingBlockLayer(crossFrameBoundaries));
+    }
+    RenderLayer* enclosingFrameRenderLayer() const
+    {
+        return fromOwnerHandle(linkEnclosingFrameRenderLayer());
+    }
 
     // The layer relative to which clipping rects for this layer are computed.
-    RenderLayer* clippingRootForPainting() const { return linkClippingRootForPainting(); }
+    RenderLayer* clippingRootForPainting() const
+    {
+        return fromOwnerHandle(linkClippingRootForPainting());
+    }
 
-    RenderLayer* enclosingOverflowClipLayer(IncludeSelfOrNot includeSelf) const { return linkEnclosingOverflowClipLayer(includeSelf); }
+    RenderLayer* enclosingOverflowClipLayer(IncludeSelfOrNot includeSelf) const
+    {
+        return fromOwnerHandle(linkEnclosingOverflowClipLayer(includeSelf));
+    }
 
     // Enclosing compositing layer; if includeSelf is true, may return this.
-    RenderLayer* enclosingCompositingLayer(IncludeSelfOrNot includeSelf = IncludeSelf) const { return linkEnclosingCompositingLayer(includeSelf); }
+    RenderLayer* enclosingCompositingLayer(IncludeSelfOrNot includeSelf = IncludeSelf) const
+    {
+        return fromOwnerHandle(linkEnclosingCompositingLayer(includeSelf));
+    }
     struct EnclosingCompositingLayerStatus {
         EnclosingCompositingLayerStatus() = default;
-        EnclosingCompositingLayerStatus(bool fullRepaintAlreadyScheduled, LayerRef layer)
+        EnclosingCompositingLayerStatus(bool fullRepaintAlreadyScheduled, uint64_t layerHandle)
             : fullRepaintAlreadyScheduled(fullRepaintAlreadyScheduled)
-            , layer(layer)
+            , layerHandle(layerHandle)
         {
         }
 
+        RenderLayer* layer() const
+        {
+            return fromOwnerHandle(layerHandle);
+        }
+
         bool fullRepaintAlreadyScheduled { false };
-        LayerRef layer;
+        uint64_t layerHandle { 0 };
     };
     EnclosingCompositingLayerStatus enclosingCompositingLayerForRepaint(IncludeSelfOrNot = IncludeSelf) const;
-    // Same layer as enclosingCompositingLayerForRepaint().layer, without computing fullRepaintAlreadyScheduled.
-    RenderLayer* enclosingRepaintTargetLayer(IncludeSelfOrNot includeSelf = IncludeSelf) const { return linkEnclosingRepaintTargetLayer(includeSelf); }
+    // Same layer as enclosingCompositingLayerForRepaint().layer(), without computing fullRepaintAlreadyScheduled.
+    RenderLayer* enclosingRepaintTargetLayer(IncludeSelfOrNot includeSelf = IncludeSelf) const
+    {
+        return fromOwnerHandle(linkEnclosingRepaintTargetLayer(includeSelf));
+    }
     // Ancestor compositing layer, excluding this.
     RenderLayer* ancestorCompositingLayer() const { return enclosingCompositingLayer(ExcludeSelf); }
 
-    RenderLayer* enclosingPixelMovingFilterLayer(IncludeSelfOrNot includeSelf = IncludeSelf) const { return linkEnclosingPixelMovingFilterLayer(includeSelf); }
-    RenderLayer* enclosingFilterRepaintLayer() const { return linkEnclosingFilterRepaintLayer(); }
+    RenderLayer* enclosingPixelMovingFilterLayer(IncludeSelfOrNot includeSelf = IncludeSelf) const
+    {
+        return fromOwnerHandle(linkEnclosingPixelMovingFilterLayer(includeSelf));
+    }
+    RenderLayer* enclosingFilterRepaintLayer() const
+    {
+        return fromOwnerHandle(linkEnclosingFilterRepaintLayer());
+    }
     enum class UseFilterOutsets : bool { Add, AlreadyIncluded };
     void setFilterBackendNeedsRepaintingInRect(LayoutRect, UseFilterOutsets = UseFilterOutsets::Add);
 
-    NODELETE inline bool canUseOffsetFromAncestor() const;
     NODELETE bool canUseOffsetFromAncestor(const RenderLayer& ancestor) const;
 
     // FIXME: adjustForColumns allows us to position compositing layers in columns correctly, but eventually they need to be split across columns too.
     enum ColumnOffsetAdjustment { DontAdjustForColumns, AdjustForColumns };
-    void convertToPixelSnappedLayerCoords(const RenderLayer* ancestorLayer, IntPoint& location, ColumnOffsetAdjustment adjustForColumns = DontAdjustForColumns) const;
     LayoutPoint convertToLayerCoords(const RenderLayer* ancestorLayer, LayoutPoint, ColumnOffsetAdjustment adjustForColumns = DontAdjustForColumns) const;
     LayoutSize offsetFromAncestor(const RenderLayer*, ColumnOffsetAdjustment = DontAdjustForColumns) const;
 
@@ -875,8 +918,10 @@ public:
     using OptionalFloatRect = std::optional<FloatRect>;
     using OptionalIntRect = std::optional<IntRect>;
     using OptionalFloat = std::optional<float>;
-    using OptionalPaintOrderItemRange = std::optional<WTF::Range<unsigned>>;
+    using PaintOrderItemRange = WTF::Range<unsigned>;
+    using OptionalPaintOrderItemRange = std::optional<PaintOrderItemRange>;
     using OptionalLayoutSize = std::optional<LayoutSize>;
+    using OptionalBool = std::optional<bool>;
     static constexpr OptionSet<PaintLayerFlag> paintLayerPaintingCompositingAllPhasesFlags() { return { PaintLayerFlag::PaintingCompositingBackgroundPhase, PaintLayerFlag::PaintingCompositingForegroundPhase }; }
 
     enum class SecurityOriginPaintPolicy { AnyOrigin, AccessibleOriginOnly };
@@ -967,8 +1012,6 @@ public:
 
     // Bounding box relative to some ancestor layer. Pass offsetFromRoot if known.
     LayoutRect boundingBox(const RenderLayer* rootLayer, LayoutSize offsetFromRoot = LayoutSize(), OptionSet<CalculateLayerBoundsFlag> = { }) const;
-    // Bounding box in the coordinates of this layer.
-    LayoutRect localBoundingBox(OptionSet<CalculateLayerBoundsFlag> = { }) const;
     // Deprecated: Pixel snapped bounding box relative to the root.
     WEBCORE_EXPORT IntRect absoluteBoundingBox() const;
     // Device pixel snapped bounding box relative to the root. absoluteBoundingBox() callers will be directed to this.
@@ -976,14 +1019,6 @@ public:
 
     // Bounds used for layer overlap testing in RenderLayerCompositor.
     LayoutRect overlapBounds() const;
-    
-    // Takes transform animations into account, returning true if they could be cheaply computed.
-    // Unlike overlapBounds, these bounds include descendant layers.
-    bool getOverlapBoundsIncludingChildrenAccountingForTransformAnimations(LayoutRect&, OptionSet<CalculateLayerBoundsFlag> additionalFlags = { }) const;
-
-    // If true, this layer's children are included in its bounds for overlap testing.
-    // We can't rely on the children's positions if this layer has a filter that could have moved the children's pixels around.
-    inline bool overlapBoundsIncludeChildren() const;
 
     // Can pass offsetFromRoot if known.
     LayoutRect calculateLayerBounds(const RenderLayer* ancestorLayer, LayoutSize offsetFromRoot, OptionSet<CalculateLayerBoundsFlag> = defaultCalculateLayerBoundsFlags()) const;
@@ -1003,7 +1038,6 @@ public:
 
     // currentOpacity computes the opacity which takes accelerated animations into account.
     float currentOpacity() const;
-    inline float opacityForPainting(OptionSet<PaintBehavior>) const;
 
     inline bool isTransformed() const;
     // Note that this transform has the transform-origin baked in.
@@ -1036,7 +1070,6 @@ public:
     static FloatPoint computePerspectiveOrigin(const Style::ComputedStyle&, FloatRect referenceBox);
     static FloatPoint evaluatePerspectiveOrigin(const Style::ComputedStyle&, FloatSize referenceBoxSize);
     static TransformationMatrix applyingPerspective(TransformationMatrix, const Style::ComputedStyle&, FloatPoint perspectiveOrigin);
-    bool isRunningAcceleratedTransformRelatedAnimation() const;
     inline bool preserves3D() const;
     bool has3DTransform() const { return m_transform && !m_transform->isAffine(); }
     bool hasTransformedAncestor() const { return m_hasTransformedAncestor; }
@@ -1053,6 +1086,21 @@ public:
     bool hasAncestorWithFilterOutsets() const;
     IntOutsets filterOutsets() const;
     void clearFilters();
+
+    FloatSize filterContextScaleAndPreferredModes(NOESCAPE LentGraphicsContext, uint8_t& modesOut) const;
+    FloatSize computeAccumulatedSVGAncestorTransformScale() const;
+    CSSFilterRenderer* updateStyleFilterRenderer(NOESCAPE LentGraphicsContext, FloatRect referenceBox, FloatRect filterRegion, FloatSize scale, uint8_t preferredModesRaw, uint8_t renderingOptionsRaw);
+    IntOutsets calculateStyleFilterOutsets(FloatRect targetBoundingBox) const;
+    CSSFilterRenderer* styleFilterRenderer() const;
+    void clearStyleFilterRenderer();
+    void resetFilterAttachments(bool keepContextSwitcher);
+    void updateStyleReferenceFilterClients();
+    void removeStyleReferenceFilterClients();
+    OptionalBool ensureFilterContextSwitcher(NOESCAPE LentGraphicsContext, FloatRect sourceImageRect, bool usesSVGUserSpace);
+    OptionalBool beginAndPaintFilterSwitcher(NOESCAPE LentGraphicsContext, LayoutRect repaintRect, ClipRect backgroundRect, NOESCAPE LayerPaintingInfo, NOESCAPE LayerPaintingInfo localPaintingInfo, PaintLayerFlags localPaintFlags, OptionalPaintOrderItemRange svgPaintOrderItemRange, LayerFragments&, PaintBehaviors, LayoutSize offsetFromRoot, LayoutSize columnAwareOffsetFromRoot, LayoutSize svgFilterOffset, bool shouldPaintContent, RenderObject* subtreePaintRootForRenderer);
+    void endFilterSwitcherDraw(NOESCAPE LentGraphicsContext, bool useLinearSRGB, bool keepSwitcher);
+    void paintSVGNonLayerRenderer(RenderElement&, NOESCAPE LentGraphicsContext, LayoutRect paintRect, PaintPhase, PaintBehaviors, RenderObject* subtreePaintRoot, const RenderLayerModelObject& paintContainer, bool requireSecurityOriginAccessForWidgets, StateSavedByCaller, LayoutPoint paintOffset, bool alsoPaintOutline);
+    static void paintSVGNonLayerWithClipPath(NOESCAPE LentGraphicsContext, RenderLayerModelObject&, LayoutPoint selfPaintOffset, LayoutPoint adjustedPaintOffset, LayoutSize offsetFromRoot, NOESCAPE LayerPaintingInfo, PaintLayerFlags, PaintBehaviors, RenderObject* subtreePaintRoot, RenderLayer& hostLayer, StateSavedByCaller, uint8_t callKind, uint32_t itemIndex, LayoutSize accumulatedAncestorOffset, LayerFragments, LayoutPoint containerBaseOffset, bool isSVGRoot, bool sharedClipApplied);
 
     inline bool hasBackdropFilter() const;
 
@@ -1097,7 +1145,12 @@ public:
     // If non-null, a non-ancestor composited layer that this layer paints into (it is sharing its backing store with this layer).
     RenderLayer* backingProviderLayer() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return weakField(LayerWeakField::BackingProvider); }
     void setBackingProviderLayer(RenderLayer*, OptionSet<UpdateBackingSharingFlags>);
-    bool backingProviderLayerIs(const RenderLayer* layer) const { return backingProviderLayer() == layer; }
+    bool backingProviderLayerIs(const RenderLayer* layer) const
+    {
+        if (!layer)
+            return !backingProviderLayer();
+        return layer->m_ownerHandle && weakFieldHandle(LayerWeakField::BackingProvider) == layer->m_ownerHandle;
+    }
     void disconnectFromBackingProviderLayer(OptionSet<UpdateBackingSharingFlags>);
 
     bool paintsIntoProvidedBacking() const { return !!backingProviderLayer(); }
@@ -1107,7 +1160,7 @@ public:
     RenderLayerModelObject* repaintContainer() const { return m_repaintContainer.get(); }
 
     RenderLayerBacking* backing() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_backing.get(); }
-    RenderLayerBacking* ensureBacking() LIFETIME_BOUND;
+    RenderLayerBacking* ensureBacking() LIFETIME_BOUND_EXCEPT_IN_SWIFT;
     void clearBacking(OptionSet<UpdateBackingSharingFlags>, bool layerBeingDestroyed = false);
 
     bool hasCompositedScrollingAncestor() const { return m_hasCompositedScrollingAncestor; }
@@ -1118,14 +1171,6 @@ public:
     // Layers with the same ScrollingScope are scrolled by some common ancestor scroller. Used for async scrolling.
     std::optional<ScrollingScope> boxScrollingScope() const { return m_boxScrollingScope; }
     std::optional<ScrollingScope> contentsScrollingScope() const { return m_contentsScrollingScope; }
-
-    inline bool paintsWithTransparency(OptionSet<PaintBehavior>) const;
-
-    // If we will only draw a single item, then we can just apply
-    // opacity to the drawing context rather than pushing a transparency
-    // layer. This currently only detects a single bitmap image, but could
-    // be extended to handle other cases.
-    inline bool canPaintTransparencyWithSetOpacity() const;
 
     bool paintsWithTransform(OptionSet<PaintBehavior>) const;
     bool shouldPaintMask(OptionSet<PaintBehavior>, OptionSet<PaintLayerFlag>) const;
@@ -1157,9 +1202,7 @@ public:
 
     bool isBitmapOnly() const;
 
-#if ENABLE(RE_DYNAMIC_CONTENT_SCALING)
     bool allowsDynamicContentScaling() const;
-#endif
 
     enum ViewportConstrainedNotCompositedReason {
         NoNotCompositedReason,
@@ -1190,6 +1233,13 @@ public:
     bool invalidateEventRegion(EventRegionInvalidationReason);
 
     String debugDescription() const;
+    String paintOrderTreeForDebugging() const;
+    String layerPositionTreeForDebugging(const RenderLayer* mark) const;
+    static String clipRectsTypeDescription(ClipRectsType);
+    static String clipRectsOptionDescription(ClipRectsOption);
+    static String indirectCompositingReasonDescription(IndirectCompositingReason);
+    static String paintBehaviorDescription(PaintBehavior);
+    static String paintLayerFlagDescription(PaintLayerFlag);
 
     bool setIsOpportunisticStackingContext(bool);
 
@@ -1197,16 +1247,43 @@ public:
 
     bool ancestorLayerIsDOMParent(const RenderLayer* ancestor) const;
 
+    struct LayerPaintingInfoObjectsTarget { };
+
+    struct SWIFT_UNAVAILABLE_IN_SWIFT LayerPaintingInfoObjects : private LayerPaintingInfoObjectsTarget {
+        friend struct LayerPaintingInfo;
+        LayerPaintingInfoObjects(RenderObject* subtreePaintRoot, RegionContext* regionContext, OverlapTestRequestMap* overlapTestRequests)
+            : subtreePaintRoot(subtreePaintRoot)
+            , regionContext(regionContext)
+            , overlapTestRequests(overlapTestRequests)
+        {
+        }
+        CheckedPtr<RenderObject> subtreePaintRoot;
+        CheckedPtr<RegionContext> regionContext;
+        OverlapTestRequestMap* overlapTestRequests { nullptr };
+    };
+
     struct LayerPaintingInfo {
-        SWIFT_UNAVAILABLE_IN_SWIFT __attribute__((swift_attr("@_lifetime(immortal)"))) LayerPaintingInfo(RenderLayer* inRootLayer, const LayoutRect& inDirtyRect, OptionSet<PaintBehavior> inPaintBehavior, const LayoutSize& inSubpixelOffset, RenderObject* inSubtreePaintRoot = nullptr, OverlapTestRequestMap* inOverlapTestRequests = nullptr, bool inRequireSecurityOriginAccessForWidgets = false)
+        LayerPaintingInfo() = delete;
+        LayerPaintingInfo(const LayerPaintingInfo&) = default;
+        static constexpr LayerPaintingInfoObjectsTarget s_emptyObjects { };
+
+        SWIFT_UNAVAILABLE_IN_SWIFT LayerPaintingInfo(RenderLayer* inRootLayer, const LayoutRect& inDirtyRect, OptionSet<PaintBehavior> inPaintBehavior, const LayoutSize& inSubpixelOffset, const LayerPaintingInfoObjects& objects LIFETIME_BOUND, bool inRequireSecurityOriginAccessForWidgets = false)
             : paintDirtyRect(inDirtyRect)
             , subpixelOffset(inSubpixelOffset)
             , paintBehavior(inPaintBehavior)
             , requireSecurityOriginAccessForWidgets(inRequireSecurityOriginAccessForWidgets)
-            , m_rootLayer(std::bit_cast<uintptr_t>(inRootLayer))
-            , m_subtreePaintRoot(std::bit_cast<uintptr_t>(inSubtreePaintRoot))
-            , m_overlapTestRequests(std::bit_cast<uintptr_t>(inOverlapTestRequests))
-        { }
+            , m_rootLayerHandle(inRootLayer ? inRootLayer->m_ownerHandle : 0)
+            , m_objects(&objects)
+        {
+        }
+        SWIFT_UNAVAILABLE_IN_SWIFT LayerPaintingInfo(RenderLayer* inRootLayer, const LayoutRect& inDirtyRect, OptionSet<PaintBehavior> inPaintBehavior, const LayoutSize& inSubpixelOffset, const LayerPaintingInfoObjectsTarget& emptyObjects LIFETIME_BOUND = s_emptyObjects)
+            : paintDirtyRect(inDirtyRect)
+            , subpixelOffset(inSubpixelOffset)
+            , paintBehavior(inPaintBehavior)
+            , m_rootLayerHandle(inRootLayer ? inRootLayer->m_ownerHandle : 0)
+        {
+            UNUSED_PARAM(emptyObjects);
+        }
 
         // The painting info of a layer painted as its own root within this painting, with no overlap test requests or
         // region context.
@@ -1215,14 +1292,28 @@ public:
             return LayerPaintingInfo(rootLayer, dirtyRect, paintBehavior, subpixelOffset);
         }
 
-        OverlapTestRequestMap* overlapTestRequests() const { return std::bit_cast<OverlapTestRequestMap*>(m_overlapTestRequests); } // May be null.
-        void applyOverlapTestRequests(NOESCAPE PaintInfo& paintInfo) const { paintInfo.setOverlapTestRequests(overlapTestRequests()); }
+        SWIFT_UNAVAILABLE_IN_SWIFT OverlapTestRequestMap* overlapTestRequests() const
+        {
+            return m_objects ? static_cast<const LayerPaintingInfoObjects*>(m_objects)->overlapTestRequests : nullptr;
+        }
 
-        RenderLayer* rootLayer() const { return std::bit_cast<RenderLayer*>(m_rootLayer); }
-        void setRootLayer(RenderLayer* layer) { m_rootLayer = std::bit_cast<uintptr_t>(layer); }
-        RenderObject* subtreePaintRoot() const { return std::bit_cast<RenderObject*>(m_subtreePaintRoot); } // Only paint descendants of this object.
-        RegionContext* regionContext() const { return std::bit_cast<RegionContext*>(m_regionContext); }
-        void setRegionContext(RegionContext* context) { m_regionContext = std::bit_cast<uintptr_t>(context); }
+        RenderLayer* rootLayer() const
+        {
+            return RenderLayer::fromOwnerHandle(m_rootLayerHandle);
+        }
+
+        void setRootLayer(RenderLayer* layer)
+        {
+            m_rootLayerHandle = layer ? layer->m_ownerHandle : 0;
+        }
+        RenderObject* subtreePaintRoot() const // Only paint descendants of this object.
+        {
+            return m_objects ? static_cast<const LayerPaintingInfoObjects*>(m_objects)->subtreePaintRoot.get() : nullptr;
+        }
+        RegionContext* regionContext() const
+        {
+            return m_objects ? static_cast<const LayerPaintingInfoObjects*>(m_objects)->regionContext.get() : nullptr;
+        }
 
         LayoutRect paintDirtyRect; // Relative to rootLayer;
         LayoutSize subpixelOffset;
@@ -1230,82 +1321,39 @@ public:
         bool requireSecurityOriginAccessForWidgets { false };
 
     private:
-        // A view of the painting call's root layer, subtree paint root, region context and overlap test requests, held
-        // as integers so that the struct is trivially copyable. It must not outlive the painting call that made it, and
-        // Swift reaches the objects only through the accessors above, any of which may return null. It has no operator*.
-        // setRootLayer() and setRegionContext() store what they are given, which the caller keeps alive.
-        uintptr_t m_rootLayer { 0 };
-        uintptr_t m_subtreePaintRoot { 0 };
-        uintptr_t m_regionContext { 0 };
-        uintptr_t m_overlapTestRequests { 0 };
+        uint64_t m_rootLayerHandle { 0 };
+        const LayerPaintingInfoObjectsTarget* m_objects { nullptr };
     } SWIFT_VIEW;
 
 public:
     enum class RepaintRectsUpdate : bool { Recompute, Discard };
 private:
-    void updateRepaintRectsIncludingDescendants(RepaintRectsUpdate);
-
-    void updateAncestorDependentState();
-
-    // SVG-specific methods -- defined in RenderLayerSVGAdditions.cpp.
-    NODELETE bool setupClipPathIfNeededForSVG(OptionSet<PaintLayerFlag>&);
-    void paintResourceCorrectedChildLayerForSVG(LentGraphicsContext, RenderLayer& childLayer, LayerPaintingInfo, OptionSet<PaintLayerFlag>, LayoutSize correction) const;
-    bool viewBoxDisablesPaintingForSVG() const;
-
-    // Each WithClippingAndMasking member applies a non-layer renderer's clip-path and mask, then paints through the member after it.
-    void paintNonLayerRendererWithClippingAndMaskingForSVG(NOESCAPE LentGraphicsContext, RenderElement&, LayoutPoint selfPaintOffset, NOESCAPE LayerPaintingInfo, PaintLayerFlags, PaintBehaviors, RenderObject* subtreePaintRoot, StateSavedByCaller);
-    void paintNonLayerRendererInTransformScopeForSVG(LentGraphicsContext, RenderElement&, LayoutPoint selfPaintOffset, LayerPaintingInfo, PaintLayerFlags, PaintBehaviors, RenderObject* subtreePaintRoot, StateSavedByCaller, bool paintsIntoMaskLayer);
-    void paintNonLayerChildWithClippingAndMaskingForSVG(NOESCAPE LentGraphicsContext, RenderElement&, LayoutPoint paintOffset, LayoutPoint adjustedPaintOffset, NOESCAPE LayerPaintingInfo, PaintLayerFlags, PaintBehaviors, RenderObject* subtreePaintRoot);
-    void paintNonLayerChildInTransformScopeForSVG(LentGraphicsContext, RenderElement&, LayoutPoint paintOffset, LayoutPoint adjustedPaintOffset, LayerPaintingInfo, PaintLayerFlags, PaintBehaviors, RenderObject* subtreePaintRoot);
-    void paintNonLayerChildInDOMOrderWithClippingAndMaskingForSVG(NOESCAPE LentGraphicsContext, RenderElement&, unsigned itemIndex, OptionalLayoutSize offsetFromRoot, LayoutSize accumulatedAncestorOffset, const LayerFragments&, NOESCAPE LayerPaintingInfo, PaintLayerFlags, PaintBehaviors, RenderObject* subtreePaintRootForRenderer, LayoutPoint containerBaseOffset, bool isSVGRoot, bool sharedClipApplied);
-    void paintNonLayerChildInDOMOrderForSVG(LentGraphicsContext, RenderElement&, unsigned itemIndex, LayoutSize accumulatedAncestorOffset, LayerFragments, LayerPaintingInfo, PaintLayerFlags, PaintBehaviors, RenderObject* subtreePaintRootForRenderer, LayoutPoint containerBaseOffset, bool isSVGRoot, bool sharedClipApplied);
-    static bool isOverflowHiddenForSVG(const RenderElement&);
-    static FloatRect viewportForSVG(const RenderElement& viewportContainer);
-    const RenderObject* enclosingHiddenOrResourceContainerRendererForSVG() const;
-    bool svgViewportClipExcludesForSVG(const HitTestLocation&) const;
-    unsigned childrenInDOMOrderCountForSVG();
-    RenderLayer* childLayerInDOMOrderForSVG(unsigned index);
-    RenderElement* childRendererInDOMOrderForSVG(unsigned index);
-    OptionSet<PaintPhase> childPhasesToPaintInDOMOrderForSVG(unsigned index);
-    LayoutSize childAccumulatedAncestorOffsetInDOMOrderForSVG(unsigned index);
-
-    void collectChildrenInDOMOrderForSVG();
-    void clearChildrenInDOMOrderForSVG();
-    void appendLayeredChildInDOMOrderForSVG(RenderElement&, RenderLayer&, int zIndex);
-    void appendAtomicChildInDOMOrderForSVG(RenderElement&, LayoutSize ancestorOffset);
-    void appendOutlineOnlyChildInDOMOrderForSVG(RenderElement&, LayoutSize ancestorOffset);
-    static bool clipsSubtreeForSVG(const RenderElement&);
-    bool isPaintingSVGResourceLayer() const;
-    const Vector<SVGPaintOrderLayerItem>& childrenInDOMOrderForSVG();
-
-    void dirtyPaintOrderListsOnChildChange(RenderLayer&);
-    void didAddChild(RenderLayer&);
-    void willRemoveChild(RenderLayer&);
-    void didRemoveChild(RenderLayer&);
+    // SVG-specific methods -- defined in RenderLayerOwnership.cpp.
+    bool hasMatchingContainerTransformForRepaintRectsForSVG();
 
     // RenderLayerOwners' LayerWeakField references (RenderLayerOwnership.cpp).
     void setBackingProviderLayerInStore(RenderLayer* provider) { setWeakField(LayerWeakField::BackingProvider, provider); }
     RenderLayer* enclosingPaginationLayerInStore() const { return weakField(LayerWeakField::EnclosingPagination); }
     void setEnclosingPaginationLayerInStore(RenderLayer* layer) { setWeakField(LayerWeakField::EnclosingPagination, layer); }
-    LayerRef LEGACY_NODELETE linkStackingContext() const;
-    LayerRef linkEnclosingLayerInContainingBlockOrder() const;
-    LayerRef LEGACY_NODELETE linkEnclosingOverflowClipLayer(IncludeSelfOrNot) const;
-    LayerRef LEGACY_NODELETE linkEnclosingCompositingLayer(IncludeSelfOrNot) const;
-    LayerRef linkEnclosingRepaintTargetLayer(IncludeSelfOrNot) const;
-    LayerRef linkEnclosingPixelMovingFilterLayer(IncludeSelfOrNot) const;
-    LayerRef linkEnclosingFilterRepaintLayer() const;
-    LayerRef linkEnclosingPaginationLayerInSubtree(const RenderLayer* rootLayer, PaginationInclusionMode) const;
-    LayerRef linkEnclosingAncestorForPosition(PositionType) const;
-    LayerRef LEGACY_NODELETE linkEnclosingFrameRenderLayer() const;
-    LayerRef linkClippingRootForPainting() const;
-    LayerRef linkCommonAncestorWithLayer(const RenderLayer&) const;
-    LayerRef linkEnclosingContainingBlockLayer(CrossFrameBoundaries) const;
-    void adjustLocationForColumns(const RenderLayer* ancestorLayer, LayoutPoint&) const;
-    LayerRef LEGACY_NODELETE linkEnclosingTransformedAncestor() const;
+    uint64_t LEGACY_NODELETE linkStackingContext() const;
+    uint64_t linkEnclosingLayerInContainingBlockOrder() const;
+    uint64_t LEGACY_NODELETE linkEnclosingOverflowClipLayer(IncludeSelfOrNot) const;
+    uint64_t LEGACY_NODELETE linkEnclosingCompositingLayer(IncludeSelfOrNot) const;
+    uint64_t linkEnclosingRepaintTargetLayer(IncludeSelfOrNot) const;
+    uint64_t linkEnclosingPixelMovingFilterLayer(IncludeSelfOrNot) const;
+    uint64_t linkEnclosingFilterRepaintLayer() const;
+    uint64_t linkEnclosingPaginationLayerInSubtree(const RenderLayer* rootLayer, PaginationInclusionMode) const;
+    uint64_t linkEnclosingAncestorForPosition(PositionType) const;
+    uint64_t LEGACY_NODELETE linkEnclosingFrameRenderLayer() const;
+    uint64_t linkClippingRootForPainting() const;
+    uint64_t linkCommonAncestorWithLayer(const RenderLayer&) const;
+    uint64_t linkEnclosingContainingBlockLayer(CrossFrameBoundaries) const;
+    uint64_t linkEnclosingScrollableLayer(IncludeSelfOrNot, CrossFrameBoundaries) const;
+    uint64_t linkReflectionLayer() const;
+    uint64_t LEGACY_NODELETE linkEnclosingTransformedAncestor() const;
 
     bool shouldBeNormalFlowOnly() const;
     bool shouldBeCSSStackingContext() const;
-    bool shouldBeCSSStackingContextIgnoringZIndex() const;
     // The z-index part of computeEstablishesBlendingIsolationGroup() for the outermost <svg>, which reads Style::Adjuster.
     bool zIndexMakesOutermostSVGAStackingContext() const;
     bool computeCanBeBackdropRoot() const;
@@ -1316,7 +1364,6 @@ private:
     bool setIsCSSStackingContext(bool);
 
     NODELETE bool setCanBeBackdropRoot(bool);
-    void isStackingContextChanged();
 
     bool isDirtyStackingContext() const { return m_zOrderListsDirty && isStackingContext(); }
 
@@ -1326,17 +1373,24 @@ private:
 public:
     // True in a LayerFreeForbiddenScope.
     static bool layerFreeForbidden() { return s_layerFreeForbiddenCount; }
+    WEBCORE_EXPORT static void enterLayerFreeForbiddenScope();
+    WEBCORE_EXPORT static void leaveLayerFreeForbiddenScope();
 private:
-    friend class LayerFreeForbiddenScope;
-    SWIFT_UNAVAILABLE_IN_SWIFT WEBCORE_EXPORT static void enterLayerFreeForbiddenScope();
-    SWIFT_UNAVAILABLE_IN_SWIFT WEBCORE_EXPORT static void leaveLayerFreeForbiddenScope();
     static unsigned s_layerFreeForbiddenCount;
-    void clearZOrderLists();
     void appendViewLayersToPositiveList();
     void detachKeepingChildren();
-    size_t paintOrderListSize(PaintOrderList) const;
-    RenderLayer& paintOrderListLayerAt(PaintOrderList, size_t) const;
-    void didAddChildEventRegion(RenderLayer&);
+    size_t paintOrderListSize(PaintOrderList which) const
+    {
+        auto& list = which == PaintOrderList::Positive ? m_posZOrderList : which == PaintOrderList::Negative ? m_negZOrderList : m_normalFlowList;
+        return list ? list->size() : 0;
+    }
+    RenderLayer& paintOrderListLayerAt(PaintOrderList which, size_t index) const
+    {
+        auto& list = which == PaintOrderList::Positive ? m_posZOrderList : which == PaintOrderList::Negative ? m_negZOrderList : m_normalFlowList;
+        auto* layer = list->at(index).get();
+        RELEASE_ASSERT(layer);
+        return *layer;
+    }
 
     inline void updateNormalFlowList();
     SWIFT_UNSAFE void rebuildNormalFlowList();
@@ -1345,7 +1399,7 @@ private:
     {
         auto paintOffset = toLayoutPoint(fragment.layerBounds().location() - rendererLocation() + paintingInfo.subpixelOffset);
 
-        if (m_svgData && m_svgData->isPaintingResourceLayer) [[unlikely]]
+        if (m_isPaintingSVGResourceLayer) [[unlikely]]
             paintOffset.moveBy(renderer().nominalSVGLayoutLocation());
 
         return paintOffset;
@@ -1357,10 +1411,6 @@ private:
     ClipRects* cachedClipRects(ClipRectsType, bool respectOverflowClip, const RenderLayer* rootLayer) const;
     void ensureClipRectsCache(ClipRectsType, const RenderLayer* rootLayer);
     void setCachedClipRects(ClipRectsType, bool respectOverflowClip, ClipRects&);
-    bool rendererShouldUsePositionedClipping() const;
-
-    void setAncestorChainHasSelfPaintingLayerDescendant();
-    NODELETE void dirtyAncestorChainHasSelfPaintingLayerDescendantStatus();
 
     std::optional<RenderObject::RepaintRects> repaintRects() const
     {
@@ -1372,31 +1422,16 @@ private:
 
     void computeRepaintRects(const RenderLayerModelObject* repaintContainer);
 
-    void compositingStatusChanged(LayoutUpToDate);
-
-    NODELETE void setRepaintRects(const RenderObject::RepaintRects&);
-    void updateContainerTransformForRepaintRectsForSVG();
     void setRepaintContainer(const RenderLayerModelObject* repaintContainer) { m_repaintContainer = repaintContainer; }
-    NODELETE void clearRepaintRects();
 
-    void clipToRect(GraphicsContext& context, GraphicsContextStateSaver& stateSaver, RegionContextStateSaver& regionContextStateSaver, const LayerPaintingInfo& paintingInfo, OptionSet<PaintBehavior> paintBehavior, const ClipRect& clipRect, BorderRadiusClippingRule rule = IncludeSelfForBorderRadius)
-    {
-        if (clipToRectNeedsSave(paintingInfo, clipRect))
-            stateSaver.save();
-        if (auto regionClip = clipToRectAfterSave(LentGraphicsContext { context }, paintingInfo, paintBehavior, clipRect, rule))
-            regionContextStateSaver.pushClip(*regionClip);
-    }
-    bool clipToRectNeedsSave(LayerPaintingInfo, ClipRect) const;
-    OptionalIntRect clipToRectAfterSave(LentGraphicsContext, LayerPaintingInfo, PaintBehaviors, ClipRect, BorderRadiusClippingRule);
     void applyAncestorClippingForBorderRadius(LentGraphicsContext, LayerPaintingInfo, PaintBehaviors, BorderRadiusClippingRule);
-    static void clipToInnerBorderShape(NOESCAPE LentGraphicsContext, const RenderLayer&, LayoutRect clipRect, LayoutRect paintDirtyRect, float deviceScaleFactor);
 
     bool shouldRepaintAfterLayout() const;
 
-    void updateSelfPaintingLayer();
-
     void willUpdateLayerPositions();
 
+public:
+    // Public, so that Swift can name the sets in its definitions of the private members.
 public:
     // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     enum UpdateLayerPositionsFlag : uint16_t {
@@ -1414,7 +1449,20 @@ public:
         SeenStickyLayer                     = 1 << 11,
     };
 private:
-    static OptionSet<UpdateLayerPositionsFlag> flagsForUpdateLayerPositions(RenderLayer& startingLayer);
+
+public:
+    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
+    enum UpdateLayerPositionsAfterScrollFlag {
+        IsOverflowScroll                        = 1 << 0,
+        HasSeenViewportConstrainedAncestor      = 1 << 1,
+        HasSeenAncestorWithOverflowClip         = 1 << 2,
+        HasChangedAncestor                      = 1 << 3,
+        SkipsUnconstrainedSubtrees              = 1 << 4,
+    };
+
+    using UpdateLayerPositionsFlags = OptionSet<UpdateLayerPositionsFlag>;
+    using UpdateLayerPositionsAfterScrollFlags = OptionSet<UpdateLayerPositionsAfterScrollFlag>;
+private:
 
     // UpdateLayerPositionsFlags that describe changes to the layer tree
     static constexpr OptionSet<UpdateLayerPositionsFlag> invalidationLayerPositionsFlags()
@@ -1438,29 +1486,15 @@ private:
     static constexpr bool layerPositionsAssertEnabled() { return false; }
 #endif
     void assertLayerPosition(bool);
-    void layoutReflectionAfterPositionUpdate(bool verifyOnly);
     RenderBox* reflectionForSwift() const;
-    void updateBackingAfterLayout(bool needsClippingUpdate, bool needsFullRepaint);
-    NODELETE bool ancestorLayerPositionStateChanged(OptionSet<UpdateLayerPositionsFlag>);
     NODELETE static ScrollingScope nextScrollingScope();
     // offsetFromContainer() reports its offset through a bool*, which Swift can only pass as an unsafe pointer.
     LayoutPoint locationInInlineBoxContainingBlock(const RenderLayerModelObject& container) const;
 
-public:
-    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
-    enum UpdateLayerPositionsAfterScrollFlag {
-        IsOverflowScroll                        = 1 << 0,
-        HasSeenViewportConstrainedAncestor      = 1 << 1,
-        HasSeenAncestorWithOverflowClip         = 1 << 2,
-        HasChangedAncestor                      = 1 << 3,
-        SkipsUnconstrainedSubtrees              = 1 << 4,
-    };
-    // Public, so that Swift can name the sets in its definitions of the private members.
-    using UpdateLayerPositionsFlags = OptionSet<UpdateLayerPositionsFlag>;
-    using UpdateLayerPositionsAfterScrollFlags = OptionSet<UpdateLayerPositionsAfterScrollFlag>;
-private:
-
-    RenderLayer* enclosingPaginationLayerInSubtree(const RenderLayer* rootLayer, PaginationInclusionMode mode) const { return linkEnclosingPaginationLayerInSubtree(rootLayer, mode); }
+    RenderLayer* enclosingPaginationLayerInSubtree(const RenderLayer* rootLayer, PaginationInclusionMode mode) const
+    {
+        return fromOwnerHandle(linkEnclosingPaginationLayerInSubtree(rootLayer, mode));
+    }
 
     LayoutPoint rendererLocation() const
     {
@@ -1516,46 +1550,29 @@ private:
         return false;
     }
 
-    bool setupFontSubpixelQuantization(NOESCAPE LentGraphicsContext, bool& didQuantizeFonts);
+    bool documentScrollsOnMainThreadOrIsZooming() const;
+    LayoutRect tableRowBoundingBox() const;
 
     void clearLayerClipPath();
 
-    RenderLayerFilters& ensureLayerFilters();
-    void clearLayerFilters();
-
     void updateLayerScrollableArea();
     void clearLayerScrollableArea();
-
-    bool shouldHaveFiltersForPainting(NOESCAPE LentGraphicsContext, OptionSet<PaintLayerFlag>, OptionSet<PaintBehavior>) const;
-    RenderLayerFilters* filtersForPainting(NOESCAPE LentGraphicsContext, OptionSet<PaintLayerFlag>, OptionSet<PaintBehavior>);
-
-    class FilterPaintScope;
-    SWIFT_UNAVAILABLE_IN_SWIFT FilterPaintScope setupFilters(LentGraphicsContext destinationContext, LayerPaintingInfo&, OptionSet<PaintLayerFlag>&, LayoutSize offsetFromRoot, ClipRect backgroundRect);
-    SWIFT_UNAVAILABLE_IN_SWIFT void applyFilters(LentGraphicsContext, const FilterPaintScope&, const LayerPaintingInfo&, OptionSet<PaintBehavior>, ClipRect backgroundRect);
 
     void paintLayer(LentGraphicsContext, LayerPaintingInfo, PaintLayerFlags);
     bool paintLayerIntoCanvasDrawableRecorder(NOESCAPE LentGraphicsContext, const LayerPaintingInfo&, PaintLayerFlags);
     void paintLayerWithEffects(LentGraphicsContext, LayerPaintingInfo, PaintLayerFlags);
 
-    void paintLayerContentsAndReflection(LentGraphicsContext, LayerPaintingInfo, PaintLayerFlags);
     void paintLayerContents(LentGraphicsContext, LayerPaintingInfo, PaintLayerFlags, OptionalPaintOrderItemRange svgPaintOrderItemRange);
-    // Applies the clip-path, then paints through paintLayerContentsWithinClipPath.
-    void paintLayerContentsWithClipPath(NOESCAPE LentGraphicsContext, NOESCAPE LayerPaintingInfo, PaintLayerFlags paintFlags, PaintLayerFlags localPaintFlags, OptionalPaintOrderItemRange svgPaintOrderItemRange, LayoutSize offsetFromRoot,
-        LayoutSize columnAwareOffsetFromRoot, bool shouldPaintContent, bool needToAdjustSubpixelQuantization, bool didQuantizeFonts);
-    void paintLayerContentsWithinClipPath(LentGraphicsContext, LayerPaintingInfo, PaintLayerFlags paintFlags, PaintLayerFlags localPaintFlags, OptionalPaintOrderItemRange svgPaintOrderItemRange, LayerFragmentsView,
-        LayoutSize offsetFromRoot, LayoutSize columnAwareOffsetFromRoot, bool needsMaskClipping, bool shouldPaintContent, bool needToAdjustSubpixelQuantization, bool didQuantizeFonts);
-    // Sets up the filters, paints into their context through paintLayerContentsWithinFilters, and applies them. Returns whether the contents paint.
-    // Adds PaintBehavior::DontShowVisitedLinks to the paint behavior when the contents paint into the filters.
-    bool paintLayerContentsWithFilters(NOESCAPE LentGraphicsContext, NOESCAPE LayerPaintingInfo, PaintLayerFlags localPaintFlags, OptionalPaintOrderItemRange svgPaintOrderItemRange, NOESCAPE LayerFragmentsView,
-        PaintBehaviors&, LayoutSize offsetFromRoot, LayoutSize columnAwareOffsetFromRoot, LayoutSize svgFilterOffset, LayoutSize svgFilterCompensation, ClipRect backgroundRect, bool shouldPaintContent, RenderObject* subtreePaintRootForRenderer);
+    void paintLayerContentsWithClipPathScope(NOESCAPE LentGraphicsContext, NOESCAPE LayerPaintingInfo, PaintLayerFlags, PaintLayerFlags localPaintFlags, OptionalPaintOrderItemRange svgPaintOrderItemRange, LayoutSize offsetFromRoot, LayoutSize columnAwareOffsetFromRoot, LayoutRect clippedContentBounds, bool shouldPaintContent, bool needToAdjustSubpixelQuantization, bool didQuantizeFonts);
+    void paintLayerContentsWithinClipPath(LentGraphicsContext, LayerPaintingInfo, PaintLayerFlags, PaintLayerFlags localPaintFlags, OptionalPaintOrderItemRange svgPaintOrderItemRange, LayerFragmentsView, LayoutSize offsetFromRoot, LayoutSize columnAwareOffsetFromRoot, bool needsMaskClipping, bool shouldPaintContent, bool needToAdjustSubpixelQuantization, bool didQuantizeFonts);
+    static void finishSVGNonLayerPaintInClipPathScope(LentGraphicsContext, RenderLayerModelObject&, LayoutPoint selfPaintOffset, LayoutPoint adjustedPaintOffset, LayoutSize offsetFromRoot, LayerPaintingInfo, PaintLayerFlags, PaintBehaviors, RenderObject* subtreePaintRoot, RenderLayer& hostLayer, StateSavedByCaller, bool needsMaskClipping, uint8_t callKind, uint32_t itemIndex, LayoutSize accumulatedAncestorOffset, LayerFragmentsView, LayoutPoint containerBaseOffset, bool isSVGRoot, bool sharedClipApplied);
     bool paintLayerContentsWithinFilters(LentGraphicsContext, LentGraphicsContext filterContext, bool hasFilterContext, LayerPaintingInfo, LayerPaintingInfo localPaintingInfo, PaintLayerFlags localPaintFlags, OptionalPaintOrderItemRange svgPaintOrderItemRange,
         LayerFragmentsView, PaintBehaviors, LayoutSize offsetFromRoot, LayoutSize columnAwareOffsetFromRoot, LayoutSize svgFilterOffset, bool shouldPaintContent, RenderObject* subtreePaintRootForRenderer);
-    void paintList(PaintOrderList, LentGraphicsContext, LayerPaintingInfo, PaintLayerFlags);
-    static unsigned paintOrderItemRangeBegin(OptionalPaintOrderItemRange range) { return range ? range->begin() : 0; }
-    static unsigned paintOrderItemRangeEnd(OptionalPaintOrderItemRange range) { return range ? range->end() : 0; }
 
     void performOverlapTests(const LayerPaintingInfo&) const;
-    void paintContentForRenderer(NOESCAPE PaintInfo&, const LayoutPoint& paintOffset);
+    void paintContentForRenderer(NOESCAPE LentGraphicsContext, NOESCAPE LayerPaintingInfo, LayoutRect paintRect, PaintPhase, PaintBehaviors, RenderObject* subtreePaintRoot, const RenderLayerModelObject& paintContainer, LayoutPoint paintOffset, bool isForegroundPhase);
+    void paintRegionContentForRenderer(NOESCAPE LentGraphicsContext, LayoutRect paintRect, PaintPhase, PaintBehaviors, RegionContext*, LayoutPoint paintOffset);
+    void paintSVGNonLayerChildFragment(RenderElement&, NOESCAPE LentGraphicsContext, NOESCAPE LayerPaintingInfo, LayoutRect paintRect, PaintPhase, PaintBehaviors, RenderObject* subtreePaintRoot, const RenderLayerModelObject& paintContainer, LayoutPoint paintOffset, bool collectingEventRegion);
     bool hitTestContentForRenderer(const HitTestRequest&, HitTestResult&, const HitTestLocation&, const LayoutPoint& accumulatedOffset, HitTestFilter) const;
     // The spatial portal state of the backing, which Swift's hit testing reads. Without ENABLE(SPATIAL_PORTAL), no layer is hosted.
 #if ENABLE(SPATIAL_PORTAL)
@@ -1567,9 +1584,9 @@ private:
 #endif
     bool isCollectingAXCustomColorBackdrops(const LayerPaintingInfo&) const;
     void collectAXCustomColorBackdropsForFragments(const LayerFragments&, NOESCAPE LentGraphicsContext, const LayerPaintingInfo&, OptionSet<PaintBehavior>);
-    NODELETE bool blendModeAppliesToSVGRootContentsOnly() const;
 
     // The transform and clip rects storage, which Swift cannot allocate or free.
+    SWIFT_UNAVAILABLE_IN_SWIFT RenderLayerAttachmentObjects& ensureAttachmentObjects();
     void makeTransform() { m_transform = makeUnique<TransformationMatrix>(); }
     void resetTransform() { m_transform = nullptr; }
     void setTransformMatrix(const TransformationMatrix& transform) { RELEASE_ASSERT(m_transform); *m_transform = transform; }
@@ -1577,16 +1594,7 @@ private:
     bool hasClipRectsCache() const { return !!m_clipRectsCache; }
     void resetClipRectsCache();
     void clearCachedClipRects(ClipRectsType);
-    // The filters, a type Swift does not import.
-    bool hasLayerFilters() const { return !!m_filters; }
-    void makeLayerFilters() { ensureLayerFilters(); }
-    IntOutsets layerFiltersOutsets() const;
-    void expandLayerFiltersDirtySourceRect(LayoutRect);
-    void updateLayerFiltersReferenceClients();
-    void removeLayerFiltersReferenceClients();
-    // The filter of a style, a type Swift does not import.
     bool filterIsIdentity(const Style::ComputedStyle&) const;
-    static bool filterIsReferenceFilter(const Style::ComputedStyle&);
     bool filterDiffersFromOldStyle(const Style::ComputedStyle& oldStyle) const;
     bool currentColorChangeRequiresFilterRepaint(const Style::ComputedStyle& oldStyle) const;
     // The inspector, which Swift does not import.
@@ -1594,25 +1602,11 @@ private:
 
     bool shouldBeSelfPaintingLayer() const;
 
-    bool isScreenCaptureProtectionLayer() const;
-
-    NODELETE void dirtyAncestorChainVisibleDescendantStatus();
-    
-    bool computeHasVisibleContent() const;
-    void updateCompositingForViewportConstrainedLayerWithNoVisibleContent();
-
     bool has3DTransformedDescendant() const { ASSERT(!m_3DTransformedDescendantStatusDirty); return m_has3DTransformedDescendant; }
     bool has3DTransformedAncestor() const { return m_has3DTransformedAncestor; }
 
-    NODELETE void setAncestorChainHasViewportConstrainedDescendant();
-    NODELETE void dirtyAncestorChainHasViewportConstrainedDescendantStatus();
-
     bool hasFixedAncestor() const { return m_hasFixedAncestor; }
     bool hasPaginatedAncestor() const { return m_hasPaginatedAncestor; }
-
-    NODELETE void dirty3DTransformedDescendantStatus();
-    // Both updates the status, and returns true if descendants of this have 3d.
-    bool update3DTransformedDescendantStatus();
 
     bool isInsideSVGForeignObject() const { return m_insideSVGForeignObject; }
     bool isInsideDrawableCanvas() const { return m_insideDrawableCanvas; }
@@ -1627,31 +1621,19 @@ private:
 
     void updateFilterPaintingStrategy();
 
-    void updateAncestorChainHasBlendingDescendants();
-    bool computeEstablishesBlendingIsolationGroup() const;
     void updateEstablishesBlendingIsolationGroup();
-    NODELETE void dirtyAncestorChainHasBlendingDescendants();
-
-    NODELETE void updateAncestorChainHasAlwaysIncludedInZOrderListsDescendants();
-    NODELETE void dirtyAncestorChainHasAlwaysIncludedInZOrderListsDescendants();
 
     bool hasAlwaysIncludedInZOrderListsDescendants() const { return m_hasAlwaysIncludedInZOrderListsDescendants; }
-    void setIntrinsicallyComposited(bool);
-    void updateAlwaysIncludedInZOrderLists();
 
     ClipRect backgroundClipRect(const ClipRectsContext& context) const { return backgroundClipRect(context.rootLayer, context.clipRectsType, context.options); }
     ClipRect backgroundClipRect(const RenderLayer* rootLayer, ClipRectsType, ClipRectsOptions) const;
 
-    RenderLayer* enclosingTransformedAncestor() const { return linkEnclosingTransformedAncestor(); }
+    RenderLayer* enclosingTransformedAncestor() const
+    {
+        return fromOwnerHandle(linkEnclosingTransformedAncestor());
+    }
 
     bool hasNonOpacityTransparency() const;
-
-    void updatePagination();
-
-    void setWasOmittedFromZOrderTree();
-    void setWasIncludedInZOrderTree();
-    void removeSelfFromCompositor();
-    void removeDescendantsFromCompositor();
 
     NODELETE void verifyClipRects();
     NODELETE void verifyClipRect(const ClipRectsContext&);
@@ -1774,31 +1756,38 @@ private:
     bool m_suppressAncestorClippingInsideFilter : 1 { false };
     // 0 before RenderLayerOwners claims the layer, 1 while it owns it, 2 once its drop has begun. Written only by
     // RenderLayerFactory.
-    SWIFT_UNAVAILABLE_IN_SWIFT unsigned m_swiftOwnerState : 2 { 0 };
+    unsigned m_swiftOwnerState : 2 { 0 };
 
     const CheckedRef<RenderLayerModelObject> m_renderer;
 
     // Written only by RenderLayerLinks and RenderLayerOwners, through RenderLayerFactory.
     SWIFT_UNAVAILABLE_IN_SWIFT RenderLayerTreeLinks m_links;
-    SWIFT_UNAVAILABLE_IN_SWIFT uint64_t m_ownerHandle { 0 };
+    uint64_t m_ownerHandle { 0 };
     // The weak references the store keeps for a layer. Each value is also the reference's bit in m_weakFieldsMayBeSet.
     enum class LayerWeakField : uint8_t { BackingProvider = 1 << 0, BackingProviderAtEndOfCompositingUpdate = 1 << 1, EnclosingPagination = 1 << 2 };
     // A clear bit means null, without asking the store.
-    SWIFT_UNAVAILABLE_IN_SWIFT RenderLayer* weakField(LayerWeakField field) const
+    uint64_t weakFieldHandle(LayerWeakField field) const
     {
         if (!(m_weakFieldsMayBeSet & std::to_underlying(field))) {
-            ASSERT(!weakFieldInStore(field));
-            return nullptr;
+            ASSERT(!weakFieldHandleInStore(field));
+            return 0;
         }
-        return weakFieldInStore(field);
+        return weakFieldHandleInStore(field);
+    }
+    SWIFT_UNAVAILABLE_IN_SWIFT RenderLayer* weakField(LayerWeakField field) const
+    {
+        return fromOwnerHandle(weakFieldHandle(field));
     }
     SWIFT_UNAVAILABLE_IN_SWIFT void setWeakField(LayerWeakField, RenderLayer*);
-    // The store's read of a LayerWeakField reference, whatever the bit. weakField() returns null on a clear bit without it;
+    // The store's read of a LayerWeakField reference, whatever the bit. weakFieldHandle() returns 0 on a clear bit without it;
     // Debug builds call it anyway, and check that the store agrees.
-    SWIFT_UNAVAILABLE_IN_SWIFT RenderLayer* weakFieldInStore(LayerWeakField) const;
+    SWIFT_UNAVAILABLE_IN_SWIFT uint64_t weakFieldHandleInStore(LayerWeakField) const;
     // One bit per LayerWeakField reference the store keeps for the layer, written only by setWeakField(): a clear bit
     // means the reference is null, and a set bit means only that the store must be asked.
     SWIFT_UNAVAILABLE_IN_SWIFT uint8_t m_weakFieldsMayBeSet { 0 };
+    bool m_hasLayerFilters { false };
+    bool m_isSVGLayer { false };
+    bool m_isPaintingSVGResourceLayer { false };
     SWIFT_UNAVAILABLE_IN_SWIFT static uint64_t s_destructionCount;
 
     SingleThreadWeakPtr<RenderLayerModelObject> m_repaintContainer;
@@ -1807,11 +1796,11 @@ private:
     // descendant layers within the stacking context that have z-indices of 0 or greater
     // (auto will count as 0). m_negZOrderList holds descendants within our stacking context with negative
     // z-indices.
-    std::unique_ptr<Vector<RenderLayer*>> m_posZOrderList;
-    std::unique_ptr<Vector<RenderLayer*>> m_negZOrderList;
+    std::unique_ptr<Vector<InlineWeakPtr<RenderLayer>>> m_posZOrderList;
+    std::unique_ptr<Vector<InlineWeakPtr<RenderLayer>>> m_negZOrderList;
 
     // This list contains child layers that cannot create stacking contexts and appear in normal flow order.
-    std::unique_ptr<Vector<RenderLayer*>> m_normalFlowList;
+    std::unique_ptr<Vector<InlineWeakPtr<RenderLayer>>> m_normalFlowList;
 
     // Only valid if m_repaintRectsValid is set (std::optional<> not used to avoid padding).
     RenderObject::RepaintRects m_repaintRects;
@@ -1842,23 +1831,14 @@ private:
 
     // Pads the layer so that, with its reference count, it is allocated from the 320-byte size class rather than the
     // 304-byte one. Walks and edits over many layers, such as moving subtrees, measure faster with layers spaced this way.
-    [[maybe_unused]] uint64_t m_allocationSizeClassPadding { 0 };
+    [[maybe_unused]] uint64_t m_allocationSizeClassPadding[1] { };
 
     IntRect m_blockSelectionGapsBounds;
 
-    RefPtr<RenderLayerFilters> m_filters;
+    SWIFT_UNAVAILABLE_IN_SWIFT std::unique_ptr<RenderLayerAttachmentObjects> m_attachmentObjects;
+    SWIFT_UNAVAILABLE_IN_SWIFT std::unique_ptr<GraphicsContextSwitcher> m_filterContextSwitcher;
     std::unique_ptr<RenderLayerBacking> m_backing;
     std::unique_ptr<RenderLayerScrollableArea> m_scrollableArea;
-
-    struct SVGData {
-        WTF_MAKE_STRUCT_TZONE_ALLOCATED(SVGData);
-        bool isPaintingResourceLayer { false };
-        bool childrenInDOMOrderDirty { true };
-        std::optional<TransformationMatrix> containerTransformForRepaintRects;
-        SingleThreadWeakPtr<RenderSVGHiddenContainer> enclosingHiddenOrResourceContainer;
-        Vector<SVGPaintOrderLayerItem> childrenInDOMOrder;
-    };
-    const std::unique_ptr<SVGData> m_svgData;
 
     Paint::FrequencyTracker m_paintFrequencyTracker;
 
@@ -1897,51 +1877,32 @@ class RenderLayerFactory {
         return true;
     }
 
-    // The layer's owner state (m_swiftOwnerState); 2 from the start of its drop.
-    [[clang::always_inline]] static unsigned ownerState(LayerRef layer) { return static_cast<RenderLayer*>(layer)->m_swiftOwnerState; }
-    [[clang::always_inline]] static void setDropping(LayerRef layer) { static_cast<RenderLayer*>(layer)->m_swiftOwnerState = 2; }
-
-    // The store's handle for the layer's owner, written once, when the store makes the layer.
-    static void setOwnerHandle(RenderLayer& layer, uint64_t handle) { layer.m_ownerHandle = handle; }
-
-    // One link of a layer, read or written. Each is one load or one store and calls nothing: the layer named stays alive
-    // only because the caller holds a reference to it, or read it as a link with nothing called between.
-    [[clang::always_inline]] static LayerRef parent(LayerRef layer) { return LayerRef(static_cast<RenderLayer*>(layer)->m_links.m_parent); }
-    [[clang::always_inline]] static LayerRef previousSibling(LayerRef layer) { return LayerRef(static_cast<RenderLayer*>(layer)->m_links.m_previous); }
-    [[clang::always_inline]] static LayerRef nextSibling(LayerRef layer) { return LayerRef(static_cast<RenderLayer*>(layer)->m_links.m_next); }
-    [[clang::always_inline]] static LayerRef firstChild(LayerRef layer) { return LayerRef(static_cast<RenderLayer*>(layer)->m_links.m_first); }
-    [[clang::always_inline]] static LayerRef lastChild(LayerRef layer) { return LayerRef(static_cast<RenderLayer*>(layer)->m_links.m_last); }
-    [[clang::always_inline]] static void setParent(LayerRef layer, LayerRef link) { static_cast<RenderLayer*>(layer)->m_links.m_parent = link; }
-    [[clang::always_inline]] static void setPreviousSibling(LayerRef layer, LayerRef link) { static_cast<RenderLayer*>(layer)->m_links.m_previous = link; }
-    [[clang::always_inline]] static void setNextSibling(LayerRef layer, LayerRef link) { static_cast<RenderLayer*>(layer)->m_links.m_next = link; }
-    [[clang::always_inline]] static void setFirstChild(LayerRef layer, LayerRef link) { static_cast<RenderLayer*>(layer)->m_links.m_first = link; }
-    [[clang::always_inline]] static void setLastChild(LayerRef layer, LayerRef link) { static_cast<RenderLayer*>(layer)->m_links.m_last = link; }
+    static void setDropping(RenderLayer&);
+    static void setOwnerHandle(RenderLayer&, uint64_t handle);
+    [[clang::always_inline]] static void setParent(RenderLayer& layer, RenderLayer* link)
+    {
+        layer.m_links.m_parent = link;
+    }
+    [[clang::always_inline]] static void setPreviousSibling(RenderLayer& layer, RenderLayer* link)
+    {
+        layer.m_links.m_previous = link;
+    }
+    [[clang::always_inline]] static void setNextSibling(RenderLayer& layer, RenderLayer* link)
+    {
+        layer.m_links.m_next = link;
+    }
+    [[clang::always_inline]] static void setFirstChild(RenderLayer& layer, RenderLayer* link)
+    {
+        layer.m_links.m_first = link;
+    }
+    [[clang::always_inline]] static void setLastChild(RenderLayer& layer, RenderLayer* link)
+    {
+        layer.m_links.m_last = link;
+    }
 
     // The number of layers whose destruction has begun.
     static uint64_t destructionCount() { return RenderLayer::s_destructionCount; }
 } SWIFT_PRIVATE_FILEID("WebCore/RenderLayerOwners.swift");
-
-// The steps of the walks over layers named by LayerRef, so that a walk takes no count per step: only
-// RenderLayerAncestorWalks.swift can call them. Each reads or writes only the named layer's own members and calls nothing.
-// A LayerRef passed in names a layer reached through its links from a layer the caller holds a reference to, with nothing
-// called between: every non-null link names a live layer (the drop of a layer unlinks it before it frees it), and only a
-// drop frees one. A test returns false for the null LayerRef, which ends the walk.
-class RenderLayerAncestorWalker {
-    RenderLayerAncestorWalker() = delete;
-
-    static LayerRef parent(LayerRef layer) { return LayerRef(static_cast<RenderLayer*>(layer)->parent()); }
-    // Adds the bit, and returns whether the layer lacked it.
-    static bool addDescendantNeedsPositionUpdate(LayerRef layer) { return layer && static_cast<RenderLayer*>(layer)->addLayerPositionDirtyBit(RenderLayer::LayerPositionUpdates::DescendantNeedsPositionUpdate); }
-    static void addNeedsPositionUpdate(LayerRef layer) { static_cast<RenderLayer*>(layer)->addLayerPositionDirtyBit(RenderLayer::LayerPositionUpdates::NeedsPositionUpdate); }
-    // Sets the dirty bit, and returns whether the layer lacked it.
-    static bool dirtyHasSelfPaintingLayerDescendantStatus(LayerRef layer) { auto* current = static_cast<RenderLayer*>(layer); return current && !current->m_hasSelfPaintingLayerDescendantDirty && (current->m_hasSelfPaintingLayerDescendantDirty = true); }
-    static bool dirtyVisibleDescendantStatus(LayerRef layer) { auto* current = static_cast<RenderLayer*>(layer); return current && !current->m_visibleDescendantStatusDirty && (current->m_visibleDescendantStatusDirty = true); }
-    static bool isNonStackingContext(LayerRef layer) { return layer && !static_cast<RenderLayer*>(layer)->isStackingContext(); }
-    static bool hasChildren(LayerRef layer) { return layer && static_cast<RenderLayer*>(layer)->lastChild(); }
-    static bool isNormalFlowOnly(LayerRef layer) { return layer && static_cast<RenderLayer*>(layer)->isNormalFlowOnly(); }
-    // The layer a LayerRef names, which Swift retains.
-    static RenderLayer* layer(LayerRef layer) { return layer; }
-} SWIFT_PRIVATE_FILEID("WebCore/RenderLayerAncestorWalks.swift");
 
 // The writers of the paint-order lists, which only RenderLayerPaintOrderLists.swift can call. reset() checks that the list
 // may be changed and, for a non-zero capacity, that no layer can be freed; append() writes only within that capacity.
@@ -1954,7 +1915,7 @@ class RenderLayerPaintOrderListWriter {
         auto& list = listToWrite(layer, which);
         RELEASE_ASSERT(!capacity || RenderLayer::layerFreeForbidden());
         if (!list && capacity)
-            list = makeUnique<Vector<RenderLayer*>>();
+            list = makeUnique<Vector<InlineWeakPtr<RenderLayer>>>();
         if (!list)
             return;
         list->clear();
@@ -1963,26 +1924,18 @@ class RenderLayerPaintOrderListWriter {
         list->reserveCapacity(capacity);
     }
     // Appends to a list within the capacity that reset() reserved, which checked the list mutation and the scope.
-    [[clang::always_inline]] static void append(RenderLayer& layer, PaintOrderList which, LayerRef entry)
+    [[clang::always_inline]] static void append(RenderLayer& layer, PaintOrderList which, uint64_t entryHandle)
     {
         ASSERT(RenderLayer::layerFreeForbidden() && layer.layerListMutationAllowed());
+        auto* entry = RenderLayer::fromOwnerHandle(entryHandle);
+        RELEASE_ASSERT(entry);
         auto* list = (which == PaintOrderList::Positive ? layer.m_posZOrderList : which == PaintOrderList::Negative ? layer.m_negZOrderList : layer.m_normalFlowList).get();
         RELEASE_ASSERT(list && list->size() < list->capacity());
-        list->append(static_cast<RenderLayer*>(entry));
+        list->append(entry);
     }
     static void release(RenderLayer& layer, PaintOrderList which) { listToWrite(layer, which) = nullptr; }
-    static LayerRef firstChild(LayerRef layer) { return LayerRef(static_cast<RenderLayer*>(layer)->firstChild()); }
-    static LayerRef nextSibling(LayerRef layer) { return LayerRef(static_cast<RenderLayer*>(layer)->nextSibling()); }
-    static bool isNormalFlowOnly(LayerRef layer) { return static_cast<RenderLayer*>(layer)->isNormalFlowOnly(); }
 
-    // What only the paint-order list rebuilds read and set.
-    static bool isAlwaysIncludedInZOrderLists(const RenderLayer& layer) { return layer.m_alwaysIncludedInZOrderLists || layer.m_hasAlwaysIncludedInZOrderListsDescendants; }
-    static uint16_t compositingDirtyBits(const RenderLayer& layer) { return layer.m_compositingDirtyBits.toRaw(); }
-    static bool wasOmittedFromZOrderTree(LayerRef layer) { return static_cast<RenderLayer*>(layer)->m_wasOmittedFromZOrderTree; }
-    static void setWasIncludedInZOrderTree(LayerRef layer) { static_cast<RenderLayer*>(layer)->setWasIncludedInZOrderTree(); }
-    static void setWasOmittedFromZOrderTree(RenderLayer& layer) { layer.setWasOmittedFromZOrderTree(); }
-
-    SWIFT_UNAVAILABLE_IN_SWIFT static std::unique_ptr<Vector<RenderLayer*>>& listToWrite(RenderLayer& layer, PaintOrderList which)
+    SWIFT_UNAVAILABLE_IN_SWIFT static std::unique_ptr<Vector<InlineWeakPtr<RenderLayer>>>& listToWrite(RenderLayer& layer, PaintOrderList which)
     {
         RELEASE_ASSERT(layer.layerListMutationAllowed());
         return which == PaintOrderList::Positive ? layer.m_posZOrderList : which == PaintOrderList::Negative ? layer.m_negZOrderList : layer.m_normalFlowList;
@@ -1997,8 +1950,27 @@ public:
     ~LayerFreeForbiddenScope() { RenderLayer::leaveLayerFreeForbiddenScope(); }
 };
 
-inline RenderLayer* RenderLayerTreeLinks::nextSibling() const { return m_next && m_next->m_swiftOwnerState != 2 ? m_next : nullptr; }
-inline RenderLayer* RenderLayerTreeLinks::firstChild() const { return m_first && m_first->m_swiftOwnerState != 2 ? m_first : nullptr; }
+inline RenderLayerTreeLinks::~RenderLayerTreeLinks() = default;
+inline RenderLayer* RenderLayerTreeLinks::parent() const
+{
+    return m_parent && m_parent->m_swiftOwnerState != 2 ? m_parent.get() : nullptr;
+}
+inline RenderLayer* RenderLayerTreeLinks::previousSibling() const
+{
+    return m_previous && m_previous->m_swiftOwnerState != 2 ? m_previous.get() : nullptr;
+}
+inline RenderLayer* RenderLayerTreeLinks::nextSibling() const
+{
+    return m_next && m_next->m_swiftOwnerState != 2 ? m_next.get() : nullptr;
+}
+inline RenderLayer* RenderLayerTreeLinks::firstChild() const
+{
+    return m_first && m_first->m_swiftOwnerState != 2 ? m_first.get() : nullptr;
+}
+inline RenderLayer* RenderLayerTreeLinks::lastChild() const
+{
+    return m_last && m_last->m_swiftOwnerState != 2 ? m_last.get() : nullptr;
+}
 
 inline void RenderLayer::updateZOrderLists()
 {

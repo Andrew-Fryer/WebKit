@@ -72,9 +72,12 @@ namespace DisplayList {
 class DisplayList;
 }
 
-class GraphicsContext {
+struct LentGraphicsContextTarget { };
+
+class GraphicsContext : private LentGraphicsContextTarget {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(GraphicsContext, WEBCORE_EXPORT);
     WTF_MAKE_NONCOPYABLE(GraphicsContext);
+    friend class LentGraphicsContext;
 
 public:
     // Indicates if draw operations read the sources such as NativeImage backing stores immediately
@@ -468,11 +471,14 @@ private:
 class LentGraphicsContext {
 public:
     explicit LentGraphicsContext(GraphicsContext& context LIFETIME_BOUND)
-        : m_context(std::bit_cast<uintptr_t>(&context))
+        : m_context(&context)
     {
     }
 
-    GraphicsContext& operator*() const LIFETIME_BOUND { return *std::bit_cast<GraphicsContext*>(m_context); }
+    SWIFT_UNAVAILABLE_IN_SWIFT GraphicsContext& operator*() const LIFETIME_BOUND
+    {
+        return *static_cast<GraphicsContext*>(m_context);
+    }
 
     bool paintingDisabled() const { return (**this).paintingDisabled(); }
     bool performingPaintInvalidation() const { return (**this).performingPaintInvalidation(); }
@@ -499,7 +505,7 @@ public:
     AffineTransform getCTMIncludingDeviceScale() const { return (**this).getCTM(GraphicsContext::DefinitelyIncludeDeviceScale); }
 
 private:
-    uintptr_t m_context;
+    LentGraphicsContextTarget* m_context;
 } SWIFT_VIEW;
 
 } // namespace WebCore

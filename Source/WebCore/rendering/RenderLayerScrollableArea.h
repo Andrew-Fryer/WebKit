@@ -107,7 +107,7 @@ public:
     int scrollWidth() const;
     int scrollHeight() const;
 
-    void panScrollFromPoint(const IntPoint&);
+    void panScrollFromPoint(IntPoint);
 
     // Scrolling methods for layers that can scroll their overflow.
     WEBCORE_EXPORT void scrollByRecursively(const IntSize& delta, ScrollableArea** scrolledArea = nullptr);
@@ -177,6 +177,10 @@ public:
         bool hasHorizontalOverflow { false };
         bool hasVerticalOverflow { false };
     };
+    struct RecursiveScrollResult {
+        uint64_t layerHandle { 0 };
+        bool scrolledFrameView { false };
+    };
 
     bool scroll(ScrollDirection, ScrollGranularity, unsigned stepCount = 1);
 
@@ -216,10 +220,9 @@ public:
     NODELETE GraphicsLayer* layerForVerticalScrollbar() const final;
     NODELETE GraphicsLayer* layerForScrollCorner() const final;
 
+    NODELETE bool shouldPlaceVerticalScrollbarOnLeft() const final;
     bool usesCompositedScrolling() const final;
     bool usesAsyncScrolling() const final;
-
-    NODELETE bool shouldPlaceVerticalScrollbarOnLeft() const final;
 
     bool isRenderLayer() const final { return true; }
     void invalidateScrollbarRect(Scrollbar& scrollbar, const IntRect& rect) final { invalidateScrollbarRectInLayer(scrollbar, rect); }
@@ -266,10 +269,8 @@ public:
     bool containsDirtyOverlayScrollbars() const { return m_containsDirtyOverlayScrollbars; }
     void setContainsDirtyOverlayScrollbars(bool dirtyScrollbars) { m_containsDirtyOverlayScrollbars = dirtyScrollbars; }
 
-    void updateScrollbarsAfterStyleChange(const Style::ComputedStyle* oldStyle);
     // The old style by reference, or none, for Swift, which takes no pointer argument.
-    void updateScrollbarsAfterStyleChange(const Style::ComputedStyle& oldStyle) { updateScrollbarsAfterStyleChange(&oldStyle); }
-    void updateScrollbarsAfterStyleChangeWithoutOldStyle() { updateScrollbarsAfterStyleChange(nullptr); }
+    void updateScrollbarsAfterStyleChange(const Style::ComputedStyle* oldStyle);
     void updateScrollbarsAfterStyleChange(bool hasOldStyle, bool oldStyleShouldPlaceVerticalScrollbarOnLeft);
 
     bool positionOverflowControls(IntSize);
@@ -278,7 +279,6 @@ public:
 
     RenderLayer::OverflowControlRects overflowControlsRects() const;
 
-    using OptionalBool = std::optional<bool>;
     bool hasOverlayScrollbarsForSwift() const { return hasOverlayScrollbars(); }
 
     bool overflowControlsIntersectRect(IntRect localRect) const;
@@ -293,7 +293,6 @@ public:
 
     IntSize scrollbarOffset(const Scrollbar&) const;
 
-    std::optional<LayoutRect> updateScrollPosition(const ScrollPositionChangeOptions&, const LayoutRect& revealRect, const LayoutRect& localExposeRect);
     bool isVisibleToHitTesting() const final;
     void animatedScrollDidEnd() final;
     LayoutRect scrollRectToVisible(LayoutRect absoluteRect, ScrollRectToVisibleOptions);
@@ -313,13 +312,6 @@ public:
 #endif
 
 private:
-    bool hasHorizontalOverflow() const;
-    bool hasVerticalOverflow() const;
-
-    NODELETE bool showsOverflowControls() const;
-
-    ScrollOffset clampScrollOffset(ScrollOffset) const;
-
     void invalidateScrollbarRectInLayer(Scrollbar&, IntRect);
     void invalidateScrollCornerRectInLayer(IntRect);
     static bool isSameScrollbar(const Scrollbar* a, const Scrollbar* b) { return a == b; }
@@ -331,17 +323,7 @@ private:
     bool existingScrollAnimatorIsUserScrollInProgress() const;
     bool existingScrollAnimatorIsRubberBandInProgress() const;
     bool existingScrollAnimatorIsScrollSnapInProgress() const;
-
-    void computeScrollDimensions();
-    void computeScrollOrigin();
-
     void updateScrollableAreaSet(bool hasOverflow);
-    void setNeedsLayoutForScrollbarsChange();
-
-    void updateScrollCornerStyle();
-    void updateResizerStyle();
-
-    Ref<Scrollbar> createScrollbar(ScrollbarOrientation);
 
     // Swift does not see ScrollableArea's members or the scrollbar parts' type.
     void setScrollOriginForSwift(IntPoint origin) { setScrollOrigin(origin); }
@@ -359,13 +341,37 @@ private:
     void setVerticalScrollElasticityForSwift(ScrollElasticity elasticity) { setVerticalScrollElasticity(elasticity); }
     RenderBox* scrollCornerForSwift() const;
     RenderBox* resizerForSwift() const;
-    void destroyScrollbar(ScrollbarOrientation);
 
+    bool handleWheelEventInBaseScrollableArea(const PlatformWheelEvent& wheelEvent, std::optional<WheelScrollGestureState> gestureState)
+    {
+        return ScrollableArea::handleWheelEventForScrolling(wheelEvent, gestureState);
+    }
+    void notifyBaseAvailableContentSizeChanged(AvailableSizeChangeReason reason)
+    {
+        ScrollableArea::availableContentSizeChanged(reason);
+    }
+    bool hasExistingScrollbarsController() const
+    {
+        return existingScrollbarsController();
+    }
+    void notifyBaseScrollbarStyleChanged(ScrollbarStyle newStyle, bool forceUpdate)
+    {
+        ScrollableArea::scrollbarStyleChanged(newStyle, forceUpdate);
+    }
+    void clearSnapOffsetsForSwift()
+    {
+        clearSnapOffsets();
+    }
+    void updateScrollCornerStyle();
+    void updateResizerStyle();
+    Ref<Scrollbar> createScrollbar(ScrollbarOrientation);
     void clearScrollCorner();
     void clearResizer();
-
-    void updateScrollbarPresenceAndState(std::optional<bool> hasHorizontalOverflow = std::nullopt, std::optional<bool> hasVerticalOverflow = std::nullopt);
-    void registerScrollableAreaForAnimatedScroll();
+    void updateSnapOffsetsForBox(const RenderBox&, LayoutRect viewportRect, Element* focusedElement, Element* targetElement);
+    IntPoint coherentLastKnownMousePositionForPanScroll() const;
+    void updateFrameAutoscrollRenderer();
+    bool handleWheelEventForScrollingInLayer(PlatformWheelEvent, std::optional<WheelScrollGestureState>);
+    RecursiveScrollResult scrollByRecursivelyInLayer(IntSize delta);
 
     ScrollInfoAfterLayout updateScrollInfoAfterLayoutForScope();
     IntRect convertFromScrollbarToContainingViewInLayer(const Scrollbar&, IntRect) const;
@@ -423,7 +429,7 @@ private:
     // Swift retains and releases a scrollable area through its checked pointer count. If C++ destroys one while Swift
     // holds it, its memory is zero-filled and not freed, so Swift's next use faults. A function that returns one leaves
     // it owned by C++, and Swift retains it.
-} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/RenderLayerTree.swift");
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/RenderLayerScrollableArea.swift");
 
 } // namespace WebCore
 

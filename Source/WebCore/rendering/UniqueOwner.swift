@@ -58,15 +58,17 @@ protocol UniquelyOwnable {
     /// The number of objects of the type whose destruction has begun. Releasing a reference changes it only by
     /// destroying an object.
     static func destructionCountForUniqueOwner(token: borrowing UniqueOwnerToken<Self>) -> UInt64
+    /// Records the handle bits of the slot claimed for the object before its identity is read.
+    func didAssignUniqueOwnerHandle(_ bits: UInt64, token: borrowing UniqueOwnerToken<Self>)
     /// The object's identity, the same for the whole of its life.
     func identityForUniqueOwner(token: borrowing UniqueOwnerToken<Self>) -> Identity
     /// The object that identity names, called only while that object's destruction runs; nil if the type cannot name
     /// it then.
     static func dyingObjectForUniqueOwner(_ identity: Identity, token: borrowing UniqueOwnerToken<Self>) -> Self?
-    /// Called on every path that releases an owner, just before the release, with the identity of the object. With
+    /// Called on every path that releases an owner, just before the release, with the object being released. With
     /// teardown, the argument of UniqueOwnerNodes.drop(_:teardown:), the object's other structures are being destroyed
     /// with it; every other path passes false.
-    static func prepareForRelease(_ identity: Identity, teardown: Bool, token: borrowing UniqueOwnerToken<Self>)
+    static func prepareForRelease(_ object: borrowing Self, teardown: Bool, token: borrowing UniqueOwnerToken<Self>)
     static func isSameObject(_ a: Self, _ b: Self) -> Bool
     static func isSameIdentity(_ a: Identity, _ b: Identity) -> Bool
 }
@@ -105,17 +107,16 @@ struct UniqueOwner<T: UniquelyOwnable>: ~Copyable {
 
     /// Frees the object. Traps if anything else holds a count on it.
     fileprivate consuming func drop() {
-        let identity = object.identityForUniqueOwner(token: UniqueOwnerToken())
-        let survived = release(self, identity, teardown: false)
+        let survived = release(self, teardown: false)
         precondition(!survived, "UniqueOwner: the object outlived its owner")
     }
 }
 
-/// Ends the owner of the object `identity` names, after the conformance prepares its release, and returns whether the
-/// object survived the release.
-private func release<T>(_ owner: consuming UniqueOwner<T>, _ identity: T.Identity, teardown: Bool) -> Bool {
+/// Ends `owner`, after the conformance prepares its object's release, and returns whether the object survived the
+/// release.
+private func release<T>(_ owner: consuming UniqueOwner<T>, teardown: Bool) -> Bool {
     let token = UniqueOwnerToken<T>()
-    T.prepareForRelease(identity, teardown: teardown, token: token)
+    T.prepareForRelease(owner.object, teardown: teardown, token: token)
     let before = T.destructionCountForUniqueOwner(token: token)
     _ = consume owner
     return T.destructionCountForUniqueOwner(token: token) == before
@@ -268,7 +269,9 @@ private struct UniqueOwnerNodesCore<T: UniquelyOwnable>: ~Copyable {
     var upperFree = 0
     /// At least every generation a released slot had, and the first generation of every slot added after it: a slot
     /// added again at a released index never takes a generation that index has had.
-    var generationFloor: UInt32 = 0
+    ///
+    /// Starts at 1 so no handle's bits are 0.
+    var generationFloor: UInt32 = 1
 
     /// The slot the bits name, if its node is in the bits' generation.
     func node(_ bits: UInt64) -> Int? {
@@ -337,19 +340,20 @@ private struct UniqueOwnerNodesCore<T: UniquelyOwnable>: ~Copyable {
         return (index, identity)
     }
 
-    /// Takes a free slot for the object `identity` names, and returns the slot. UniqueOwnerNodes adds a slot first when
-    /// none is free, and then moves the object's owner into the slot's node.
-    mutating func claim(_ identity: T.Identity) -> Int {
+    /// Takes a free slot and returns its index and handle bits.
+    ///
+    /// UniqueOwnerNodes adds a slot first when none is free, and then sets the object's identity and owner on the
+    /// slot's node.
+    mutating func claimSlot() -> (index: Int, bits: UInt64) {
         guard let slot = freeSlots.popLast() else {
             preconditionFailure("UniqueOwnerNodes: no free slot")
         }
         let index = Int(slot)
-        nodes[index].identity = identity
         nodes[index].isFree = false
         if index >= nodes.count / 2 {
             upperFree -= 1
         }
-        return index
+        return (index, bits(index))
     }
 
     /// The bits that name the slot at `index` in its node's generation.
@@ -460,28 +464,29 @@ final class UniqueOwnerNodes<T: UniquelyOwnable> {
     deinit {
         for index in store.core.nodes.indices {
             if let owner = store.core.nodes[index].owner.take() {
-                guard let identity = store.core.nodes[index].owned else {
-                    preconditionFailure("UniqueOwnerNodes: an owner without its object's identity")
-                }
+                precondition(store.core.nodes[index].owned != nil, "UniqueOwnerNodes: an owner without its object's identity")
                 _ = store.core.nodes[index].identity.take()
                 _ = store.core.nodes[index].attachment.take()
-                _ = release(owner, identity, teardown: false)
+                _ = release(owner, teardown: false)
             }
         }
         _ = store.core.exchange(UniqueOwnerNodesCore())
     }
 
     fileprivate func insert(_ owner: consuming UniqueOwner<T>) -> UniqueOwnerHandle<T> {
-        let identity = owner.object.identityForUniqueOwner(token: UniqueOwnerToken())
         if store.core.freeSlots.isEmpty {
             addSlot()
         }
-        let index = store.core.claim(identity)
+        let claimed = store.core.claimSlot()
+        let token = UniqueOwnerToken<T>()
+        owner.object.didAssignUniqueOwnerHandle(claimed.bits, token: token)
+        let identity = owner.object.identityForUniqueOwner(token: token)
+        store.core.nodes[claimed.index].identity = identity
         // Assigning the owner would destroy the node's old value, which can release an object, inside the access.
         var previous: UniqueOwner<T>? = consume owner
-        swap(&previous, &store.core.nodes[index].owner)
+        swap(&previous, &store.core.nodes[claimed.index].owner)
         precondition(previous == nil, "UniqueOwnerNodes: a free slot holds an owner")
-        return UniqueOwnerHandle(storedBits: store.core.bits(index), nodes: brand)
+        return UniqueOwnerHandle(storedBits: claimed.bits, nodes: brand)
     }
 
     func make(_ argument: T.FactoryArgument) -> UniqueOwnerHandle<T> {
@@ -599,10 +604,10 @@ final class UniqueOwnerNodes<T: UniquelyOwnable> {
     /// references and holds no owner, so its handle is stale; the node's attachment goes, and its slot is freed, after
     /// the release.
     private func releaseNode(at index: Int, teardown: Bool) {
-        guard let identity = store.core.beginRelease(index), let owner = store.core.nodes[index].owner.take() else {
+        guard store.core.beginRelease(index) != nil, let owner = store.core.nodes[index].owner.take() else {
             preconditionFailure("UniqueOwnerNodes: stale handle")
         }
-        let survived = release(owner, identity, teardown: teardown)
+        let survived = release(owner, teardown: teardown)
         store.core.nodes[index].identity = nil
         store.core.nodes[index].isReleasing = false
         precondition(!survived, "UniqueOwnerNodes: the object outlived its owner")

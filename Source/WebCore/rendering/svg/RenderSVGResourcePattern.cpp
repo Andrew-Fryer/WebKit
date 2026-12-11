@@ -215,7 +215,7 @@ RefPtr<ImageBuffer> RenderSVGResourcePattern::createTileImage(GraphicsContext& c
     GraphicsContextStateSaver stateSaver(tileImageContext);
 
     // Draw the content into the ImageBuffer.
-    patternRenderer->layer()->paintResourceLayerForSVG(tileImageContext, tileImageTransform);
+    protect(patternRenderer->layer())->paintResourceLayerForSVG(tileImageContext, tileImageTransform);
     return tileImage;
 }
 

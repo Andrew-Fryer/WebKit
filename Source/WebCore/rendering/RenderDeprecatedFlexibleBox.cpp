@@ -550,7 +550,7 @@ void RenderDeprecatedFlexibleBox::layoutHorizontalBox(RelayoutChildren relayoutC
         for (CheckedPtr child = iterator.first(); child; child = iterator.next()) {
             if (child->isOutOfFlowPositioned()) {
                 protect(child->containingBlock())->addOutOfFlowBox(*child);
-                auto* childLayer = child->layer();
+                CheckedPtr childLayer = child->layer();
                 childLayer->setStaticInlinePosition(xPos);
                 if (childLayer->staticBlockPosition() != yPos) {
                     childLayer->setStaticBlockPosition(yPos);
@@ -822,7 +822,7 @@ void RenderDeprecatedFlexibleBox::layoutVerticalBox(RelayoutChildren relayoutChi
 
             if (child->isOutOfFlowPositioned()) {
                 protect(child->containingBlock())->addOutOfFlowBox(*child);
-                auto* childLayer = child->layer();
+                CheckedPtr childLayer = child->layer();
                 childLayer->setStaticInlinePosition(borderAndPaddingStart());
                 if (childLayer->staticBlockPosition() != borderBoxHeight()) {
                     childLayer->setStaticBlockPosition(borderBoxHeight());

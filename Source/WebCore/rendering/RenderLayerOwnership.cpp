@@ -61,6 +61,7 @@ namespace WebCore {
 // RenderLayer reach the store (RenderLayerOwnersKey), through this file, and the store is never destroyed.
 static RenderLayerOwners& layerOwners(const RenderLayerOwnersKey& key)
 {
+    RELEASE_ASSERT(isMainThread());
 #if USE(SWIFT_EMBEDDED)
     static NeverDestroyed<RenderLayerOwners> owners(makeRenderLayerOwners(key));
 #else
@@ -87,7 +88,7 @@ void RenderLayerModelObject::dropLayerOwner(uint64_t owner, RenderLayer& layer)
 {
     RELEASE_ASSERT(!RenderLayer::layerFreeForbidden());
     layer.willBeDropped();
-    layerOwners({ }).drop(owner, LayerRef(&layer), layer.renderer().renderTreeBeingDestroyed());
+    layerOwners({ }).drop(owner, layer.m_ownerHandle, layer.renderer().renderTreeBeingDestroyed());
 }
 
 void RenderLayerModelObject::dropLayer()
@@ -99,9 +100,11 @@ void RenderLayerModelObject::dropLayer()
 void RenderLayerModelObject::createLayer()
 {
     RELEASE_ASSERT(!m_layer);
-    auto created = layerOwners({ }).make(this);
-    m_layerOwner = created.owner;
-    m_layer = created.layer;
+    uint64_t owner = layerOwners({ }).make(this);
+    auto* layer = RenderLayer::fromOwnerHandle(owner);
+    RELEASE_ASSERT(layer);
+    m_layerOwner = owner;
+    m_layer = layer;
     setHasLayer(true);
     setMayHaveLayerInSubtreeIncludingAncestors();
     m_layer->insertOnlyThisLayer();
@@ -109,14 +112,48 @@ void RenderLayerModelObject::createLayer()
 
 uint64_t RenderLayer::s_destructionCount { 0 };
 
-static LayerRef layerRef(const RenderLayer* layer)
+static Vector<InlineWeakPtr<RenderLayer>>& slotLayers()
 {
-    return std::bit_cast<LayerRef>(layer);
+    static MainThreadNeverDestroyed<Vector<InlineWeakPtr<RenderLayer>>> slots;
+    return slots;
 }
 
-RenderLayer* RenderLayer::weakFieldInStore(LayerWeakField field) const
+RenderLayer* RenderLayer::fromOwnerHandle(uint64_t handle)
 {
-    return static_cast<RenderLayer*>(layerOwners({ }).weakField(std::to_underlying(field), m_ownerHandle, layerRef(this)));
+    if (!handle)
+        return nullptr;
+    auto& slots = slotLayers();
+    uint32_t slot = static_cast<uint32_t>(handle);
+    if (slot >= slots.size())
+        return nullptr;
+    auto* layer = slots[slot].get();
+    return (layer && layer->m_ownerHandle == handle && layer->m_swiftOwnerState == 1) ? layer : nullptr;
+}
+
+void RenderLayerFactory::setOwnerHandle(RenderLayer& layer, uint64_t handle)
+{
+    RELEASE_ASSERT(handle && !layer.m_ownerHandle && layer.m_swiftOwnerState == 1);
+    layer.m_ownerHandle = handle;
+    auto& slots = slotLayers();
+    uint32_t slot = static_cast<uint32_t>(handle);
+    if (slot >= slots.size())
+        slots.grow(slot + 1);
+    slots[slot] = &layer;
+}
+
+void RenderLayerFactory::setDropping(RenderLayer& layer)
+{
+    RELEASE_ASSERT(layer.m_ownerHandle && layer.m_swiftOwnerState == 1);
+    auto& slots = slotLayers();
+    uint32_t slot = static_cast<uint32_t>(layer.m_ownerHandle);
+    if (slot < slots.size() && slots[slot].get() == &layer)
+        slots[slot] = nullptr;
+    layer.m_swiftOwnerState = 2;
+}
+
+uint64_t RenderLayer::weakFieldHandleInStore(LayerWeakField field) const
+{
+    return layerOwners({ }).weakField(std::to_underlying(field), m_ownerHandle);
 }
 
 // Sets the field's bit before the store holds a reference, and clears it once the store holds none, so that a clear bit
@@ -129,12 +166,12 @@ void RenderLayer::setWeakField(LayerWeakField field, RenderLayer* layer)
     static_assert(std::to_underlying(LayerWeakField::BackingProviderAtEndOfCompositingUpdate) == 2);
     static_assert(std::to_underlying(LayerWeakField::EnclosingPagination) == 4);
     if (!layer && !(m_weakFieldsMayBeSet & std::to_underlying(field))) {
-        ASSERT(!weakFieldInStore(field));
+        ASSERT(!weakFieldHandleInStore(field));
         return;
     }
     if (layer)
         m_weakFieldsMayBeSet |= std::to_underlying(field);
-    layerOwners({ }).setWeakField(std::to_underlying(field), m_ownerHandle, layerRef(this), layer ? layer->m_ownerHandle : 0, layerRef(layer));
+    layerOwners({ }).setWeakField(std::to_underlying(field), m_ownerHandle, layer ? layer->m_ownerHandle : 0);
     if (!layer)
         m_weakFieldsMayBeSet &= ~std::to_underlying(field);
 }

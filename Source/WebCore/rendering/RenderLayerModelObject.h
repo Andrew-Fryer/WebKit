@@ -178,7 +178,7 @@ public:
     virtual void invalidateCachedSVGTransformDependentBoundingBoxes() { }
 
     void invalidateCachedSVGBoundingBoxesOfAncestors() const;
-    void invalidateNonScalingStrokeCachesInSubtreeForSVG(const std::optional<AffineTransform>& oldTransform, const AffineTransform& newTransform);
+    void invalidateNonScalingStrokeCachesInSubtreeForSVG(std::optional<AffineTransform> oldTransform, AffineTransform newTransform);
 
     NODELETE bool transformReferenceBoxIsSVGViewport() const;
     inline bool shouldUsePositionedClipping() const;
@@ -213,9 +213,12 @@ protected:
 private:
     bool createLayerIfAllowed();
     void removeOnlyThisLayerWithRepaint();
-
-    std::optional<AffineTransform> nominalTransformBeforeStyleChange(const Style::ComputedStyle& oldStyle) const;
-    bool markSVGTextForRelayoutIfScaleChanged(const AffineTransform& previousTransform, const AffineTransform& currentTransform);
+    void styleWillChangeForSwift(Style::Difference, bool clipChanged);
+    bool styleDidChangeForSwift(Style::Difference, std::optional<AffineTransform> previousSVGTransform, bool fillOrStrokeChanged);
+    void repaintAfterSVGTransformChangeForSwift();
+    RepaintRects adjustSVGVisibleRects(RepaintRects) const;
+    TransformationMatrix applySVGTransformForSwift(TransformationMatrix, TransformationMatrix cssTransform, bool hasCSSTransform, bool cssAffectedByTransformOrigin, FloatPoint3D resolvedOriginTranslate, AffineTransform svgTransform, std::optional<AffineTransform> motionTransform, std::optional<AffineTransform> preApplyTransform, std::optional<AffineTransform> postApplyTransform, OptionSet<Style::TransformResolverOption>) const;
+    void didUpdateSVGTransformFlagsForSwift(bool wasTransformed);
 
     RenderSVGResourceMarker* svgMarkerResourceFromStyle(const Style::SVGMarkerResource&) const;
 
@@ -230,12 +233,6 @@ private:
     SWIFT_UNSAFE RenderLayer* m_layer { nullptr };
     SWIFT_UNSAFE uint64_t m_layerOwner { 0 };
 
-    // Used to store state between styleWillChange and styleDidChange
-    static bool s_wasFloating;
-    static bool s_hadLayer;
-    static bool s_wasTransformed;
-    static bool s_layerWasSelfPainting;
-
     struct StyleChange {
         const RenderLayerModelObject* renderer { nullptr };
         const Style::ComputedStyle* oldStyle { nullptr };
@@ -247,8 +244,8 @@ private:
 
 // Pixel-snapping (== 'device pixel alignment') helpers.
 NODELETE bool rendererNeedsPixelSnapping(const RenderLayerModelObject&);
-FloatRect snapRectToDevicePixelsIfNeeded(const LayoutRect&, const RenderLayerModelObject&);
-FloatRect snapRectToDevicePixelsIfNeeded(const FloatRect&, const RenderLayerModelObject&);
+NODELETE FloatRect snapRectToDevicePixelsIfNeeded(LayoutRect, const RenderLayerModelObject&);
+NODELETE FloatRect snapRectToDevicePixelsIfNeeded(FloatRect, const RenderLayerModelObject&);
 
 } // namespace WebCore
 

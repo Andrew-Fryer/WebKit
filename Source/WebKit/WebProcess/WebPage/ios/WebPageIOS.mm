@@ -353,7 +353,7 @@ static std::optional<IntRect> overflowClipRectForSelection(const VisibleSelectio
     if (!range)
         return std::nullopt;
 
-    InlineWeakPtr<RenderLayer> enclosingLayer = computeEnclosingLayer(*range).enclosingLayer;
+    CheckedPtr enclosingLayer = computeEnclosingLayer(*range).enclosingLayer;
     if (!enclosingLayer)
         return std::nullopt;
 
@@ -4744,12 +4744,12 @@ void WebPage::computeEnclosingLayerID(EditorState& state, const VisibleSelection
         return { scrollableArea->scrollOffset(), WTF::move(scrollingNodeID) };
     };
 
-    RenderLayer* scrollableLayer = nullptr;
-    for (auto* layer = nextScroller(*enclosingLayer, IncludeSelfOrNot::IncludeSelf); layer; layer = nextScroller(*layer, IncludeSelfOrNot::ExcludeSelf)) {
-        if (auto [scrollOffset, scrollingNodeID] = scrollOffsetAndNodeIDForLayer(layer); scrollingNodeID) {
+    CheckedPtr<RenderLayer> scrollableLayer;
+    for (CheckedPtr layer = nextScroller(*protect(enclosingLayer), IncludeSelfOrNot::IncludeSelf); layer; layer = nextScroller(*layer, IncludeSelfOrNot::ExcludeSelf)) {
+        if (auto [scrollOffset, scrollingNodeID] = scrollOffsetAndNodeIDForLayer(layer.get()); scrollingNodeID) {
             state.visualData->enclosingScrollOffset = scrollOffset;
             state.visualData->enclosingScrollingNodeID = WTF::move(scrollingNodeID);
-            scrollableLayer = layer;
+            scrollableLayer = WTF::move(layer);
             break;
         }
     }
@@ -4764,8 +4764,8 @@ void WebPage::computeEnclosingLayerID(EditorState& state, const VisibleSelection
     }
 
     auto scrollingNodeIDForEndpoint = [&](RenderLayer* endpointLayer) {
-        for (auto* layer = endpointLayer; layer && layer != scrollableLayer; layer = nextScroller(*layer, IncludeSelfOrNot::ExcludeSelf)) {
-            if (auto scrollingNodeID = scrollOffsetAndNodeIDForLayer(layer).second)
+        for (CheckedPtr layer = endpointLayer; layer && layer != scrollableLayer; layer = nextScroller(*layer, IncludeSelfOrNot::ExcludeSelf)) {
+            if (auto scrollingNodeID = scrollOffsetAndNodeIDForLayer(layer.get()).second)
                 return scrollingNodeID;
         }
         return state.visualData->enclosingScrollingNodeID;

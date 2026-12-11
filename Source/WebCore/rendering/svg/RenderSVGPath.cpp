@@ -237,7 +237,7 @@ void RenderSVGPath::drawMarkers(PaintInfo& paintInfo)
 
             context.setLineDash(DashArray(), 0);
             auto contentTransform = marker->computeMarkerTransform(markerPosition.origin, markerPosition.angle, strokeWidth);
-            marker->layer()->paintResourceLayerForSVG(context, contentTransform);
+            protect(marker->layer())->paintResourceLayerForSVG(context, contentTransform);
         }
     }
 }

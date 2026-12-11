@@ -432,7 +432,7 @@ void RenderTextControlSingleLine::autoscroll(const IntPoint& position)
     CheckedPtr innerTextRenderer = this->innerTextRenderer();
     if (!innerTextRenderer)
         return;
-    if (auto* layer = innerTextRenderer->layer())
+    if (CheckedPtr layer = innerTextRenderer->layer())
         layer->autoscroll(position);
 }
 
@@ -504,7 +504,7 @@ bool RenderTextControlSingleLine::logicalScroll(ScrollLogicalDirection direction
     CheckedPtr innerTextRenderer = this->innerTextRenderer();
     if (!innerTextRenderer)
         return false;
-    auto* layer = innerTextRenderer->layer();
+    CheckedPtr layer = innerTextRenderer->layer();
     CheckedPtr scrollableArea = layer ? layer->scrollableArea() : nullptr;
     if (scrollableArea && scrollableArea->scroll(logicalToPhysical(direction, writingMode().isHorizontal(), writingMode().isBlockFlipped()), granularity, stepCount))
         return true;

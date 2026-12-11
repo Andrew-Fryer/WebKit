@@ -839,8 +839,8 @@ std::optional<TransformationMatrix> SpatialPortalController::transformForHostedL
 
     RefPtr promotedChildGraphicsLayer = promotedChildBacking->graphicsLayer();
     RefPtr graphicsLayer = backing->graphicsLayer();
-    RenderLayer* owner = &layer;
-    auto* nextCompositedAncestor = layer.ancestorCompositingLayer();
+    CheckedPtr<RenderLayer> owner = &layer;
+    CheckedPtr nextCompositedAncestor = layer.ancestorCompositingLayer();
     TransformationMatrix layerToPromotedChild;
 
     while (graphicsLayer != promotedChildGraphicsLayer) {
@@ -879,7 +879,7 @@ std::optional<TransformationMatrix> SpatialPortalController::transformForHostedL
 
 TransformationMatrix SpatialPortalController::transformForPromotedChild(RenderLayerModelObject& renderer, bool* isAnimating)
 {
-    auto* layer = renderer.layer();
+    CheckedPtr layer = renderer.layer();
     if (!layer || !layer->transform())
         return { };
 
@@ -923,8 +923,8 @@ bool SpatialPortalController::refreshPromotedChildTransforms()
     bool didChange = false;
     bool isAnimating = false;
     for (auto& child : m_promotedChildren) {
-        auto* layer = layerForNode(child.nodeID);
-        auto* promotedChild = layerForNode(child.rootNodeID);
+        CheckedPtr layer = layerForNode(child.nodeID);
+        CheckedPtr promotedChild = layerForNode(child.rootNodeID);
         if (!layer || !promotedChild)
             continue;
 

@@ -30,7 +30,6 @@
 #include "StyleSingleAnimationRangeName.h"
 #include "StylePrimitiveNumericTypes.h"
 #include "WebAnimationTypes.h"
-#include <bit>
 #include <wtf/Vector.h>
 #include <wtf/HashSet.h>
 #include <wtf/text/AtomString.h>
@@ -123,7 +122,10 @@ private:
 
 using KeyframesIdentifier = Variant<AtomString, uint64_t>;
 
-class BlendingKeyframes {
+struct BlendingKeyframesViewTarget { };
+
+class BlendingKeyframes : private BlendingKeyframesViewTarget {
+    friend class BlendingKeyframesView;
 public:
     BlendingKeyframes()
         : m_identifier(nextAnonymousIdentifier())
@@ -215,17 +217,19 @@ private:
 class BlendingKeyframesView {
 public:
     BlendingKeyframesView(const BlendingKeyframes& keyframes LIFETIME_BOUND)
-        : m_keyframes(std::bit_cast<uintptr_t>(&keyframes))
+        : m_keyframes(&keyframes)
     {
     }
 
-    const BlendingKeyframes& operator*() const LIFETIME_BOUND { return *std::bit_cast<const BlendingKeyframes*>(m_keyframes); }
+    SWIFT_UNAVAILABLE_IN_SWIFT const BlendingKeyframes& operator*() const LIFETIME_BOUND
+    {
+        return *static_cast<const BlendingKeyframes*>(m_keyframes);
+    }
 
     bool containsProperty(CSSPropertyID property) const { return (**this).containsProperty(property); }
 
 private:
-    // An integer, as in PaintInfoView: Swift does not import a pointer to a view type.
-    uintptr_t m_keyframes;
+    const BlendingKeyframesViewTarget* m_keyframes;
 } SWIFT_VIEW;
 
 } // namespace WebCore

@@ -352,8 +352,8 @@ Style::Difference RenderElement::adjustStyleDifference(Style::Difference diff) c
     }
     
     if ((diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::Filter) && hasLayer()) {
-        auto& layer = *downcast<RenderLayerModelObject>(*this).layer();
-        if (!layer.isComposited() || layer.shouldPaintWithFilters())
+        CheckedRef layer = *downcast<RenderLayerModelObject>(*this).layer();
+        if (!layer->isComposited() || layer->shouldPaintWithFilters())
             diff.result = std::max(diff.result, Style::DifferenceResult::RepaintLayer);
         else
             diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
@@ -601,7 +601,7 @@ bool RenderElement::repaintBeforeStyleChange(Style::Difference diff, const Style
 
     if (shouldRepaintBeforeStyleChange == RequiredRepaint::RendererAndDescendantsRenderersWithLayers) {
         ASSERT(hasLayer());
-        downcast<RenderLayerModelObject>(*this).layer()->repaintIncludingDescendants();
+        protect(downcast<RenderLayerModelObject>(*this).layer())->repaintIncludingDescendants();
         return true;
     }
 
@@ -803,7 +803,7 @@ RenderPtr<RenderObject> RenderElement::detachRendererInternal(RenderObject& rend
 
 RenderLayer* RenderElement::layerParent() const
 {
-    return linkLayerParent();
+    return RenderLayer::fromOwnerHandle(linkLayerParent());
 }
 
 void RenderElement::propagateStyleToAnonymousChildren(StylePropagationType propagationType)
@@ -925,7 +925,7 @@ void RenderElement::styleWillChange(Style::Difference diff, const Style::Compute
 
         if (needsInvalidateEventRegion()) {
             // Usually the event region gets updated as a result of paint invalidation. Here we need to request an update explicitly.
-            if (auto* layer = enclosingLayer())
+            if (CheckedPtr layer = enclosingLayer())
                 layer->invalidateEventRegion(RenderLayer::EventRegionInvalidationReason::Style);
         }
 
@@ -1163,7 +1163,7 @@ void RenderElement::dirtyEnclosingLayerSVGChildrenIfNeeded()
 {
     ASSERT(isSVGLayerAwareRenderer());
     if (!hasLayer() && document().settings().layerBasedSVGEngineEnabled()) {
-        if (auto* layer = enclosingLayer(); layer && layer->isSVGLayer())
+        if (CheckedPtr layer = enclosingLayer(); layer && layer->isSVGLayer())
             layer->dirtyChildrenInDOMOrderForSVG();
     }
 }
@@ -1179,7 +1179,7 @@ void RenderElement::insertedIntoTree()
     // Keep our layer hierarchy updated. Optimize for the common case where we don't have any children
     // and don't have a layer attached to ourselves.
     if (firstChild() || hasLayer()) {
-        if (auto* parentLayer = layerParent())
+        if (CheckedPtr parentLayer = layerParent())
             addLayers(*this, *parentLayer);
     }
 
@@ -1852,7 +1852,7 @@ void RenderElement::imageContentChanged(const Style::Image& image)
                 element->invalidateStyleAndLayerComposition();
         }
 
-        if (auto* layer = enclosingLayer()) {
+        if (CheckedPtr layer = enclosingLayer()) {
             auto changeType = hasHDRContent ? ContentChangeType::HDRImage : ContentChangeType::Image;
             layer->contentChanged(changeType);
         }
@@ -2565,7 +2565,7 @@ void RenderElement::repaintClientsOfReferencedSVGResources() const
 
 void RenderElement::repaintOldAndNewPositionsForSVGRenderer() const
 {
-    auto useUpdateLayerPositionsLogic = [&] -> std::optional<RenderLayer*> {
+    auto useUpdateLayerPositionsLogic = [&] -> std::optional<CheckedPtr<RenderLayer>> {
         if (!document().settings().layerBasedSVGEngineEnabled())
             return std::nullopt;
 
@@ -2581,7 +2581,7 @@ void RenderElement::repaintOldAndNewPositionsForSVGRenderer() const
         if (!isSVGLayerAwareRenderer() || needsLayout())
             return std::nullopt;
 
-        return std::make_optional(downcast<RenderLayerModelObject>(*this).layer());
+        return std::make_optional(protect(downcast<RenderLayerModelObject>(*this).layer()));
     };
 
     // LBSE: Instead of repainting the current boundaries, utilize RenderLayer::updateLayerPositionsAfterStyleChange() to repaint

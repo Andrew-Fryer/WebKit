@@ -112,7 +112,7 @@
  */
 
 // The builders of the paint-order lists, for RenderLayerTree.swift. WebCore.RenderLayerPaintOrderListWriter names this
-// file in SWIFT_PRIVATE_FILEID: only this file can write a list. A list holds plain pointers, so a builder takes only the
+// file in SWIFT_PRIVATE_FILEID: only this file can write a list. A list holds weak pointers, so a builder takes only the
 // layers whose removal dirties the list: a layer's normal-flow children for its normal-flow list, and for a stacking
 // context's z-order lists the layers below it that are not normal-flow-only, short of another stacking context. The
 // writers trap if the layer's list mutation is not allowed, or if a layer can be freed during an append.
@@ -123,7 +123,7 @@ internal import WebCore_Private
 // FIXME: Make this private once a private type links under ThinLTO on Windows ("Invalid weak external").
 struct ZOrderEntry {
     var zIndex: Int32
-    var layer: WebCore.LayerRef
+    var layerHandle: UInt64
 }
 
 // The working arrays of the rebuilds, kept from one rebuild to the next so that each reuses the capacity of the last, up
@@ -132,7 +132,7 @@ struct ZOrderEntry {
 // The normal-flow array is a UniqueArray, which has a single owner, so its appends make no copy-on-write check.
 private let zOrderEntriesScratch = Mutex<[ZOrderEntry]>([])
 private let zOrderEntriesScratchCapacityLimit = 4096
-private let normalFlowListScratch = Mutex<UniqueArray<WebCore.LayerRef>>(UniqueArray())
+private let normalFlowListScratch = Mutex<UniqueArray<UInt64>>(UniqueArray())
 private let normalFlowListScratchCapacityLimit = 4096
 
 // The writer's private members are reachable only from an extension in this file.
@@ -157,35 +157,33 @@ extension WebCore.RenderLayerPaintOrderListWriter {
     }
 
     /// Rebuilds the layer's normal-flow list from its children, walking them once into a scratch array that the list is
-    /// then filled from. The walk calls only the writer's members, so it can neither free a layer nor change the children.
+    /// then filled from.
     static func rebuildNormalFlowList(_ layer: WebCore.RenderLayer) {
         assert(WebCore.RenderLayer.layerFreeForbidden())
         let rebuilt: Void? = normalFlowListScratch.withLockIfAvailable { list in
             rebuildNormalFlowList(layer, &list)
         }
         if rebuilt == nil {
-            var list = UniqueArray<WebCore.LayerRef>()
+            var list = UniqueArray<UInt64>()
             rebuildNormalFlowList(layer, &list)
         }
     }
 
     /// Rebuilds the layer's normal-flow list, collecting it in list, which starts and ends empty.
-    private static func rebuildNormalFlowList(_ layer: WebCore.RenderLayer, _ list: inout UniqueArray<WebCore.LayerRef>) {
+    private static func rebuildNormalFlowList(_ layer: WebCore.RenderLayer, _ list: inout UniqueArray<UInt64>) {
         // Read once: the walk only sets bits, so nothing in it can change the reflection.
-        let reflectionLayer = layer.reflectionLayer()
-        let reflection = WebCore.LayerRef(reflectionLayer)
-        var current = firstChild(WebCore.LayerRef(layer))
-        while !(current == WebCore.LayerRef()) {
+        let reflectionHandle = layer.reflectionLayer()?.ownerHandleValue ?? 0
+        var nextChild = layer.firstChild()
+        while let current = nextChild.take() {
+            nextChild = current.nextSibling()
             // Ignore non-overflow layers and reflections.
-            if isNormalFlowOnly(current) && !(current == reflection) {
-                list.append(current)
-                if wasOmittedFromZOrderTree(current) {
-                    setWasIncludedInZOrderTree(current)
+            if current.isNormalFlowOnly() && current.ownerHandleValue != reflectionHandle {
+                if current.wasOmittedFromZOrderTree {
+                    current.setWasIncludedInZOrderTree()
                 }
+                list.append(current.ownerHandleValue)
             }
-            current = nextSibling(current)
         }
-        withExtendedLifetime(reflectionLayer) {}
         reset(layer, .NormalFlow, list.count, true)
         for index in list.indices {
             append(layer, .NormalFlow, list[index])
@@ -235,11 +233,11 @@ extension WebCore.RenderLayerPaintOrderListWriter {
         // By index, not by slice: a slice would hold the array's buffer, and the removeAll below would copy it.
         reset(layer, .Positive, entries.count - firstPositive, true)
         for index in firstPositive..<entries.count {
-            append(layer, .Positive, entries[index].layer)
+            append(layer, .Positive, entries[index].layerHandle)
         }
         reset(layer, .Negative, firstPositive, true)
         for index in 0..<firstPositive {
-            append(layer, .Negative, entries[index].layer)
+            append(layer, .Negative, entries[index].layerHandle)
         }
         if entries.capacity > zOrderEntriesScratchCapacityLimit {
             entries = []
@@ -287,7 +285,7 @@ extension WebCore.RenderLayerPaintOrderListWriter {
 
         let isStacking = layer.isStackingContext()
         let layerOrDescendantsAreVisible =
-            layer.hasVisibleContent() || layer.hasVisibleDescendant() || isAlwaysIncludedInZOrderLists(layer)
+            layer.hasVisibleContent() || layer.hasVisibleDescendant() || layer.isAlwaysIncludedInZOrderLists
             || layer.page().hasEverSetVisibilityAdjustment()
         // Normal flow layers are just painted by their enclosing layers, so they don't get put in zorder lists.
         if !layer.isNormalFlowOnly() {
@@ -295,13 +293,13 @@ extension WebCore.RenderLayerPaintOrderListWriter {
                 if entries.capacity == 0 {
                     entries.reserveCapacity(16)
                 }
-                entries.append(ZOrderEntry(zIndex: layer.zIndex(), layer: WebCore.LayerRef(layer)))
-                accumulatedDirtyBits |= compositingDirtyBits(layer)
-                if wasOmittedFromZOrderTree(WebCore.LayerRef(layer)) {
-                    setWasIncludedInZOrderTree(WebCore.LayerRef(layer))
+                entries.append(ZOrderEntry(zIndex: layer.zIndex(), layerHandle: layer.ownerHandleValue))
+                accumulatedDirtyBits |= layer.compositingDirtyBitsRaw
+                if layer.wasOmittedFromZOrderTree {
+                    layer.setWasIncludedInZOrderTree()
                 }
-            } else if !wasOmittedFromZOrderTree(WebCore.LayerRef(layer)) {
-                setWasOmittedFromZOrderTree(layer)
+            } else if !layer.wasOmittedFromZOrderTree {
+                layer.setWasOmittedFromZOrderTree()
             }
         }
 

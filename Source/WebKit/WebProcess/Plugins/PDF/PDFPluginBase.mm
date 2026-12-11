@@ -860,11 +860,11 @@ ScrollableArea* PDFPluginBase::enclosingScrollableArea() const
     if (!renderer)
         return nullptr;
 
-    auto* layer = renderer->enclosingLayer();
+    CheckedPtr layer = renderer->enclosingLayer();
     if (!layer)
         return nullptr;
 
-    auto* enclosingScrollableLayer = layer->enclosingScrollableLayer(IncludeSelfOrNot::ExcludeSelf, CrossFrameBoundaries::No);
+    CheckedPtr enclosingScrollableLayer = layer->enclosingScrollableLayer(IncludeSelfOrNot::ExcludeSelf, CrossFrameBoundaries::No);
     if (!enclosingScrollableLayer)
         return nullptr;
 

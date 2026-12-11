@@ -29,7 +29,6 @@ namespace WebCore {
 inline bool RenderLayer::hasBackdropFilter() const { return renderer().hasBackdropFilter(); }
 inline bool RenderLayer::hasFilter() const { return renderer().hasFilter(); }
 inline bool RenderLayer::isTransparent() const { return renderer().isTransparent() || renderer().hasMask(); }
-inline bool RenderLayer::overlapBoundsIncludeChildren() const { return hasFilter() && renderer().style().filter().hasFilterThatMovesPixels(); }
 inline bool RenderLayer::preserves3D() const { return renderer().style().usedTransformStyle3D() == TransformStyle3D::Preserve3D; }
 inline int RenderLayer::zIndex() const { return renderer().style().usedZIndex().tryValue().value_or(0).value; }
 inline Page& RenderLayer::page() const { return renderer().page(); }
@@ -51,27 +50,7 @@ inline bool RenderLayer::isTransformed() const
     return renderer().isTransformed() || m_anchorScrollAdjustment;
 }
 
-inline bool RenderLayer::canPaintTransparencyWithSetOpacity() const { return isBitmapOnly() && !hasNonOpacityTransparency() && !hasFilter(); }
-
-inline float RenderLayer::opacityForPainting(OptionSet<PaintBehavior> paintBehavior) const
-{
-    return paintBehavior.containsAll({ PaintBehavior::FlattenCompositingLayers, PaintBehavior::Snapshotting }) ? currentOpacity() : renderer().opacity();
-}
-
-inline bool RenderLayer::paintsWithTransparency(OptionSet<PaintBehavior> paintBehavior) const
-{
-    if (opacityForPainting(paintBehavior) >= 1 && !hasNonOpacityTransparency())
-        return false;
-    return (paintBehavior & PaintBehavior::FlattenCompositingLayers) || !isComposited();
-}
-
 inline bool RenderLayer::hasBlendMode() const { return renderer().hasBlendMode(); } // FIXME: Why ask the renderer this given we have m_blendMode?
-
-inline bool RenderLayer::canUseOffsetFromAncestor() const
-{
-    // FIXME: This really needs to know if there are transforms on this layer and any of the layers between it and the ancestor in question.
-    return !isTransformed() && !renderer().isRenderOrLegacyRenderSVGRoot();
-}
 
 inline const LayoutPoint& RenderLayer::location() const LIFETIME_BOUND
 {

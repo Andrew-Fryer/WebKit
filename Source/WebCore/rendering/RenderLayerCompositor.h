@@ -110,6 +110,7 @@ enum class ScrollCoordinationRole {
 };
 
 using OptionalScrollingNodeID = std::optional<ScrollingNodeID>;
+using OptionalString = std::optional<String>;
 
 struct ScrollingTreeState {
     Markable<ScrollingNodeID> parentNodeID;
@@ -282,22 +283,6 @@ public:
         bool intrinsic { false };
     };
 
-    // A RequiresCompositingData that a C++ caller lends to Swift for the duration of one call. Made from a reference,
-    // so it is never null; operator* is the data.
-    class RequiresCompositingDataView {
-    public:
-        RequiresCompositingDataView(RequiresCompositingData& data LIFETIME_BOUND)
-            : m_data(std::bit_cast<uintptr_t>(&data))
-        {
-        }
-
-        RequiresCompositingData& operator*() const LIFETIME_BOUND { return *std::bit_cast<RequiresCompositingData*>(m_data); }
-
-    private:
-        // An integer, as in PaintInfoView: Swift does not import a pointer to a view type.
-        uintptr_t m_data;
-    } SWIFT_VIEW;
-
     // ChromeClient's compositing triggers, which Swift cannot name through the abstract ChromeClient.
     enum class CompositingTrigger : unsigned {
         ThreeDTransform = ChromeClient::ThreeDTransformTrigger,
@@ -346,9 +331,6 @@ public:
     void layerWillBeRemoved(RenderLayer& parent, RenderLayer& child);
 
     void establishesTopLayerWillChangeForLayer(RenderLayer&);
-
-    // Get the nearest ancestor layer that has overflow or clip, but is not a stacking context
-    NODELETE RenderLayer* enclosingNonStackingClippingLayer(const RenderLayer&) const;
 
     // Repaint all composited layers.
     void repaintCompositedLayers();
@@ -417,16 +399,11 @@ public:
 
     bool isRunningTransformAnimation(RenderLayerModelObject&) const;
 
-    static RenderLayerCompositor* frameContentsCompositor(RenderWidget&);
-
     struct WidgetLayerAttachment {
         bool widgetLayersAttachedAsChildren { false };
         bool layerHierarchyChanged { false };
     };
-    WidgetLayerAttachment attachWidgetContentLayersIfNecessary(RenderWidget&);
     WidgetLayerAttachment attachWidgetContentLayersIfNecessaryForSwift(RenderLayerModelObject&);
-
-    GraphicsLayer* viewTransitionNewContentLayer(RenderLayer&);
 
     // Update the geometry of the layers used for clipping and scrolling in frames.
     void frameViewDidChangeLocation(FloatPoint contentsOffset);
@@ -497,8 +474,6 @@ public:
     void resetTrackedRepaintRects();
     void setTracksRepaints(bool tracksRepaints) { m_isTrackingRepaints = tracksRepaints; }
 
-    bool viewHasTransparentBackground(Color* backgroundColor = nullptr) const;
-
     NODELETE bool viewNeedsToInvalidateEventRegionOfEnclosingCompositingLayerForRepaint() const;
 
     bool hasNonMainLayersWithTiledBacking() const { return m_layersWithTiledBackingCount; }
@@ -525,6 +500,8 @@ public:
     // Whether ASSERT_WITH_SECURITY_IMPLICATION checks: in builds with assertions or with security assertions.
     static constexpr bool securityAssertionsEnabled() { return !ASSERT_WITH_SECURITY_IMPLICATION_DISABLED; }
 
+    static void paintScrollbarWithContext(Scrollbar*, NOESCAPE LentGraphicsContext, IntRect clip, Color backgroundColor);
+
 private:
 
     // The body of updateCompositingLayers(), called inside its LayerFreeForbiddenScope.
@@ -539,17 +516,12 @@ private:
     NODELETE bool requiresOverhangAreasLayer() const;
 #endif
 
-    // Returns true if the policy changed.
-    bool updateCompositingPolicy();
+    void impulseCompositingPolicyHysteresis();
     bool canUpdateCompositingPolicy() const;
-    void beginWillChangeAreaEstimate();
-    // The Swift addToWillChangeAreaEstimate() adds a will-change layer's absolute bounds through these.
-    bool hasWillChangeAreaEstimateForSwift() const { return !!m_willChangeAreaEstimate; }
-    void addToWillChangeAreaEstimateForSwift(FloatRect absoluteBounds);
-    bool willChangeAreaEstimateExceedsBudget();
 
     // GraphicsLayerClient implementation
     void paintContents(const GraphicsLayer&, GraphicsContext&, const FloatRect&, OptionSet<GraphicsLayerPaintBehavior>) override;
+    void paintContentsWithContext(const GraphicsLayer&, NOESCAPE LentGraphicsContext, FloatRect, OptionSet<GraphicsLayerPaintBehavior>);
     void customPositionForVisibleRectComputation(const GraphicsLayer*, FloatPoint&) const override;
     bool shouldDumpPropertyForLayer(const GraphicsLayer*, ASCIILiteral propertyName, OptionSet<LayerTreeAsTextOptions>) const override;
     bool backdropRootIsOpaque(const GraphicsLayer*) const override;
@@ -559,35 +531,12 @@ private:
     std::optional<MonotonicTime> renderingUpdateTimestamp() const override;
 #endif
 
-    // Copy the accelerated compositing related flags from Settings
-    void cacheAcceleratedCompositingFlags();
-    void cacheAcceleratedCompositingFlagsAfterLayout();
-
-    // Whether the given RL needs a compositing layer.
-    bool needsToBeComposited(const RenderLayer&, NOESCAPE RequiresCompositingDataView) const;
-    // Whether the layer has an intrinsic need for compositing layer.
-    bool requiresCompositingLayer(const RenderLayer&, NOESCAPE RequiresCompositingDataView) const;
-    // Whether the layer could ever be composited.
-    bool canBeComposited(const RenderLayer&) const;
-
-    void createBacking(RenderLayer&);
-    void clearReplicaLayerOfReflectionSource(RenderLayer&);
-    void rendererCompositingBackingChanged(RenderLayer&);
-    void frameViewFixedObjectsDidChange();
-
-    // Repaint this and its child layers.
-    void recursiveRepaintLayer(RenderLayer&);
-
-    // Adjusts a layer's absolute overlap bounds for sticky and fixed positioning.
-    LayoutRect overlapExtentForPositionedRenderer(const RenderLayer&, LayoutRect bounds) const;
-
-    void clearBackingProviderSequencesInStackingContextOfLayer(RenderLayer&);
-
     void updateCompositingLayersTimerFired();
 
     void computeCompositingRequirements(RenderLayer& rootLayer, RenderLayer& compositingAncestor, NOESCAPE RenderGeometryMapView);
 
-    // GraphicsLayer creation for Swift, which cannot pass the compositor as the layer's client or name the layer.
+public:
+    // Public so Swift methods can name GraphicsLayerName without triggering a SerializeSILPass crash.
 public:
     // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
     enum class GraphicsLayerName : uint8_t {
@@ -596,9 +545,11 @@ public:
         FrameScrolledContents, ScrollContainer, FrameClipping,
     };
 private:
+private:
     // Each name has its own field. A field's layer has the compositor as its client, so the compositor clears it before dropping it.
     void createGraphicsLayer(GraphicsLayerName, GraphicsLayer::Type);
     void unparentAndClearGraphicsLayer(GraphicsLayerName);
+    GraphicsLayer* graphicsLayerForSwift(GraphicsLayerName);
     SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<GraphicsLayer>& graphicsLayerField(GraphicsLayerName);
     GraphicsLayer* overflowControlsHostLayer() const { return m_overflowControlsHostLayer.get(); }
     // The chrome client, the page overlay controller and the scrolling coordinator's scrollable area calls, which Swift cannot make.
@@ -608,22 +559,16 @@ private:
     GraphicsLayer& layerWithDocumentOverlays() const;
     Color fixedContainerEdgesTopColor() const;
     void frameViewScrollbarLayerDidChange(ScrollbarOrientation);
-    bool viewHasTransparentBackgroundForSwift() const { return viewHasTransparentBackground(); }
-    bool viewHasTransparentBackgroundForSwift(Color& backgroundColor) const { return viewHasTransparentBackground(&backgroundColor); }
     void chromeClientPageExtendedBackgroundColorDidChange();
-    bool visualUpdatesAllowed() const;
+    void widgetDidChangeSizeForRenderer(RenderLayerModelObject&);
+    String layerTreeAsTextImpl(OptionSet<LayerTreeAsTextOptions>, uint32_t baseIndent);
     int pageOverlayCount() const;
     ChromeClient::CompositingTriggerFlags allowedCompositingTriggers() const;
     static bool useDynamicContentScalingDisplayListsForDOMRendering(const Settings&);
-    bool documentHasHDRContent() const;
     void setViewportConstrainedLayersNeedCompositingGeometryUpdate();
     void computeCompositingRequirementsInGeometryMap(RenderLayer& rootLayer, RenderLayer& updateRoot);
     void updateLayerPositionsForTreeDebugging(RenderLayer&);
-    bool hasSubscrollers() const;
-    void layerTreeDidChange();
 
-    static bool documentHasActiveViewTransitionCapturedDocumentElement(const RenderObject&);
-    static bool isSpatialPortalForSwift(const RenderObject&);
     static bool isModelInSystemPreviewLink(RenderLayerModelObject&);
     static bool isSameGraphicsLayer(const GraphicsLayer* a, const GraphicsLayer* b) { return a == b; }
 
@@ -631,45 +576,16 @@ private:
     static bool styleAffectsLayerGeometry(const Style::ComputedStyle&);
     static bool filterOutsetsChanged(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
     static bool recompositeChangeRequiresGeometryUpdate(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
-    static bool recompositeChangeRequiresChildrenGeometryUpdate(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
-    static bool styleChangeAffectsAnchorLayer(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
     static bool borderChanged(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
-    static bool imageRenderingChanged(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
     static bool appleColorFilterOverrideChanged(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
-    static bool usedPointerEventsChanged(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
-    static bool opacityChangedToOrFromTransparent(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
-    static bool styleChangeAffectsSeparatedProperties(const RenderLayerModelObject&);
-
-    bool layerHas3DContent(const RenderLayer&) const;
-
-    bool allowBackingStoreDetachingForFixedPosition(RenderLayer&, LayoutRect absoluteBounds);
-
-    GraphicsLayer* documentOverlayHostLayer();
-
-    bool needsCompositingForContentOrOverlays() const;
+    void rootOrBodyStyleChangedWithValues(RenderElement&, bool hasOldStyle, Color oldBackgroundColor, bool hadFixedBackground, bool hasFixedBackground, OverscrollBehavior oldOverscrollBehaviorX, OverscrollBehavior oldOverscrollBehaviorY);
 
     void scheduleRenderingUpdate();
-
-    void ensureRootLayer();
-    void destroyRootLayer();
-
-    void attachRootLayer(RootLayerAttachment);
-    void detachRootLayer();
-    
-    void rootLayerAttachmentChanged();
-
-    void updateOverflowControlsLayers();
-
-    void updateScrollLayerPosition();
-    void updateScrollLayerClipping();
-
-    FloatRect insetClipLayerRect() const;
-
-    void notifyIFramesOfCompositingChange();
 
 #if PLATFORM(IOS_FAMILY)
     void updateScrollCoordinatedLayersAfterFlushIncludingSubframes();
     void updateScrollCoordinatedLayersAfterFlush();
+    void unregisterScrollCoordinatedLayers();
 #endif
 
     FloatRect visibleRectForLayerFlushing() const;
@@ -686,19 +602,14 @@ private:
     bool requiresCompositingForTransform(RenderLayerModelObject&) const;
     bool requiresCompositingForVideo(RenderLayerModelObject&) const;
     bool requiresCompositingForCanvas(RenderLayerModelObject&) const;
-    NODELETE bool requiresCompositingForModel(RenderLayerModelObject&) const;
     NODELETE bool requiresCompositingForSpatialPortal(RenderLayerModelObject&) const;
     bool requiresCompositingForSpatialPortalHosting(const RenderLayer&) const;
     bool requiresCompositingForScreenCaptureProtection(RenderLayerModelObject&) const;
 
     // Layout-dependent
-    bool requiresCompositingForScrollableFrame(RequiresCompositingData&) const;
-    bool requiresCompositingForPosition(RenderLayerModelObject&, const RenderLayer&, NOESCAPE RequiresCompositingDataView) const;
     IndirectCompositingReason computeIndirectCompositingReason(const RenderLayer&, bool hasCompositedDescendants, bool has3DTransformedDescendants, bool paintsIntoProvidedBacking) const;
 
     static ScrollPositioningBehavior layerScrollBehaviorRelativeToCompositedAncestor(const RenderLayer&, const RenderLayer& compositedAncestor);
-
-    static bool styleChangeMayAffectIndirectCompositingReasons(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
 
     // The scrolling node map, the unresolved relations and the scrolling coordinator calls that Swift cannot
     // make itself: the node layers are RefPtrs, the constraints are polymorphic, and a scrollable area or a
@@ -735,12 +646,6 @@ private:
     SWIFT_UNAVAILABLE_IN_SWIFT FixedPositionViewportConstraints computeFixedViewportConstraints(RenderLayer&) const;
     SWIFT_UNAVAILABLE_IN_SWIFT StickyPositionViewportConstraints computeStickyViewportConstraints(RenderLayer&) const;
 
-    LayoutRoundedRect parentRelativeScrollableRect(const RenderLayer&, const RenderLayer* ancestorLayer) const;
-
-    // Returns list of layers and their clip rects required to clip the given layer, which include clips in the
-    // containing block chain between the given layer and its composited ancestor.
-    Vector<CompositedClipData> computeAncestorClippingStack(RenderLayer&, const RenderLayer* compositingAncestor) const;
-
     NODELETE bool requiresScrollLayer(RootLayerAttachment) const;
 #if HAVE(RUBBER_BANDING)
     bool requiresContentShadowLayer() const;
@@ -749,9 +654,10 @@ private:
     // True if the FrameView uses a ScrollingCoordinator.
     bool hasCoordinatedScrolling() const;
 
+#if PLATFORM(IOS_FAMILY)
     // FIXME: make the coordinated/async terminology consistent.
     bool isAsyncScrollableStickyLayer(const RenderLayer&, const RenderLayer** enclosingAcceleratedOverflowLayer = nullptr) const;
-    bool isAsyncScrollableStickyLayerForSwift(const RenderLayer& layer) const { return isAsyncScrollableStickyLayer(layer); }
+#endif
 
     bool shouldCompositeOverflowControls() const;
 
@@ -771,13 +677,6 @@ private:
     PAL::HysteresisActivity m_compositingPolicyHysteresis;
     MonotonicTime m_willChangeBudgetBackoffEndTime;
     Seconds m_willChangeBudgetBackoffDuration;
-
-    struct WillChangeAreaEstimate {
-        double budget { 0 };
-        FloatRect coverageRect;
-        double area { 0 };
-    };
-    std::optional<WillChangeAreaEstimate> m_willChangeAreaEstimate;
 
     bool m_ignoresWillChangeOverBudget { false };
     bool m_showDebugBorders { false };
@@ -839,6 +738,8 @@ private:
     // it, its memory is zero-filled and not freed, so Swift's next use faults. A function that returns one leaves it
     // owned by C++, and Swift retains it.
 } SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/RenderLayerCompositor.swift");
+
+using PlatformLayerTreeAsTextFlagsSet = OptionSet<PlatformLayerTreeAsTextFlags>;
 
 void paintScrollbar(Scrollbar*, GraphicsContext&, const IntRect& clip, const Color& backgroundColor = Color());
 

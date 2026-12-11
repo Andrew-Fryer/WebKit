@@ -400,13 +400,13 @@ void RenderView::repaintRootContents()
         if (CheckedPtr rootRenderer = dynamicDowncast<RenderLayerModelObject>(rootElement->renderer())) {
             // Only repaint if its has its own backing. Otherwise, it paints into its
             // ancestor layer (this RenderView), which we're repainting anyway.
-            if (auto* rootLayer = rootRenderer->layer(); rootLayer && compositedWithOwnBackingStore(*rootLayer))
+            if (CheckedPtr rootLayer = rootRenderer->layer(); rootLayer && compositedWithOwnBackingStore(*rootLayer))
                 rootLayer->setBackingNeedsRepaint(GraphicsLayerShouldClipToLayer::DoNotClip);
         }
     }
 
     if (layer()->isComposited()) {
-        layer()->setBackingNeedsRepaint(GraphicsLayerShouldClipToLayer::DoNotClip);
+        protect(layer())->setBackingNeedsRepaint(GraphicsLayerShouldClipToLayer::DoNotClip);
         return;
     }
 
@@ -723,7 +723,7 @@ IntRect RenderView::documentRect() const
 {
     FloatRect overflowRect(unscaledDocumentRect());
     if (isTransformed())
-        overflowRect = layer()->currentTransform().mapRect(overflowRect);
+        overflowRect = protect(layer())->currentTransform().mapRect(overflowRect);
     return IntRect(overflowRect);
 }
 

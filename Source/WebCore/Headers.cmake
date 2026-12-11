@@ -3205,9 +3205,9 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     rendering/RenderLayerBacking.h
     rendering/RenderLayerCompositor.h
     rendering/RenderLayerModelObject.h
-    rendering/RenderLayerSVGAdditions.h
     rendering/RenderLayerScrollableArea.h
     rendering/RenderLayerStyleInlines.h
+    rendering/RenderLayerSwiftImports.h
     rendering/RenderLayoutState.h
     rendering/RenderListItem.h
     rendering/RenderMedia.h

@@ -1024,7 +1024,7 @@ GraphicsLayer* LocalFrameView::graphicsLayerForPlatformWidget(PlatformWidget pla
     if (!renderWidget)
         return nullptr;
 
-    auto* widgetLayer = renderWidget->layer();
+    CheckedPtr widgetLayer = renderWidget->layer();
     if (!widgetLayer || !widgetLayer->isComposited())
         return nullptr;
 
@@ -1753,7 +1753,7 @@ void LocalFrameView::addSlowRepaintObject(RenderElement& renderer)
 
     auto addResult = m_slowRepaintObjects->add(renderer);
     if (addResult.isNewEntry) {
-        if (auto* layer = renderer.enclosingLayer())
+        if (CheckedPtr layer = renderer.enclosingLayer())
             layer->setNeedsScrollingTreeUpdate();
     }
 
@@ -1770,7 +1770,7 @@ void LocalFrameView::removeSlowRepaintObject(RenderElement& renderer)
 
     bool removed = m_slowRepaintObjects->remove(renderer);
     if (removed) {
-        if (auto* layer = renderer.enclosingLayer())
+        if (CheckedPtr layer = renderer.enclosingLayer())
             layer->setNeedsScrollingTreeUpdate();
     }
 
@@ -2344,7 +2344,7 @@ LayoutPoint LocalFrameView::scrollPositionForFixedPosition(const LayoutRect& vis
 
 static bool isHiddenOrNearlyTransparent(const RenderBox& box)
 {
-    if (auto* layer = box.layer(); layer && layer->isVisibilityHiddenOrOpacityZero())
+    if (CheckedPtr layer = box.layer(); layer && layer->isVisibilityHiddenOrOpacityZero())
         return true;
 
     if (box.opacity() < PageColorSampler::nearlyTransparentAlphaThreshold)
@@ -3169,7 +3169,7 @@ bool LocalFrameView::scrollContentsFastPath(const IntSize& scrollDelta, const In
 
         // Fixed items should always have layers.
         ASSERT(renderer->hasLayer());
-        auto* layer = downcast<RenderBoxModelObject>(renderer).layer();
+        CheckedPtr layer = downcast<RenderBoxModelObject>(renderer).layer();
 
         if (layer->viewportConstrainedNotCompositedReason() == RenderLayer::NotCompositedForBoundsOutOfView
             || layer->viewportConstrainedNotCompositedReason() == RenderLayer::NotCompositedForNoVisibleContent) {
@@ -3203,7 +3203,7 @@ bool LocalFrameView::scrollContentsFastPath(const IntSize& scrollDelta, const In
         if (isCompositedContentLayer) {
             updateRect = rootViewToContents(updateRect);
             ASSERT(renderView());
-            renderView()->layer()->setBackingNeedsRepaintInRect(updateRect);
+            protect(renderView()->layer())->setBackingNeedsRepaintInRect(updateRect);
             continue;
         }
         updateRect.intersect(rectToScroll);
@@ -3504,8 +3504,8 @@ ScrollableArea* LocalFrameView::scrollableAreaForNode(ContainerNode& node)
         if (auto* renderListBox = dynamicDowncast<RenderListBox>(*renderer))
             return renderListBox;
 
-        if (auto* layer = renderer->enclosingLayer()) {
-            if (auto* scrollableLayer = layer->enclosingScrollableLayer(IncludeSelfOrNot::IncludeSelf, CrossFrameBoundaries::No))
+        if (CheckedPtr layer = renderer->enclosingLayer()) {
+            if (CheckedPtr scrollableLayer = layer->enclosingScrollableLayer(IncludeSelfOrNot::IncludeSelf, CrossFrameBoundaries::No))
                 return scrollableLayer->scrollableArea();
         }
     }
@@ -4049,7 +4049,7 @@ void LocalFrameView::scrollPositionChanged(const ScrollPosition& oldPosition, co
     viewportContentsChanged();
 
     if (CheckedPtr renderView = this->renderView()) {
-        if (auto* layer = renderView->layer())
+        if (CheckedPtr layer = renderView->layer())
             protect(m_frame->editor())->renderLayerDidScroll(*layer);
     }
 
@@ -4144,7 +4144,7 @@ void LocalFrameView::updateLayerPositionsAfterScrolling()
             updateWidgetPositions();
             protect(layoutContext())->flushUpdateLayerPositions();
             LayerFreeForbiddenScope layerFreeForbiddenScope;
-            renderView->layer()->updateLayerPositionsAfterDocumentScroll();
+            protect(renderView->layer())->updateLayerPositionsAfterDocumentScroll();
         }
     }
 }
@@ -5604,7 +5604,7 @@ IntRect LocalFrameView::windowClipRectForFrameOwner(const HTMLFrameOwnerElement*
         return windowClipRect();
 
     // If we have no layer, just return our window clip rect.
-    auto* enclosingLayer = ownerElement->renderer()->enclosingLayer();
+    CheckedPtr enclosingLayer = ownerElement->renderer()->enclosingLayer();
     if (!enclosingLayer)
         return windowClipRect();
 
@@ -6210,7 +6210,7 @@ void LocalFrameView::paintContents(GraphicsContext& context, const IntRect& dirt
 
     // subtreePaintRoot is used to draw only one element (and its descendants).
     CheckedPtr<RenderObject> renderer = subtreePaintRoot ? subtreePaintRoot->renderer() : nullptr;
-    auto* rootLayer = renderView->layer();
+    CheckedPtr rootLayer = renderView->layer();
 
     RenderObject::SetLayoutNeededForbiddenScope forbidSetNeedsLayout(rootLayer->renderer());
 
@@ -7698,7 +7698,7 @@ static void collectUnregisteredScrollableAreas(RenderLayer& layer, const LocalFr
         if (!registeredScrollableAreas || !registeredScrollableAreas->contains(*scrollableArea))
             scrollableAreas.append(*scrollableArea);
     }
-    for (auto* child = layer.firstChild(); child; child = child->nextSibling())
+    for (CheckedPtr child = layer.firstChild(); child; child = child->nextSibling())
         collectUnregisteredScrollableAreas(*child, registeredScrollableAreas, scrollableAreas);
 }
 
@@ -7708,7 +7708,7 @@ void LocalFrameView::scrollbarStyleDidChange()
     // scroll bars and maybe no scroll bars controller. They still need to add or remove scroll bars.
     Vector<WeakPtr<ScrollableArea>> unregisteredScrollableAreas;
     if (CheckedPtr renderView = this->renderView()) {
-        auto* layer = renderView->layer();
+        CheckedPtr layer = renderView->layer();
         collectUnregisteredScrollableAreas(*layer, this->scrollableAreas(), unregisteredScrollableAreas);
     }
 

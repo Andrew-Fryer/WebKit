@@ -928,7 +928,7 @@ void WebPage::getProcessDisplayName(CompletionHandler<void(String&&)>&& completi
 
 static bool rendererIsTransparentOrFullyClipped(const RenderObject& renderer)
 {
-    auto* enclosingLayer = renderer.enclosingLayer();
+    CheckedPtr enclosingLayer = renderer.enclosingLayer();
     if (enclosingLayer && enclosingLayer->isTransparentRespectingParentFrames())
         return true;
 

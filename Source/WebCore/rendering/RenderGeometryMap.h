@@ -30,7 +30,6 @@
 #include "LayoutSize.h"
 #include "RenderObject.h"
 #include "TransformationMatrix.h"
-#include <bit>
 #include <memory>
 #include <wtf/SwiftBridging.h>
 
@@ -72,9 +71,12 @@ struct RenderGeometryMapStep {
     bool m_hasTransform;
 };
 
+struct RenderGeometryMapViewTarget { };
+
 // Can be used while walking the Renderer tree to cache data about offsets and transforms.
-class RenderGeometryMap {
+class RenderGeometryMap : private RenderGeometryMapViewTarget {
     WTF_MAKE_NONCOPYABLE(RenderGeometryMap);
+    friend class RenderGeometryMapView;
 public:
     NODELETE explicit RenderGeometryMap(OptionSet<MapCoordinatesMode> = MapCoordinatesMode::UseTransforms);
     ~RenderGeometryMap();
@@ -138,7 +140,7 @@ private:
 class RenderGeometryMapView {
 public:
     RenderGeometryMapView(RenderGeometryMap& map LIFETIME_BOUND)
-        : m_map(std::bit_cast<uintptr_t>(&map))
+        : m_map(&map)
     {
     }
 
@@ -147,10 +149,12 @@ public:
     FloatRect absoluteRect(FloatRect rect) const { return map().absoluteRect(rect); }
 
 private:
-    RenderGeometryMap& map() const { return *std::bit_cast<RenderGeometryMap*>(m_map); }
+    SWIFT_UNAVAILABLE_IN_SWIFT RenderGeometryMap& map() const LIFETIME_BOUND
+    {
+        return *static_cast<RenderGeometryMap*>(m_map);
+    }
 
-    // An integer, as in PaintInfoView: Swift does not import a pointer to a view type.
-    uintptr_t m_map;
+    RenderGeometryMapViewTarget* m_map;
 } SWIFT_VIEW;
 
 } // namespace WebCore

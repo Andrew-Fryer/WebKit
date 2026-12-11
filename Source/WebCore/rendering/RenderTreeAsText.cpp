@@ -676,8 +676,10 @@ static void writeLayers(TextStream& ts, const RenderLayer& rootLayer, RenderLaye
             ts.increaseIndent();
         }
         
-        for (auto* currLayer : negativeZOrderLayers)
+        for (auto& weakLayer : negativeZOrderLayers) {
+            CheckedPtr currLayer = weakLayer.get();
             writeLayers(ts, rootLayer, *currLayer, paintDirtyRect, behavior);
+        }
 
         if (behavior.contains(RenderAsTextFlag::ShowLayerNesting))
             ts.decreaseIndent();
@@ -709,8 +711,10 @@ static void writeLayers(TextStream& ts, const RenderLayer& rootLayer, RenderLaye
             ts.increaseIndent();
         }
         
-        for (auto* currLayer : normalFlowLayers)
+        for (auto& weakLayer : normalFlowLayers) {
+            CheckedPtr currLayer = weakLayer.get();
             writeLayers(ts, rootLayer, *currLayer, paintDirtyRect, behavior);
+        }
 
         if (behavior.contains(RenderAsTextFlag::ShowLayerNesting))
             ts.decreaseIndent();
@@ -726,8 +730,10 @@ static void writeLayers(TextStream& ts, const RenderLayer& rootLayer, RenderLaye
                 ts.increaseIndent();
             }
 
-            for (auto* currLayer : positiveZOrderLayers)
+            for (auto& weakLayer : positiveZOrderLayers) {
+                CheckedPtr currLayer = weakLayer.get();
                 writeLayers(ts, rootLayer, *currLayer, paintDirtyRect, behavior);
+            }
 
             if (behavior.contains(RenderAsTextFlag::ShowLayerNesting))
                 ts.decreaseIndent();
@@ -809,8 +815,8 @@ static String externalRepresentation(RenderBox& renderer, OptionSet<RenderAsText
 
     ScriptDisallowedScope scriptDisallowedScope;
     LayerFreeForbiddenScope layerFreeForbiddenScope;
-    auto& layer = *renderer.layer();
-    writeLayers(ts, layer, layer, layer.rect(), behavior);
+    CheckedRef layer = *renderer.layer();
+    writeLayers(ts, layer, layer, layer->rect(), behavior);
     writeSelection(ts, renderer);
     return ts.release();
 }
@@ -840,7 +846,7 @@ void externalRepresentationForLocalFrame(TextStream &ts, LocalFrame& frame, Opti
 
     if (CheckedPtr root = frame.contentRenderer()) {
         LayerFreeForbiddenScope layerFreeForbiddenScope;
-        if (auto* layer = root->layer())
+        if (CheckedPtr layer = root->layer())
             writeLayers(ts, *layer, *layer, layer->rect(), behavior);
     }
 }

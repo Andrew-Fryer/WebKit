@@ -253,7 +253,7 @@ void MouseRelatedEvent::computeRelativePosition()
         node = node->parentNode();
 
     if (node) {
-        auto* layer = node->renderer()->enclosingLayer();
+        CheckedPtr layer = node->renderer()->enclosingLayer();
         while (layer && !layer->isSelfPaintingLayer())
             layer = layer->parent();
 

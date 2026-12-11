@@ -1097,7 +1097,7 @@ RenderPtr<RenderObject> RenderTreeBuilder::detachFromRenderElement(RenderElement
     if (parent.renderTreeBeingDestroyed() || m_tearDownType == TearDownType::SubtreeWithRootAlreadyDetached) {
         destroyLineLayoutReferringTo(child);
         if (parent.document().settings().layerBasedSVGEngineEnabled() && parent.isSVGLayerAwareRenderer()) {
-            if (auto* parentLayer = parent.enclosingLayer())
+            if (CheckedPtr parentLayer = parent.enclosingLayer())
                 parentLayer->dirtyChildrenInDOMOrderForSVG();
         }
         return parent.detachRendererInternal(child);

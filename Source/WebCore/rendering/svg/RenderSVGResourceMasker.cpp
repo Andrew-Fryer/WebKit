@@ -220,7 +220,7 @@ bool RenderSVGResourceMasker::drawContentIntoContext(GraphicsContext& context, c
     }
 
     // Draw the content into the ImageBuffer.
-    layer()->paintResourceLayerForSVG(context, maskContentTransform);
+    protect(layer())->paintResourceLayerForSVG(context, maskContentTransform);
     return true;
 }
 

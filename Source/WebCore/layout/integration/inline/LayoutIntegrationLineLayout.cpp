@@ -855,17 +855,17 @@ void LineLayout::updateRenderTreePositions(const Vector<LineAdjustment>& lineAdj
 
         if (layoutBox->isOutOfFlowPositioned()) {
             ASSERT(renderer->layer());
-            auto& layer = *renderer->layer();
+            CheckedRef layer = *renderer->layer();
             auto borderBoxLogicalTopLeft = Layout::BoxGeometry::borderBoxTopLeft(logicalGeometry);
-            auto previousStaticPosition = LayoutPoint { layer.staticInlinePosition(), layer.staticBlockPosition() };
+            auto previousStaticPosition = LayoutPoint { layer->staticInlinePosition(), layer->staticBlockPosition() };
             auto delta = borderBoxLogicalTopLeft - previousStaticPosition;
             auto isHorizontalWritingMode = blockFlow->writingMode().isHorizontal();
             auto inlineDelta = layoutBox->style().hasStaticInlinePosition(isHorizontalWritingMode) ? delta.width() : 0_lu;
             auto blockDelta = layoutBox->style().hasStaticBlockPosition(isHorizontalWritingMode) ? delta.height() : 0_lu;
             renderer->move(isHorizontalWritingMode ? inlineDelta : blockDelta, isHorizontalWritingMode ? blockDelta : inlineDelta);
 
-            layer.setStaticBlockPosition(borderBoxLogicalTopLeft.y());
-            layer.setStaticInlinePosition(borderBoxLogicalTopLeft.x());
+            layer->setStaticBlockPosition(borderBoxLogicalTopLeft.y());
+            layer->setStaticInlinePosition(borderBoxLogicalTopLeft.x());
             continue;
         }
     }

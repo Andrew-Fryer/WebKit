@@ -429,7 +429,7 @@ void LocalFrameViewLayoutContext::flushUpdateLayerPositions()
 
     auto updateLayerPositions = *std::exchange(m_pendingUpdateLayerPositions, std::nullopt);
     LayerFreeForbiddenScope layerFreeForbiddenScope;
-    view->layer()->updateLayerPositionsAfterLayout(updateLayerPositions.needsFullRepaint, environmentChanged);
+    protect(view->layer())->updateLayerPositionsAfterLayout(updateLayerPositions.needsFullRepaint, environmentChanged);
 
     m_renderLayerPositionUpdateCount++;
     m_lastRepaintRectEnvironment = WTF::move(repaintRectEnvironment);
@@ -450,7 +450,7 @@ bool LocalFrameViewLayoutContext::updateCompositingLayersAfterStyleChange()
 
     {
         LayerFreeForbiddenScope layerFreeForbiddenScope;
-        view->layer()->updateLayerPositionsAfterStyleChange(environmentChanged);
+        protect(view->layer())->updateLayerPositionsAfterStyleChange(environmentChanged);
     }
 
     m_lastRepaintRectEnvironment = WTF::move(repaintRectEnvironment);
@@ -1172,7 +1172,7 @@ void LocalFrameViewLayoutContext::unregisterAnchorScrollAdjusterFor(const Render
         return item.anchored() == &anchored;
     }));
 
-    if (auto* layer = anchored.layer()) {
+    if (CheckedPtr layer = anchored.layer()) {
         if (clearAnchorScrollAdjustment)
             layer->clearAnchorScrollAdjustment();
         else

@@ -33,9 +33,10 @@
 
 #include <wtf/Platform.h>
 
-// FIXME: Drop this once the importer no longer instantiates a std::unique_ptr's destructor where C++ never does
-// (KIT docs/interop-limitations.md, "The importer instantiates a `std::unique_ptr`'s destructor where C++ never does"):
-// with libstdc++ it instantiates RenderFragmentContainer's map's, which needs RenderBoxFragmentInfo's definition.
+#if __has_include("RenderBoxFragmentInfo.h")
+
+// FIXME: Drop this once the importer no longer instantiates std::unique_ptr destructors for unused fields:
+// with libstdc++ it instantiates RenderFragmentContainer's map destructor, which needs RenderBoxFragmentInfo's definition.
 #include "RenderBoxFragmentInfo.h"
 
 #include "RenderLayer.h"
@@ -108,7 +109,6 @@
 #include "RenderIterator.h"
 #include "RenderLayerBacking.h"
 #include "RenderLayerCompositor.h"
-#include "RenderLayerFilters.h"
 #include "RenderLayerInlines.h"
 #include "RenderLayerModelObjectInlines.h"
 #include "RenderLayerSVGAdditionsInlines.h"
@@ -223,13 +223,11 @@
 #include "HTMLVideoElement.h"
 #include "ImageObserver.h"
 #include "Model.h"
-#include "NullGraphicsContext.h"
 #include "PaintInfo.h"
 #include "PerformanceLoggingClient.h"
 #include "PluginViewBase.h"
 #include "ProgressTracker.h"
 #include "RemoteFrameClient.h"
-#include "RenderLayerSVGAdditions.h"
 #include "RenderMedia.h"
 #if ENABLE(THREADED_ANIMATIONS)
 #include "AcceleratedEffect.h"
@@ -258,6 +256,7 @@
 #include "RenderChildIterator.h"
 #include "RenderMultiColumnSet.h"
 #include "RenderSVGBlock.h"
+#include "RenderSVGContainer.h"
 #include "RenderSVGResourceFilter.h"
 #include "RenderSVGResourceLinearGradient.h"
 #include "RenderSVGResourceMarker.h"
@@ -267,5 +266,310 @@
 #include "SVGMarkerElement.h"
 #include "SVGMaskElement.h"
 #include "SVGPaintServerCacheInlines.h"
+#include "SVGRenderSupport.h"
+#include "SVGSVGElement.h"
 #include "SVGTextElement.h"
 #include "SVGURIReference.h"
+#include <wtf/CheckedArithmetic.h>
+#include <wtf/MathExtras.h>
+#include <wtf/text/TextStream.h>
+#include <wtf/text/WTFString.h>
+
+namespace WebCore {
+
+inline void updateGraphicsLayerEventRegion(RenderLayerBacking* backing, GraphicsLayer& graphicsLayer, const FloatRoundedRect& bounds, RenderObject* renderer, unsigned uniteCount = 0, IntRect paintDirtyRect = { }, IntSize translationOffset = { }, [[maybe_unused]] bool shouldBuildEditableRegion = false, [[maybe_unused]] bool includeBadgeInteractionRegions = false, bool useDefaultStyle = false)
+{
+    if (!renderer) {
+#if ENABLE(INTERACTION_REGIONS_IN_EVENT_REGION)
+        if (!graphicsLayer.eventRegion().interactionRegions().isEmpty()) {
+            EventRegion eventRegion = graphicsLayer.eventRegion();
+            eventRegion.clearInteractionRegions();
+            graphicsLayer.setEventRegion(WTF::move(eventRegion));
+        }
+#endif
+        return;
+    }
+    EventRegion eventRegion;
+    auto context = eventRegion.makeContext();
+    const auto& style = useDefaultStyle ? Style::ComputedStyle::defaultStyleSingleton() : renderer->style();
+#if ENABLE(EDITABLE_REGION)
+    if (backing && shouldBuildEditableRegion)
+        eventRegion.ensureEditableRegion();
+#endif
+#if ENABLE(INTERACTION_REGIONS_IN_EVENT_REGION)
+    if (auto capacity = backing ? graphicsLayer.eventRegion().interactionRegions().size() : 0)
+        context->reserveCapacityForInteractionRegions(capacity);
+#endif
+    for (unsigned i = 0; i < uniteCount; ++i)
+        context->unite(bounds, *renderer, style);
+    if (backing)
+        backing->paintIntoNullGraphicsContext(graphicsLayer, paintDirtyRect, context.ptr());
+#if ENABLE(INTERACTION_REGIONS_IN_EVENT_REGION)
+    if (includeBadgeInteractionRegions)
+        context->uniteInteractionRegions(*renderer, bounds.rect(), { }, std::nullopt);
+    context->copyInteractionRegionsToEventRegion(renderer->document().settings().interactionRegionMinimumCornerRadius());
+#endif
+    if (!translationOffset.isZero())
+        eventRegion.translate(translationOffset);
+    graphicsLayer.setEventRegion(WTF::move(eventRegion));
+}
+
+inline Path computeClipPathForSwift(const RenderLayerModelObject& renderer, LayoutSize offsetFromRoot, LayoutRect rootRelativeBoundsForNonBoxes, WindRule& windRule)
+{
+    auto [path, computedWindRule] = Paint::ClipPathScope::computeClipPath(renderer, offsetFromRoot, rootRelativeBoundsForNonBoxes);
+    windRule = computedWindRule;
+    return WTF::move(path);
+}
+
+inline BorderShape borderShapeForRendererRect(const RenderElement& renderer, LayoutRect borderRect)
+{
+    return BorderShape::shapeForBorderRect(renderer.usedStyle(), borderRect);
+}
+
+inline void writeDebugAddress(WTF::TextStream& ts, const RenderLayer* layer, const RenderLayerScrollableArea* scrollableArea = nullptr, const RenderObject* object = nullptr)
+{
+    ts << (layer ? static_cast<const void*>(layer) : scrollableArea ? static_cast<const void*>(scrollableArea) : static_cast<const void*>(object));
+}
+
+inline void clipToInnerBorderShape(NOESCAPE LentGraphicsContext context, const BorderShape& innerClipShape, float deviceScaleFactor)
+{
+    innerClipShape.clipToInnerShape(*context, deviceScaleFactor);
+}
+
+inline void paintFrameViewScrollCorner(NOESCAPE LentGraphicsContext context, LocalFrameView& frameView, IntRect rect)
+{
+    frameView.paintScrollCorner(*context, rect);
+}
+
+inline void fillGraphicsContextRect(NOESCAPE LentGraphicsContext context, IntRect rect, const Color& color)
+{
+    (*context).fillRect(rect, color);
+}
+
+inline GraphicsLayer* graphicsLayerChildAt(const GraphicsLayer& layer, size_t index)
+{
+    return index < layer.children().size() ? layer.children()[index].ptr() : nullptr;
+}
+
+inline GraphicsLayer* graphicsLayerReplicaLayer(const GraphicsLayer& layer)
+{
+    return layer.replicaLayer();
+}
+
+inline GraphicsLayer* graphicsLayerMaskLayer(const GraphicsLayer& layer)
+{
+    return layer.maskLayer();
+}
+
+#if PLATFORM(IOS_FAMILY)
+inline float lowScaleTilesMultiplierForMainFrame(Page& page)
+{
+    RefPtr localMainFrame = page.localMainFrame();
+    RefPtr frameView = localMainFrame ? localMainFrame->view() : nullptr;
+    RefPtr tileCache = frameView ? frameView->legacyTileCache() : nullptr;
+    return tileCache && tileCache->tileControllerShouldUseLowScaleTiles() ? 0.125 : 1;
+}
+#endif
+
+inline RenderElement* capturedNewStyleableRendererForViewTransition(RenderLayerModelObject& renderer)
+{
+    CheckedPtr viewTransitionCapture = dynamicDowncast<RenderViewTransitionCapture>(renderer);
+    if (!viewTransitionCapture || !viewTransitionCapture->canUseExistingLayers())
+        return nullptr;
+    RefPtr activeViewTransition = renderer.document().activeViewTransition();
+    if (!activeViewTransition)
+        return nullptr;
+    auto* capturedElement = activeViewTransition->namedElements().find(renderer.style().pseudoElementNameArgument());
+    if (!capturedElement)
+        return nullptr;
+    auto newStyleable = capturedElement->newElement.styleable();
+    return newStyleable ? newStyleable->renderer() : nullptr;
+}
+
+#if PLATFORM(IOS_FAMILY)
+inline void chromeClientDidFlushCompositingLayers(Page& page)
+{
+    page.chrome().client().didFlushCompositingLayers();
+}
+#endif
+
+inline bool pageHasDocumentOverlays(Page& page)
+{
+    return page.pageOverlayController().hasDocumentOverlays();
+}
+
+inline LocalFrame* nextLocalFrameInTree(Page& page, const LocalFrameView* renderedRootView, const LocalFrame* current)
+{
+    RefPtr<Frame> frame = renderedRootView
+        ? (current ? current->tree().traverseNextRendered() : RefPtr<Frame> { renderedRootView->frame().tree().firstRenderedChild() })
+        : RefPtr<Frame> { current ? current->tree().traverseNext() : &page.mainFrame() };
+    while (frame) {
+        if (auto* localFrame = dynamicDowncast<LocalFrame>(*frame))
+            return localFrame;
+        frame = renderedRootView ? frame->tree().traverseNextRendered() : RefPtr<Frame> { frame->tree().traverseNext() };
+    }
+    return nullptr;
+}
+
+inline void notifyScrollableAreaScrollbarLayerDidChange(ScrollingCoordinator& scrollingCoordinator, RenderLayerScrollableArea& scrollableArea, ScrollbarOrientation orientation)
+{
+    scrollingCoordinator.scrollableAreaScrollbarLayerDidChange(scrollableArea, orientation);
+}
+
+inline void updatePluginScrollingNodeAttachment(ScrollingCoordinator& scrollingCoordinator, RenderLayerModelObject& renderer, FrameIdentifier rootFrameID, ScrollingNodeID pluginHostingNodeID, bool isVisible)
+{
+    CheckedPtr renderEmbeddedObject = dynamicDowncast<RenderEmbeddedObject>(renderer);
+    if (!renderEmbeddedObject)
+        return;
+    renderEmbeddedObject->willAttachScrollingNode();
+    if (auto pluginScrollingNodeID = renderEmbeddedObject->scrollingNodeID()) {
+        if (isVisible) {
+            scrollingCoordinator.insertNode(rootFrameID, ScrollingNodeType::PluginScrolling, *pluginScrollingNodeID, pluginHostingNodeID, 0);
+            renderEmbeddedObject->didAttachScrollingNode();
+        } else
+            scrollingCoordinator.unparentNode(*pluginScrollingNodeID);
+    }
+}
+
+inline bool rendererIsCurrentlyAffectingProperty(RenderLayerModelObject& renderer, CSSPropertyID property)
+{
+    auto styleable = Styleable::fromRenderer(renderer);
+    auto* effectsStack = styleable ? styleable->keyframeEffectStack() : nullptr;
+    return effectsStack && effectsStack->isCurrentlyAffectingProperty(property);
+}
+
+inline bool styleTransformOperationsAreRepresentableIn2DForCompositor(const Style::ComputedStyle& style)
+{
+    return style.transform().isRepresentableIn2D()
+        && style.translate().isRepresentableIn2D()
+        && style.scale().isRepresentableIn2D()
+        && style.rotate().isRepresentableIn2D();
+}
+
+inline bool styleIndirectTransformOrReflectionChanged(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle)
+{
+    return (!newStyle.transform().isNone() || !newStyle.offsetPath().isNone()) != (!oldStyle.transform().isNone() || !oldStyle.offsetPath().isNone())
+        || newStyle.boxReflect().isNone() != oldStyle.boxReflect().isNone();
+}
+
+inline RenderHTMLCanvas* asRenderHTMLCanvas(RenderLayerModelObject& renderer, IntSize& sizeOut, [[maybe_unused]] bool& hasHDROut)
+{
+    auto* canvas = dynamicDowncast<RenderHTMLCanvas>(renderer);
+    if (canvas)
+        sizeOut = canvas->canvasElement().size();
+    hasHDROut = false;
+#if ENABLE(PIXEL_FORMAT_RGBA16F)
+    if (RefPtr renderingContext = canvas ? canvas->canvasElement().renderingContext() : nullptr)
+        hasHDROut = renderingContext->isHDR();
+#endif
+    return canvas;
+}
+
+inline void lockScrollingTreeHitTestingAndFlushRootLayer([[maybe_unused]] ScrollingCoordinator* scrollingCoordinator, GraphicsLayer& rootLayer, FloatRect visibleRect)
+{
+#if ENABLE(ASYNC_SCROLLING) && ENABLE(SCROLLING_THREAD)
+    LayerTreeHitTestLocker layerLocker(RefPtr { scrollingCoordinator });
+#endif
+    rootLayer.flushCompositingState(visibleRect);
+#if ENABLE(TREE_DEBUGGING)
+    if (LogLayers.state == WTFLogChannelState::On) {
+        LOG(Layers, "RenderLayerCompositor::flushPendingLayerChanges");
+        showGraphicsLayerTree(&rootLayer);
+    }
+#endif
+}
+
+#if ENABLE(VIDEO)
+inline RenderVideo* asRenderVideo(RenderObject& renderer)
+{
+    return dynamicDowncast<RenderVideo>(renderer);
+}
+#endif
+
+inline bool rendererRequiresLayerForScreenCaptureProtection(const RenderObject& renderer)
+{
+    CheckedPtr inner = dynamicDowncast<RenderTextControlInnerBlock>(renderer);
+    return inner && inner->requiresLayerForScreenCaptureProtection();
+}
+
+inline bool rendererShouldHideFromScreenCapture(const RenderObject& renderer)
+{
+    CheckedPtr inner = dynamicDowncast<RenderTextControlInnerBlock>(renderer);
+    return inner && inner->shouldHideFromScreenCapture();
+}
+
+inline bool rendererHasCornerShapeOutsideRoundedRect(const RenderElement& renderer)
+{
+    return renderer.style().border().hasCornerShapeOutsideRoundedRect();
+}
+
+inline bool rendererHasNonAutoSpecifiedZIndex(const RenderElement& renderer)
+{
+    return !renderer.style().specifiedZIndex().isAuto();
+}
+
+inline bool rendererHasPreserve3DTransformStyle(const RenderElement& renderer)
+{
+    return renderer.style().transformStyle3D() == TransformStyle3D::Preserve3D;
+}
+
+bool rendererHasHDRContent(const RenderElement&);
+
+inline bool isSVGElementReferencedByFEImage(const RenderLayerModelObject& renderer)
+{
+    RefPtr svgElement = dynamicDowncast<SVGElement>(renderer.element());
+    return svgElement && svgElement->isReferencedByFEImage();
+}
+
+inline void markSVGTextNeedsRelayout(RenderElement& renderer)
+{
+    if (CheckedPtr text = dynamicDowncast<RenderSVGText>(renderer)) {
+        text->setNeedsTextMetricsUpdate();
+        text->setNeedsLayout();
+    }
+}
+
+inline void invalidateSVGLeafNonScalingStrokeCaches(RenderElement& renderer)
+{
+    if (CheckedPtr text = dynamicDowncast<RenderSVGText>(renderer))
+        text->invalidateNonScalingStrokeCaches();
+    else if (CheckedPtr shape = dynamicDowncast<RenderSVGShape>(renderer))
+        shape->invalidateNonScalingStrokeCaches();
+}
+
+inline const RenderSVGRoot* asRenderSVGRoot(const RenderObject& renderer)
+{
+    return dynamicDowncast<RenderSVGRoot>(renderer);
+}
+
+inline const RenderSVGViewportContainer* asRenderSVGViewportContainer(const RenderObject& renderer)
+{
+    return dynamicDowncast<RenderSVGViewportContainer>(renderer);
+}
+
+inline bool svgHasResolvableReferenceFilterOnly(const RenderLayerModelObject& renderer)
+{
+    const auto& filter = renderer.style().filter();
+    if (!filter.isReferenceFilter())
+        return false;
+    return WTF::switchOn(filter.first(),
+        [&](const Style::FilterReference& filterReference) {
+            return ReferencedSVGResources::referencedFilterElement(protect(renderer.treeScopeForSVGReferences()), filterReference) != nullptr;
+        },
+        [](const auto&) {
+            return false;
+        }
+    );
+}
+
+inline std::optional<TransformationMatrix> computeSVGContainerTransformForRepaint(const RenderLayerModelObject& renderer)
+{
+    CheckedPtr container = dynamicDowncast<RenderSVGContainer>(renderer);
+    if (!container || is<RenderSVGHiddenContainer>(*container))
+        return std::nullopt;
+    return container->computeChildrenToParentUserSpaceTransform();
+}
+
+} // namespace WebCore
+
+#endif // __has_include("RenderBoxFragmentInfo.h")

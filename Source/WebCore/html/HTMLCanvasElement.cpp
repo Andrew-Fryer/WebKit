@@ -702,7 +702,7 @@ bool HTMLCanvasElement::usesContentsAsLayerContents() const
     CheckedPtr renderBox = this->renderBox();
     if (!renderBox)
         return false;
-    auto* layer = renderBox->layer();
+    CheckedPtr layer = renderBox->layer();
     if (!layer)
         return false;
     auto* backing = layer->backing();

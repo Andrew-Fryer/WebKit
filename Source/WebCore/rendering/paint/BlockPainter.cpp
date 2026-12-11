@@ -133,7 +133,7 @@ void BlockPainter::paintOverflowControls(const RenderBlock& block, const PaintIn
     // sit above the background/border.
     if (phase != PaintPhase::BlockBackground && phase != PaintPhase::ChildBlockBackground)
         return;
-    auto* layer = block.layer();
+    CheckedPtr layer = block.layer();
     if (block.hasNonVisibleOverflow() && layer && layer->scrollableArea() && block.usedStyle().visibility() == UsedVisibility::Visible
         && paintInfo.shouldPaintWithinRoot(block) && !paintInfo.paintRootBackgroundOnly()) {
         protect(layer->scrollableArea())->paintOverflowControls(paintInfo.context(), paintInfo.paintBehavior, roundedIntPoint(adjustedPaintOffset), snappedIntRect(paintInfo.rect));

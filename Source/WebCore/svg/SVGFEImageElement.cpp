@@ -301,7 +301,7 @@ std::tuple<RefPtr<ImageBuffer>, FloatRect> SVGFEImageElement::imageBufferForEffe
 
     auto& context = imageBuffer->context();
     if (layerRenderer)
-        layerRenderer->layer()->paintResourceLayerForSVG(context, { });
+        protect(layerRenderer->layer())->paintResourceLayerForSVG(context, { });
     else
         SVGRenderingContext::renderSubtreeToContext(context, *renderer, AffineTransform());
 
