@@ -171,10 +171,9 @@ WK_SWIFT_MEMORY_SAFETY_ERROR_FLAGS[sdk=*26.3*] = ;
 WK_SWIFT_VARIABLE_NEVER_MUTATED_ERROR_FLAGS = -Werror VariableNeverMutated;
 WK_SWIFT_VARIABLE_NEVER_MUTATED_ERROR_FLAGS[sdk=*26.*] = ;
 
-// Treat UnusedImportAccess warnings as errors only with SDKs that ship Swift 6.4 or later. Swift 6.3
-// doesn't support the `@diagnose` attribute used to suppress existing violations.
-WK_SWIFT_UNUSED_IMPORT_ACCESS_ERROR_FLAGS = -Werror UnusedImportAccess;
-WK_SWIFT_UNUSED_IMPORT_ACCESS_ERROR_FLAGS[sdk=*26.*] = ;
+// UnusedImportAccess is not an error, as in CMake, because the public imports that a newer Swift compiler
+// requires are reported as unused by the Xcode Swift compiler.
+WK_SWIFT_UNUSED_IMPORT_ACCESS_ERROR_FLAGS = ;
 
 // Treat DeprecatedDeclaration warnings as errors only with SDKs that ship Swift 6.4 or later. Swift 6.3
 // doesn't support the `@diagnose` attribute used to suppress intentional uses of deprecated declarations.

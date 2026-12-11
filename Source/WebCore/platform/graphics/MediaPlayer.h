@@ -1203,8 +1203,8 @@ inline bool MediaPlayer::hasMediaEngine() const
 } // namespace WebCore
 
 // Not members: newer Swift compilers find a cycle in looking up a member of a class with a private file ID.
-inline void refSwiftMediaPlayerClientAdapter(WebCore::SwiftMediaPlayerClientAdapter* WTF_NONNULL adapter) { adapter->ref(); }
-inline void derefSwiftMediaPlayerClientAdapter(WebCore::SwiftMediaPlayerClientAdapter* WTF_NONNULL adapter) { adapter->deref(); }
+__attribute__((nonnull(1))) inline void refSwiftMediaPlayerClientAdapter(WebCore::SwiftMediaPlayerClientAdapter* adapter) { adapter->ref(); }
+__attribute__((nonnull(1))) inline void derefSwiftMediaPlayerClientAdapter(WebCore::SwiftMediaPlayerClientAdapter* adapter) { adapter->deref(); }
 
 using WebCore::TrackID;
 
