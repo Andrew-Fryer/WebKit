@@ -1718,14 +1718,14 @@ void AudioVideoRendererRemote::setVideoLayerSize(const WebCore::FloatSize& size)
     });
 }
 
-void AudioVideoRendererRemote::setVideoLayerSizeFenced(WebCore::FloatSize size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
+void AudioVideoRendererRemote::setVideoLayerSizeFenced(WebCore::FloatSize size, MoveOnlyArgument<WTF::MachSendRightAnnotated> sendRightAnnotated)
 {
     {
         Locker locker { m_lock };
         m_videoLayerSize = size;
     }
 
-    ensureOnDispatcherWithConnection([size, sendRightAnnotated = WTF::move(sendRightAnnotated)](auto& renderer, auto& connection) mutable {
+    ensureOnDispatcherWithConnection([size, sendRightAnnotated = sendRightAnnotated.take()](auto& renderer, auto& connection) mutable {
         connection.send(Messages::RemoteAudioVideoRendererProxyManager::SetVideoLayerSizeFenced(renderer.m_identifier, size, WTF::move(sendRightAnnotated)), 0);
     });
 }

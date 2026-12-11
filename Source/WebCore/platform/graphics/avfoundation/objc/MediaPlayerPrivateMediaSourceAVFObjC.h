@@ -86,7 +86,7 @@ public:
     // MediaPlayer Factory Methods
     static bool isAvailable();
     static void getSupportedTypes(HashSet<String>& types);
-    static MediaPlayer::SupportsType supportsTypeAndCodecs(const MediaEngineSupportParameters&);
+    static MediaPlayer::SupportsType supportsTypeAndCodecs(MediaEngineSupportParameters);
 
     using TrackIdentifier = AudioVideoRenderer::TrackIdentifier;
     void addAudioTrack(TrackIdentifier);
@@ -268,12 +268,12 @@ private:
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
     bool isCurrentPlaybackTargetWireless() const override;
-    void setWirelessPlaybackTarget(Ref<MediaPlaybackTarget>&&) override;
+    void setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>>) override;
     void setShouldPlayToPlaybackTarget(bool) override;
     bool wirelessVideoPlaybackDisabled() const override { return false; }
 #endif
 
-    bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) final;
+    bool performTaskAtTime(MoveOnlyArgument<Function<void(const MediaTime&)>>, MediaTime) final;
     void audioOutputDeviceChanged() final;
 
     bool shouldBePlaying() const;
@@ -288,7 +288,7 @@ private:
     void stopVideoFrameMetadataGathering() final;
     std::optional<VideoFrameMetadata> videoFrameMetadata() final;
 
-    void setResourceOwner(const ProcessIdentity&) final;
+    void setResourceOwner(ProcessIdentity) final;
 
     void checkNewVideoFrameMetadata(MediaTime, double);
 
@@ -339,7 +339,7 @@ private:
     // Remote layer support
     WebCore::HostingContext hostingContext() const final;
     Ref<HostingContextPromise> requestHostingContext() final;
-    void setVideoLayerSizeFenced(WebCore::FloatSize, WTF::MachSendRightAnnotated&&) final;
+    void setVideoLayerSizeFenced(WebCore::FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) final;
     std::optional<MediaPlayerIdentifier> identifier() const final { return m_playerIdentifier; }
 
     static Ref<AudioVideoRenderer> createRenderer(LoggerHelper&, HTMLMediaElementIdentifier, MediaPlayerIdentifier);

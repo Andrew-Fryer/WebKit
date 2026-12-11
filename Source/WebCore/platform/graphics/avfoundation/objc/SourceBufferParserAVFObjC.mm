@@ -201,7 +201,7 @@ private:
 #pragma mark -
 #pragma mark SourceBufferParserAVFObjC
 
-MediaPlayerEnums::SupportsType SourceBufferParserAVFObjC::isContentTypeSupported(const ContentType& type)
+MediaPlayerEnums::SupportsType SourceBufferParserAVFObjC::isContentTypeSupported(ContentType type)
 {
     String extendedType = type.raw();
     String outputCodecs = type.parameter(ContentType::codecsParameter());

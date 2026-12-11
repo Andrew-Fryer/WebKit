@@ -203,7 +203,7 @@ void MediaPlayerPrivateMediaSourceAVFObjC::getSupportedTypes(HashSet<String>& ty
     types.clear();
 }
 
-MediaPlayer::SupportsType MediaPlayerPrivateMediaSourceAVFObjC::supportsTypeAndCodecs(const MediaEngineSupportParameters& parameters)
+MediaPlayer::SupportsType MediaPlayerPrivateMediaSourceAVFObjC::supportsTypeAndCodecs(MediaEngineSupportParameters parameters)
 {
     // This engine does not support non-media-source sources.
     if (parameters.platformType != PlatformMediaDecodingType::MediaSource)
@@ -327,7 +327,7 @@ void MediaPlayerPrivateMediaSourceAVFObjC::load(const URL&, const LoadOptions& o
         m_mediaSourcePrivate = MediaSourcePrivateAVFObjC::create(*this, client);
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::setResourceOwner(const ProcessIdentity& resourceOwner)
+void MediaPlayerPrivateMediaSourceAVFObjC::setResourceOwner(ProcessIdentity resourceOwner)
 {
     m_renderer->setResourceOwner(resourceOwner);
 }
@@ -1338,11 +1338,11 @@ void MediaPlayerPrivateMediaSourceAVFObjC::setTextTrackRepresentation(TextTrackR
 }
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
-void MediaPlayerPrivateMediaSourceAVFObjC::setWirelessPlaybackTarget(Ref<MediaPlaybackTarget>&& target)
+void MediaPlayerPrivateMediaSourceAVFObjC::setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>> target)
 {
     assertIsMainThread();
     ALWAYS_LOG(LOGIDENTIFIER);
-    m_playbackTarget = WTF::move(target);
+    m_playbackTarget = target.take();
 }
 
 void MediaPlayerPrivateMediaSourceAVFObjC::setShouldPlayToPlaybackTarget(bool shouldPlayToTarget)
@@ -1371,9 +1371,9 @@ bool MediaPlayerPrivateMediaSourceAVFObjC::isCurrentPlaybackTargetWireless() con
 }
 #endif
 
-bool MediaPlayerPrivateMediaSourceAVFObjC::performTaskAtTime(WTF::Function<void(const MediaTime&)>&& task, MediaTime time)
+bool MediaPlayerPrivateMediaSourceAVFObjC::performTaskAtTime(MoveOnlyArgument<WTF::Function<void(const MediaTime&)>> task, MediaTime time)
 {
-    m_renderer->performTaskAtTime(time, [task = WTF::move(task)](const MediaTime& time) mutable {
+    m_renderer->performTaskAtTime(time, [task = task.take()](const MediaTime& time) mutable {
         ensureOnMainThread([time, task = WTF::move(task)] {
             task(time);
         });
@@ -1578,7 +1578,7 @@ Ref<MediaPlayer::HostingContextPromise> MediaPlayerPrivateMediaSourceAVFObjC::re
     return m_renderer->requestHostingContext();
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::setVideoLayerSizeFenced(WebCore::FloatSize size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
+void MediaPlayerPrivateMediaSourceAVFObjC::setVideoLayerSizeFenced(WebCore::FloatSize size, MoveOnlyArgument<WTF::MachSendRightAnnotated> sendRightAnnotated)
 {
     m_renderer->setVideoLayerSizeFenced(size, WTF::move(sendRightAnnotated));
 }

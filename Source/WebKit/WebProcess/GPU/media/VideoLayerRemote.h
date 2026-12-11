@@ -32,6 +32,7 @@
 #include <WebCore/MediaPlayerEnums.h>
 #include <WebCore/PlatformLayer.h>
 #include <wtf/AbstractThreadSafeRefCountedAndCanMakeWeakPtr.h>
+#include <wtf/RefCountable.h>
 
 #if PLATFORM(COCOA)
 namespace WTF {
@@ -46,7 +47,7 @@ public:
     virtual bool inVideoFullscreenOrPictureInPicture() const = 0;
     virtual WebCore::FloatSize naturalSize() const = 0;
 #if PLATFORM(COCOA)
-    virtual void setVideoLayerSizeFenced(WebCore::FloatSize, WTF::MachSendRightAnnotated&&) = 0;
+    virtual void setVideoLayerSizeFenced(WebCore::FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) = 0;
 #endif
 };
 

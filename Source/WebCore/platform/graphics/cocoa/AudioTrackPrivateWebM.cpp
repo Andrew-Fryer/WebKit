@@ -94,7 +94,7 @@ std::optional<MediaTime> AudioTrackPrivateWebM::codecDelay() const
     return MediaTime(m_track.codec_delay.value(), k_us_in_seconds);
 }
 
-void AudioTrackPrivateWebM::setDiscardPadding(const MediaTime& discardPadding)
+void AudioTrackPrivateWebM::setDiscardPadding(MediaTime discardPadding)
 {
     m_discardPadding = discardPadding;
 }

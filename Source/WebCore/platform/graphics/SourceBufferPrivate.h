@@ -48,6 +48,7 @@
 #include <wtf/LoggerHelper.h>
 #include <wtf/NativePromise.h>
 #include <wtf/Ref.h>
+#include <wtf/RefCountable.h>
 #include <wtf/StdUnorderedMap.h>
 #include <wtf/ThreadSafeWeakPtr.h>
 #include <wtf/UniqueRef.h>
@@ -95,7 +96,7 @@ public:
     virtual void resetParserState();
     virtual void removedFromMediaSource();
 
-    virtual bool canSwitchToType(const ContentType&) { return false; }
+    virtual bool canSwitchToType(ContentType) { return false; }
 
     WEBCORE_EXPORT void setMediaSourceEnded(bool);
     WEBCORE_EXPORT void setMode(SourceBufferAppendMode);
@@ -197,7 +198,7 @@ protected:
     virtual Ref<MediaPromise> appendInternal(Ref<SharedBuffer>&&) = 0;
     virtual void resetParserStateInternal() = 0;
     virtual void flush(TrackID) { }
-    virtual void enqueueSample(Ref<MediaSample>&&, TrackID) { }
+    virtual void enqueueSample(MoveOnlyArgument<Ref<MediaSample>>, TrackID) { }
     virtual void allSamplesInTrackEnqueued(TrackID) { }
     virtual bool isReadyForMoreSamples(TrackID) { return false; }
     virtual void notifyClientWhenReadyForMoreSamples(TrackID) { }
@@ -212,7 +213,7 @@ protected:
 
     void reenqueSamples(TrackID, NeedsFlush = NeedsFlush::Yes);
 
-    virtual bool precheckInitializationSegment(const InitializationSegment&) { return true; }
+    virtual bool precheckInitializationSegment(InitializationSegment) { return true; }
     virtual void processInitializationSegment(std::optional<InitializationSegment>&&) { }
     virtual void processFormatDescriptionForTrackId(Ref<TrackInfo>&&, uint64_t) { }
 
@@ -306,15 +307,15 @@ private:
     // Runs coded frame processing over a settled append batch: fetches the
     // client, orders the batch around the priority sample, and feeds each
     // sample to processMediaSample.
-    using PresentationTailMap = StdUnorderedMap<TrackID, MediaSample*>;
+    using PresentationTailMap = StdUnorderedMap<TrackID, Ref<MediaSample>>;
     Ref<MediaPromise> processNewMediaSamples(SamplesVector&&, PresentationTailMap&&);
 
     SamplesVector m_pendingSamples WTF_GUARDED_BY_CAPABILITY(m_dispatcher.get());
     // Per video track, the pending sample with the highest presentationEndTime. Maintained
     // incrementally in didReceiveSample and drained in lockstep with m_pendingSamples so
-    // processPendingMediaSamples does not need to rescan the batch. Raw pointers are valid
-    // while the owning Ref lives in m_pendingSamples.
-    StdUnorderedMap<TrackID, MediaSample*> m_presentationTailPerTrack WTF_GUARDED_BY_CAPABILITY(m_dispatcher.get());
+    // processPendingMediaSamples does not need to rescan the batch. Each entry holds a
+    // reference to a sample that is also in m_pendingSamples.
+    PresentationTailMap m_presentationTailPerTrack WTF_GUARDED_BY_CAPABILITY(m_dispatcher.get());
     Ref<MediaPromise> m_currentAppendProcessing WTF_GUARDED_BY_CAPABILITY(m_dispatcher.get()) { MediaPromise::createAndResolve() };
 
     MediaTime m_appendWindowStart WTF_GUARDED_BY_LOCK(m_lock) { MediaTime::zeroTime() };

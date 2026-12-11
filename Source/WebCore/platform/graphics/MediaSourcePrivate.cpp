@@ -301,6 +301,12 @@ void MediaSourcePrivate::sourceBufferPrivateDidChangeActiveState(SourceBufferPri
 
     size_t position = m_activeSourceBuffers.find(&sourceBuffer);
     if (active && position == notFound) {
+#if ASSERT_ENABLED
+        {
+            Locker locker { m_lock };
+            ASSERT(m_sourceBuffers.contains(&sourceBuffer));
+        }
+#endif
         m_activeSourceBuffers.append(&sourceBuffer);
         notifyActiveSourceBuffersChanged();
         return;
@@ -327,6 +333,12 @@ void MediaSourcePrivate::tracksTypeChanged(SourceBufferPrivate& sourceBuffer, Tr
 {
     assertIsCurrent(m_dispatcher.get());
 
+#if ASSERT_ENABLED
+    {
+        Locker locker { m_lock };
+        ASSERT(m_sourceBuffers.contains(&sourceBuffer));
+    }
+#endif
     m_tracksTypes.set(&sourceBuffer, type);
     updateTracksType();
 }
@@ -388,6 +400,12 @@ void MediaSourcePrivate::trackBufferedChanged(SourceBufferPrivate& sourceBuffer,
 {
     assertIsCurrent(m_dispatcher);
 
+#if ASSERT_ENABLED
+    {
+        Locker locker { m_lock };
+        ASSERT(m_sourceBuffers.contains(&sourceBuffer));
+    }
+#endif
     auto it = m_bufferedRanges.find(&sourceBuffer);
     if (it == m_bufferedRanges.end())
         m_bufferedRanges.add(&sourceBuffer, WTF::move(ranges));
@@ -411,7 +429,7 @@ void MediaSourcePrivate::updateBufferedRanges()
             : SourceBufferPrivate::computeBufferedRanges(it->value, ended);
     });
 
-    auto newBuffered = MediaSourcePrivate::computeBufferedRanges(activeRanges, ended);
+    auto newBuffered = MediaSourcePrivate::computeBufferedRanges(WTF::move(activeRanges), ended);
 
     // Aggregate audio-only buffered ranges across active SourceBuffers so
     // the canplaythrough gap policy can ask "does any audio bridge this
@@ -434,7 +452,7 @@ void MediaSourcePrivate::updateBufferedRanges()
     tryCompleteWaitForTarget();
 }
 
-PlatformTimeRanges MediaSourcePrivate::computeBufferedRanges(const Vector<PlatformTimeRanges>& activeRanges, bool ended)
+PlatformTimeRanges MediaSourcePrivate::computeBufferedRanges(Vector<PlatformTimeRanges> activeRanges, bool ended)
 {
     // 10.2 HTMLMediaElement Extensions - HTMLMediaElement's buffered
     // https://w3c.github.io/media-source/#htmlmediaelement-extensions-buffered

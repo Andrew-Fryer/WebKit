@@ -37,6 +37,7 @@
 #include <optional>
 #include <wtf/AbstractRefCounted.h>
 #include <wtf/CompletionHandler.h>
+#include <wtf/RefCountable.h>
 
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
 #include <WebCore/LegacyCDMSession.h>
@@ -102,7 +103,7 @@ public:
     virtual Ref<HostingContextPromise> requestHostingContext();
     virtual HostingContext hostingContext() const { return { }; }
     virtual FloatSize videoLayerSize() const { return { }; }
-    virtual void setVideoLayerSizeFenced(FloatSize, WTF::MachSendRightAnnotated&&) { }
+    virtual void setVideoLayerSizeFenced(FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) { }
 
 #if PLATFORM(IOS_FAMILY)
     virtual NSArray *timedMetadata() const { return nil; }
@@ -232,7 +233,7 @@ public:
 
     virtual OptionSet<MediaPlaybackTargetType> supportedPlaybackTargetTypes() const;
     virtual bool isCurrentPlaybackTargetWireless() const { return false; }
-    virtual void setWirelessPlaybackTarget(Ref<MediaPlaybackTarget>&&) { }
+    virtual void setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>>) { }
 
     virtual void setShouldPlayToPlaybackTarget(bool) { }
 #endif
@@ -335,7 +336,7 @@ public:
     virtual AVPlayer *objCAVFoundationAVPlayer() const { return nullptr; }
 #endif
 
-    virtual bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) { return false; }
+    virtual bool performTaskAtTime(MoveOnlyArgument<Function<void(const MediaTime&)>>, MediaTime) { return false; }
 
     virtual bool shouldIgnoreIntrinsicSize() { return false; }
 
@@ -357,7 +358,7 @@ public:
 
     virtual void playerContentBoxRectChanged(LayoutRect) { }
 
-    virtual void setResourceOwner(const ProcessIdentity&) { }
+    virtual void setResourceOwner(ProcessIdentity) { }
 
     virtual String errorMessage() const { return { }; }
 

@@ -181,7 +181,7 @@ public:
     std::optional<VideoPlaybackQualityMetrics> videoPlaybackQualityMetrics() final;
     PlatformLayer* platformVideoLayer() const final;
     void setVideoLayerSize(const FloatSize&) final;
-    void setVideoLayerSizeFenced(FloatSize, WTF::MachSendRightAnnotated&&) final;
+    void setVideoLayerSizeFenced(FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) final;
 
     // VideoFullscreenInterface
     void setVideoFullscreenLayer(PlatformLayer*, Function<void()>&&) final;

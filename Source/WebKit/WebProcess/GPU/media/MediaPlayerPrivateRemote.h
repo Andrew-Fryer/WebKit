@@ -133,7 +133,7 @@ public:
 #if PLATFORM(COCOA)
     void layerHostingContextChanged(WebCore::HostingContext&&, const WebCore::FloatSize&);
     WebCore::FloatSize videoLayerSize() const final;
-    void setVideoLayerSizeFenced(WebCore::FloatSize, WTF::MachSendRightAnnotated&&) final;
+    void setVideoLayerSizeFenced(WebCore::FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) final;
 #endif
 
     void currentTimeChanged(MediaTimeUpdateData&&);
@@ -367,7 +367,7 @@ private:
 
     OptionSet<WebCore::MediaPlaybackTargetType> supportedPlaybackTargetTypes() const final;
     bool isCurrentPlaybackTargetWireless() const final;
-    void setWirelessPlaybackTarget(Ref<WebCore::MediaPlaybackTarget>&&) final;
+    void setWirelessPlaybackTarget(MoveOnlyArgument<Ref<WebCore::MediaPlaybackTarget>>) final;
 
     void setShouldPlayToPlaybackTarget(bool) final;
 #endif
@@ -441,7 +441,7 @@ private:
     AVPlayer *objCAVFoundationAVPlayer() const final { return nullptr; }
 #endif
 
-    bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) final;
+    bool performTaskAtTime(MoveOnlyArgument<Function<void(const MediaTime&)>>, MediaTime) final;
 
     bool supportsPlayAtHostTime() const final { return m_configuration.supportsPlayAtHostTime; }
     bool supportsPauseAtHostTime() const final { return m_configuration.supportsPauseAtHostTime; }

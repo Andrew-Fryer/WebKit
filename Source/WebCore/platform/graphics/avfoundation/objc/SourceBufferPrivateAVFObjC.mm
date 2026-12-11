@@ -210,7 +210,7 @@ void SourceBufferPrivateAVFObjC::detach()
     });
 }
 
-bool SourceBufferPrivateAVFObjC::precheckInitializationSegment(const InitializationSegment& segment)
+bool SourceBufferPrivateAVFObjC::precheckInitializationSegment(InitializationSegment segment)
 {
     assertIsCurrent(m_dispatcher.get());
     ALWAYS_LOG(LOGIDENTIFIER);
@@ -664,8 +664,9 @@ bool SourceBufferPrivateAVFObjC::canEnqueueSample(TrackID trackID, const MediaSa
     return true;
 }
 
-void SourceBufferPrivateAVFObjC::enqueueSample(Ref<MediaSample>&& sample, TrackID trackId)
+void SourceBufferPrivateAVFObjC::enqueueSample(MoveOnlyArgument<Ref<MediaSample>> sampleArgument, TrackID trackId)
 {
+    Ref sample = sampleArgument.take();
     auto trackIdentifier = trackIdentifierFor(trackId);
     if (!trackIdentifier)
         return;
@@ -736,7 +737,7 @@ void SourceBufferPrivateAVFObjC::setMinimumUpcomingPresentationTime(TrackID trac
         protect(renderer())->expectMinimumUpcomingPresentationTime(presentationTime);
 }
 
-bool SourceBufferPrivateAVFObjC::canSwitchToType(const ContentType& contentType)
+bool SourceBufferPrivateAVFObjC::canSwitchToType(ContentType contentType)
 {
     ASSERT(isOnCreationThread());
     ALWAYS_LOG(LOGIDENTIFIER, contentType);
@@ -745,9 +746,9 @@ bool SourceBufferPrivateAVFObjC::canSwitchToType(const ContentType& contentType)
         .platformType = PlatformMediaDecodingType::MediaSource,
         .type = contentType
     };
-    if (MediaPlayerPrivateMediaSourceAVFObjC::supportsTypeAndCodecs(parameters) == MediaPlayer::SupportsType::IsNotSupported)
+    if (MediaPlayerPrivateMediaSourceAVFObjC::supportsTypeAndCodecs(WTF::move(parameters)) == MediaPlayer::SupportsType::IsNotSupported)
         return false;
-    RefPtr parser = SourceBufferParser::create(contentType, m_configuration);
+    RefPtr parser = SourceBufferParser::create(WTF::move(contentType), m_configuration);
     if (!parser)
         return false;
     ensureWeakOnDispatcher([parser = parser.releaseNonNull()](auto& buffer) mutable {

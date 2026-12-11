@@ -1265,9 +1265,9 @@ bool MediaPlayerPrivateRemote::isCurrentPlaybackTargetWireless() const
     return m_isCurrentPlaybackTargetWireless;
 }
 
-void MediaPlayerPrivateRemote::setWirelessPlaybackTarget(Ref<MediaPlaybackTarget>&& target)
+void MediaPlayerPrivateRemote::setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>> target)
 {
-    protect(connection())->send(Messages::RemoteMediaPlayerProxy::SetWirelessPlaybackTarget(MediaPlaybackTargetContextSerialized { target.get() }), m_id);
+    protect(connection())->send(Messages::RemoteMediaPlayerProxy::SetWirelessPlaybackTarget(MediaPlaybackTargetContextSerialized { target.take().get() }), m_id);
 }
 
 void MediaPlayerPrivateRemote::setShouldPlayToPlaybackTarget(bool shouldPlay)
@@ -1518,9 +1518,9 @@ void MediaPlayerPrivateRemote::setPlatformDynamicRangeLimit(WebCore::PlatformDyn
     protect(connection())->send(Messages::RemoteMediaPlayerProxy::SetPlatformDynamicRangeLimit(platformDynamicRangeLimit), m_id);
 }
 
-bool MediaPlayerPrivateRemote::performTaskAtTime(WTF::Function<void(const MediaTime&)>&& task, MediaTime mediaTime)
+bool MediaPlayerPrivateRemote::performTaskAtTime(MoveOnlyArgument<WTF::Function<void(const MediaTime&)>> task, MediaTime mediaTime)
 {
-    auto asyncReplyHandler = [weakThis = ThreadSafeWeakPtr { *this }, task = WTF::move(task)](std::optional<MediaTime> currentTime) mutable {
+    auto asyncReplyHandler = [weakThis = ThreadSafeWeakPtr { *this }, task = task.take()](std::optional<MediaTime> currentTime) mutable {
         RefPtr protectedThis = weakThis.get();
         if (!protectedThis || !currentTime)
             return;

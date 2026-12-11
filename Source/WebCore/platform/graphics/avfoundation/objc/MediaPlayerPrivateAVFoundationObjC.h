@@ -419,7 +419,7 @@ private:
 #endif
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
-    void setWirelessPlaybackTarget(Ref<MediaPlaybackTarget>&&) final;
+    void setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>>) final;
     void setShouldPlayToPlaybackTarget(bool) final;
 #endif
 
@@ -441,7 +441,7 @@ private:
 
     AVPlayer *objCAVFoundationAVPlayer() const final { return m_avPlayer.get(); }
 
-    bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) final;
+    bool performTaskAtTime(MoveOnlyArgument<Function<void(const MediaTime&)>>, MediaTime) final;
 
     void setPreferredDynamicRangeMode(DynamicRangeMode) final;
     void setPlatformDynamicRangeLimit(PlatformDynamicRangeLimit) final;
@@ -462,7 +462,7 @@ private:
     void startVideoFrameMetadataGathering() final;
     void stopVideoFrameMetadataGathering() final;
     std::optional<VideoFrameMetadata> videoFrameMetadata() final { return std::exchange(m_videoFrameMetadata, { }); }
-    void setResourceOwner(const ProcessIdentity& resourceOwner) final { m_resourceOwner = resourceOwner; }
+    void setResourceOwner(ProcessIdentity resourceOwner) final { m_resourceOwner = WTF::move(resourceOwner); }
 
     void checkNewVideoFrameMetadata();
 

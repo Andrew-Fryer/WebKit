@@ -164,7 +164,7 @@ private:
 
     FloatSize naturalSize() const final;
 
-    bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) final;
+    bool performTaskAtTime(MoveOnlyArgument<Function<void(const MediaTime&)>>, MediaTime) final;
     void audioOutputDeviceChanged() final;
 
     bool hasVideo() const final { return m_hasVideo.load(std::memory_order_relaxed); }
@@ -242,7 +242,7 @@ private:
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
     bool isCurrentPlaybackTargetWireless() const final;
-    void setWirelessPlaybackTarget(Ref<MediaPlaybackTarget>&&) final;
+    void setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>>) final;
     void setShouldPlayToPlaybackTarget(bool) final;
     bool wirelessVideoPlaybackDisabled() const final { return false; }
 #endif
@@ -270,7 +270,7 @@ private:
 
     using InitializationSegment = SourceBufferParserWebM::InitializationSegment;
     void didParseInitializationData(InitializationSegment&&);
-    void didProvideMediaDataForTrackId(Ref<MediaSampleAVFObjC>&&, TrackID, const String& mediaType);
+    void didProvideMediaDataForTrackId(Ref<MediaSampleAVFObjC>&&, TrackID);
     void didUpdateFormatDescriptionForTrackId(Ref<TrackInfo>&&, TrackID);
 
     void flushTrack(TrackID);
@@ -283,7 +283,7 @@ private:
     void startVideoFrameMetadataGathering() final;
     void stopVideoFrameMetadataGathering() final;
     std::optional<VideoFrameMetadata> videoFrameMetadata() final;
-    void setResourceOwner(const ProcessIdentity&) final;
+    void setResourceOwner(ProcessIdentity) final;
 
     void checkNewVideoFrameMetadata(MediaTime presentationTime, double displayTime);
 
@@ -328,7 +328,7 @@ private:
     // Remote layer support
     WebCore::HostingContext hostingContext() const final;
     Ref<HostingContextPromise> requestHostingContext() final;
-    void setVideoLayerSizeFenced(WebCore::FloatSize, WTF::MachSendRightAnnotated&&) final;
+    void setVideoLayerSizeFenced(WebCore::FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) final;
     std::optional<MediaPlayerIdentifier> identifier() const final { return m_playerIdentifier; }
 
     const Logger& logger() const final { return m_logger.get(); }
@@ -339,7 +339,7 @@ private:
     friend class MediaPlayerFactoryWebM;
     static bool isAvailable();
     static void getSupportedTypes(HashSet<String>&);
-    static MediaPlayer::SupportsType supportsType(const MediaEngineSupportParameters&);
+    static MediaPlayer::SupportsType supportsType(MediaEngineSupportParameters);
 
     void maybeFinishLoading();
     void readyToProcessData();

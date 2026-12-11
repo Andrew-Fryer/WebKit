@@ -147,7 +147,7 @@ void SourceBufferPrivateGStreamer::removedFromMediaSource()
     SourceBufferPrivate::removedFromMediaSource();
 }
 
-bool SourceBufferPrivateGStreamer::canSwitchToType(const ContentType& type)
+bool SourceBufferPrivateGStreamer::canSwitchToType(ContentType type)
 {
     RefPtr player = this->player();
 
@@ -205,8 +205,9 @@ void SourceBufferPrivateGStreamer::flush(TrackID trackId)
         webKitMediaSrcFlush(source, track->id());
 }
 
-void SourceBufferPrivateGStreamer::enqueueSample(Ref<MediaSample>&& sample, TrackID trackId)
+void SourceBufferPrivateGStreamer::enqueueSample(MoveOnlyArgument<Ref<MediaSample>> sampleArgument, TrackID trackId)
 {
+    Ref sample = sampleArgument.take();
     ASSERT(isMainThread());
 
     GRefPtr<GstSample> gstSample = sample->platformSample().gstSample();
@@ -275,7 +276,7 @@ void SourceBufferPrivateGStreamer::allSamplesInTrackEnqueued(TrackID trackId)
     track->enqueueObject(adoptGRef(GST_MINI_OBJECT(gst_event_new_eos())));
 }
 
-bool SourceBufferPrivateGStreamer::precheckInitializationSegment(const InitializationSegment& segment)
+bool SourceBufferPrivateGStreamer::precheckInitializationSegment(InitializationSegment segment)
 {
     for (auto& trackInfo : segment.videoTracks) {
         auto* videoTrackInfo = static_cast<VideoTrackPrivateGStreamer*>(trackInfo.track.get());

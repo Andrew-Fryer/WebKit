@@ -231,7 +231,7 @@ bool MockSourceBufferPrivate::canSetMinimumUpcomingPresentationTime(TrackID) con
     return true;
 }
 
-bool MockSourceBufferPrivate::canSwitchToType(const ContentType& contentType)
+bool MockSourceBufferPrivate::canSwitchToType(ContentType contentType)
 {
     MediaEngineSupportParameters parameters {
         .platformType = PlatformMediaDecodingType::MediaSource,
@@ -240,8 +240,9 @@ bool MockSourceBufferPrivate::canSwitchToType(const ContentType& contentType)
     return MockMediaPlayerMediaSource::supportsType(parameters) != MediaPlayer::SupportsType::IsNotSupported;
 }
 
-void MockSourceBufferPrivate::enqueueSample(Ref<MediaSample>&& sample, TrackID)
+void MockSourceBufferPrivate::enqueueSample(MoveOnlyArgument<Ref<MediaSample>> sampleArgument, TrackID)
 {
+    Ref sample = sampleArgument.take();
     RefPtr mediaSource = mediaSourcePrivate();
     if (!mediaSource)
         return;

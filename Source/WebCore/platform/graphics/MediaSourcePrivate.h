@@ -108,7 +108,7 @@ public:
     // MediaSource readyState is "ended". Used by both MediaSource (main) on
     // readyState/dirty triggers and MediaSourcePrivate (dispatcher) when track
     // ranges change so a single algorithm produces the value.
-    WEBCORE_EXPORT static PlatformTimeRanges computeBufferedRanges(const Vector<PlatformTimeRanges>& activeRanges, bool ended);
+    WEBCORE_EXPORT static PlatformTimeRanges computeBufferedRanges(Vector<PlatformTimeRanges> activeRanges, bool ended);
 
     NODELETE MediaPlayer::ReadyState mediaPlayerReadyState() const;
     void setMediaPlayerReadyState(MediaPlayer::ReadyState);
@@ -201,7 +201,7 @@ protected:
     mutable Lock m_lock;
     // FIXME: This should be a Vector<Ref<SourceBufferPrivate>>
     Vector<RefPtr<SourceBufferPrivate>> m_sourceBuffers WTF_GUARDED_BY_LOCK(m_lock);
-    Vector<SourceBufferPrivate*> m_activeSourceBuffers WTF_GUARDED_BY_CAPABILITY(m_dispatcher.get());
+    Vector<RefPtr<SourceBufferPrivate>> m_activeSourceBuffers WTF_GUARDED_BY_CAPABILITY(m_dispatcher.get());
     std::atomic<bool> m_isEnded { false }; // Set on MediaSource's dispatcher.
     std::atomic<MediaSourceReadyState> m_readyState; // Set on MediaSource's dispatcher.
     std::atomic<WebCore::MediaPlayer::ReadyState> m_mediaPlayerReadyState { WebCore::MediaPlayer::ReadyState::HaveNothing };
@@ -222,11 +222,11 @@ private:
     PlatformTimeRanges m_audioBuffered WTF_GUARDED_BY_LOCK(m_lock);
     std::optional<SeekTarget> m_pendingSeekTarget WTF_GUARDED_BY_LOCK(m_lock);
     std::optional<MediaTimePromise::AutoRejectProducer> m_waitForTargetPromise WTF_GUARDED_BY_CAPABILITY(m_dispatcher.get());
-    HashMap<SourceBufferPrivate*, Vector<PlatformTimeRanges>> m_bufferedRanges;
+    HashMap<RefPtr<SourceBufferPrivate>, Vector<PlatformTimeRanges>> m_bufferedRanges;
     PlatformTimeRanges m_liveSeekable WTF_GUARDED_BY_LOCK(m_lock);
     std::atomic<bool> m_streaming { false };
     std::atomic<bool> m_streamingAllowed { false };
-    HashMap<SourceBufferPrivate*, TracksType> m_tracksTypes WTF_GUARDED_BY_CAPABILITY(m_dispatcher.get());
+    HashMap<RefPtr<SourceBufferPrivate>, TracksType> m_tracksTypes WTF_GUARDED_BY_CAPABILITY(m_dispatcher.get());
     std::atomic<TracksType> m_tracksCombinedTypes;
     const ThreadSafeWeakPtr<MediaSourcePrivateClient> m_client;
     std::atomic<bool> m_reenqueuePending { false };

@@ -138,15 +138,15 @@ private:
     void resetParserStateInternal() final;
     void removedFromMediaSource() final;
     void flush(TrackID) final;
-    void enqueueSample(Ref<MediaSample>&&, TrackID) final;
+    void enqueueSample(MoveOnlyArgument<Ref<MediaSample>>, TrackID) final;
     bool isReadyForMoreSamples(TrackID) final;
     void notifyClientWhenReadyForMoreSamples(TrackID) final;
     bool canSetMinimumUpcomingPresentationTime(TrackID) const override;
     void setMinimumUpcomingPresentationTime(TrackID, MediaTime) override;
-    bool canSwitchToType(const ContentType&) final;
+    bool canSwitchToType(ContentType) final;
 
     void configureParser(SourceBufferParser&);
-    bool precheckInitializationSegment(const InitializationSegment&) final;
+    bool precheckInitializationSegment(InitializationSegment) final;
     void processInitializationSegment(std::optional<InitializationSegment>&&) final;
     void processFormatDescriptionForTrackId(Ref<TrackInfo>&&, TrackID) final;
     void updateTrackIds(Vector<std::pair<TrackID, TrackID>>&&) final;

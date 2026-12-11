@@ -182,7 +182,7 @@ public:
     unsigned decodedFrameCount() const final;
     unsigned droppedFrameCount() const final;
     void acceleratedRenderingStateChanged() final;
-    bool performTaskAtTime(Function<void(const MediaTime&)>&&, MediaTime) override;
+    bool performTaskAtTime(MoveOnlyArgument<Function<void(const MediaTime&)>>, MediaTime) override;
     void isLoopingChanged() final;
     void audioOutputDeviceChanged() final;
 

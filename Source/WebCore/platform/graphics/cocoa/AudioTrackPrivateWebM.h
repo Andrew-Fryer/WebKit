@@ -47,7 +47,7 @@ public:
     int trackIndex() const final;
     std::optional<bool> defaultEnabled() const final;
     NODELETE std::optional<MediaTime> codecDelay() const;
-    NODELETE void setDiscardPadding(const MediaTime&);
+    NODELETE void setDiscardPadding(MediaTime);
     NODELETE std::optional<MediaTime> discardPadding() const;
 
 private:

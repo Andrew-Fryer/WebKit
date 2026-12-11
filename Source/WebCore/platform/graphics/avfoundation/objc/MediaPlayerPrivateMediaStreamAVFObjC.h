@@ -187,7 +187,7 @@ private:
     void setPlatformDynamicRangeLimit(PlatformDynamicRangeLimit) final;
     void audioOutputDeviceChanged() final;
     std::optional<VideoFrameMetadata> videoFrameMetadata() final;
-    void setResourceOwner(const ProcessIdentity&) final { ASSERT_NOT_REACHED(); }
+    void setResourceOwner(ProcessIdentity) final { ASSERT_NOT_REACHED(); }
     void renderVideoWillBeDestroyed() final { destroyLayers(); }
     void setShouldMaintainAspectRatio(bool) final;
     std::optional<VideoPlaybackQualityMetrics> videoPlaybackQualityMetrics() final;
@@ -260,7 +260,7 @@ private:
     MediaStreamTrackPrivate* activeVideoTrack() const;
 
     HostingContext hostingContext() const final;
-    void setVideoLayerSizeFenced(FloatSize, WTF::MachSendRightAnnotated&&) final;
+    void setVideoLayerSizeFenced(FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) final;
     Ref<HostingContextPromise> requestHostingContext() final;
 
 

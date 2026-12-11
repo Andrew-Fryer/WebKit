@@ -953,7 +953,7 @@ void MediaPlayerPrivateMediaStreamAVFObjC::logFromSwift(WTFLogLevel level, WTF::
 #endif
 }
 
-void MediaPlayerPrivateMediaStreamAVFObjC::setVideoLayerSizeFenced(FloatSize size, WTF::MachSendRightAnnotated&& fence)
+void MediaPlayerPrivateMediaStreamAVFObjC::setVideoLayerSizeFenced(FloatSize size, MoveOnlyArgument<WTF::MachSendRightAnnotated> fence)
 {
     m_isMediaLayerRehosting = false;
 
@@ -963,7 +963,7 @@ void MediaPlayerPrivateMediaStreamAVFObjC::setVideoLayerSizeFenced(FloatSize siz
 
     m_storedBounds = [protect(sampleBufferDisplayLayer->rootLayer()) bounds];
     m_storedBounds->size = size;
-    sampleBufferDisplayLayer->updateBoundsAndPosition(*m_storedBounds, WTF::move(fence));
+    sampleBufferDisplayLayer->updateBoundsAndPosition(*m_storedBounds, fence.take());
 }
 
 Ref<MediaPlayer::HostingContextPromise> MediaPlayerPrivateMediaStreamAVFObjC::requestHostingContext()

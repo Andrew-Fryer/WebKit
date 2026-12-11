@@ -56,7 +56,7 @@ class SourceBufferParserAVFObjC final
     : public SourceBufferParser
     , private LoggerHelper {
 public:
-    static MediaPlayerEnums::SupportsType isContentTypeSupported(const ContentType&);
+    static MediaPlayerEnums::SupportsType isContentTypeSupported(ContentType);
 
     SourceBufferParserAVFObjC(const ContentType&, const MediaSourceConfiguration&);
     virtual ~SourceBufferParserAVFObjC();

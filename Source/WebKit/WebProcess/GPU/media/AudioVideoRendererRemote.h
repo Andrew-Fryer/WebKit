@@ -197,7 +197,7 @@ private:
 #if PLATFORM(COCOA)
     WebCore::FloatSize videoLayerSize() const;
     void setVideoLayerSize(const WebCore::FloatSize&) final;
-    void setVideoLayerSizeFenced(WebCore::FloatSize, WTF::MachSendRightAnnotated&&) final;
+    void setVideoLayerSizeFenced(WebCore::FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) final;
 #endif
     void notifyVideoLayerSizeChanged(Function<void(const MediaTime&, WebCore::FloatSize)>&& callback) final;
     // VideoLayerRemoteParent

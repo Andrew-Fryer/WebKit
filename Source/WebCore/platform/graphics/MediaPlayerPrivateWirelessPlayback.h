@@ -113,7 +113,7 @@ private:
     void setWirelessVideoPlaybackDisabled(bool disabled) final { m_allowsWirelessVideoPlayback = !disabled; }
     OptionSet<MediaPlaybackTargetType> supportedPlaybackTargetTypes() const final;
     bool isCurrentPlaybackTargetWireless() const final;
-    void setWirelessPlaybackTarget(Ref<MediaPlaybackTarget>&&) final;
+    void setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>>) final;
     void setShouldPlayToPlaybackTarget(bool) final;
     MediaTime startTime() const final;
     MediaTime duration() const final;

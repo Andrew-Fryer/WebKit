@@ -1285,8 +1285,9 @@ OptionSet<MediaPlaybackTargetType> MediaPlayerPrivateAVFoundationObjC::playbackT
     return { MediaPlaybackTargetType::AVOutputContext, MediaPlaybackTargetType::Mock };
 }
 
-void MediaPlayerPrivateAVFoundationObjC::setWirelessPlaybackTarget(Ref<MediaPlaybackTarget>&& target)
+void MediaPlayerPrivateAVFoundationObjC::setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>> targetArgument)
 {
+    Ref target = targetArgument.take();
 #if !PLATFORM(IOS_FAMILY) || ENABLE(WIRELESS_PLAYBACK_MEDIA_PLAYER)
     m_playbackTarget = target.copyRef();
 
@@ -1378,7 +1379,7 @@ auto MediaPlayerPrivateAVFoundationObjC::asyncVideoPlaybackQualityMetrics() -> R
     });
 }
 
-bool MediaPlayerPrivateAVFoundationObjC::performTaskAtTime(WTF::Function<void(const MediaTime&)>&& task, MediaTime time)
+bool MediaPlayerPrivateAVFoundationObjC::performTaskAtTime(MoveOnlyArgument<WTF::Function<void(const MediaTime&)>> task, MediaTime time)
 {
     if (!m_avPlayer)
         return false;
@@ -1386,7 +1387,7 @@ bool MediaPlayerPrivateAVFoundationObjC::performTaskAtTime(WTF::Function<void(co
     if (m_timeObserver)
         [m_avPlayer removeTimeObserver:m_timeObserver.get()];
 
-    m_timeObserver = [m_avPlayer addBoundaryTimeObserverForTimes:@[[NSValue valueWithCMTime:PAL::toCMTime(time)]] queue:mainDispatchQueueSingleton() usingBlock:makeBlockPtr([task = WTF::move(task), avPlayer = m_avPlayer] {
+    m_timeObserver = [m_avPlayer addBoundaryTimeObserverForTimes:@[[NSValue valueWithCMTime:PAL::toCMTime(time)]] queue:mainDispatchQueueSingleton() usingBlock:makeBlockPtr([task = task.take(), avPlayer = m_avPlayer] {
         task(PAL::toMediaTime([avPlayer currentTime]));
     }).get()];
     return true;

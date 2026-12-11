@@ -105,9 +105,9 @@ WebCore::FloatSize MediaPlayerPrivateRemote::videoLayerSize() const
     return { };
 }
 
-void MediaPlayerPrivateRemote::setVideoLayerSizeFenced(FloatSize size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
+void MediaPlayerPrivateRemote::setVideoLayerSizeFenced(FloatSize size, MoveOnlyArgument<WTF::MachSendRightAnnotated> sendRightAnnotated)
 {
-    protect(connection())->send(Messages::RemoteMediaPlayerProxy::SetVideoLayerSizeFenced(size, WTF::move(sendRightAnnotated)), m_id);
+    protect(connection())->send(Messages::RemoteMediaPlayerProxy::SetVideoLayerSizeFenced(size, sendRightAnnotated.take()), m_id);
 }
 
 } // namespace WebKit

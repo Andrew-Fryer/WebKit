@@ -60,6 +60,7 @@
 #import "WebMResourceClient.h"
 #import <AVFoundation/AVFoundation.h>
 #import <pal/spi/cocoa/QuartzCoreSPI.h>
+#import <wtf/MachSendRightAnnotated.h>
 #import <wtf/MainThread.h>
 #import <wtf/NativePromise.h>
 #import <wtf/SoftLinking.h>
@@ -121,9 +122,9 @@ MediaPlayerPrivateWebM::MediaPlayerPrivateWebM(MediaPlayer& player)
             protectedThis->didParseInitializationData(WTF::move(segment));
     });
 
-    m_parser->setDidProvideMediaDataCallback([weakThis = ThreadSafeWeakPtr { *this }] (Ref<MediaSampleAVFObjC>&& sample, TrackID trackId, const String& mediaType) {
+    m_parser->setDidProvideMediaDataCallback([weakThis = ThreadSafeWeakPtr { *this }](Ref<MediaSampleAVFObjC>&& sample, TrackID trackId, const String&) {
         if (RefPtr protectedThis = weakThis.get())
-            protectedThis->didProvideMediaDataForTrackId(WTF::move(sample), trackId, mediaType);
+            protectedThis->didProvideMediaDataForTrackId(WTF::move(sample), trackId);
     });
 
 #if HAVE(SPATIAL_TRACKING_LABEL)
@@ -174,7 +175,7 @@ void MediaPlayerPrivateWebM::getSupportedTypes(HashSet<String>& types)
     types = mimeTypeCache();
 }
 
-MediaPlayer::SupportsType MediaPlayerPrivateWebM::supportsType(const MediaEngineSupportParameters& parameters)
+MediaPlayer::SupportsType MediaPlayerPrivateWebM::supportsType(MediaEngineSupportParameters parameters)
 {
     if (parameters.platformType != PlatformMediaDecodingType::FileOrHLS || parameters.requiresRemotePlayback)
         return MediaPlayer::SupportsType::IsNotSupported;
@@ -188,7 +189,7 @@ MediaPlayer::SupportsType MediaPlayerPrivateWebM::supportsType(const MediaEngine
     if (!contentTypeMeetsContainerAndCodecTypeRequirements(parameters.type, parameters.allowedMediaContainerTypes, parameters.allowedMediaCodecTypes))
         return MediaPlayer::SupportsType::IsNotSupported;
 
-    return SourceBufferParserWebM::isContentTypeSupported(parameters.type, parameters.supportsLimitedMatroska);
+    return SourceBufferParserWebM::isContentTypeSupported(WTF::move(parameters.type), parameters.supportsLimitedMatroska);
 }
 
 void MediaPlayerPrivateWebM::setPreload(MediaPlayer::Preload preload)
@@ -539,12 +540,12 @@ void MediaPlayerPrivateWebM::playInternal(std::optional<MonotonicTime> hostTime)
     });
 }
 
-bool MediaPlayerPrivateWebM::performTaskAtTime(Function<void(const MediaTime&)>&& task, MediaTime time)
+bool MediaPlayerPrivateWebM::performTaskAtTime(MoveOnlyArgument<Function<void(const MediaTime&)>> task, MediaTime time)
 {
     assertIsMainThread();
     ALWAYS_LOG(LOGIDENTIFIER, time);
 
-    m_renderer->performTaskAtTime(time, [task = WTF::move(task)](const MediaTime& time) mutable {
+    m_renderer->performTaskAtTime(time, [task = task.take()](const MediaTime& time) mutable {
         ensureOnMainThread([time, task = WTF::move(task)] {
             task(time);
         });
@@ -1200,11 +1201,11 @@ std::optional<bool> MediaPlayerPrivateWebM::isCrossOrigin(const SecurityOrigin& 
 }
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
-void MediaPlayerPrivateWebM::setWirelessPlaybackTarget(Ref<MediaPlaybackTarget>&& target)
+void MediaPlayerPrivateWebM::setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>> target)
 {
     assertIsMainThread();
     ALWAYS_LOG(LOGIDENTIFIER);
-    m_playbackTarget = WTF::move(target);
+    m_playbackTarget = target.take();
 }
 
 void MediaPlayerPrivateWebM::setShouldPlayToPlaybackTarget(bool shouldPlayToTarget)
@@ -1601,10 +1602,9 @@ void MediaPlayerPrivateWebM::didParseInitializationData(InitializationSegment&& 
     });
 }
 
-void MediaPlayerPrivateWebM::didProvideMediaDataForTrackId(Ref<MediaSampleAVFObjC>&& sample, TrackID trackId, const String& mediaType)
+void MediaPlayerPrivateWebM::didProvideMediaDataForTrackId(Ref<MediaSampleAVFObjC>&& sample, TrackID trackId)
 {
     assertIsCurrent(runningQueue());
-    UNUSED_PARAM(mediaType);
 
     auto it = m_trackBufferMap.find(trackId);
     if (it == m_trackBufferMap.end())
@@ -1766,7 +1766,7 @@ void MediaPlayerPrivateWebM::checkNewVideoFrameMetadata(MediaTime presentationTi
     player->onNewVideoFrameMetadata(WTF::move(metadata), lastVideoFrame->pixelBuffer());
 }
 
-void MediaPlayerPrivateWebM::setResourceOwner(const ProcessIdentity& resourceOwner)
+void MediaPlayerPrivateWebM::setResourceOwner(ProcessIdentity resourceOwner)
 {
     assertIsMainThread();
     m_renderer->setResourceOwner(resourceOwner);
@@ -1994,7 +1994,7 @@ Ref<MediaPlayer::HostingContextPromise> MediaPlayerPrivateWebM::requestHostingCo
     return m_renderer->requestHostingContext();
 }
 
-void MediaPlayerPrivateWebM::setVideoLayerSizeFenced(WebCore::FloatSize size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
+void MediaPlayerPrivateWebM::setVideoLayerSizeFenced(WebCore::FloatSize size, MoveOnlyArgument<WTF::MachSendRightAnnotated> sendRightAnnotated)
 {
     assertIsMainThread();
     m_renderer->setVideoLayerSizeFenced(size, WTF::move(sendRightAnnotated));

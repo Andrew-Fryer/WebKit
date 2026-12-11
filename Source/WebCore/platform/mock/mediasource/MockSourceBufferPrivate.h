@@ -53,10 +53,10 @@ private:
     Ref<MediaPromise> appendInternal(Ref<SharedBuffer>&&) final;
     void resetParserStateInternal() final;
     bool canSetMinimumUpcomingPresentationTime(TrackID) const final;
-    bool canSwitchToType(const ContentType&) final;
+    bool canSwitchToType(ContentType) final;
 
     void flush(TrackID) final { m_enqueuedSamples.clear(); }
-    void enqueueSample(Ref<MediaSample>&&, TrackID) final;
+    void enqueueSample(MoveOnlyArgument<Ref<MediaSample>>, TrackID) final;
     bool isReadyForMoreSamples(TrackID) final { return !m_maxQueueDepth || m_enqueuedSamples.size() < m_maxQueueDepth.value(); }
 
     Ref<SamplesPromise> enqueuedSamplesForTrackID(TrackID) final;

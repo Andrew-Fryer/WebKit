@@ -178,8 +178,9 @@ bool MediaPlayerPrivateWirelessPlayback::isCurrentPlaybackTargetWireless() const
     return false;
 }
 
-void MediaPlayerPrivateWirelessPlayback::setWirelessPlaybackTarget(Ref<MediaPlaybackTarget>&& playbackTarget)
+void MediaPlayerPrivateWirelessPlayback::setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>> playbackTargetArgument)
 {
+    Ref playbackTarget = playbackTargetArgument.take();
     if (m_playbackTarget && *m_playbackTarget == playbackTarget.get())
         return;
 

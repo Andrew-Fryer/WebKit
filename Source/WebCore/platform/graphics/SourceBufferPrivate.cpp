@@ -1000,9 +1000,9 @@ void SourceBufferPrivate::didReceiveSample(Ref<MediaSample>&& sample)
     // Only video tracks produce B-frame reordering (pts > dts); processMediaSample's isBFrame
     // gate never fires for audio, so audio tails are not tracked.
     if (!sample->presentationSize().isEmpty()) {
-        auto [entry, inserted] = m_presentationTailPerTrack.try_emplace(sample->trackID(), sample.ptr());
-        if (!inserted && sample->presentationEndTime() > protect(entry->second)->presentationEndTime())
-            entry->second = sample.ptr();
+        auto [entry, inserted] = m_presentationTailPerTrack.try_emplace(sample->trackID(), sample.copyRef());
+        if (!inserted && sample->presentationEndTime() > entry->second->presentationEndTime())
+            entry->second = sample.copyRef();
     }
     m_pendingSamples.append(WTF::move(sample));
 }
@@ -1156,7 +1156,7 @@ Ref<MediaPromise> SourceBufferPrivate::processNewMediaSamples(SamplesVector&& sa
             if (sample->trackID() != priorityTrackID)
                 continue;
             auto it = presentationTailPerTrack.find(sample->trackID());
-            bool isPresentationTail = it != presentationTailPerTrack.end() && sample.ptr() == it->second;
+            bool isPresentationTail = it != presentationTailPerTrack.end() && sample.ptr() == it->second.ptr();
             if (!processMediaSample(*client, WTF::move(sample), isPresentationTail))
                 return MediaPromise::createAndReject(PlatformMediaError::ParsingError);
         }
@@ -1167,7 +1167,7 @@ Ref<MediaPromise> SourceBufferPrivate::processNewMediaSamples(SamplesVector&& sa
         if (priorityIndex && i <= priorityIndex && sample->trackID() == priorityTrackID)
             continue;
         auto it = presentationTailPerTrack.find(sample->trackID());
-        bool isPresentationTail = it != presentationTailPerTrack.end() && sample.ptr() == it->second;
+        bool isPresentationTail = it != presentationTailPerTrack.end() && sample.ptr() == it->second.ptr();
         if (!processMediaSample(*client, WTF::move(sample), isPresentationTail))
             return MediaPromise::createAndReject(PlatformMediaError::ParsingError);
     }

@@ -69,15 +69,15 @@ public:
     void resetParserStateInternal() final;
     void removedFromMediaSource() final;
 
-    bool canSwitchToType(const ContentType &) final;
+    bool canSwitchToType(ContentType) final;
     void startChangingType() final;
 
     void flush(TrackID) final;
-    void enqueueSample(Ref<MediaSample>&&, TrackID) final;
+    void enqueueSample(MoveOnlyArgument<Ref<MediaSample>>, TrackID) final;
     void allSamplesInTrackEnqueued(TrackID) final;
     bool isReadyForMoreSamples(TrackID) final;
 
-    bool precheckInitializationSegment(const InitializationSegment&) final;
+    bool precheckInitializationSegment(InitializationSegment) final;
     void processInitializationSegment(std::optional<InitializationSegment>&&) final;
 
     void didReceiveAllPendingSamples();
