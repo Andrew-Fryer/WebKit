@@ -30,6 +30,9 @@
 import Darwin
 import Foundation
 #endif
+#if WTF_PLATFORM_MAC
+private import pal.spi.mac.HIServicesSPI
+#endif
 import WebKit_Internal
 
 extension WebKit.AuxiliaryProcess {

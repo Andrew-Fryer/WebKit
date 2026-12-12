@@ -4938,6 +4938,7 @@
 		A17D275E1EAC579800BF01E7 /* MediaSelectionOption.h in Headers */ = {isa = PBXBuildFile; fileRef = A17D275D1EAC579800BF01E7 /* MediaSelectionOption.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A17FEE641F8893220021E811 /* PaymentSessionBase.h in Headers */ = {isa = PBXBuildFile; fileRef = A17FEE631F8893220021E811 /* PaymentSessionBase.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A180AD5B219F81B000DC039A /* WebCoreAdditions.mm in Sources */ = {isa = PBXBuildFile; fileRef = A17E4F26219BC01600E1C7EE /* WebCoreAdditions.mm */; };
+		7E5A1C0B2F00000100B4C0C0 /* GraphicsContextCocoa.mm in Sources */ = {isa = PBXBuildFile; fileRef = B277B4030B22F37C0004BEC6 /* GraphicsContextCocoa.mm */; };
 		A185B42A1E8211A100DC9118 /* LegacyPreviewLoader.h in Headers */ = {isa = PBXBuildFile; fileRef = A185B4281E8211A100DC9118 /* LegacyPreviewLoader.h */; };
 		A18890AF1AA13F250026C301 /* ParentalControlsContentFilter.h in Headers */ = {isa = PBXBuildFile; fileRef = A18890AD1AA13F250026C301 /* ParentalControlsContentFilter.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A19311042D113B7C003C8410 /* PlatformTimeRangesCocoa.mm in Sources */ = {isa = PBXBuildFile; fileRef = A19311012D1138B7003C8410 /* PlatformTimeRangesCocoa.mm */; };
@@ -54448,6 +54449,7 @@
 				CD0445E22992F1740059B997 /* WebAVPlayerLayerView.mm in Sources */,
 				51F6CA3E2B4D14D400F273C8 /* WebAVSampleBufferListener.swift in Sources */,
 				A180AD5B219F81B000DC039A /* WebCoreAdditions.mm in Sources */,
+				7E5A1C0B2F00000100B4C0C0 /* GraphicsContextCocoa.mm in Sources */,
 				89F309A7B678775017195ADC /* WebCoreAVFLoaderDelegate.swift in Sources */,
 				A4C0A4C00000000000000002 /* WebCoreAVFResourceLoader.swift in Sources */,
 				5E0A7C21B3D94F6A8C1D2E32 /* WebCoreDecompressionSession.swift in Sources */,

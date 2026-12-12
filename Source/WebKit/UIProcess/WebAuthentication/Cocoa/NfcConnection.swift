@@ -71,11 +71,19 @@ extension WebKit.NfcConnection {
     @cxx
     @implementation
     func startPolling() {
+        #if USE_APPLE_INTERNAL_SDK
+        // The internal NearField declares -startPolling, which returns whether polling started, besides
+        // -startPollingWithError:, and Swift imports both as startPolling().
+        if !m_session.get().startPolling() {
+            webAuthnLogError("Couldn't start NFC reader polling")
+        }
+        #else
         do {
             try m_session.get().startPolling()
         } catch {
             webAuthnLogError("Couldn't start NFC reader polling: \(error)")
         }
+        #endif
     }
 }
 

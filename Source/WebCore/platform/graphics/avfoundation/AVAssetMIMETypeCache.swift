@@ -330,7 +330,12 @@ func avAssetMIMETypeCacheCanDecodeExtendedType(_ raw: WTF.String) -> Bool {
         return false
     }
     if let key = AVFoundationSoftLink.AVURLAssetExtendedMIMETypePlayabilityTreatPlaylistMIMETypesAsISOBMFFMediaDataContainersKey {
+        // The internal SDK's option key is an NS_TYPED_ENUM, the public SDK's a String.
+        #if USE_APPLE_INTERNAL_SDK
+        return AVFoundationClass.AVURLAsset.isPlayableExtendedMIMEType(string, options: [.init(rawValue: key): true])
+        #else
         return AVFoundationClass.AVURLAsset.isPlayableExtendedMIMEType(string, options: [key: true])
+        #endif
     }
     return AVFoundationClass.AVURLAsset.isPlayableExtendedMIMEType(string)
 }

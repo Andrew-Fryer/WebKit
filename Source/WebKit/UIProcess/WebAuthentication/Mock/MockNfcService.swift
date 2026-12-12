@@ -32,19 +32,34 @@ import wtf
 
 #if HAVE_NEAR_FIELD
 
+#if USE_APPLE_INTERNAL_SDK
+// The internal NearField header declares the tag's data, description and comparison nonnull.
+typealias NFTagData = Data
+let absentNFTagData = Data()
+typealias NFTagDescription = String
+let absentNFTagDescription = ""
+typealias NFTagArgument = any NFTagProtocol
+#else
+typealias NFTagData = Data?
+let absentNFTagData: Data? = nil
+typealias NFTagDescription = String?
+let absentNFTagDescription: String? = nil
+typealias NFTagArgument = (any NFTagProtocol)?
+#endif
+
 @objc
 @implementation
 extension WKMockNFTag {
     let type: NFTagType
-    let tagID: Data?
+    let tagID: NFTagData
     let technology: NFTechnology = []
     @objc(UID)
-    let uid: Data? = nil
+    let uid: NFTagData = absentNFTagData
     let ndefAvailability: NFNdefAvailability = .unknown
     let ndefMessageSize = 0
     let ndefContainerSize = 0
     @objc(AppData)
-    let appData: Data? = nil
+    let appData: NFTagData = absentNFTagData
     let tagA: (any NFTagA)? = nil
     let tagB: (any NFTagB)? = nil
     let tagF: (any NFTagF)? = nil
@@ -67,12 +82,12 @@ extension WKMockNFTag {
         super.init()
     }
 
-    func description() -> String? {
-        nil
+    func description() -> NFTagDescription {
+        absentNFTagDescription
     }
 
     @objc(isEqualToNFTag:)
-    func isEqual(to tag: (any NFTagProtocol)?) -> Bool {
+    func isEqual(to tag: NFTagArgument) -> Bool {
         false
     }
 }

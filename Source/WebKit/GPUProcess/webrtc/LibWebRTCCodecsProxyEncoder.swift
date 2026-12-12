@@ -299,7 +299,7 @@ private func hevcProfile(_ parameters: [(String?, String?)]) -> HEVCProfile? {
     }
     let digits = Array(interopConstraints.utf8)
     for index in profile.generalConstraintIndicatorFlags.indices {
-        guard let flag = UInt8(String(decoding: digits[(2 * index)..<(2 * index + 2)], as: UTF8.self), radix: 16) else {
+        guard let flag = UInt8(String(decoding: digits[(2 * index)..<(2 * index + 2)], as: Unicode.UTF8.self), radix: 16) else {
             return nil
         }
         profile.generalConstraintIndicatorFlags[index] = flag

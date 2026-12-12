@@ -365,7 +365,7 @@ extension WKAppKitGestureController {
 
         var unobscuredRect = WebCore.FloatRect(webView.bounds)
         if let page = webView._protectedPage().get() {
-            unobscuredRect.contract(page.obscuredContentInsets)
+            unobscuredRect.contract(page.obscuredContentInsetsCopy())
         }
         return CGRect(unobscuredRect)
     }
@@ -512,14 +512,6 @@ extension WKAppKitGestureController {
 
     func clickHighlightControllerIsPotentialTapInProgress(_ controller: WKClickHighlightController) -> Bool {
         potentialTapIsInProgress
-    }
-}
-
-extension WebKit.WebPageProxy {
-    // A copy of the insets: obscuredContentInsets() returns a reference into the page's internals, which live as
-    // long as the page, and the page is held for the duration of this call.
-    fileprivate var obscuredContentInsets: WebCore.FloatBoxExtent {
-        unsafe __obscuredContentInsetsUnsafe().pointee
     }
 }
 

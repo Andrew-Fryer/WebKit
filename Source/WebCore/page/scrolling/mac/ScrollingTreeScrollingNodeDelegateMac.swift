@@ -54,6 +54,7 @@ internal import WebCore_Private.Core.ColorCocoa
 internal import WebCore_Private.Core.ScrollingStateNode
 internal import WebCore_Private.Core.ScrollingStateScrollingNode
 internal import WebCore_Private.ScrollerPairMacTypes
+internal import pal.spi.mac.NSScrollerImpSPI
 
 // The scrollers handleWheelEvent() tells when momentum starts and ends: the Swift scrollers of the node's
 // ScrollerPairMac, or the ScrollerPairMac.

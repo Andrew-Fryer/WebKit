@@ -51,13 +51,13 @@ struct ContentRuleListString: Hashable {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(codeUnits.count)
         var iterator = codeUnits.makeIterator()
-        var decoder = UTF16()
+        var decoder = Unicode.UTF16()
         while true {
             switch decoder.decode(&iterator) {
             case .scalarValue(let scalar):
-                UTF8.encode(scalar) { bytes.append($0) }
+                Unicode.UTF8.encode(scalar) { bytes.append($0) }
             case .error:
-                UTF8.encode("\u{FFFD}") { bytes.append($0) }
+                Unicode.UTF8.encode("\u{FFFD}") { bytes.append($0) }
             case .emptyInput:
                 return bytes
             }

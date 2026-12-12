@@ -54,7 +54,7 @@ enum URLCharacters: Equatable, Sendable {
         case .latin1(let characters):
             characters
         case .utf16(let units):
-            Array(Swift.String(decoding: units, as: UTF16.self).utf8)
+            Array(Swift.String(decoding: units, as: Unicode.UTF16.self).utf8)
         }
     }
 

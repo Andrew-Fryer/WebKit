@@ -81,7 +81,7 @@ extension String {
         var units: [UInt8] = []
         units.reserveCapacity(bytes.count)
         units.append(bytes)
-        self.init(decoding: units, as: UTF8.self)
+        self.init(decoding: units, as: Unicode.UTF8.self)
     }
 }
 

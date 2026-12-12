@@ -549,11 +549,11 @@ extension WebCore.ContentExtensions.RedirectAction.RegexSubstitutionAction {
         var index = 0
         while index < units.count {
             let unit = units[index]
-            if UTF16.isLeadSurrogate(unit), index + 1 < units.count, UTF16.isTrailSurrogate(units[index + 1]) {
+            if Unicode.UTF16.isLeadSurrogate(unit), index + 1 < units.count, Unicode.UTF16.isTrailSurrogate(units[index + 1]) {
                 index += 2
                 continue
             }
-            if UTF16.isLeadSurrogate(unit) || UTF16.isTrailSurrogate(unit) {
+            if Unicode.UTF16.isLeadSurrogate(unit) || Unicode.UTF16.isTrailSurrogate(unit) {
                 return Array(units[..<index])
             }
             index += 1

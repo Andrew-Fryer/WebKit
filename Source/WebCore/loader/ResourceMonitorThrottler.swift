@@ -452,12 +452,12 @@ extension WebCore.ResourceMonitorThrottlerHolder {
         let wasGranted = resourceMonitorThrottlerStates.withState(for: swiftKey) { $0.tryAccess(host, time) }
         guard wasGranted else {
             resourceMonitoringLogger.log(
-                "ResourceMonitorThrottler::Throttler denied for unloading the resource for \(Swift.String(decoding: host, as: UTF16.self), privacy: .public)."
+                "ResourceMonitorThrottler::Throttler denied for unloading the resource for \(Swift.String(decoding: host, as: Unicode.UTF16.self), privacy: .public)."
             )
             return false
         }
         resourceMonitoringLogger.log(
-            "ResourceMonitorThrottler::Throttler granted for unloading the resource for \(Swift.String(decoding: host, as: UTF16.self), privacy: .public)."
+            "ResourceMonitorThrottler::Throttler granted for unloading the resource for \(Swift.String(decoding: host, as: Unicode.UTF16.self), privacy: .public)."
         )
         // The host string is made inside the lock, so that nothing outside the table's region reaches the persistence.
         resourceMonitorThrottlerPersistences.withLock {

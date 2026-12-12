@@ -170,6 +170,10 @@ private import Cxx
 // CGRendererCore's members for a Swift receiver use these.
 public import CoreGraphics
 import CoreText
+// The internal SDK declares CGCompositeOperation in CoreGraphics_Private (the public SDK's is PAL's).
+#if canImport(CoreGraphics_Private)
+internal import CoreGraphics_Private
+#endif
 #if USE_SYSTEM_PREVIEW
 import CoreImage
 import WebCore_Private.Core.ARKitBadgeSystemImage

@@ -26,6 +26,9 @@
 
 import Foundation
 import Security
+#if USE_APPLE_INTERNAL_SDK
+private import Security_Private.SecItemPriv
+#endif
 internal import WebCore
 import WebCore_Private
 import WebKit_Internal

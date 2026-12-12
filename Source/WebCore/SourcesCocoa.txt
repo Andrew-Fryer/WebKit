@@ -467,7 +467,7 @@ platform/graphics/cocoa/FontDescriptionCocoa.cpp
 platform/graphics/cocoa/FontFamilySpecificationCoreText.cpp
 platform/graphics/cocoa/FontFamilySpecificationCoreTextCache.cpp
 platform/graphics/cocoa/FontPlatformDataCocoa.mm @nonARC
-platform/graphics/cocoa/GraphicsContextCocoa.mm @nonARC
+platform/graphics/cocoa/GraphicsContextCocoa.mm @nonARC @no-unify // The internal SDK's private AppKit headers name Style, Pattern and Cursor at global scope; an earlier file-scope `using namespace WebCore` in a larger unified bundle makes them ambiguous.
 platform/graphics/cocoa/H264UtilitiesCocoa.mm @nonARC
 platform/graphics/cocoa/HEVCUtilitiesCocoa.mm @nonARC
 platform/graphics/cocoa/IOSurface.mm @nonARC

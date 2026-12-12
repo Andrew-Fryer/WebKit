@@ -556,7 +556,7 @@ private func hasSeparateAlphaStream(_ description: CMFormatDescription?) -> Bool
 }
 
 private func fourCCString(_ value: OSType) -> Swift.String {
-    Swift.String(decoding: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }, as: UTF8.self)
+    Swift.String(decoding: [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }, as: Unicode.UTF8.self)
 }
 
 typealias DecodeCompletion = WebCore.WebCoreDecompressionSession.DecodeCompletion

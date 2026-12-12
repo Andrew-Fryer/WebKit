@@ -400,5 +400,5 @@ func sqliteSwiftString(_ string: borrowing WTF.String) -> Swift.String {
     for index in units.indices {
         array.append(units[index])
     }
-    return Swift.String(decoding: array, as: UTF16.self)
+    return Swift.String(decoding: array, as: Unicode.UTF16.self)
 }
