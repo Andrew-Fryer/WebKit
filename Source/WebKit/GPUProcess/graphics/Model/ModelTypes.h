@@ -637,7 +637,7 @@ struct MeshDescriptor {
     IndexType indexType;
 };
 
-struct Edge {
+struct SWIFT_SELF_CONTAINED Edge {
     String outputNode;
     String outputPort;
     String inputNode;
@@ -743,7 +743,7 @@ struct ConstantContainer {
     std::optional<String> colorSpaceName;
 };
 
-struct InputOutput {
+struct SWIFT_SELF_CONTAINED InputOutput {
     DataType type;
     String name;
     std::optional<String> semanticTypeName;
@@ -755,13 +755,13 @@ struct Builtin {
     String name;
 };
 
-struct Node {
+struct SWIFT_SELF_CONTAINED Node {
     NodeType bridgeNodeType;
     Builtin builtin;
     ConstantContainer constant;
 };
 
-struct MaterialGraph {
+struct SWIFT_SELF_CONTAINED MaterialGraph {
     String graphName;
     Vector<Node> nodes;
     Vector<Edge> edges;
@@ -774,7 +774,7 @@ struct MaterialGraph {
     Vector<String> functionConstantInputNames;
 };
 
-struct TypedResourceId {
+struct SWIFT_SELF_CONTAINED TypedResourceId {
     String value;
     String path;
     int64_t hashValue;
@@ -794,7 +794,7 @@ struct PortalContentSource {
 };
 #endif
 
-struct UpdateMaterialDescriptor {
+struct SWIFT_SELF_CONTAINED UpdateMaterialDescriptor {
     MaterialGraph materialGraph;
     TypedResourceId identifier;
 #if ENABLE(SPATIAL_PORTAL)

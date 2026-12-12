@@ -1745,7 +1745,7 @@ def generate_messages_header(receiver):
         for namespace in sorted(aliases):
             result.append('namespace %s {\n' % namespace)
             for alias in sorted(aliases[namespace]):
-                result.append('using %s = %s;\n' % (alias, aliases[namespace][alias]))
+                result.append(surround_in_condition('using %s = %s;\n' % (alias, aliases[namespace][alias]), swift_type_alias_condition(receiver, namespace, alias)))
             result.append('}\n')
             result.append('\n')
     if swift_type_aliases(receiver):
@@ -1897,6 +1897,10 @@ def swift_type_name(cpp_type):
     if primitive:
         return primitive
 
+    # A bare unsigned is 32 bits on every platform WebKit supports, and Swift imports it as UInt32.
+    if cpp_type == 'unsigned':
+        return 'UInt32'
+
     match = re.match(r'^(%s)<(.+)>$' % '|'.join(_SWIFT_WRAPPER_TEMPLATES), cpp_type)
     if match:
         # Ref<WebKit::FrameState> -> WebKit.RefFrameState, matching the alias declared for Swift.
@@ -1960,6 +1964,23 @@ def swift_type_aliases(receiver):
             if alias:
                 aliases.setdefault(alias[0], {})[alias[1]] = alias[2]
     return aliases
+
+
+# The condition an alias is declared under: that of the messages that use it, none if one of them has none, so that an alias
+# of a type that only a conditional message names (Vector<WebModel::PortalContentSource>) is not declared without it.
+def swift_type_alias_condition(receiver, namespace, alias):
+    conditions = []
+    for message in receiver.messages:
+        if message.is_async_reply or receiver.takes_swift_types(message):
+            continue
+        for parameter in list(message.parameters) + list(message.reply_parameters or []):
+            found = swift_type_alias(parameter.type)
+            if found and found[0] == namespace and found[1] == alias:
+                if not message.condition:
+                    return None
+                if message.condition not in conditions:
+                    conditions.append(message.condition)
+    return ' || '.join(conditions) if len(conditions) < 2 else ' || '.join('(%s)' % condition for condition in conditions)
 
 
 # The generated trampoline that catches a failed message check on behalf of a throwing Swift handler.
