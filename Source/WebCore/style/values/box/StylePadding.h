@@ -31,7 +31,13 @@ namespace WebCore::Style {
 
 // <'padding-*'> = <length-percentage [0,∞]>
 // https://drafts.csswg.org/css-box/#padding-physical
-DEFINE_PRIMITIVE_NUMERIC_TYPE_WRAPPER(PaddingEdge, LengthPercentage<CSS::Nonnegative>);
+// This is DEFINE_PRIMITIVE_NUMERIC_TYPE_WRAPPER(PaddingEdge, LengthPercentage<CSS::Nonnegative>) expanded, plus
+// `fixed`: Swift cannot call the Length<_, float> template constructors, so `fixed` gives it a fixed size.
+struct PaddingEdge : PrimitiveNumericWrapperBase<LengthPercentage<CSS::Nonnegative>> {
+    using Base::Base;
+
+    static PaddingEdge fixed(float value) { return PaddingEdge { Dimension { value } }; }
+};
 
 // <'padding'> = <'padding-top'>{1,4}
 // https://drafts.csswg.org/css-box/#propdef-padding

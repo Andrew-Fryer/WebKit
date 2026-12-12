@@ -51,6 +51,9 @@ struct MinimumSize;
 struct PreferredSize : SizeOrKeyword<CSS::Keyword::Auto, CSS::Keyword::MinContent, CSS::Keyword::MaxContent, CSS::Keyword::FitContent, CSS::Keyword::Stretch, CSS::Keyword::WebkitFillAvailable, CSS::Keyword::Intrinsic, CSS::Keyword::MinIntrinsic> {
     using Base::Base;
 
+    // Swift cannot call the Length<_, float> template constructors, so this gives it a fixed size.
+    static PreferredSize fixed(float value) { return PreferredSize { Fixed { value } }; }
+
     // `PreferredSize` is a structural twin to `MinimumSize` and therefore can be losslessly converted.
     MinimumSize asMinimumSize() const;
 
