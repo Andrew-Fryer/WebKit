@@ -433,6 +433,19 @@ private final class MacControlLayers {
 // shared cell for a moment.
 private let servicesRolloverButtonCellCopyLock = Mutex(())
 
+#if ENABLE_SERVICE_CONTROLS
+// A copy of the process's shared cell, made under the lock. It's made out here, and not in MacControlCells, because a
+// closure made by main-actor code checks the thread when it's called; see enterControlDrawing().
+private func copySharedServicesRolloverButtonCell() -> Any? {
+    servicesRolloverButtonCellCopyLock.withLock { _ in
+        enterControlDrawing(()) { _ in
+            // The internal SDK's declaration returns an optional.
+            (NSServicesRolloverButtonCell.serviceRolloverButtonCell(for: .rollover) as NSServicesRolloverButtonCell?)?.copy()
+        }
+    }
+}
+#endif
+
 // ControlFactoryMac's cells, and the Mac controls' drawing (ControlMac and its subclasses).
 @MainActor
 private final class MacControlCells {
@@ -536,10 +549,7 @@ private final class MacControlCells {
         if let servicesRolloverButtonCellStorage {
             return servicesRolloverButtonCellStorage
         }
-        let copy = servicesRolloverButtonCellCopyLock.withLock { _ in
-            // The internal SDK's declaration returns an optional.
-            (NSServicesRolloverButtonCell.serviceRolloverButtonCell(for: .rollover) as NSServicesRolloverButtonCell?)?.copy()
-        }
+        let copy = copySharedServicesRolloverButtonCell()
         guard let servicesRolloverButtonCell = copy as? NSServicesRolloverButtonCell else {
             return nil
         }
@@ -2517,10 +2527,13 @@ extension WebCore.MacControlPainter {
 
 // ScrollbarTrackCornerSystemImageMac::drawControl() in the appearance that AppKitControlSystemImage::draw() sets: the dark or
 // light appearance, tinted with the image's tint color if it has one, drawn with the context as AppKit's current one.
+// The GPU process draws this off the main thread: the tint is converted out here, because a closure made by main-actor
+// code checks the thread when it's called (see enterControlDrawing()).
 func drawAppKitScrollbarTrackCorner(_ context: CGContext, _ rect: CGRect, _ usesDarkAppearance: Bool, _ tintColor: CGColor?) {
-    enterControlDrawing((context, rect, usesDarkAppearance, tintColor)) { arguments in
-        let (context, rect, usesDarkAppearance, tintColor) = arguments
-        withLocalDefaultSystemAppearance(usesDarkAppearance, tintColor.flatMap { NSColor(cgColor: $0) }) {
+    let tint = tintColor.flatMap { NSColor(cgColor: $0) }
+    enterControlDrawing((context, rect, usesDarkAppearance, tint)) { arguments in
+        let (context, rect, usesDarkAppearance, tint) = arguments
+        withLocalDefaultSystemAppearance(usesDarkAppearance, tint) {
             context.saveGState()
             let savedContext = NSGraphicsContext.current
             let setsContext = savedContext?.cgContext !== context
