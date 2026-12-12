@@ -407,6 +407,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/SharedTimebaseTests.cpp
         Tests/WebCore/StaticRangeValidity.cpp
         Tests/WebCore/StringWithDirection.cpp
+        Tests/WebCore/StyleFixedFactories.cpp
         Tests/WebCore/StyleGradient.cpp
         Tests/WebCore/StyleTransformsBench.cpp
         Tests/WebCore/TestPlatformStrategies.cpp

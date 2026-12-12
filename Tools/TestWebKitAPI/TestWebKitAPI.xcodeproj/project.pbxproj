@@ -1076,6 +1076,7 @@
 				WebCore/StringUtilities.mm,
 				WebCore/StringWithDirection.cpp,
 				WebCore/STUNMessageParsingTest.cpp,
+				WebCore/StyleFixedFactories.cpp,
 				WebCore/StyleGradient.cpp,
 				WebCore/StyleTransformsBench.cpp,
 				WebCore/SWServerBench.cpp,
