@@ -92,7 +92,8 @@ public:
 
     // DefaultWeakPtrImpl is an implementation detail of WeakPtr.
     // Deleting this object does not logically result in destruction of a user object.
-    NODELETE SUPPRESS_NODELETE void deref() const {
+    // SWIFT_UNSAFE as ThreadSafeRefCounted's: a redeclaration does not inherit it, and Swift that calls deref() releases a reference it does not own.
+    NODELETE SUPPRESS_NODELETE SWIFT_UNSAFE void deref() const {
         WeakPtrImplBase<DefaultWeakPtrImpl>::deref();
     }
 };

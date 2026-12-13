@@ -42,8 +42,11 @@ class HTMLModelElement;
 class ModelPlayer;
 class ResourceError;
 
-class WEBCORE_EXPORT ModelPlayerClient : public AbstractRefCountedAndCanMakeWeakPtr<ModelPlayerClient> {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT WEBCORE_EXPORT ModelPlayerClient : public AbstractRefCountedAndCanMakeWeakPtr<ModelPlayerClient> {
 public:
+    // Swift finds the retain and release functions only among the class's own members.
+    SWIFT_UNSAFE void ref() const override = 0;
+    SWIFT_UNSAFE void deref() const override = 0;
     virtual ~ModelPlayerClient();
 
     virtual void didFinishLoading(ModelPlayer&, NodeIdentifier) = 0;
