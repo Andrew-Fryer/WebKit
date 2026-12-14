@@ -3373,6 +3373,37 @@ foreach (_source IN LISTS _webcore_css_selector_swift_interop_sources)
     string(REPLACE "." "\\." _name "${_name}")
     list(APPEND WebCore_UNIFIED_SOURCE_EXCLUDES "(^|/)${_name}( |$)")
 endforeach ()
+# The CSS value sources that call CSS*Swift.swift and Color*Swift.swift include WebCore-Swift.h, so they compile
+# in WebCore_SwiftInterop, after WebCore's Swift module.
+set(_webcore_css_values_swift_interop_sources
+    css/CSSPrimitiveValue.cpp
+    css/CSSUnits.cpp
+    css/CSSValue.cpp
+    css/CSSValuesSwiftBridge.cpp
+
+    css/deprecated-cssom/DeprecatedCSSOMPrimitiveValue.cpp
+
+    css/values/color/CSSKeywordColor.cpp
+
+    css/values/primitives/CSSPrimitiveNumericTypes+ComputedStyleDependencies.cpp
+    css/values/primitives/CSSPrimitiveNumericUnits.cpp
+    css/values/primitives/CSSUnevaluatedCalc.cpp
+
+    platform/graphics/ColorConversion.cpp
+    platform/graphics/ColorGamutMapping.cpp
+    platform/graphics/ColorSerialization.cpp
+
+    style/computed/StyleComputedStyle.cpp
+    style/computed/StyleComputedStyleBase.cpp
+
+    style/values/primitives/StyleLengthResolution.cpp
+)
+foreach (_source IN LISTS _webcore_css_values_swift_interop_sources)
+    get_filename_component(_name "${_source}" NAME)
+    string(REPLACE "+" "\\+" _name "${_name}")
+    string(REPLACE "." "\\." _name "${_name}")
+    list(APPEND WebCore_UNIFIED_SOURCE_EXCLUDES "(^|/)${_name}( |$)")
+endforeach ()
 list(APPEND WebCore_UNIFIED_SOURCE_EXCLUDES "(^|/)HTMLPreloadScanner\\.cpp( |$)")
 # The WebAuthn sources that forward to the WebAuthn Swift include WebCore-Swift.h, so they compile
 # in WebCore_SwiftInterop, after WebCore's Swift module.
@@ -3426,6 +3457,7 @@ set(_webcore_swift_interop_sources_all_ports
     css/parser/CSSParserFastPaths.cpp
     ${_webcore_css_calc_swift_interop_sources}
     ${_webcore_css_selector_swift_interop_sources}
+    ${_webcore_css_values_swift_interop_sources}
     css/parser/CSSPropertyParserSwift.cpp
     css/parser/CSSParserSwiftState.cpp
     css/parser/CSSParserToken.cpp
@@ -4105,6 +4137,15 @@ if (APPLE)
         ${WEBCORE_DIR}/css/CSSStylePropertiesSwift.swift
         ${WEBCORE_DIR}/css/ShorthandSerializerSwift.swift
         ${WEBCORE_DIR}/css/StylePropertiesSwift.swift
+        ${WEBCORE_DIR}/css/CSSPrimitiveValueSwift.swift
+        ${WEBCORE_DIR}/css/CSSUnitsSwift.swift
+        ${WEBCORE_DIR}/css/CSSValueCoreSwift.swift
+        ${WEBCORE_DIR}/css/deprecated-cssom/DeprecatedCSSOMValuesSwift.swift
+        ${WEBCORE_DIR}/css/values/CSSValuesColorAndNumericSwift.swift
+        ${WEBCORE_DIR}/css/values/primitives/CSSPrimitiveNumericUnitsSwift.swift
+        ${WEBCORE_DIR}/platform/graphics/ColorMathAndGamutSwift.swift
+        ${WEBCORE_DIR}/platform/graphics/ColorSerializationSwift.swift
+        ${WEBCORE_DIR}/style/computed/StyleComputedValuesSwift.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcEvaluation.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcNode.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcParser.swift
@@ -4548,6 +4589,15 @@ else ()
         ${WEBCORE_DIR}/css/CSSStylePropertiesSwift.swift
         ${WEBCORE_DIR}/css/ShorthandSerializerSwift.swift
         ${WEBCORE_DIR}/css/StylePropertiesSwift.swift
+        ${WEBCORE_DIR}/css/CSSPrimitiveValueSwift.swift
+        ${WEBCORE_DIR}/css/CSSUnitsSwift.swift
+        ${WEBCORE_DIR}/css/CSSValueCoreSwift.swift
+        ${WEBCORE_DIR}/css/deprecated-cssom/DeprecatedCSSOMValuesSwift.swift
+        ${WEBCORE_DIR}/css/values/CSSValuesColorAndNumericSwift.swift
+        ${WEBCORE_DIR}/css/values/primitives/CSSPrimitiveNumericUnitsSwift.swift
+        ${WEBCORE_DIR}/platform/graphics/ColorMathAndGamutSwift.swift
+        ${WEBCORE_DIR}/platform/graphics/ColorSerializationSwift.swift
+        ${WEBCORE_DIR}/style/computed/StyleComputedValuesSwift.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcEvaluation.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcNode.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcParser.swift
@@ -4822,6 +4872,9 @@ else ()
     list(APPEND WebCore_SWIFT_INTEROP_SOURCES ${_webcore_css_selector_swift_interop_sources})
     list(APPEND _webcore_swift_core_submodules css/calc/CSSCalcSwiftTypes.h css/parser/CSSParserToken.h
         style/AnchorPositionEvaluator.h)
+
+    list(APPEND WebCore_SWIFT_INTEROP_SOURCES ${_webcore_css_values_swift_interop_sources})
+    list(APPEND _webcore_swift_core_submodules css/CSSValuesSwiftTypes.h css/CSSUnits.h css/CSSValue.h)
 
     list(APPEND _webcore_swift_core_submodules css/parser/CSSPropertyConsumerSwiftTypes.h)
     list(APPEND _webcore_swift_core_submodules css/parser/CSSParserIdioms.h)

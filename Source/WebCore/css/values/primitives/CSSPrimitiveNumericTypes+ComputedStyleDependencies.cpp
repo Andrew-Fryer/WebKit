@@ -26,83 +26,30 @@
 #include "CSSPrimitiveNumericTypes+ComputedStyleDependencies.h"
 
 #include "CSSPropertyNames.h"
+#include "CSSValuesSwiftTypes.h"
 #include "ComputedStyleDependencies.h"
+#include "WebCore-Swift.h"
 
 namespace WebCore::CSS {
 
 // MARK: - Computed Style Dependencies
 
+// FIXME: Move ComputedStyleDependenciesCollector<LengthUnit> to Swift once Swift supports C++ template specializations and WTF::Vector& mutations directly.
 void ComputedStyleDependenciesCollector<LengthUnit>::operator()(ComputedStyleDependencies& dependencies, LengthUnit lengthUnit)
 {
-    using enum LengthUnit;
-
-    switch (lengthUnit) {
-    case Rcap:
-    case Rch:
-    case Rex:
-    case Ric:
-    case Rem:
-        dependencies.rootProperties.appendIfNotContains(CSSPropertyID::FontSize);
-        break;
-    case Rlh:
-        dependencies.rootProperties.appendIfNotContains(CSSPropertyID::FontSize);
-        dependencies.rootProperties.appendIfNotContains(CSSPropertyID::LineHeight);
-        break;
-    case Em:
-    case QuirkyEm:
-    case Ex:
-    case Cap:
-    case Ch:
-    case Ic:
+    auto bits = WebCore::cssLengthUnitDependencyBits(toCSSUnitType(lengthUnit));
+    if (bits & (1 << 0))
         dependencies.properties.appendIfNotContains(CSSPropertyID::FontSize);
-        break;
-    case Lh:
-        dependencies.properties.appendIfNotContains(CSSPropertyID::FontSize);
+    if (bits & (1 << 1))
         dependencies.properties.appendIfNotContains(CSSPropertyID::LineHeight);
-        break;
-    case Cqw:
-    case Cqh:
-    case Cqi:
-    case Cqb:
-    case Cqmin:
-    case Cqmax:
+    if (bits & (1 << 2))
+        dependencies.rootProperties.appendIfNotContains(CSSPropertyID::FontSize);
+    if (bits & (1 << 3))
+        dependencies.rootProperties.appendIfNotContains(CSSPropertyID::LineHeight);
+    if (bits & (1 << 4))
         dependencies.containerDimensions = true;
-        break;
-    case Vw:
-    case Vh:
-    case Vmin:
-    case Vmax:
-    case Vb:
-    case Vi:
-    case Svw:
-    case Svh:
-    case Svmin:
-    case Svmax:
-    case Svb:
-    case Svi:
-    case Lvw:
-    case Lvh:
-    case Lvmin:
-    case Lvmax:
-    case Lvb:
-    case Lvi:
-    case Dvw:
-    case Dvh:
-    case Dvmin:
-    case Dvmax:
-    case Dvb:
-    case Dvi:
+    if (bits & (1 << 5))
         dependencies.viewportDimensions = true;
-        break;
-    case Px:
-    case Cm:
-    case Mm:
-    case In:
-    case Pt:
-    case Pc:
-    case Q:
-        break;
-    }
 }
 
 } // namespace WebCore::CSS

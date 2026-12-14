@@ -78,6 +78,7 @@
 #include "CSSParserSwiftState.h"
 
 #include "CSSOMSwiftInterop.h"
+#include "CSSValuesSwiftTypes.h"
 
 #include "ContentSecurityPolicySwift.h"
 

@@ -106,11 +106,13 @@
 #include "CSSUnicodeRangeValue.h"
 #include "CSSValueList.h"
 #include "CSSValuePair.h"
+#include "CSSValuesSwiftTypes.h"
 #include "CSSViewValue.h"
 #include "CSSWebkitBoxReflectValue.h"
 #include "ComputedStyleDependencies.h"
 #include "DeprecatedCSSOMCustomValue.h"
 #include "EventTarget.h"
+#include "WebCore-Swift.h"
 #include <wtf/Hasher.h>
 
 #if ENABLE(SPATIAL_PORTAL)
@@ -397,16 +399,7 @@ String CSSValue::cssText(const CSS::SerializationContext& context) const
 
 ASCIILiteral CSSValue::separatorCSSText(ValueSeparator separator)
 {
-    switch (separator) {
-        case ValueSeparator::Space:
-        return " "_s;
-        case ValueSeparator::Comma:
-        return ", "_s;
-        case ValueSeparator::Slash:
-        return " / "_s;
-    }
-    ASSERT_NOT_REACHED();
-    return " "_s;
+    return cssValuesLiteral(cssValueSeparatorLiteralID(separator));
 }
 
 void CSSValue::operator delete(CSSValue* value, std::destroying_delete_t)

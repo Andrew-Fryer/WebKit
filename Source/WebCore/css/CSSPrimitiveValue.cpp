@@ -34,6 +34,7 @@
 #include "CSSUnevaluatedCalc.h"
 #include "CSSValueKeywords.h"
 #include "CSSValuePool.h"
+#include "CSSValuesSwiftTypes.h"
 #include "ComputedStyleDependencies.h"
 #include "ContainerQueryEvaluator.h"
 #include "DeprecatedCSSOMPrimitiveValue.h"
@@ -44,6 +45,7 @@
 #include "StyleComputedStyle.h"
 #include "StyleLengthResolution.h"
 #include "StylePrimitiveNumericTypes+Rounding.h"
+#include "WebCore-Swift.h"
 #include <type_traits>
 #include <wtf/Hasher.h>
 #include <wtf/MainThread.h>
@@ -178,13 +180,10 @@ CSSPrimitiveValue::~CSSPrimitiveValue()
 
 NODELETE static CSSPrimitiveValue* valueFromPool(std::span<AlignedStorage<CSSPrimitiveValue>> pool, double value)
 {
-    // Casting to a signed integer first since casting a negative floating point value to an unsigned
-    // integer is undefined behavior.
-    unsigned poolIndex = static_cast<unsigned>(static_cast<int>(value));
-    double roundTripValue = poolIndex;
-    if (equalSpans(asByteSpan(value), asByteSpan(roundTripValue)) && poolIndex < pool.size())
-        return pool[poolIndex].get();
-    return nullptr;
+    int32_t poolIndex = cssPrimitiveValuePoolIndex(value, static_cast<uint32_t>(pool.size()));
+    if (poolIndex < 0)
+        return nullptr;
+    return pool[static_cast<size_t>(poolIndex)].get();
 }
 
 Ref<CSSPrimitiveValue> CSSPrimitiveValue::create(double value)
@@ -196,25 +195,23 @@ Ref<CSSPrimitiveValue> CSSPrimitiveValue::create(double value)
 
 Ref<CSSPrimitiveValue> CSSPrimitiveValue::create(double value, CSSUnitType type)
 {
-    switch (type) {
-    case CSSUnitType::Number:
+    switch (cssValuePoolKindForUnit(type)) {
+    case CSSValuesPoolKind::Number:
         if (RefPtr result = valueFromPool(staticCSSValuePool->m_numberValues, value))
             return result.releaseNonNull();
         break;
-    case CSSUnitType::Percentage:
+    case CSSValuesPoolKind::Percentage:
         if (RefPtr result = valueFromPool(staticCSSValuePool->m_percentageValues, value))
             return result.releaseNonNull();
         break;
-    case CSSUnitType::Px:
+    case CSSValuesPoolKind::Pixel:
         if (RefPtr result = valueFromPool(staticCSSValuePool->m_pixelValues, value))
             return result.releaseNonNull();
         break;
-    default:
-        // The unit becomes the tag of m_value: Calc would make `value`'s bits a CSSCalc::Value pointer, and the
-        // 7-bit m_primitiveUnitType keeps only the low bits of a unit past the last enumerator.
-        static_assert(std::to_underlying(CSSUnitType::QuirkyEm) < 128);
-        RELEASE_ASSERT(std::to_underlying(type) <= std::to_underlying(CSSUnitType::QuirkyEm) && type != CSSUnitType::Calc);
+    case CSSValuesPoolKind::None:
         break;
+    case CSSValuesPoolKind::Invalid:
+        RELEASE_ASSERT_NOT_REACHED();
     }
     return adoptRef(*new CSSPrimitiveValue(value, type));
 }
@@ -257,100 +254,23 @@ std::optional<bool> CSSPrimitiveValue::isNegative() const
     return m_value.number < 0;
 }
 
-NEVER_INLINE String CSSPrimitiveValue::formatNumberValue(ASCIILiteral suffix) const
-{
-    return CSS::formatCSSNumberValue(CSS::SerializableNumber { m_value.number, suffix });
-}
-
-NEVER_INLINE String CSSPrimitiveValue::formatIntegerValue(ASCIILiteral suffix) const
-{
-    if (!std::isfinite(m_value.number))
-        return CSS::formatNonfiniteCSSNumberValue(CSS::SerializableNumber { m_value.number, suffix });
-    return makeString(m_value.number, suffix);
-}
-
+// FIXME: Move calc and number formatting to Swift when m_value's anonymous union and SerializationContext are importable.
 ALWAYS_INLINE String CSSPrimitiveValue::serializeInternal(const CSS::SerializationContext& context) const
 {
     auto type = primitiveUnitType();
-    switch (type) {
-    case CSSUnitType::Cap:
-    case CSSUnitType::Ch:
-    case CSSUnitType::Cm:
-    case CSSUnitType::Cqb:
-    case CSSUnitType::Cqh:
-    case CSSUnitType::Cqi:
-    case CSSUnitType::Cqmax:
-    case CSSUnitType::Cqmin:
-    case CSSUnitType::Cqw:
-    case CSSUnitType::Deg:
-    case CSSUnitType::Dpcm:
-    case CSSUnitType::Dpi:
-    case CSSUnitType::Dppx:
-    case CSSUnitType::Dvb:
-    case CSSUnitType::Dvh:
-    case CSSUnitType::Dvi:
-    case CSSUnitType::Dvmax:
-    case CSSUnitType::Dvmin:
-    case CSSUnitType::Dvw:
-    case CSSUnitType::Em:
-    case CSSUnitType::Ex:
-    case CSSUnitType::Fr:
-    case CSSUnitType::Grad:
-    case CSSUnitType::Hz:
-    case CSSUnitType::Ic:
-    case CSSUnitType::In:
-    case CSSUnitType::Khz:
-    case CSSUnitType::Lh:
-    case CSSUnitType::Lvb:
-    case CSSUnitType::Lvh:
-    case CSSUnitType::Lvi:
-    case CSSUnitType::Lvmax:
-    case CSSUnitType::Lvmin:
-    case CSSUnitType::Lvw:
-    case CSSUnitType::Mm:
-    case CSSUnitType::Ms:
-    case CSSUnitType::Number:
-    case CSSUnitType::Pc:
-    case CSSUnitType::Percentage:
-    case CSSUnitType::Pt:
-    case CSSUnitType::Px:
-    case CSSUnitType::Q:
-    case CSSUnitType::Rad:
-    case CSSUnitType::Rcap:
-    case CSSUnitType::Rch:
-    case CSSUnitType::Rem:
-    case CSSUnitType::Rex:
-    case CSSUnitType::Ric:
-    case CSSUnitType::Rlh:
-    case CSSUnitType::S:
-    case CSSUnitType::Svb:
-    case CSSUnitType::Svh:
-    case CSSUnitType::Svi:
-    case CSSUnitType::Svmax:
-    case CSSUnitType::Svmin:
-    case CSSUnitType::Svw:
-    case CSSUnitType::Turn:
-    case CSSUnitType::Vb:
-    case CSSUnitType::Vh:
-    case CSSUnitType::Vi:
-    case CSSUnitType::Vmax:
-    case CSSUnitType::Vmin:
-    case CSSUnitType::Vw:
-    case CSSUnitType::X:
-        return formatNumberValue(unitTypeString(type));
-    case CSSUnitType::Calc:
+    if (type == CSSUnitType::Calc)
         return CSS::UnevaluatedCalcBase { protect(const_cast<CSSCalc::Value&>(*cssCalcValue())) }.serializationForCSS(context);
-    case CSSUnitType::Integer:
-        return formatIntegerValue(""_s);
-    case CSSUnitType::QuirkyEm:
-        return formatNumberValue("em"_s);
-    case CSSUnitType::CalcPercentageWithAngle:
-    case CSSUnitType::CalcPercentageWithLength:
-    case CSSUnitType::Unknown:
-        break;
+    auto literalID = cssPrimitiveValueSerializeUnitLiteralID(type);
+    if (literalID == 254) {
+        if (!std::isfinite(m_value.number))
+            return CSS::formatNonfiniteCSSNumberValue(CSS::SerializableNumber { m_value.number, ""_s });
+        return makeString(m_value.number, ""_s);
     }
-    ASSERT_NOT_REACHED();
-    return String();
+    if (literalID == 255) {
+        ASSERT_NOT_REACHED();
+        return String();
+    }
+    return CSS::formatCSSNumberValue(CSS::SerializableNumber { m_value.number, cssValuesLiteral(literalID) });
 }
 
 String CSSPrimitiveValue::customCSSText(const CSS::SerializationContext& context) const
@@ -381,173 +301,29 @@ String CSSPrimitiveValue::customCSSText(const CSS::SerializationContext& context
 
 bool CSSPrimitiveValue::equals(const CSSPrimitiveValue& other) const
 {
-    if (primitiveUnitType() != other.primitiveUnitType())
+    auto type = primitiveUnitType();
+    if (type != other.primitiveUnitType())
         return false;
-
-    switch (primitiveUnitType()) {
-    case CSSUnitType::Unknown:
-        return false;
-    case CSSUnitType::Number:
-    case CSSUnitType::Integer:
-    case CSSUnitType::Percentage:
-    case CSSUnitType::Em:
-    case CSSUnitType::QuirkyEm:
-    case CSSUnitType::Ex:
-    case CSSUnitType::Cap:
-    case CSSUnitType::Ch:
-    case CSSUnitType::Ic:
-    case CSSUnitType::Rcap:
-    case CSSUnitType::Rch:
-    case CSSUnitType::Rem:
-    case CSSUnitType::Rex:
-    case CSSUnitType::Ric:
-    case CSSUnitType::Px:
-    case CSSUnitType::Cm:
-    case CSSUnitType::Dppx:
-    case CSSUnitType::X:
-    case CSSUnitType::Dpi:
-    case CSSUnitType::Dpcm:
-    case CSSUnitType::Mm:
-    case CSSUnitType::In:
-    case CSSUnitType::Pt:
-    case CSSUnitType::Pc:
-    case CSSUnitType::Deg:
-    case CSSUnitType::Rad:
-    case CSSUnitType::Grad:
-    case CSSUnitType::Ms:
-    case CSSUnitType::S:
-    case CSSUnitType::Hz:
-    case CSSUnitType::Khz:
-    case CSSUnitType::Turn:
-    case CSSUnitType::Vw:
-    case CSSUnitType::Vh:
-    case CSSUnitType::Vmin:
-    case CSSUnitType::Vmax:
-    case CSSUnitType::Vb:
-    case CSSUnitType::Vi:
-    case CSSUnitType::Svw:
-    case CSSUnitType::Svh:
-    case CSSUnitType::Svmin:
-    case CSSUnitType::Svmax:
-    case CSSUnitType::Svb:
-    case CSSUnitType::Svi:
-    case CSSUnitType::Lvw:
-    case CSSUnitType::Lvh:
-    case CSSUnitType::Lvmin:
-    case CSSUnitType::Lvmax:
-    case CSSUnitType::Lvb:
-    case CSSUnitType::Lvi:
-    case CSSUnitType::Dvw:
-    case CSSUnitType::Dvh:
-    case CSSUnitType::Dvmin:
-    case CSSUnitType::Dvmax:
-    case CSSUnitType::Dvb:
-    case CSSUnitType::Dvi:
-    case CSSUnitType::Fr:
-    case CSSUnitType::Q:
-    case CSSUnitType::Lh:
-    case CSSUnitType::Rlh:
-    case CSSUnitType::Cqw:
-    case CSSUnitType::Cqh:
-    case CSSUnitType::Cqi:
-    case CSSUnitType::Cqb:
-    case CSSUnitType::Cqmin:
-    case CSSUnitType::Cqmax:
-        return m_value.number == other.m_value.number;
-    case CSSUnitType::Calc:
+    if (type == CSSUnitType::Calc)
         return CSS::UnevaluatedCalcBase { protect(const_cast<CSSCalc::Value&>(*cssCalcValue())) } == CSS::UnevaluatedCalcBase { protect(const_cast<CSSCalc::Value&>(*other.cssCalcValue())) };
-    case CSSUnitType::CalcPercentageWithAngle:
-    case CSSUnitType::CalcPercentageWithLength:
-        // FIXME: seems like these should be handled.
-        ASSERT_NOT_REACHED();
-        break;
-    }
-    return false;
+    return cssPrimitiveValueRawEquals(type, m_value.number, other.m_value.number);
 }
 
 bool CSSPrimitiveValue::addDerivedHash(Hasher& hasher) const
 {
-    add(hasher, primitiveUnitType());
-
-    switch (primitiveUnitType()) {
-    case CSSUnitType::Unknown:
-        break;
-    case CSSUnitType::Number:
-    case CSSUnitType::Integer:
-    case CSSUnitType::Percentage:
-    case CSSUnitType::Em:
-    case CSSUnitType::QuirkyEm:
-    case CSSUnitType::Ex:
-    case CSSUnitType::Cap:
-    case CSSUnitType::Ch:
-    case CSSUnitType::Ic:
-    case CSSUnitType::Rcap:
-    case CSSUnitType::Rch:
-    case CSSUnitType::Rem:
-    case CSSUnitType::Rex:
-    case CSSUnitType::Ric:
-    case CSSUnitType::Px:
-    case CSSUnitType::Cm:
-    case CSSUnitType::Dppx:
-    case CSSUnitType::X:
-    case CSSUnitType::Dpi:
-    case CSSUnitType::Dpcm:
-    case CSSUnitType::Mm:
-    case CSSUnitType::In:
-    case CSSUnitType::Pt:
-    case CSSUnitType::Pc:
-    case CSSUnitType::Deg:
-    case CSSUnitType::Rad:
-    case CSSUnitType::Grad:
-    case CSSUnitType::Ms:
-    case CSSUnitType::S:
-    case CSSUnitType::Hz:
-    case CSSUnitType::Khz:
-    case CSSUnitType::Turn:
-    case CSSUnitType::Vw:
-    case CSSUnitType::Vh:
-    case CSSUnitType::Vmin:
-    case CSSUnitType::Vmax:
-    case CSSUnitType::Vb:
-    case CSSUnitType::Vi:
-    case CSSUnitType::Svw:
-    case CSSUnitType::Svh:
-    case CSSUnitType::Svmin:
-    case CSSUnitType::Svmax:
-    case CSSUnitType::Svb:
-    case CSSUnitType::Svi:
-    case CSSUnitType::Lvw:
-    case CSSUnitType::Lvh:
-    case CSSUnitType::Lvmin:
-    case CSSUnitType::Lvmax:
-    case CSSUnitType::Lvb:
-    case CSSUnitType::Lvi:
-    case CSSUnitType::Dvw:
-    case CSSUnitType::Dvh:
-    case CSSUnitType::Dvmin:
-    case CSSUnitType::Dvmax:
-    case CSSUnitType::Dvb:
-    case CSSUnitType::Dvi:
-    case CSSUnitType::Fr:
-    case CSSUnitType::Q:
-    case CSSUnitType::Lh:
-    case CSSUnitType::Rlh:
-    case CSSUnitType::Cqw:
-    case CSSUnitType::Cqh:
-    case CSSUnitType::Cqi:
-    case CSSUnitType::Cqb:
-    case CSSUnitType::Cqmin:
-    case CSSUnitType::Cqmax:
-        add(hasher, m_value.number);
-        break;
-    case CSSUnitType::Calc:
+    auto type = primitiveUnitType();
+    add(hasher, type);
+    if (type == CSSUnitType::Calc) {
         add(hasher, m_value.calc);
-        break;
-    case CSSUnitType::CalcPercentageWithAngle:
-    case CSSUnitType::CalcPercentageWithLength:
+        return true;
+    }
+    if (type == CSSUnitType::Unknown)
+        return true;
+    if (!cssPrimitiveValueHasNumericHash(type)) {
         ASSERT_NOT_REACHED();
         return false;
     }
+    add(hasher, m_value.number);
     return true;
 }
 

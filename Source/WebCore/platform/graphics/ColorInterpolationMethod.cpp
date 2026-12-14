@@ -26,6 +26,8 @@
 #include "config.h"
 #include "ColorInterpolationMethod.h"
 
+#include "CSSValuesSwiftTypes.h"
+#include <utility>
 #include <wtf/text/StringBuilder.h>
 #include <wtf/text/TextStream.h>
 
@@ -36,21 +38,10 @@ void serializationForCSS(StringBuilder& builder, ColorInterpolationColorSpace in
     builder.append(serializationForCSS(interpolationColorSpace));
 }
 
+// FIXME: Move HueInterpolationMethod serialization to Swift once Swift imports WTF::StringBuilder& directly.
 void serializationForCSS(StringBuilder& builder, HueInterpolationMethod hueInterpolationMethod)
 {
-    switch (hueInterpolationMethod) {
-    case HueInterpolationMethod::Shorter:
-        break;
-    case HueInterpolationMethod::Longer:
-        builder.append(" longer hue"_s);
-        break;
-    case HueInterpolationMethod::Increasing:
-        builder.append(" increasing hue"_s);
-        break;
-    case HueInterpolationMethod::Decreasing:
-        builder.append(" decreasing hue"_s);
-        break;
-    }
+    cssValuesRunColorSerialize(builder, CSSValuesColorSerializeMode::HueInterpolationCSS, false, ColorSpaceName::SRGB, false, { }, std::to_underlying(hueInterpolationMethod));
 }
 
 void serializationForCSS(StringBuilder& builder, const ColorInterpolationMethod& method)
@@ -71,75 +62,15 @@ String serializationForCSS(const ColorInterpolationMethod& method)
     return builder.toString();
 }
 
+// FIXME: Move operator<< overloads to Swift once Swift imports WTF::TextStream& directly.
 TextStream& operator<<(TextStream& ts, ColorInterpolationColorSpace interpolationColorSpace)
 {
-    switch (interpolationColorSpace) {
-    case ColorInterpolationColorSpace::HSL:
-        ts << "HSL"_s;
-        break;
-    case ColorInterpolationColorSpace::HWB:
-        ts << "HWB"_s;
-        break;
-    case ColorInterpolationColorSpace::LCH:
-        ts << "LCH"_s;
-        break;
-    case ColorInterpolationColorSpace::Lab:
-        ts << "Lab"_s;
-        break;
-    case ColorInterpolationColorSpace::OKLCH:
-        ts << "OKLCH"_s;
-        break;
-    case ColorInterpolationColorSpace::OKLab:
-        ts << "OKLab"_s;
-        break;
-    case ColorInterpolationColorSpace::SRGB:
-        ts << "sRGB"_s;
-        break;
-    case ColorInterpolationColorSpace::SRGBLinear:
-        ts << "sRGB linear"_s;
-        break;
-    case ColorInterpolationColorSpace::DisplayP3:
-        ts << "Display P3"_s;
-        break;
-    case ColorInterpolationColorSpace::DisplayP3Linear:
-        ts << "Display P3 Linear"_s;
-        break;
-    case ColorInterpolationColorSpace::A98RGB:
-        ts << "A98 RGB"_s;
-        break;
-    case ColorInterpolationColorSpace::ProPhotoRGB:
-        ts << "ProPhoto RGB"_s;
-        break;
-    case ColorInterpolationColorSpace::Rec2020:
-        ts << "Rec2020"_s;
-        break;
-    case ColorInterpolationColorSpace::XYZD50:
-        ts << "XYZ D50"_s;
-        break;
-    case ColorInterpolationColorSpace::XYZD65:
-        ts << "XYZ D65"_s;
-        break;
-    }
-    return ts;
+    return cssValuesStreamColorLabel(ts, CSSValuesColorSerializeMode::InterpolationSpaceTextStream, std::to_underlying(interpolationColorSpace));
 }
 
 TextStream& operator<<(TextStream& ts, HueInterpolationMethod hueInterpolationMethod)
 {
-    switch (hueInterpolationMethod) {
-    case HueInterpolationMethod::Shorter:
-        ts << "shorter"_s;
-        break;
-    case HueInterpolationMethod::Longer:
-        ts << "longer"_s;
-        break;
-    case HueInterpolationMethod::Increasing:
-        ts << "increasing"_s;
-        break;
-    case HueInterpolationMethod::Decreasing:
-        ts << "decreasing"_s;
-        break;
-    }
-    return ts;
+    return cssValuesStreamColorLabel(ts, CSSValuesColorSerializeMode::HueInterpolationTextStream, std::to_underlying(hueInterpolationMethod));
 }
 
 TextStream& operator<<(TextStream& ts, const ColorInterpolationMethod& method)

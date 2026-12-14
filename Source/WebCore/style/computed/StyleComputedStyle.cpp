@@ -38,6 +38,7 @@
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 #include "StylePrimitiveNumericTypes+EvaluationMinimum.h"
 #include "StyleScaleTransformFunction.h"
+#include "WebCore-Swift.h"
 #include <wtf/MathExtras.h>
 #include <wtf/StdLibExtras.h>
 #include <wtf/TZoneMalloc.h>
@@ -477,24 +478,17 @@ WebCore::Color ComputedStyle::usedStrokeColorApplyingColorFilter() const
     return hasExplicitlySetStrokeColor() ? visitedDependentStrokeColorApplyingColorFilter() : visitedDependentTextStrokeColorApplyingColorFilter();
 }
 
+static_assert(Style::Contain { Style::ContainValue::Size }.toRaw() == (1u << 0) && Style::Contain { Style::ContainValue::InlineSize }.toRaw() == (1u << 1) && Style::Contain { Style::ContainValue::Style }.toRaw() == (1u << 3) && !static_cast<uint8_t>(OutlineStyle::Auto) && static_cast<uint8_t>(OutlineStyle::None) == 1 && !static_cast<uint8_t>(UserSelect::None));
+
+// FIXME: Move usedContain/usedUserSelect/effective* helpers to Swift once Swift imports ComputedStyle DataRef accessors directly.
 Style::Contain ComputedStyle::usedContain() const
 {
-    auto result = contain();
-
-    if (containerType().hasSize())
-        result.add({ Style::ContainValue::Style, Style::ContainValue::Size });
-    else if (containerType().hasInlineSize())
-        result.add({ Style::ContainValue::Style, Style::ContainValue::InlineSize });
-
-    return result;
+    return Style::Contain::fromRaw(WebCore::styleUsedContain(contain().toRaw(), containerType().hasSize(), containerType().hasInlineSize()));
 }
 
 UserSelect ComputedStyle::usedUserSelect() const
 {
-    if (effectiveInert())
-        return UserSelect::None;
-
-    return static_cast<UserSelect>(m_inheritedRareData->usedUserSelect);
+    return static_cast<UserSelect>(WebCore::styleUsedUserSelect(effectiveInert(), m_inheritedRareData->usedUserSelect));
 }
 
 WebCore::Color ComputedStyle::usedScrollbarThumbColor() const
@@ -550,9 +544,7 @@ WebCore::Color ComputedStyle::usedAccentColor(OptionSet<StyleColorOptions> style
 
 Style::LineWidth effectiveColumnRuleWidth(const ComputedStyle& style)
 {
-    if (!isVisibleBorderStyle(style.columnRuleStyle()))
-        return 0_css_px;
-    return style.columnRuleWidth();
+    return Style::LineWidth { WebCore::styleEffectiveColumnRuleWidth(isVisibleBorderStyle(style.columnRuleStyle()), style.columnRuleWidth().unresolvedValue()) };
 }
 
 Style::UsedOutlineOffset effectiveOutlineOffset(const ComputedStyle& style)
@@ -566,11 +558,8 @@ Style::UsedOutlineOffset effectiveOutlineOffset(const ComputedStyle& style)
 Style::LineWidth effectiveOutlineWidth(const ComputedStyle& style)
 {
     auto& outline = style.outline();
-    if (static_cast<OutlineStyle>(outline.outlineStyle) == OutlineStyle::None)
-        return 0_css_px;
-    if (static_cast<OutlineStyle>(outline.outlineStyle) == OutlineStyle::Auto)
-        return Style::LineWidth { RenderTheme::singleton().platformFocusRingWidth() };
-    return outline.outlineWidth;
+    auto outlineStyleRaw = static_cast<uint8_t>(static_cast<OutlineStyle>(outline.outlineStyle));
+    return Style::LineWidth { WebCore::styleEffectiveOutlineWidth(outlineStyleRaw, outline.outlineWidth.unresolvedValue(), outlineStyleRaw == static_cast<uint8_t>(OutlineStyle::Auto) ? RenderTheme::singleton().platformFocusRingWidth() : 0.0f) };
 }
 
 float effectiveOutlineSize(const ComputedStyle& style, Style::ZoomFactor zoom, float deviceScaleFactor)

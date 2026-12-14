@@ -29,71 +29,22 @@
 #include "CSSColorType.h"
 #include "CSSPlatformColorResolutionState.h"
 #include "CSSValueKeywords.h"
+#include "CSSValuesSwiftTypes.h"
 #include "HashTools.h"
 #include "PlatformRenderTheme.h"
 #include "RenderTheme.h"
 #include "StyleColorOptions.h"
+#include "WebCore-Swift.h"
 #include <wtf/OptionSet.h>
-
-#if PLATFORM(COCOA)
-#include <wtf/cocoa/RuntimeApplicationChecksCocoa.h>
-#endif
 
 namespace WebCore::CSS {
 
-NODELETE static bool isVGAPaletteColor(CSSValueID id)
-{
-    // https://drafts.csswg.org/css-color-4/#named-colors
-    // "16 of CSS’s named colors come from the VGA palette originally, and were then adopted into HTML"
-    return id >= CSSValueID::Aqua && id <= CSSValueID::Grey;
-}
-
-NODELETE static bool isNonVGANamedColor(CSSValueID id)
-{
-    // https://drafts.csswg.org/css-color-4/#named-colors
-    return id >= CSSValueID::Aliceblue && id <= CSSValueID::Yellowgreen;
-}
-
-bool isAbsoluteColorKeyword(CSSValueID id)
-{
-    // https://drafts.csswg.org/css-color-4/#typedef-absolute-color
-    return isVGAPaletteColor(id) || isNonVGANamedColor(id) || id == CSSValueID::Alpha || id == CSSValueID::Transparent;
-}
-
-bool isCurrentColorKeyword(CSSValueID id)
-{
-    return id == CSSValueID::Currentcolor;
-}
-
-bool isSystemColorKeyword(CSSValueID id)
-{
-    // https://drafts.csswg.org/css-color-4/#css-system-colors
-    return (id >= CSSValueID::Canvas && id <= CSSValueID::InternalDocumentTextColor) || isDeprecatedSystemColorKeyword(id);
-}
-
-SUPPRESS_NODELETE bool isDeprecatedSystemColorKeyword(CSSValueID id)
-{
-    if (id == CSSValueID::Text)
-#if PLATFORM(COCOA)
-        return !linkedOnOrAfterSDKWithBehavior(SDKAlignedBehavior::NoTextValueForCSSColor);
-#else
-        return false;
-#endif
-
-    // https://drafts.csswg.org/css-color-4/#deprecated-system-colors
-    return (id >= CSSValueID::Activeborder && id <= CSSValueID::Windowtext) || id == CSSValueID::Menu;
-}
+static_assert(static_cast<uint8_t>(ColorType::Absolute) == (1u << 0) && static_cast<uint8_t>(ColorType::Current) == (1u << 1) && static_cast<uint8_t>(ColorType::System) == (1u << 2));
 
 bool isColorKeyword(CSSValueID id, OptionSet<ColorType> allowedColorTypes)
 {
-    return (allowedColorTypes.contains(ColorType::Absolute) && isAbsoluteColorKeyword(id))
-        || (allowedColorTypes.contains(ColorType::Current) && isCurrentColorKeyword(id))
-        || (allowedColorTypes.contains(ColorType::System) && isSystemColorKeyword(id));
-}
-
-bool isColorKeyword(CSSValueID id)
-{
-    return isAbsoluteColorKeyword(id) || isCurrentColorKeyword(id) || isSystemColorKeyword(id);
+    // FIXME: Move overload to @cxx @implementation once Swift imports WTF::OptionSet directly.
+    return WebCore::cssKeywordColorMatchesAllowedTypes(id, allowedColorTypes.toRaw());
 }
 
 WebCore::Color colorFromAbsoluteKeyword(CSSValueID keyword)

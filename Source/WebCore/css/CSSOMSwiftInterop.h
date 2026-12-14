@@ -44,7 +44,6 @@
 #include <WebCore/StylePropertiesInlines.h>
 #include <WebCore/StylePropertyShorthand.h>
 #include <WebCore/StyleRule.h>
-#include <WebCore/StyleRuleImport.h>
 #include <WebCore/StyleSheetContents.h>
 #include <WebCore/WritingMode.h>
 #include <array>

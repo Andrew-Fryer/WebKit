@@ -38,6 +38,7 @@
 #include "StyleTextDecorationLine.h"
 #include "StyleTextTransform.h"
 #include "StyleZoom.h"
+#include "WebCore-Swift.h"
 #include <algorithm>
 #include <wtf/MathExtras.h>
 #include <wtf/StdLibExtras.h>
@@ -243,22 +244,13 @@ const FontMetrics& ComputedStyleBase::metricsOfPrimaryFont() const
     return m_inheritedData->fontData->fontCascade.metricsOfPrimaryFont();
 }
 
+static_assert(!static_cast<uint8_t>(TextOrientation::Mixed) && static_cast<uint8_t>(TextOrientation::Upright) == 1 && static_cast<uint8_t>(TextOrientation::Sideways) == 2 && !static_cast<uint8_t>(FontOrientation::Horizontal) && static_cast<uint8_t>(FontOrientation::Vertical) == 1 && !static_cast<uint8_t>(NonCJKGlyphOrientation::Mixed) && static_cast<uint8_t>(NonCJKGlyphOrientation::Upright) == 1);
+
+// FIXME: Move fontAndGlyphOrientation and setZoomFromAnimation to Swift once Swift imports ComputedStyleBase DataRef storage directly.
 std::pair<FontOrientation, NonCJKGlyphOrientation> ComputedStyleBase::fontAndGlyphOrientation() const
 {
-    if (!writingMode().isVerticalTypographic())
-        return { FontOrientation::Horizontal, NonCJKGlyphOrientation::Mixed };
-
-    switch (writingMode().computedTextOrientation()) {
-    case TextOrientation::Mixed:
-        return { FontOrientation::Vertical, NonCJKGlyphOrientation::Mixed };
-    case TextOrientation::Upright:
-        return { FontOrientation::Vertical, NonCJKGlyphOrientation::Upright };
-    case TextOrientation::Sideways:
-        return { FontOrientation::Horizontal, NonCJKGlyphOrientation::Mixed };
-    default:
-        ASSERT_NOT_REACHED();
-        return { FontOrientation::Horizontal, NonCJKGlyphOrientation::Mixed };
-    }
+    uint8_t packed = WebCore::styleFontAndGlyphOrientation(writingMode().isVerticalTypographic(), static_cast<uint8_t>(writingMode().computedTextOrientation()));
+    return { static_cast<FontOrientation>(packed & 1u), static_cast<NonCJKGlyphOrientation>((packed >> 1) & 1u) };
 }
 
 float ComputedStyleBase::usedFontSize() const
@@ -307,13 +299,10 @@ void ComputedStyleBase::setWordSpacingFromAnimation(WordSpacing&& value)
 void ComputedStyleBase::setZoomFromAnimation(Zoom value)
 {
     // Match StyleBuilderCustom::applyValueZoom: treat zoom: 0 as 1.
-    if (evaluate<float>(value) < Zoom::minEffective)
-        value = Zoom { 1.0f };
-
+    float effectiveSpecified = WebCore::styleEffectiveSpecifiedZoom(evaluate<float>(value), Zoom::minEffective);
+    value = Zoom { effectiveSpecified };
     // Replay StyleBuilderCustom::resetUsedZoom: recover parent.usedZoom from (zoom, usedZoom) so setUsedZoom below ends at parent.usedZoom * specifiedZoom.
-    auto currentSpecified = evaluate<float>(m_nonInheritedData->rareData->zoom);
-    auto parentUsedZoom = currentSpecified < Zoom::minEffective ? 1.0f : usedZoom() / currentSpecified;
-    setUsedZoom(clampTo<float>(parentUsedZoom * evaluate<float>(value), Zoom::minEffective, Zoom::maxEffective));
+    setUsedZoom(WebCore::styleUsedZoomFromAnimation(effectiveSpecified, evaluate<float>(m_nonInheritedData->rareData->zoom), usedZoom(), Zoom::minEffective, Zoom::maxEffective));
 
     if (value != m_nonInheritedData->rareData->zoom)
         m_nonInheritedData.access().rareData.access().zoom = value;

@@ -38,10 +38,12 @@
 #include "CSSPrimitiveData.h"
 #include "CSSPropertyParserOptions.h"
 #include "CSSSerializationContext.h"
+#include "CSSValuesSwiftTypes.h"
 #include "StyleBuilderState.h"
 #include "StyleCalculationTree+Conversion.h"
 #include "StyleCalculationValue.h"
 #include "StyleUnevaluatedCalculation.h"
+#include "WebCore-Swift.h"
 #include <wtf/MathExtras.h>
 #include <wtf/text/StringBuilder.h>
 #include <wtf/text/TextStream.h>
@@ -75,25 +77,10 @@ static Style::UnevaluatedCalculationBase createCalculationValue(const CSSCalc::V
     return Style::UnevaluatedCalculationBase { Style::Calculation::Value::create(Style::Calculation::toStyle(value.tree(), toStyleOptions)) };
 }
 
+// FIXME: Remove range-unpacking forwarder once Swift imports CSS::Range directly.
 static inline double clampToPermittedRange(Category category, Range range, double value)
 {
-    // If a top-level calculation would produce a value whose numeric part is NaN,
-    // it instead act as though the numeric part is 0.
-    value = std::isnan(value) ? 0 : value;
-
-    // Signed zeros do not escape a top-level calculation; they are censored into the
-    // "unsigned" (positive) zero. https://drafts.csswg.org/css-values-4/#calc-ieee
-    value = value ? value : 0.0;
-
-    // If an <angle> must be converted due to exceeding the implementation-defined range of supported values,
-    // it must be clamped to the nearest supported multiple of 360deg.
-    if (category == Category::Angle && std::isinf(value))
-        return 0;
-
-    if (category == Category::Integer)
-        value = std::floor(value + 0.5);
-
-    return CSS::clampToRange<double>(value, range);
+    return WebCore::cssUnevaluatedCalcClampToPermittedRange(category, range.min, range.max, value);
 }
 
 static double evaluate(const CSSCalc::Value& value, std::optional<CSSToLengthConversionData>&& conversionData, const CSSCalcSymbolTable& symbolTable)
@@ -194,45 +181,10 @@ Category UnevaluatedCalcBase::runtimeCategory() const
     return calcValue().category();
 }
 
+// FIXME: Move UnevaluatedCalcBase::primitiveType to @cxx @implementation once Swift imports CSSCalc::Tree directly.
 CSSUnitType UnevaluatedCalcBase::primitiveType() const
 {
-    // This returns the CSSUnitType associated with the value returned by evaluate(), or, if CSSUnitType::CalcPercentageWithLength, that a call to createCalculationValue() is needed.
-
-    switch (runtimeCategory()) {
-    case Category::Integer:
-        return CSSUnitType::Integer;
-    case Category::Number:
-        return CSSUnitType::Number;
-    case Category::Percentage:
-        return CSSUnitType::Percentage;
-    case Category::Length:
-        return CSSUnitType::Px;
-    case Category::Angle:
-        return CSSUnitType::Deg;
-    case Category::Time:
-        return CSSUnitType::S;
-    case Category::Frequency:
-        return CSSUnitType::Hz;
-    case Category::Resolution:
-        return CSSUnitType::Dppx;
-    case Category::Flex:
-        return CSSUnitType::Fr;
-    case Category::LengthPercentage:
-        if (!calcValue().tree().type.percentHint)
-            return CSSUnitType::Px;
-        if (calcValue().tree().rootIsPercentage())
-            return CSSUnitType::Percentage;
-        return CSSUnitType::CalcPercentageWithLength;
-    case Category::AnglePercentage:
-        if (!calcValue().tree().type.percentHint)
-            return CSSUnitType::Deg;
-        if (calcValue().tree().rootIsPercentage())
-            return CSSUnitType::Percentage;
-        return CSSUnitType::CalcPercentageWithAngle;
-    }
-
-    ASSERT_NOT_REACHED();
-    return CSSUnitType::Number;
+    return WebCore::cssUnevaluatedCalcPrimitiveType(runtimeCategory(), static_cast<bool>(calcValue().tree().type.percentHint), calcValue().tree().rootIsPercentage());
 }
 
 bool UnevaluatedCalcBase::rootNodeIsPercentage() const

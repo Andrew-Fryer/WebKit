@@ -46,16 +46,17 @@
 #include "StylePrimitiveNumericTypes+Conversions.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 
+#include "WebCore-Swift.h"
+
 namespace WebCore::Style {
 
 // MARK: - Font Metric Zoom
 
 // Raw font metrics include the usedZoomFactor and must be normalized.
+// FIXME: Move length resolution helpers to Swift once Swift imports FontDescription and RenderView directly.
 NODELETE static double unzoomFontMetric(double metric, const FontDescription& fontDescription)
 {
-    if (auto usedZoomFactor = fontDescription.usedZoomFactor(); usedZoomFactor > 0)
-        return metric / usedZoomFactor;
-    return metric;
+    return WebCore::styleUnzoomFontMetric(metric, fontDescription.usedZoomFactor());
 }
 
 // MARK: - "font dependent" and "root font dependent" resolution functions
@@ -189,22 +190,7 @@ NODELETE static double resolveViewportLogicalAxis(const FloatSize& size, const R
     return resolveViewportLogicalAxis<axis>(size, *rootStyle);
 }
 
-template<ViewportDimension axis>
-NODELETE static double resolveViewportAxis(const FloatSize& size, const RenderView& renderView, const auto& adaptor)
-{
-    if constexpr (axis == ViewportDimension::Height)
-        return size.height();
-    else if constexpr (axis == ViewportDimension::Width)
-        return size.width();
-    else if constexpr (axis == ViewportDimension::Max)
-        return size.maxDimension();
-    else if constexpr (axis == ViewportDimension::Min)
-        return size.minDimension();
-    else if constexpr (axis == ViewportDimension::Inline)
-        return resolveViewportLogicalAxis<LogicalBoxAxis::Inline>(size, renderView, adaptor);
-    else if constexpr (axis == ViewportDimension::Block)
-        return resolveViewportLogicalAxis<LogicalBoxAxis::Block>(size, renderView, adaptor);
-}
+static_assert(!static_cast<uint8_t>(ViewportDimension::Height) && static_cast<uint8_t>(ViewportDimension::Width) == 1 && static_cast<uint8_t>(ViewportDimension::Max) == 2 && static_cast<uint8_t>(ViewportDimension::Min) == 3 && static_cast<uint8_t>(ViewportDimension::Inline) == 4 && static_cast<uint8_t>(ViewportDimension::Block) == 5);
 
 template<ViewportType type>
 static FloatSize resolveViewportType(const RenderView& renderView)
@@ -226,14 +212,16 @@ static double resolveViewportUnit(const auto& adaptor)
     adaptor.setUsesViewportUnits();
 
     CheckedPtr renderView = adaptor.renderViewForViewportUnits();
-    if (!renderView) {
-        if constexpr (axis == ViewportDimension::Max || axis == ViewportDimension::Min)
-            return 1;
-        else
-            return 0;
-    }
+    if (!renderView)
+        return WebCore::styleResolveViewportUnitScale(static_cast<uint8_t>(axis), 0.0, 0.0, false, 0.0, 1.0);
 
-    return resolveViewportAxis<axis>(resolveViewportType<type>(*renderView), *renderView, adaptor) / 100.0 / renderView->frame().effectiveZoomFactor();
+    auto size = resolveViewportType<type>(*renderView);
+    double logicalSize = 0.0;
+    if constexpr (axis == ViewportDimension::Inline)
+        logicalSize = resolveViewportLogicalAxis<LogicalBoxAxis::Inline>(size, *renderView, adaptor);
+    else if constexpr (axis == ViewportDimension::Block)
+        logicalSize = resolveViewportLogicalAxis<LogicalBoxAxis::Block>(size, *renderView, adaptor);
+    return WebCore::styleResolveViewportUnitScale(static_cast<uint8_t>(axis), size.width(), size.height(), true, logicalSize, renderView->frame().effectiveZoomFactor());
 }
 
 // MARK: - "container-percentage" resolution functions
@@ -258,13 +246,9 @@ static std::optional<double> resolveContainerUnit(CQ::Axis physicalAxis, const a
         if (containerRenderer && containerRenderer->hasEligibleContainmentForSizeQuery()) {
             auto size = ContainerQueryEvaluator::queryContainerSize(*containerRenderer);
             auto widthOrHeight = physicalAxis == CQ::Axis::Width ? size.width() : size.height();
-            auto adjustedWidthOrHeight = widthOrHeight.toDouble();
-
             // FIXME: Document why `font-size` is excluded or remove this special case.
-            if (adaptor.property() != CSSPropertyID::FontSize)
-                adjustedWidthOrHeight = adjustedWidthOrHeight / adaptor.renderViewForViewportUnits()->frame().effectiveZoomFactor();
-
-            return adjustedWidthOrHeight / 100;
+            double effectiveZoom = adaptor.property() != CSSPropertyID::FontSize ? adaptor.renderViewForViewportUnits()->frame().effectiveZoomFactor() : 1.0;
+            return WebCore::styleResolveContainerUnitScale(widthOrHeight.toDouble(), adaptor.property() == CSSPropertyID::FontSize, effectiveZoom);
         }
         // For pseudo-elements the element itself can be the container. Avoid looping forever.
         mode = ContainerQueryEvaluator::SelectionMode::Element;

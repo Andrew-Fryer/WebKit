@@ -594,11 +594,38 @@
 		ADC311B810364301AB7D7F7E /* CSSStylePropertiesSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = 872E3F1E99D74C8CA85C81A4 /* CSSStylePropertiesSwift.swift */; };
 		9295DBBB4E4144E89563BB3B /* CSSOMRulesSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0542EE125C44C69A4D6EC72 /* CSSOMRulesSwift.swift */; };
 		27DDBF9725C54A5287E33795 /* CSSMarkup.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 946D37471D6D060C0077084F /* CSSMarkup.cpp */; };
+		B246783781C6B3D76FB25154 /* CSSStyleProperties.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BC2387E82D88D3BA00698102 /* CSSStyleProperties.cpp */; };
+		FD04AA8C7D873B7276C3CA82 /* StyleProperties.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A80E6DF90A199067007FB8C5 /* StyleProperties.cpp */; };
+		0D99CE64E833B5883C5E7931 /* CSSPrimitiveValue.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A80E6CDB0A1989CA007FB8C5 /* CSSPrimitiveValue.cpp */; };
+		51D310C8EA12BD4519165FDB /* CSSUnits.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0F6B7079237BC12F0052CA47 /* CSSUnits.cpp */; };
+		9AE10996F4E11DB2A7FF24CE /* CSSValue.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AD03AAF81468453900A39B5B /* CSSValue.cpp */; };
+		996292B28F42EE31C2980128 /* DeprecatedCSSOMPrimitiveValue.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BC6616742FBF6B62006B8E8E /* DeprecatedCSSOMPrimitiveValue.cpp */; };
+		4E4AE04B8E19F4C343283490 /* CSSKeywordColor.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BC2CFBB62BEFC6F6008CA222 /* CSSKeywordColor.cpp */; };
+		9CD148ACA627DDC91CD04147 /* CSSPrimitiveNumericTypes+ComputedStyleDependencies.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BCB271DD2CC0142C00265123 /* CSSPrimitiveNumericTypes+ComputedStyleDependencies.cpp */; };
+		60D737BB850D21D5AF952910 /* CSSPrimitiveNumericUnits.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BCD67C632D2465550079EB9C /* CSSPrimitiveNumericUnits.cpp */; };
+		8F62C3DF2DD22686547809AE /* CSSUnevaluatedCalc.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BCB271E52CC0142C00265123 /* CSSUnevaluatedCalc.cpp */; };
+		CD12088C88282523466C2F06 /* ColorConversion.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7C514E0224AF80580050710F /* ColorConversion.cpp */; };
+		96B8E84E78177E29194FB997 /* ColorGamutMapping.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7C9A3E1B2F1B4C0D00A1B2C3 /* ColorGamutMapping.cpp */; };
+		6C2BC9E707CD7CC390891D11 /* ColorSerialization.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7CD1E69224ABF6240089C419 /* ColorSerialization.cpp */; };
+		8B83B678B4EC6BB36EB66741 /* StyleComputedStyle.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BC8C1BDE2EF4701400A2FD9B /* StyleComputedStyle.cpp */; };
+		EF7AE697FF2F60C2D86904D2 /* StyleComputedStyleBase.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BC8C1BE02EF4701400A2FD9B /* StyleComputedStyleBase.cpp */; };
+		4CFCF45F5E558048AEC705FB /* StyleLengthResolution.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BCD67C652D2477D80079EB9C /* StyleLengthResolution.cpp */; };
 		9ED74B4442254298ACC847E6 /* ShorthandSerializer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 930A76C1297FA0470055B743 /* ShorthandSerializer.cpp */; };
 		27B9B60B9BAB4B70BC194EDA /* CSSCounterStyleDescriptors.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4CB808842964AF4700BC59FE /* CSSCounterStyleDescriptors.cpp */; };
 		6180CA46C19747468AA2A32C /* CSSCounterStyleRegistry.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4CBE86972955BA7F00832AAA /* CSSCounterStyleRegistry.cpp */; };
 		0D31D21509ED4FB19DA83503 /* CSSCounterStyleRule.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 98F9D66525FDDFE700BD842D /* CSSCounterStyleRule.cpp */; };
 		DB8C25B3D6414A56AAF905D8 /* CSSParserSwiftState.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F351DCF657934915A2AA6777 /* CSSParserSwiftState.cpp */; };
+		9F58CC11285A2682024F3F2B /* CSSValuesSwiftTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = F27262A2087CA2344EF49BC2 /* CSSValuesSwiftTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8A5C68180A9DEACC811C5106 /* CSSValuesSwiftBridge.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 20D312837FBCFA44281A4D6D /* CSSValuesSwiftBridge.cpp */; };
+		117E68CF40925DB4B7266663 /* CSSPrimitiveValueSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB29CD6AD6A2F74CB7D5A714 /* CSSPrimitiveValueSwift.swift */; };
+		A3E918F5541090F708E63711 /* CSSUnitsSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = B94C5E659A863BB2E586166B /* CSSUnitsSwift.swift */; };
+		9B6C393BA5F724AFDB0AC4C2 /* CSSValueCoreSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDF99F3A9F4D46B647C4110D /* CSSValueCoreSwift.swift */; };
+		E21261AF728AB98788A6DF47 /* DeprecatedCSSOMValuesSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = 488A22A5E05B98170625EDCA /* DeprecatedCSSOMValuesSwift.swift */; };
+		0EE81AE5AEB434AB842E99A8 /* CSSPrimitiveNumericUnitsSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8562ABD134EC38B2C23AF6B /* CSSPrimitiveNumericUnitsSwift.swift */; };
+		E44F8D10612C3FF6C7A64027 /* CSSValuesColorAndNumericSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = 360D57DED4F07D6FA4AD8F25 /* CSSValuesColorAndNumericSwift.swift */; };
+		61E227BE32D1199002D85DAE /* ColorMathAndGamutSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EB02BF95FA968540A24B2F2 /* ColorMathAndGamutSwift.swift */; };
+		D291D7A6D53DAC1F888657A7 /* ColorSerializationSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7DE27C165AFEA0F991FC628 /* ColorSerializationSwift.swift */; };
+		B520FD7193A0C93ECD359627 /* StyleComputedValuesSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D2E9602F391BFEE87D6BDF1 /* StyleComputedValuesSwift.swift */; };
 		EE5716363D30463BB1D2F0A9 /* StyleTransformFunctionSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4564400D54442CBC8FA29B /* StyleTransformFunctionSwift.swift */; };
 		D4AB6D265E6D4FC680B78613 /* StyleTransformListSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190DEC1E51EB40CA8859C6D8 /* StyleTransformListSwift.swift */; };
 		0130D7B99C2A45E4B32F6687 /* StyleTransformSwiftTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 17B52A75657E49F09B624888 /* StyleTransformSwiftTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -6010,6 +6037,7 @@
 		BC64B4D60CB4298A005F2B62 /* CSSFontFace.h in Headers */ = {isa = PBXBuildFile; fileRef = BC64B4CE0CB4298A005F2B62 /* CSSFontFace.h */; };
 		BC64B4D80CB4298A005F2B62 /* CSSFontFaceSource.h in Headers */ = {isa = PBXBuildFile; fileRef = BC64B4D00CB4298A005F2B62 /* CSSFontFaceSource.h */; };
 		BC64B4DA0CB4298A005F2B62 /* CSSFontFaceSrcValue.h in Headers */ = {isa = PBXBuildFile; fileRef = BC64B4D20CB4298A005F2B62 /* CSSFontFaceSrcValue.h */; };
+		879DC98927A6F2DAC87C6024 /* CSSFontPaletteValuesRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 1CEAA52D26F31A3C00868507 /* CSSFontPaletteValuesRule.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BC64B4DC0CB4298A005F2B62 /* CSSFontSelector.h in Headers */ = {isa = PBXBuildFile; fileRef = BC64B4D40CB4298A005F2B62 /* CSSFontSelector.h */; };
 		BC6616852FBF6EDE006B8E8E /* DeprecatedCSSOMValueList.h in Headers */ = {isa = PBXBuildFile; fileRef = BC66167F2FBF6B62006B8E8E /* DeprecatedCSSOMValueList.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BC6616862FBF6EF8006B8E8E /* DeprecatedCSSOMValue.h in Headers */ = {isa = PBXBuildFile; fileRef = BC66167C2FBF6B62006B8E8E /* DeprecatedCSSOMValue.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -21004,6 +21032,17 @@
 		EAABCDAC15034D04B1DBA8D5 /* StylePropertiesSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePropertiesSwift.swift; sourceTree = "<group>"; };
 		872E3F1E99D74C8CA85C81A4 /* CSSStylePropertiesSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSSStylePropertiesSwift.swift; sourceTree = "<group>"; };
 		F0542EE125C44C69A4D6EC72 /* CSSOMRulesSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSSOMRulesSwift.swift; sourceTree = "<group>"; };
+		F27262A2087CA2344EF49BC2 /* CSSValuesSwiftTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSSValuesSwiftTypes.h; sourceTree = "<group>"; };
+		20D312837FBCFA44281A4D6D /* CSSValuesSwiftBridge.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSSValuesSwiftBridge.cpp; sourceTree = "<group>"; };
+		DB29CD6AD6A2F74CB7D5A714 /* CSSPrimitiveValueSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSSPrimitiveValueSwift.swift; sourceTree = "<group>"; };
+		B94C5E659A863BB2E586166B /* CSSUnitsSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSSUnitsSwift.swift; sourceTree = "<group>"; };
+		CDF99F3A9F4D46B647C4110D /* CSSValueCoreSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSSValueCoreSwift.swift; sourceTree = "<group>"; };
+		488A22A5E05B98170625EDCA /* DeprecatedCSSOMValuesSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeprecatedCSSOMValuesSwift.swift; sourceTree = "<group>"; };
+		C8562ABD134EC38B2C23AF6B /* CSSPrimitiveNumericUnitsSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSSPrimitiveNumericUnitsSwift.swift; sourceTree = "<group>"; };
+		360D57DED4F07D6FA4AD8F25 /* CSSValuesColorAndNumericSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSSValuesColorAndNumericSwift.swift; sourceTree = "<group>"; };
+		2EB02BF95FA968540A24B2F2 /* ColorMathAndGamutSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorMathAndGamutSwift.swift; sourceTree = "<group>"; };
+		D7DE27C165AFEA0F991FC628 /* ColorSerializationSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorSerializationSwift.swift; sourceTree = "<group>"; };
+		7D2E9602F391BFEE87D6BDF1 /* StyleComputedValuesSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyleComputedValuesSwift.swift; sourceTree = "<group>"; };
 		3F564A8A3EF78E07352E65B4 /* WebAuthnU2f.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthnU2f.swift; sourceTree = "<group>"; };
 		5F675F65769BA57BB5375E73 /* WebAuthnCtapResponses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthnCtapResponses.swift; sourceTree = "<group>"; };
 		C2C25CE2134FEABF1908ED86 /* WebAuthnCtapRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthnCtapRequests.swift; sourceTree = "<group>"; };
@@ -37993,6 +38032,8 @@
 				BCB2F88D275BEE57007231BF /* ColorNormalization.h */,
 				7CD1E69224ABF6240089C419 /* ColorSerialization.cpp */,
 				7CD1E69124ABF6240089C419 /* ColorSerialization.h */,
+				2EB02BF95FA968540A24B2F2 /* ColorMathAndGamutSwift.swift */,
+				D7DE27C165AFEA0F991FC628 /* ColorSerializationSwift.swift */,
 				BC2CCA0F2655DDB200B8C035 /* ColorSpace.cpp */,
 				BC2CCA0E2655DDB200B8C035 /* ColorSpace.h */,
 				BCAFEDAF25966D050030E6AA /* ColorSpaceName.cpp */,
@@ -39560,6 +39601,7 @@
 				BCB9176A2FC6115A00BA905E /* DeprecatedCSSOMCustomValue.cpp */,
 				BCB917692FC6115A00BA905E /* DeprecatedCSSOMCustomValue.h */,
 				BC6616742FBF6B62006B8E8E /* DeprecatedCSSOMPrimitiveValue.cpp */,
+				488A22A5E05B98170625EDCA /* DeprecatedCSSOMValuesSwift.swift */,
 				BC6616732FBF6B62006B8E8E /* DeprecatedCSSOMPrimitiveValue.h */,
 				BC6616752FBF6B62006B8E8E /* DeprecatedCSSOMPrimitiveValue.idl */,
 				BCB94FA62FC7510B00BA905E /* DeprecatedCSSOMPrimitiveValueData.cpp */,
@@ -39763,6 +39805,7 @@
 				BC8C1BF12EF4731F00A2FD9B /* StyleComputedStyle+SettersInlines.h */,
 				BC8C1BDE2EF4701400A2FD9B /* StyleComputedStyle.cpp */,
 				BC8C1BDD2EF4701400A2FD9B /* StyleComputedStyle.h */,
+				7D2E9602F391BFEE87D6BDF1 /* StyleComputedValuesSwift.swift */,
 				BC8C1BF22EF4734600A2FD9B /* StyleComputedStyleBase+ConstructionInlines.h */,
 				BC8C1BF32EF4734600A2FD9B /* StyleComputedStyleBase+GettersInlines.h */,
 				BC8C1BF42EF4734600A2FD9B /* StyleComputedStyleBase+SettersInlines.h */,
@@ -40055,6 +40098,7 @@
 				BCB94FA12FC7502300BA905E /* CSSValueTypes+DeprecatedCSSOMValueCreation.h */,
 				BC6768342CE5116A0087ED47 /* CSSValueTypes.cpp */,
 				BCA407F12C9F26C6006B037F /* CSSValueTypes.h */,
+				360D57DED4F07D6FA4AD8F25 /* CSSValuesColorAndNumericSwift.swift */,
 			);
 			path = values;
 			sourceTree = "<group>";
@@ -40517,6 +40561,7 @@
 				BCB271E22CC0142C00265123 /* CSSPrimitiveNumericTypes+SymbolReplacement.h */,
 				BCB271DA2CC0142C00265123 /* CSSPrimitiveNumericTypes.h */,
 				BCD67C632D2465550079EB9C /* CSSPrimitiveNumericUnits.cpp */,
+				C8562ABD134EC38B2C23AF6B /* CSSPrimitiveNumericUnitsSwift.swift */,
 				BCD67C072D1C66420079EB9C /* CSSPrimitiveNumericUnits.h */,
 				BCD9F05C2E1C2A9600D1C3DF /* CSSRatio.cpp */,
 				BC23875A2D84982100698102 /* CSSRatio.h */,
@@ -43601,6 +43646,11 @@
 				BCC0F3D42D99BDD90065B859 /* CSSURLValue.cpp */,
 				BCC0F3D52D99BDD90065B859 /* CSSURLValue.h */,
 				AD03AAF81468453900A39B5B /* CSSValue.cpp */,
+				F27262A2087CA2344EF49BC2 /* CSSValuesSwiftTypes.h */,
+				20D312837FBCFA44281A4D6D /* CSSValuesSwiftBridge.cpp */,
+				DB29CD6AD6A2F74CB7D5A714 /* CSSPrimitiveValueSwift.swift */,
+				B94C5E659A863BB2E586166B /* CSSUnitsSwift.swift */,
+				CDF99F3A9F4D46B647C4110D /* CSSValueCoreSwift.swift */,
 				A80E6CC40A1989CA007FB8C5 /* CSSValue.h */,
 				BCEA478C097CAAC80094C9E4 /* CSSValueKeywords.in */,
 				A80E6CBA0A1989CA007FB8C5 /* CSSValueList.cpp */,
@@ -46681,6 +46731,7 @@
 				C26017A41C72DC9900F74A16 /* CSSFontFaceSet.h in Headers */,
 				BC64B4D80CB4298A005F2B62 /* CSSFontFaceSource.h in Headers */,
 				BC64B4DA0CB4298A005F2B62 /* CSSFontFaceSrcValue.h in Headers */,
+				879DC98927A6F2DAC87C6024 /* CSSFontPaletteValuesRule.h in Headers */,
 				4A6E9FC413C17D1D0046A7F8 /* CSSFontFeatureValue.h in Headers */,
 				BC64B4DC0CB4298A005F2B62 /* CSSFontSelector.h in Headers */,
 				C2E38F021E84573500CA3ADF /* CSSFontStyleRangeValue.h in Headers */,
@@ -46785,6 +46836,7 @@
 				F6A77C9596D2E8EC17867716 /* CSSParserObserver.h in Headers */,
 				C43F842F492B4CADB7BBE0F0 /* CSSParserSwiftState.h in Headers */,
 				002AF5ACE5FA43D19F950D5C /* CSSOMSwiftInterop.h in Headers */,
+				9F58CC11285A2682024F3F2B /* CSSValuesSwiftTypes.h in Headers */,
 				BCFE79AF2BE308A200114272 /* CSSParserToken.h in Headers */,
 				BCFE79B12BE308B900114272 /* CSSParserTokenRange.h in Headers */,
 				BCB2721C2CC1F21B00265123 /* CSSPathFunction.h in Headers */,
@@ -53129,6 +53181,22 @@
 				0D31D21509ED4FB19DA83503 /* CSSCounterStyleRule.cpp in Sources */,
 				35BAC54763B340CB9676FBDB /* CSSCounterStylesSwift.swift in Sources */,
 				27DDBF9725C54A5287E33795 /* CSSMarkup.cpp in Sources */,
+				B246783781C6B3D76FB25154 /* CSSStyleProperties.cpp in Sources */,
+				FD04AA8C7D873B7276C3CA82 /* StyleProperties.cpp in Sources */,
+				0D99CE64E833B5883C5E7931 /* CSSPrimitiveValue.cpp in Sources */,
+				51D310C8EA12BD4519165FDB /* CSSUnits.cpp in Sources */,
+				9AE10996F4E11DB2A7FF24CE /* CSSValue.cpp in Sources */,
+				996292B28F42EE31C2980128 /* DeprecatedCSSOMPrimitiveValue.cpp in Sources */,
+				4E4AE04B8E19F4C343283490 /* CSSKeywordColor.cpp in Sources */,
+				9CD148ACA627DDC91CD04147 /* CSSPrimitiveNumericTypes+ComputedStyleDependencies.cpp in Sources */,
+				60D737BB850D21D5AF952910 /* CSSPrimitiveNumericUnits.cpp in Sources */,
+				8F62C3DF2DD22686547809AE /* CSSUnevaluatedCalc.cpp in Sources */,
+				CD12088C88282523466C2F06 /* ColorConversion.cpp in Sources */,
+				96B8E84E78177E29194FB997 /* ColorGamutMapping.cpp in Sources */,
+				6C2BC9E707CD7CC390891D11 /* ColorSerialization.cpp in Sources */,
+				8B83B678B4EC6BB36EB66741 /* StyleComputedStyle.cpp in Sources */,
+				EF7AE697FF2F60C2D86904D2 /* StyleComputedStyleBase.cpp in Sources */,
+				4CFCF45F5E558048AEC705FB /* StyleLengthResolution.cpp in Sources */,
 				685EC0B4996A40BAA810ACB8 /* CSSMarkupSwift.swift in Sources */,
 				9ED74B4442254298ACC847E6 /* ShorthandSerializer.cpp in Sources */,
 				EDE90672C70A4AFDB090D6E9 /* ShorthandSerializerSwift.swift in Sources */,
@@ -53169,6 +53237,16 @@
 				D906F9590EDB4CE28776B357 /* CSSParserSupportsSwift.swift in Sources */,
 				A117B0BF6CAC48CFBC1C05F1 /* CSSParserSwift.swift in Sources */,
 				DB8C25B3D6414A56AAF905D8 /* CSSParserSwiftState.cpp in Sources */,
+				8A5C68180A9DEACC811C5106 /* CSSValuesSwiftBridge.cpp in Sources */,
+				117E68CF40925DB4B7266663 /* CSSPrimitiveValueSwift.swift in Sources */,
+				A3E918F5541090F708E63711 /* CSSUnitsSwift.swift in Sources */,
+				9B6C393BA5F724AFDB0AC4C2 /* CSSValueCoreSwift.swift in Sources */,
+				E21261AF728AB98788A6DF47 /* DeprecatedCSSOMValuesSwift.swift in Sources */,
+				0EE81AE5AEB434AB842E99A8 /* CSSPrimitiveNumericUnitsSwift.swift in Sources */,
+				E44F8D10612C3FF6C7A64027 /* CSSValuesColorAndNumericSwift.swift in Sources */,
+				61E227BE32D1199002D85DAE /* ColorMathAndGamutSwift.swift in Sources */,
+				D291D7A6D53DAC1F888657A7 /* ColorSerializationSwift.swift in Sources */,
+				B520FD7193A0C93ECD359627 /* StyleComputedValuesSwift.swift in Sources */,
 				3DE24C54FB8043DB94742EF0 /* CSSParserSyntaxSwift.swift in Sources */,
 				01DF1CD4E3BC44F18EDA5375 /* CSSParserUnitSwift.swift in Sources */,
 				C55D00000000000000000004 /* CSSPropertyConsumerSwift.swift in Sources */,

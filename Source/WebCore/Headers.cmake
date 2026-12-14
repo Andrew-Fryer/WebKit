@@ -1031,6 +1031,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/CSSTransformListValue.h
     css/CSSUnits.h
     css/CSSValue.h
+    css/CSSValuesSwiftTypes.h
     css/CSSValueList.h
     css/CSSValuePair.h
     css/CSSValuePool.h

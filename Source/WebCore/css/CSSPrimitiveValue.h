@@ -108,8 +108,6 @@ private:
     NODELETE bool addDerivedHash(Hasher&) const;
 
     ALWAYS_INLINE String serializeInternal(const CSS::SerializationContext&) const;
-    NEVER_INLINE String formatNumberValue(ASCIILiteral suffix) const;
-    NEVER_INLINE String formatIntegerValue(ASCIILiteral suffix) const;
 
     static constexpr bool isLength(CSSUnitType);
     static constexpr bool isFontIndependentLength(CSSUnitType);

@@ -35,6 +35,8 @@
 #include "DeprecatedCSSOMRGBColor.h"
 #include "DeprecatedCSSOMRect.h"
 
+#include "WebCore-Swift.h"
+
 namespace WebCore {
 
 Ref<DeprecatedCSSOMPrimitiveValue> DeprecatedCSSOMPrimitiveValue::create(Function<String(const CSS::SerializationContext&)>&& value, CSSStyleDeclaration& owner)
@@ -125,203 +127,53 @@ String DeprecatedCSSOMPrimitiveValue::cssText() const
     );
 }
 
+// Pin DeprecatedCSSOMValue::Type, DeprecatedCSSOMPrimitiveValue::UnitType, and variant alternative indices copied in DeprecatedCSSOMValuesSwift.swift.
+using DeprecatedPrimitiveVariant = decltype(DeprecatedCSSOMPrimitiveValueData::value);
+static_assert(!DeprecatedCSSOMValue::CSS_INHERIT && DeprecatedCSSOMValue::CSS_PRIMITIVE_VALUE == 1 && !DeprecatedCSSOMPrimitiveValue::CSS_UNKNOWN && DeprecatedCSSOMPrimitiveValue::CSS_NUMBER == 1 && DeprecatedCSSOMPrimitiveValue::CSS_PERCENTAGE == 2);
+static_assert(DeprecatedCSSOMPrimitiveValue::CSS_EMS == 3 && DeprecatedCSSOMPrimitiveValue::CSS_EXS == 4 && DeprecatedCSSOMPrimitiveValue::CSS_PX == 5 && DeprecatedCSSOMPrimitiveValue::CSS_CM == 6 && DeprecatedCSSOMPrimitiveValue::CSS_MM == 7 && DeprecatedCSSOMPrimitiveValue::CSS_IN == 8);
+static_assert(DeprecatedCSSOMPrimitiveValue::CSS_PT == 9 && DeprecatedCSSOMPrimitiveValue::CSS_PC == 10 && DeprecatedCSSOMPrimitiveValue::CSS_DEG == 11 && DeprecatedCSSOMPrimitiveValue::CSS_RAD == 12 && DeprecatedCSSOMPrimitiveValue::CSS_GRAD == 13 && DeprecatedCSSOMPrimitiveValue::CSS_MS == 14);
+static_assert(DeprecatedCSSOMPrimitiveValue::CSS_S == 15 && DeprecatedCSSOMPrimitiveValue::CSS_HZ == 16 && DeprecatedCSSOMPrimitiveValue::CSS_KHZ == 17 && DeprecatedCSSOMPrimitiveValue::CSS_DIMENSION == 18 && DeprecatedCSSOMPrimitiveValue::CSS_STRING == 19 && DeprecatedCSSOMPrimitiveValue::CSS_URI == 20);
+static_assert(DeprecatedCSSOMPrimitiveValue::CSS_IDENT == 21 && DeprecatedCSSOMPrimitiveValue::CSS_ATTR == 22 && DeprecatedCSSOMPrimitiveValue::CSS_COUNTER == 23 && DeprecatedCSSOMPrimitiveValue::CSS_RECT == 24 && DeprecatedCSSOMPrimitiveValue::CSS_RGBCOLOR == 25);
+static_assert(WTF::VariantSizeV<DeprecatedPrimitiveVariant> == 12 && std::is_same_v<WTF::VariantAlternativeT<0, DeprecatedPrimitiveVariant>, DeprecatedCSSOMPrimitiveValueData::TypeErasedValue> && std::is_same_v<WTF::VariantAlternativeT<1, DeprecatedPrimitiveVariant>, DeprecatedCSSOMPrimitiveValueData::NumericRaw>);
+static_assert(std::is_same_v<WTF::VariantAlternativeT<2, DeprecatedPrimitiveVariant>, DeprecatedCSSOMPrimitiveValueData::NumericCalc> && std::is_same_v<WTF::VariantAlternativeT<3, DeprecatedPrimitiveVariant>, CSS::CustomIdent> && std::is_same_v<WTF::VariantAlternativeT<4, DeprecatedPrimitiveVariant>, CSS::Keyword>);
+static_assert(std::is_same_v<WTF::VariantAlternativeT<5, DeprecatedPrimitiveVariant>, CSS::String> && std::is_same_v<WTF::VariantAlternativeT<6, DeprecatedPrimitiveVariant>, CSS::FontFamilyName> && std::is_same_v<WTF::VariantAlternativeT<7, DeprecatedPrimitiveVariant>, CSS::URL>);
+static_assert(std::is_same_v<WTF::VariantAlternativeT<8, DeprecatedPrimitiveVariant>, CSS::Color> && std::is_same_v<WTF::VariantAlternativeT<9, DeprecatedPrimitiveVariant>, CSS::ContentCounterFunction> && std::is_same_v<WTF::VariantAlternativeT<10, DeprecatedPrimitiveVariant>, CSS::ContentCountersFunction> && std::is_same_v<WTF::VariantAlternativeT<11, DeprecatedPrimitiveVariant>, CSS::ClipRect>);
+
+// FIXME: Move variant unpacking to Swift when WTF::Variant is importable.
 unsigned short DeprecatedCSSOMPrimitiveValue::cssValueType() const
 {
-    // These values are exposed in the DOM, but constants for them are not.
-    constexpr unsigned short CSS_INITIAL = 4;
-    constexpr unsigned short CSS_UNSET = 5;
-    constexpr unsigned short CSS_REVERT = 6;
-
-    if (auto* keyword = std::get_if<CSS::Keyword>(&m_data->value)) {
-        switch (keyword->value) {
-        case CSSValueID::Inherit:
-            return CSS_INHERIT;
-        case CSSValueID::Initial:
-            return CSS_INITIAL;
-        case CSSValueID::Unset:
-            return CSS_UNSET;
-        case CSSValueID::Revert:
-            return CSS_REVERT;
-        default:
-            break;
-        }
-    }
-
-    return CSS_PRIMITIVE_VALUE;
+    auto* keyword = std::get_if<CSS::Keyword>(&m_data->value);
+    return deprecatedCSSOMPrimitiveCSSValueType(keyword ? keyword->value : CSSValueID::Invalid, keyword != nullptr);
 }
 
 unsigned short DeprecatedCSSOMPrimitiveValue::primitiveType() const
 {
-    auto convertUnitType = [](CSSUnitType unitType) -> unsigned short {
-        switch (unitType) {
-        case CSSUnitType::Cm:                           return CSS_CM;
-        case CSSUnitType::Deg:                          return CSS_DEG;
-        case CSSUnitType::Em:                           return CSS_EMS;
-        case CSSUnitType::Ex:                           return CSS_EXS;
-        case CSSUnitType::Grad:                         return CSS_GRAD;
-        case CSSUnitType::Hz:                           return CSS_HZ;
-        case CSSUnitType::Integer:                      return CSS_NUMBER;
-        case CSSUnitType::In:                           return CSS_IN;
-        case CSSUnitType::Khz:                          return CSS_KHZ;
-        case CSSUnitType::Mm:                           return CSS_MM;
-        case CSSUnitType::Ms:                           return CSS_MS;
-        case CSSUnitType::Number:                       return CSS_NUMBER;
-        case CSSUnitType::Pc:                           return CSS_PC;
-        case CSSUnitType::Percentage:                   return CSS_PERCENTAGE;
-        case CSSUnitType::Pt:                           return CSS_PT;
-        case CSSUnitType::Px:                           return CSS_PX;
-        case CSSUnitType::Rad:                          return CSS_RAD;
-        case CSSUnitType::S:                            return CSS_S;
-
-        // All other, including newer types, should return UNKNOWN.
-        default:                                            return CSS_UNKNOWN;
-        }
-    };
-
-    return WTF::switchOn(m_data.get(),
-        [&](const DeprecatedCSSOMPrimitiveValueData::TypeErasedValue&) -> unsigned short {
-            return CSS_UNKNOWN;
-        },
-        [&](const DeprecatedCSSOMPrimitiveValueData::NumericRaw& raw) -> unsigned short {
-            return convertUnitType(raw.unit);
-        },
-        [&](const DeprecatedCSSOMPrimitiveValueData::NumericCalc& calc) -> unsigned short {
-            return convertUnitType(calc.primitiveType());
-        },
-        [](const CSS::CustomIdent&) -> unsigned short {
-            return CSS_IDENT;
-        },
-        [](const CSS::Keyword&) -> unsigned short {
-            return CSS_IDENT;
-        },
-        [](const CSS::String&) -> unsigned short {
-            return CSS_STRING;
-        },
-        [](const CSS::FontFamilyName&) -> unsigned short {
-            return CSS_STRING;
-        },
-        [](const CSS::URL&) -> unsigned short {
-            return CSS_URI;
-        },
-        [](const CSS::Color&) -> unsigned short {
-            return CSS_RGBCOLOR;
-        },
-        [](const CSS::ContentCounterFunction&) -> unsigned short {
-            return CSS_COUNTER;
-        },
-        [](const CSS::ContentCountersFunction&) -> unsigned short {
-            return CSS_COUNTER;
-        },
-        [](const CSS::ClipRect&) -> unsigned short {
-            return CSS_RECT;
-        }
-    );
+    CSSUnitType unit = CSSUnitType::Unknown;
+    if (auto* raw = std::get_if<DeprecatedCSSOMPrimitiveValueData::NumericRaw>(&m_data->value))
+        unit = raw->unit;
+    else if (auto* calc = std::get_if<DeprecatedCSSOMPrimitiveValueData::NumericCalc>(&m_data->value))
+        unit = calc->primitiveType();
+    return deprecatedCSSOMPrimitiveType(static_cast<uint8_t>(m_data->value.index()), unit);
 }
 
 ExceptionOr<float> DeprecatedCSSOMPrimitiveValue::getFloatValue(unsigned short unitType) const
 {
-    using ValueAndOptionalUnit = std::pair<double, std::optional<CSSUnitType>>;
-
-    auto doubleValueAndOptionalUnitOrException = WTF::switchOn(m_data.get(),
-        [&](const DeprecatedCSSOMPrimitiveValueData::NumericRaw& raw) -> ExceptionOr<ValueAndOptionalUnit> {
-            return ValueAndOptionalUnit { raw.value, raw.unit };
-        },
-        [&](const DeprecatedCSSOMPrimitiveValueData::NumericCalc& calc) -> ExceptionOr<ValueAndOptionalUnit> {
-            return ValueAndOptionalUnit { calc.evaluateDeprecated(), std::nullopt };
-        },
-        [&](const auto&) -> ExceptionOr<ValueAndOptionalUnit> {
-            return Exception { ExceptionCode::InvalidAccessError };
-        }
-    );
-    if (doubleValueAndOptionalUnitOrException.hasException())
-        return doubleValueAndOptionalUnitOrException.releaseException();
-
-    auto [doubleValue, selfUnitType] = doubleValueAndOptionalUnitOrException.releaseReturnValue();
-
-    if (unitType == CSS_DIMENSION)
-        return clampTo<float>(doubleValue);
-
-    auto requestedUnitType = [&] -> std::optional<CSSUnitType> {
-        switch (unitType) {
-        case CSS_CM:            return CSSUnitType::Cm;
-        case CSS_DEG:           return CSSUnitType::Deg;
-        case CSS_EMS:           return CSSUnitType::Em;
-        case CSS_EXS:           return CSSUnitType::Ex;
-        case CSS_GRAD:          return CSSUnitType::Grad;
-        case CSS_HZ:            return CSSUnitType::Hz;
-        case CSS_IN:            return CSSUnitType::In;
-        case CSS_KHZ:           return CSSUnitType::Khz;
-        case CSS_MM:            return CSSUnitType::Mm;
-        case CSS_MS:            return CSSUnitType::Ms;
-        case CSS_NUMBER:        return CSSUnitType::Number;
-        case CSS_PC:            return CSSUnitType::Pc;
-        case CSS_PERCENTAGE:    return CSSUnitType::Percentage;
-        case CSS_PT:            return CSSUnitType::Pt;
-        case CSS_PX:            return CSSUnitType::Px;
-        case CSS_RAD:           return CSSUnitType::Rad;
-        case CSS_S:             return CSSUnitType::S;
-        default:                return std::nullopt;
-        }
-    }();
-    if (!requestedUnitType)
-        return Exception { ExceptionCode::InvalidAccessError };
-    auto targetUnitType = *requestedUnitType;
-
-    if (!selfUnitType)
-        return Exception { ExceptionCode::InvalidAccessError };
-    auto sourceUnitType = *selfUnitType;
-
-    if (targetUnitType == sourceUnitType)
-        return clampTo<float>(doubleValue);
-
-    auto sourceCategory = unitCategory(sourceUnitType);
-    ASSERT(sourceCategory != CSSUnitCategory::Other);
-    auto targetCategory = unitCategory(targetUnitType);
-    ASSERT(targetCategory != CSSUnitCategory::Other);
-
-    // Cannot convert between unrelated unit categories if one of them is not CSSUnitCategory::Number.
-    if (sourceCategory != targetCategory && sourceCategory != CSSUnitCategory::Number && targetCategory != CSSUnitCategory::Number)
+    double doubleValue = 0;
+    CSSUnitType selfUnit = CSSUnitType::Unknown;
+    bool hasSelfUnit = false;
+    if (auto* raw = std::get_if<DeprecatedCSSOMPrimitiveValueData::NumericRaw>(&m_data->value)) {
+        doubleValue = raw->value;
+        selfUnit = raw->unit;
+        hasSelfUnit = true;
+    } else if (auto* calc = std::get_if<DeprecatedCSSOMPrimitiveValueData::NumericCalc>(&m_data->value))
+        doubleValue = calc->evaluateDeprecated();
+    else
         return Exception { ExceptionCode::InvalidAccessError };
 
-    if (targetCategory == CSSUnitCategory::Number) {
-        // Cannot convert between numbers and percent.
-        if (sourceCategory == CSSUnitCategory::Percent)
-            return Exception { ExceptionCode::InvalidAccessError };
-        // We interpret conversion to CSSUnitType::Number as conversion to a canonical unit in this value's category.
-        targetUnitType = canonicalUnitTypeForCategory(sourceCategory);
-        if (targetUnitType == CSSUnitType::Unknown)
-            return Exception { ExceptionCode::InvalidAccessError };
-    }
-
-    if (sourceUnitType == CSSUnitType::Number || sourceUnitType == CSSUnitType::Integer) {
-        // Cannot convert between numbers and percent.
-        if (targetCategory == CSSUnitCategory::Percent)
-            return Exception { ExceptionCode::InvalidAccessError };
-        // We interpret conversion from CSSUnitType::Number in the same way as CSSParser::validUnit() while using non-strict mode.
-        sourceUnitType = canonicalUnitTypeForCategory(targetCategory);
-        if (sourceUnitType == CSSUnitType::Unknown)
-            return Exception { ExceptionCode::InvalidAccessError };
-    }
-
-    double convertedValue = doubleValue;
-
-    // If we don't need to scale it, don't worry about if we can scale it.
-    if (sourceUnitType == targetUnitType)
-        return clampTo<float>(convertedValue);
-
-    // First convert the value from the source unit type the to the canonical type.
-    auto sourceFactor = conversionToCanonicalUnitsScaleFactor(sourceUnitType);
-    if (!sourceFactor.has_value())
+    std::optional<double> converted = deprecatedCSSOMPrimitiveConvertFloatValue(doubleValue, selfUnit, hasSelfUnit, unitType);
+    if (!converted)
         return Exception { ExceptionCode::InvalidAccessError };
-    convertedValue *= sourceFactor.value();
-
-    // Now convert from canonical type to the target unitType.
-    auto targetFactor = conversionToCanonicalUnitsScaleFactor(targetUnitType);
-    if (!targetFactor.has_value())
-        return Exception { ExceptionCode::InvalidAccessError };
-    convertedValue /= targetFactor.value();
-
-    return clampTo<float>(convertedValue);
+    return clampTo<float>(*converted);
 }
 
 ExceptionOr<String> DeprecatedCSSOMPrimitiveValue::getStringValue() const

@@ -936,7 +936,7 @@ css/CSSShorthandSubstitutionValue.cpp
 css/CSSPositionTryDescriptors.cpp
 css/CSSPositionTryRule.cpp
 css/CSSPositionValue.cpp
-css/CSSPrimitiveValue.cpp @header:RenderStyleGetters
+css/CSSPrimitiveValue.cpp @header:RenderStyleGetters @no-unify
 css/CSSProperty.cpp
 css/CSSPropertyInitialValues.cpp
 css/CSSPropertyRule.cpp
@@ -969,11 +969,12 @@ css/CSSToLengthConversionData.cpp @header:RenderStyleGetters
 css/CSSTransformListValue.cpp
 css/CSSURLValue.cpp
 css/CSSUnicodeRangeValue.cpp
-css/CSSUnits.cpp
-css/CSSValue.cpp @cost:4
+css/CSSUnits.cpp @no-unify
+css/CSSValue.cpp @cost:4 @no-unify
 css/CSSValueList.cpp
 css/CSSValuePair.cpp
 css/CSSValuePool.cpp
+css/CSSValuesSwiftBridge.cpp @no-unify
 css/CSSVariableData.cpp
 css/CSSSubstitutionValue.cpp
 css/CSSViewTransitionRule.cpp
@@ -1015,7 +1016,7 @@ css/calc/CSSCalcTree.cpp
 css/calc/CSSCalcType.cpp
 css/calc/CSSCalcValue.cpp
 css/deprecated-cssom/DeprecatedCSSOMCustomValue.cpp
-css/deprecated-cssom/DeprecatedCSSOMPrimitiveValue.cpp
+css/deprecated-cssom/DeprecatedCSSOMPrimitiveValue.cpp @no-unify
 css/deprecated-cssom/DeprecatedCSSOMPrimitiveValueData.cpp
 css/deprecated-cssom/DeprecatedCSSOMRGBColor.cpp
 css/deprecated-cssom/DeprecatedCSSOMRect.cpp
@@ -1106,7 +1107,7 @@ css/values/color/CSSContrastColor.cpp
 css/values/color/CSSContrastColorResolver.cpp
 css/values/color/CSSDynamicRangeLimit.cpp
 css/values/color/CSSHexColor.cpp
-css/values/color/CSSKeywordColor.cpp @header:RenderStyleGetters
+css/values/color/CSSKeywordColor.cpp @header:RenderStyleGetters @no-unify
 css/values/color/CSSLightDarkColor.cpp
 css/values/color/CSSPlatformColorResolutionState.cpp
 css/values/color/CSSRelativeAlphaColor.cpp
@@ -1146,10 +1147,10 @@ css/values/primitives/CSSKeyword.cpp
 css/values/primitives/CSSPosition.cpp
 css/values/primitives/CSSPrimitiveNumericCategory.cpp
 css/values/primitives/CSSPrimitiveNumericTypes+Canonicalization.cpp
-css/values/primitives/CSSPrimitiveNumericTypes+ComputedStyleDependencies.cpp
+css/values/primitives/CSSPrimitiveNumericTypes+ComputedStyleDependencies.cpp @no-unify
 css/values/primitives/CSSPrimitiveNumericTypes+Serialization.cpp
 css/values/primitives/CSSPrimitiveNumericTypes+SymbolReplacement.cpp
-css/values/primitives/CSSPrimitiveNumericUnits.cpp
+css/values/primitives/CSSPrimitiveNumericUnits.cpp @no-unify
 css/values/primitives/CSSRatio.cpp
 css/values/primitives/CSSString.cpp
 css/values/primitives/CSSSymbol.cpp
@@ -1157,7 +1158,7 @@ css/values/primitives/CSSTypeSpecifier.cpp
 css/values/primitives/CSSURL.cpp
 css/values/primitives/CSSURLModifiers.cpp
 css/values/primitives/CSSURLProvenance.cpp
-css/values/primitives/CSSUnevaluatedCalc.cpp
+css/values/primitives/CSSUnevaluatedCalc.cpp @no-unify
 css/values/sizing/CSSCalcSizeFunction.cpp
 css/values/shapes/CSSCircleFunction.cpp
 css/values/shapes/CSSEllipseFunction.cpp
@@ -2514,13 +2515,13 @@ platform/graphics/CodecUtilities.cpp
 platform/graphics/CornerShapeUtilities.cpp
 platform/graphics/Color.cpp
 platform/graphics/ColorBlending.cpp
-platform/graphics/ColorConversion.cpp
-platform/graphics/ColorGamutMapping.cpp
+platform/graphics/ColorConversion.cpp @no-unify
+platform/graphics/ColorGamutMapping.cpp @no-unify
 platform/graphics/ColorInterpolation.cpp
 platform/graphics/ColorInterpolationMethod.cpp
 platform/graphics/ColorLuminance.cpp
 platform/graphics/ColorMissingComponents.cpp
-platform/graphics/ColorSerialization.cpp
+platform/graphics/ColorSerialization.cpp @no-unify
 platform/graphics/ColorSpace.cpp
 platform/graphics/ColorSpaceName.cpp
 platform/graphics/ColorUtilities.cpp
@@ -3194,8 +3195,8 @@ style/computed/data/StyleSVGStrokeData.cpp @cost:5
 style/computed/data/StyleSurroundData.cpp
 style/computed/data/StyleTransformData.cpp @cost:5
 style/computed/data/StyleVisitedLinkColorData.cpp @cost:5
-style/computed/StyleComputedStyle.cpp @cost:5
-style/computed/StyleComputedStyleBase.cpp @header:RenderStyleGetters @cost:6
+style/computed/StyleComputedStyle.cpp @no-unify @cost:5
+style/computed/StyleComputedStyleBase.cpp @no-unify @header:RenderStyleGetters @cost:6
 style/computed/StyleComputedStyleProperties+GettersCustom.cpp @header:RenderStyleGetters @cost:5
 style/computed/StyleComputedStyleProperties+InitialCustom.cpp @header:RenderStyleGetters @cost:4
 style/values/align/StyleAlignContent.cpp
@@ -3373,7 +3374,7 @@ style/values/primitives/StyleCalcSizeValue+Interpolation.cpp
 style/values/primitives/StyleCalcSizeValue.cpp
 style/values/primitives/StyleCustomIdent.cpp
 style/values/primitives/StyleDeclarationValue.cpp
-style/values/primitives/StyleLengthResolution.cpp @header:RenderStyleGetters @cost:6
+style/values/primitives/StyleLengthResolution.cpp @no-unify @header:RenderStyleGetters @cost:6
 style/values/primitives/StylePosition.cpp
 style/values/primitives/StylePrimitiveData.cpp
 style/values/primitives/StyleRatio.cpp

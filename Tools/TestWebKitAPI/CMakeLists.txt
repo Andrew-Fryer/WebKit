@@ -294,6 +294,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/CSSTokenizerTests.cpp
         Tests/WebCore/CSSTypedOMBench.cpp
         Tests/WebCore/CSSValueAggregates.cpp
+        Tests/WebCore/CSSValuesBench.cpp
         Tests/WebCore/CachedMatchFinder.cpp
         Tests/WebCore/ColorTests.cpp
         Tests/WebCore/ComplexTextController.cpp

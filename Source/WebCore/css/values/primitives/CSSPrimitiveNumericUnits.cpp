@@ -25,121 +25,35 @@
 #include "config.h"
 #include "CSSPrimitiveNumericUnits.h"
 
-#include "CSSCalcSymbolTable.h"
+#include "CSSValuesSwiftTypes.h"
+#include "WebCore-Swift.h"
 
 namespace WebCore::CSS {
 
+// FIXME: Move to @cxx @implementation when ASCIILiteral is directly returnable from Swift.
 ASCIILiteral unitString(AngleUnit angleUnit)
 {
-    using enum AngleUnit;
-
-    switch (angleUnit) {
-    case Deg:    return "deg"_s;
-    case Rad:    return "rad"_s;
-    case Grad:   return "grad"_s;
-    case Turn:   return "turn"_s;
-    }
-
-    RELEASE_ASSERT_NOT_REACHED();
+    return cssValuesLiteral(cssPrimitiveNumericAngleUnitStringLiteralID(toCSSUnitType(angleUnit)));
 }
 
 ASCIILiteral unitString(LengthUnit lengthUnit)
 {
-    using enum LengthUnit;
-
-    switch (lengthUnit) {
-    case Px:        return "px"_s;
-    case Cm:        return "cm"_s;
-    case Mm:        return "mm"_s;
-    case Q:         return "Q"_s;
-    case In:        return "in"_s;
-    case Pt:        return "pt"_s;
-    case Pc:        return "pc"_s;
-    case Em:        return "em"_s;
-    case QuirkyEm:  return "em"_s;
-    case Ex:        return "ex"_s;
-    case Lh:        return "lh"_s;
-    case Cap:       return "cap"_s;
-    case Ch:        return "ch"_s;
-    case Ic:        return "ic"_s;
-    case Rcap:      return "rcap"_s;
-    case Rch:       return "rch"_s;
-    case Rem:       return "rem"_s;
-    case Rex:       return "rex"_s;
-    case Ric:       return "ric"_s;
-    case Rlh:       return "rlh"_s;
-    case Vw:        return "vw"_s;
-    case Vh:        return "vh"_s;
-    case Vmin:      return "vmin"_s;
-    case Vmax:      return "vmax"_s;
-    case Vb:        return "vb"_s;
-    case Vi:        return "vi"_s;
-    case Svw:       return "svw"_s;
-    case Svh:       return "svh"_s;
-    case Svmin:     return "svmin"_s;
-    case Svmax:     return "svmax"_s;
-    case Svb:       return "svb"_s;
-    case Svi:       return "svi"_s;
-    case Lvw:       return "lvw"_s;
-    case Lvh:       return "lvh"_s;
-    case Lvmin:     return "lvmin"_s;
-    case Lvmax:     return "lvmax"_s;
-    case Lvb:       return "lvb"_s;
-    case Lvi:       return "lvi"_s;
-    case Dvw:       return "dvw"_s;
-    case Dvh:       return "dvh"_s;
-    case Dvmin:     return "dvmin"_s;
-    case Dvmax:     return "dvmax"_s;
-    case Dvb:       return "dvb"_s;
-    case Dvi:       return "dvi"_s;
-    case Cqw:       return "cqw"_s;
-    case Cqh:       return "cqh"_s;
-    case Cqi:       return "cqi"_s;
-    case Cqb:       return "cqb"_s;
-    case Cqmin:     return "cqmin"_s;
-    case Cqmax:     return "cqmax"_s;
-    }
-
-    RELEASE_ASSERT_NOT_REACHED();
-
+    return cssValuesLiteral(cssPrimitiveNumericLengthUnitStringLiteralID(toCSSUnitType(lengthUnit)));
 }
 
 ASCIILiteral unitString(TimeUnit timeUnit)
 {
-    using enum TimeUnit;
-
-    switch (timeUnit) {
-    case S:    return "s"_s;
-    case Ms:   return "ms"_s;
-    }
-
-    RELEASE_ASSERT_NOT_REACHED();
+    return cssValuesLiteral(cssPrimitiveNumericTimeUnitStringLiteralID(toCSSUnitType(timeUnit)));
 }
 
 ASCIILiteral unitString(FrequencyUnit frequencyUnit)
 {
-    using enum FrequencyUnit;
-
-    switch (frequencyUnit) {
-    case Hz:    return "hz"_s;
-    case Khz:   return "khz"_s;;
-    }
-
-    RELEASE_ASSERT_NOT_REACHED();
+    return cssValuesLiteral(cssPrimitiveNumericFrequencyUnitStringLiteralID(toCSSUnitType(frequencyUnit)));
 }
 
 ASCIILiteral unitString(ResolutionUnit resolutionUnit)
 {
-    using enum ResolutionUnit;
-
-    switch (resolutionUnit) {
-    case Dppx:   return "dppx"_s;
-    case X:      return "x"_s;
-    case Dpi:    return "dpi"_s;
-    case Dpcm:   return "dpcm"_s;
-    }
-
-    RELEASE_ASSERT_NOT_REACHED();
+    return cssValuesLiteral(cssPrimitiveNumericResolutionUnitStringLiteralID(toCSSUnitType(resolutionUnit)));
 }
 
 // Ensure the angle units in `AngleUnit` and `AnglePercentageUnit` are all equal.
