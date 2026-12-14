@@ -122,10 +122,40 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		03EF0F9558D3DE5CEDBBB272 /* InspectorBrowserAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A7071014158E4694F72DB2 /* InspectorBrowserAgent.swift */; };
+		083E886B6E320F97329ACA36 /* InspectorStorageAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F5682BF43C8C5A31B4C2169 /* InspectorStorageAgent.swift */; };
+		0E5AF296AEB31E6E59594045 /* BidiInputAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470BADD543469BFD868DA00 /* BidiInputAgent.swift */; };
+		175C3C467C4FE579C1B40A88 /* WasmDebuggerDebuggable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68C6431FFBBD498E84055839 /* WasmDebuggerDebuggable.swift */; };
+		1E28B73BDBEFF59DC6DA8737 /* BidiBrowserAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A792CF0D85ECD23C9B36D27 /* BidiBrowserAgent.swift */; };
+		22D00629E33272658A837BF7 /* BidiDigitalCredentialsAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01FEB25EF889B4DD6A8FA240 /* BidiDigitalCredentialsAgent.swift */; };
+		2423A1DDB8B2CF4597DBC530 /* WebInspectorUIExtensionControllerProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9777161100804EB6E1A0B5B /* WebInspectorUIExtensionControllerProxy.swift */; };
+		24842E7B2BE84F133439E6DB /* ProxyingPageAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E356C5F7FB0C5C45CB9790C8 /* ProxyingPageAgent.swift */; };
+		26A836FED0646A306DD4C6B8 /* WebInspectorUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = F999DEB938DC5BD817A4498A /* WebInspectorUtilities.swift */; };
+		36B574317204EB242152A092 /* ProxyingNetworkAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4EE201A26F6723085AE9220 /* ProxyingNetworkAgent.swift */; };
 		3B21A567200C80B47A33E676 /* RemoteAudioHardwareListenerProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8911EBFEE157E4B9BA12AD7 /* RemoteAudioHardwareListenerProxy.swift */; };
+		3ED6F124CB31E46EA3F9CF6A /* BidiSessionAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E9953EBD4CB1B27E836619C /* BidiSessionAgent.swift */; };
+		40B5E21C9D66807BECED3DD9 /* RemoteWebInspectorUIProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFEED63B50DF238BDF2B7F46 /* RemoteWebInspectorUIProxy.swift */; };
+		7256A4A0E7947C7A21E6B809 /* InspectorBackendSyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856746B56121EC4430923537 /* InspectorBackendSyncState.swift */; };
+		73B971D5366676ED44E2C00F /* WebPageDebuggable.swift in Sources */ = {isa = PBXBuildFile; fileRef = D57DE8EE6EF358B12CA1C388 /* WebPageDebuggable.swift */; };
+		82974D35459487C443CA5084 /* WebInspectorBackendProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0EADEF197A17F79F9F42578 /* WebInspectorBackendProxy.swift */; };
+		8D0B99F68F6216F59AF4AECC /* WebPageInspectorController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38932E9012A9E83B1B42F0C0 /* WebPageInspectorController.swift */; };
+		93A81BC7BFA45A48226AB1A2 /* InspectorCookieStoreHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 905097EAE1E341D29D17229A /* InspectorCookieStoreHelpers.swift */; };
+		99919F98A0F58F2EBEF3F088 /* BidiBrowsingContextAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75CB83255DFEC3296B5832BA /* BidiBrowsingContextAgent.swift */; };
+		B0C10E21E4562A9320BFAD5B /* BidiEmulationAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7144173D615B42F91230A5E /* BidiEmulationAgent.swift */; };
+		CAAAB62F559D4E46A0530413 /* SimulatedInputDispatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC3087693C0AA728FB709F72 /* SimulatedInputDispatcher.swift */; };
+		CE28A3708E3B6A5D6CDCD1C9 /* WebDriverBidiProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53CB3C0997FDE5636E239081 /* WebDriverBidiProcessor.swift */; };
+		D26686F38CC423C339CF6F9E /* PageInspectorTargetProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41FBA512761588DFCAFBD948 /* PageInspectorTargetProxy.swift */; };
+		D661702A54CBE076A50A7CDE /* InspectorPassthroughChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13C8D974FF6A794A791C92A6 /* InspectorPassthroughChannel.swift */; };
+		D90F34D0F0427B190E19C573 /* BidiPermissionsAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD8A9AB0B4C944635E254A57 /* BidiPermissionsAgent.swift */; };
 		D94A0CB32963988E08E39998 /* RemoteCDMInstanceSessionProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12464BCBBDD4E0073147E8AA /* RemoteCDMInstanceSessionProxyMessageReceiver.swift */; };
 		C1F221367DC80B2D11331F6F /* RemoteCDMInstanceSessionProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7865354959E4AC16E9D51955 /* RemoteCDMInstanceSessionProxy.swift */; };
+		E2405DD21C4A3059D9EF95D1 /* DebuggerPauseCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 568656CA8D10B93A86108581 /* DebuggerPauseCoordinator.swift */; };
+		E3F0EDCADCA08EBE0D4D9783 /* BidiUserContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 316059E56CBADA6D03C91101 /* BidiUserContext.swift */; };
+		E654ABEA66A17AF53FBD6003 /* BidiStorageAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E903C8DC7CBEDDBA7E0B8270 /* BidiStorageAgent.swift */; };
+		E8EC032300DA2F10E93D4293 /* InspectorTargetProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB6C7B4E97274C13C8A36EE /* InspectorTargetProxy.swift */; };
 		ED008DD6F1C84C7E8A20F925 /* StateTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = A824ABC5B47A4428A79175F2 /* StateTable.swift */; };
+		F178E8D1C3A52E637A064F19 /* FrameInspectorTargetProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABECD649DF87ED114691118D /* FrameInspectorTargetProxy.swift */; };
+		F1C1B4724FE0CF56C40ADFF5 /* BidiScriptAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 243C8CBF73143CA9AF84286B /* BidiScriptAgent.swift */; };
 		F402B3F402DFBD93CABE6F75 /* RemoteCDMInstanceProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AF050E0BDE46A34DDA9D8B2 /* RemoteCDMInstanceProxyMessageReceiver.swift */; };
 		CA678D5B4DF7D49ECD183D58 /* RemoteCDMInstanceProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0671F99062299038E0C08EF2 /* RemoteCDMInstanceProxy.swift */; };
 		367C194497AF283FC69D36AD /* RemoteCDMProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1E1F5AC7DF3C6BE07B1F44 /* RemoteCDMProxyMessageReceiver.swift */; };
@@ -146,6 +176,8 @@
 		7255C2D17E57B8B386EC3848 /* RemoteShaderModuleMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F919D68572BD02014138C463 /* RemoteShaderModuleMessageReceiver.swift */; };
 		57B6EEC5DD4A9E8DCD8FB27B /* RemoteBindGroupMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCE2FDB87CC7F37E8EE053E4 /* RemoteBindGroupMessageReceiver.swift */; };
 		AE99AD0995545A2AB4299F04 /* RemoteBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8C64E1DDB0E7252D65256AA /* RemoteBuffer.swift */; };
+		FAFCC557CB32016FD65C7FCD /* WebInspectorUIProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = EACDD744D8A0B1BAF02043F0 /* WebInspectorUIProxy.swift */; };
+		FDBD1DDEF0A7BB9CDE2FF138 /* WebAutomationSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F219D7ED8657B078BD1E4917 /* WebAutomationSession.swift */; };
 		FEFDCBB5F2A312734D4E9F92 /* RemoteBufferMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78D984FAE644F1EC2BC8101E /* RemoteBufferMessageReceiver.swift */; };
 		D9797CECC457AFEC6D777023 /* RemoteQuerySetMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = D341671445A36D6816316A60 /* RemoteQuerySetMessageReceiver.swift */; };
 		24AE5FCD34AC780B3D1CF291 /* RemoteQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DD37FA85189A73A41230CE0 /* RemoteQueue.swift */; };
@@ -3829,13 +3861,44 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		01FEB25EF889B4DD6A8FA240 /* BidiDigitalCredentialsAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidiDigitalCredentialsAgent.swift; sourceTree = "<group>"; };
+		13C8D974FF6A794A791C92A6 /* InspectorPassthroughChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorPassthroughChannel.swift; sourceTree = "<group>"; };
+		243C8CBF73143CA9AF84286B /* BidiScriptAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidiScriptAgent.swift; sourceTree = "<group>"; };
+		2F5682BF43C8C5A31B4C2169 /* InspectorStorageAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorStorageAgent.swift; sourceTree = "<group>"; };
+		316059E56CBADA6D03C91101 /* BidiUserContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidiUserContext.swift; sourceTree = "<group>"; };
+		38932E9012A9E83B1B42F0C0 /* WebPageInspectorController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPageInspectorController.swift; sourceTree = "<group>"; };
+		41FBA512761588DFCAFBD948 /* PageInspectorTargetProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageInspectorTargetProxy.swift; sourceTree = "<group>"; };
+		51A7071014158E4694F72DB2 /* InspectorBrowserAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorBrowserAgent.swift; sourceTree = "<group>"; };
+		53CB3C0997FDE5636E239081 /* WebDriverBidiProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebDriverBidiProcessor.swift; sourceTree = "<group>"; };
+		568656CA8D10B93A86108581 /* DebuggerPauseCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebuggerPauseCoordinator.swift; sourceTree = "<group>"; };
+		5A792CF0D85ECD23C9B36D27 /* BidiBrowserAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidiBrowserAgent.swift; sourceTree = "<group>"; };
+		68C6431FFBBD498E84055839 /* WasmDebuggerDebuggable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WasmDebuggerDebuggable.swift; sourceTree = "<group>"; };
+		6E9953EBD4CB1B27E836619C /* BidiSessionAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidiSessionAgent.swift; sourceTree = "<group>"; };
+		75CB83255DFEC3296B5832BA /* BidiBrowsingContextAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidiBrowsingContextAgent.swift; sourceTree = "<group>"; };
+		7AB6C7B4E97274C13C8A36EE /* InspectorTargetProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorTargetProxy.swift; sourceTree = "<group>"; };
+		856746B56121EC4430923537 /* InspectorBackendSyncState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorBackendSyncState.swift; sourceTree = "<group>"; };
+		905097EAE1E341D29D17229A /* InspectorCookieStoreHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorCookieStoreHelpers.swift; sourceTree = "<group>"; };
 		A824ABC5B47A4428A79175F2 /* StateTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StateTable.swift; sourceTree = "<group>"; };
+		ABECD649DF87ED114691118D /* FrameInspectorTargetProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameInspectorTargetProxy.swift; sourceTree = "<group>"; };
+		B0EADEF197A17F79F9F42578 /* WebInspectorBackendProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInspectorBackendProxy.swift; sourceTree = "<group>"; };
+		B4EE201A26F6723085AE9220 /* ProxyingNetworkAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyingNetworkAgent.swift; sourceTree = "<group>"; };
+		BD8A9AB0B4C944635E254A57 /* BidiPermissionsAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidiPermissionsAgent.swift; sourceTree = "<group>"; };
+		C470BADD543469BFD868DA00 /* BidiInputAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidiInputAgent.swift; sourceTree = "<group>"; };
+		CC3087693C0AA728FB709F72 /* SimulatedInputDispatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatedInputDispatcher.swift; sourceTree = "<group>"; };
+		D57DE8EE6EF358B12CA1C388 /* WebPageDebuggable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPageDebuggable.swift; sourceTree = "<group>"; };
 		D7FECB1B1877C086A5A1AA74 /* DigitalCredentialsPresentment.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = DigitalCredentialsPresentment.mm; sourceTree = "<group>"; };
 		A10B52D125BBDAC46B45DB39 /* DigitalCredentialsPresentment.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DigitalCredentialsPresentment.h; sourceTree = "<group>"; };
 		5FB49B9D646A0CCC11FB4739 /* WKDocumentPictureInPictureWindowController.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = WKDocumentPictureInPictureWindowController.mm; sourceTree = "<group>"; };
 		604EA7948D7A99284B010E6D /* WKDocumentPictureInPictureWindowController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WKDocumentPictureInPictureWindowController.h; sourceTree = "<group>"; };
 		CDC15F61229BFC5578F9886E /* RemoteAudioSessionIOS.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RemoteAudioSessionIOS.h; sourceTree = "<group>"; };
 		5734D6381A70CF8F97A98C5C /* RemoteAudioSessionIOS.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = RemoteAudioSessionIOS.cpp; sourceTree = "<group>"; };
+		E356C5F7FB0C5C45CB9790C8 /* ProxyingPageAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyingPageAgent.swift; sourceTree = "<group>"; };
+		E7144173D615B42F91230A5E /* BidiEmulationAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidiEmulationAgent.swift; sourceTree = "<group>"; };
+		E903C8DC7CBEDDBA7E0B8270 /* BidiStorageAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidiStorageAgent.swift; sourceTree = "<group>"; };
+		E9777161100804EB6E1A0B5B /* WebInspectorUIExtensionControllerProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInspectorUIExtensionControllerProxy.swift; sourceTree = "<group>"; };
+		EACDD744D8A0B1BAF02043F0 /* WebInspectorUIProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInspectorUIProxy.swift; sourceTree = "<group>"; };
+		EFEED63B50DF238BDF2B7F46 /* RemoteWebInspectorUIProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteWebInspectorUIProxy.swift; sourceTree = "<group>"; };
+		F219D7ED8657B078BD1E4917 /* WebAutomationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAutomationSession.swift; sourceTree = "<group>"; };
 		F8911EBFEE157E4B9BA12AD7 /* RemoteAudioHardwareListenerProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteAudioHardwareListenerProxy.swift; sourceTree = "<group>"; };
 		12464BCBBDD4E0073147E8AA /* RemoteCDMInstanceSessionProxyMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteCDMInstanceSessionProxyMessageReceiver.swift; sourceTree = "<group>"; };
 		7865354959E4AC16E9D51955 /* RemoteCDMInstanceSessionProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteCDMInstanceSessionProxy.swift; sourceTree = "<group>"; };
@@ -4023,6 +4086,7 @@
 		E7160B45B9C8478B911787C5 /* WKAppKitGestureController+PositionInformation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WKAppKitGestureController+PositionInformation.swift"; sourceTree = "<group>"; };
 		C755B029BD60416BB54B4781 /* WKAppKitGestureController+Scrolling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WKAppKitGestureController+Scrolling.swift"; sourceTree = "<group>"; };
 		744BDE229EFB4633873CC8A8 /* WKAppKitGestureController+Tracking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WKAppKitGestureController+Tracking.swift"; sourceTree = "<group>"; };
+		F999DEB938DC5BD817A4498A /* WebInspectorUtilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInspectorUtilities.swift; sourceTree = "<group>"; };
 		FD57E6851BC14F60932B4AF3 /* WKAppKitGestureController+Transform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WKAppKitGestureController+Transform.swift"; sourceTree = "<group>"; };
 		4AC50156C71D4246B0DC6B94 /* WKAppKitGestureControllerSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WKAppKitGestureControllerSupport.swift; sourceTree = "<group>"; };
 		7E9471F502E0405084EABF9B /* PositionInformationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PositionInformationManager.swift; sourceTree = "<group>"; };
@@ -16397,35 +16461,48 @@
 				91D970D623DA6D550057DBC3 /* mac */,
 				1FF8EBEC18894289B30381A4 /* DebuggerPauseCoordinator.cpp */,
 				664CC3BB9C9D449AAB97EE3B /* DebuggerPauseCoordinator.h */,
+				568656CA8D10B93A86108581 /* DebuggerPauseCoordinator.swift */,
 				F30EE4752E72227800935B60 /* FrameInspectorTargetProxy.cpp */,
 				F30EE4732E72226D00935B60 /* FrameInspectorTargetProxy.h */,
+				ABECD649DF87ED114691118D /* FrameInspectorTargetProxy.swift */,
 				AA1057000000000000000003 /* InspectorCookieStoreHelpers.cpp */,
 				AA1057000000000000000004 /* InspectorCookieStoreHelpers.h */,
+				905097EAE1E341D29D17229A /* InspectorCookieStoreHelpers.swift */,
 				A5E391FB2183C1E900C8FB31 /* InspectorTargetProxy.cpp */,
 				A5E391FC2183C1E900C8FB31 /* InspectorTargetProxy.h */,
+				7AB6C7B4E97274C13C8A36EE /* InspectorTargetProxy.swift */,
 				F30EE4722E72226A00935B60 /* PageInspectorTargetProxy.cpp */,
 				F30EE4702E72225D00935B60 /* PageInspectorTargetProxy.h */,
+				41FBA512761588DFCAFBD948 /* PageInspectorTargetProxy.swift */,
 				A55BA81B1BA25B1E007CD33D /* RemoteWebInspectorUIProxy.cpp */,
 				A55BA8191BA25B1E007CD33D /* RemoteWebInspectorUIProxy.h */,
 				A55BA81A1BA25B1E007CD33D /* RemoteWebInspectorUIProxy.messages.in */,
+				EFEED63B50DF238BDF2B7F46 /* RemoteWebInspectorUIProxy.swift */,
 				FF0F708E2E8242DB00D52BE1 /* WasmDebuggerDebuggable.cpp */,
 				FF0F708D2E8242DB00D52BE1 /* WasmDebuggerDebuggable.h */,
+				68C6431FFBBD498E84055839 /* WasmDebuggerDebuggable.swift */,
 				FC7104532E0ED23800CC0B24 /* WebInspectorBackendProxy.h */,
 				FC7104512E0ED22A00CC0B24 /* WebInspectorBackendProxy.messages.in */,
+				B0EADEF197A17F79F9F42578 /* WebInspectorBackendProxy.swift */,
 				99B1675D252BBE0A0073140E /* WebInspectorUIExtensionControllerProxy.cpp */,
 				99B1675A252BBADD0073140E /* WebInspectorUIExtensionControllerProxy.h */,
 				996B2B9325E2431400719379 /* WebInspectorUIExtensionControllerProxy.messages.in */,
+				E9777161100804EB6E1A0B5B /* WebInspectorUIExtensionControllerProxy.swift */,
 				1C8E28331275D73800BC7BD0 /* WebInspectorUIProxy.cpp */,
 				FC7104552E0ED24400CC0B24 /* WebInspectorUIProxy.h */,
 				1C8E28321275D73800BC7BD0 /* WebInspectorUIProxy.h */,
 				FC7104572E0ED24D00CC0B24 /* WebInspectorUIProxy.messages.in */,
+				EACDD744D8A0B1BAF02043F0 /* WebInspectorUIProxy.swift */,
 				A55BA8271BA38E1E007CD33D /* WebInspectorUtilities.cpp */,
 				A55BA8281BA38E1E007CD33D /* WebInspectorUtilities.h */,
+				F999DEB938DC5BD817A4498A /* WebInspectorUtilities.swift */,
 				A5EC6AD22151BD6900677D17 /* WebPageDebuggable.cpp */,
 				A5EC6AD32151BD6900677D17 /* WebPageDebuggable.h */,
+				D57DE8EE6EF358B12CA1C388 /* WebPageDebuggable.swift */,
 				9197940723DBC4CA00257892 /* WebPageInspectorAgentBase.h */,
 				A513F53F2154A5CD00662841 /* WebPageInspectorController.cpp */,
 				A513F53E2154A5CC00662841 /* WebPageInspectorController.h */,
+				38932E9012A9E83B1B42F0C0 /* WebPageInspectorController.swift */,
 			);
 			path = Inspector;
 			sourceTree = "<group>";
@@ -16435,16 +16512,21 @@
 			children = (
 				D2CB01DAB4428B76CDA8AEDE /* InspectorBackendSyncState.cpp */,
 				EB43329193327F9D842EE006 /* InspectorBackendSyncState.h */,
+				856746B56121EC4430923537 /* InspectorBackendSyncState.swift */,
 				9197940423DBC4BB00257892 /* InspectorBrowserAgent.cpp */,
 				9197940323DBC4BB00257892 /* InspectorBrowserAgent.h */,
+				51A7071014158E4694F72DB2 /* InspectorBrowserAgent.swift */,
 				AA1057000000000000000001 /* InspectorStorageAgent.cpp */,
 				AA1057000000000000000002 /* InspectorStorageAgent.h */,
+				2F5682BF43C8C5A31B4C2169 /* InspectorStorageAgent.swift */,
 				D2CB01DAB4428B76CDA8AECC /* ProxyingNetworkAgent.cpp */,
 				EB43329193327F9D842EE004 /* ProxyingNetworkAgent.h */,
 				35541583DC2A3C24CD8C2D87 /* ProxyingNetworkAgent.messages.in */,
+				B4EE201A26F6723085AE9220 /* ProxyingNetworkAgent.swift */,
 				D2CB01DAB4428B76CDA8AEDD /* ProxyingPageAgent.cpp */,
 				EB43329193327F9D842EE005 /* ProxyingPageAgent.h */,
 				35541583DC2A3C24CD8C2D88 /* ProxyingPageAgent.messages.in */,
+				E356C5F7FB0C5C45CB9790C8 /* ProxyingPageAgent.swift */,
 			);
 			path = Agents;
 			sourceTree = "<group>";
@@ -16682,34 +16764,48 @@
 				9955A6E91C7980BB00EB6A93 /* Automation.json */,
 				F3EEEE582DB318270038CC1D /* BidiBrowserAgent.cpp */,
 				F3EEEE572DB318270038CC1D /* BidiBrowserAgent.h */,
+				5A792CF0D85ECD23C9B36D27 /* BidiBrowserAgent.swift */,
 				F3272B7D2DB997C6007B3A9A /* BidiBrowsingContextAgent.cpp */,
 				F3272B7C2DB997C6007B3A9A /* BidiBrowsingContextAgent.h */,
+				75CB83255DFEC3296B5832BA /* BidiBrowsingContextAgent.swift */,
 				277A87492B55413CB027FECA /* BidiDigitalCredentialsAgent.cpp */,
 				BA0937229E9E469B9278ED67 /* BidiDigitalCredentialsAgent.h */,
+				01FEB25EF889B4DD6A8FA240 /* BidiDigitalCredentialsAgent.swift */,
 				737169418B2764F936125373 /* BidiEmulationAgent.cpp */,
 				A82ED84358A9AA7844B02EA0 /* BidiEmulationAgent.h */,
+				E7144173D615B42F91230A5E /* BidiEmulationAgent.swift */,
 				5EEC72532DC1B32400D012DD /* BidiEventNames.h */,
 				311B2F261342A4DC39DFE25B /* BidiInputAgent.cpp */,
 				52407FDF0FC94F6863F2D0D1 /* BidiInputAgent.h */,
+				C470BADD543469BFD868DA00 /* BidiInputAgent.swift */,
 				997EB9D92E5544FC002CFED7 /* BidiPermissionsAgent.cpp */,
 				997EB9D82E5544FC002CFED7 /* BidiPermissionsAgent.h */,
+				BD8A9AB0B4C944635E254A57 /* BidiPermissionsAgent.swift */,
 				F3272B7F2DB997C6007B3A9A /* BidiScriptAgent.cpp */,
 				F3272B7E2DB997C6007B3A9A /* BidiScriptAgent.h */,
+				243C8CBF73143CA9AF84286B /* BidiScriptAgent.swift */,
 				5EEC724F2DC1B32000D012DD /* BidiSessionAgent.cpp */,
 				5EEC72512DC1B32200D012DD /* BidiSessionAgent.h */,
+				6E9953EBD4CB1B27E836619C /* BidiSessionAgent.swift */,
 				5EEC724B2DC1B30700D012DD /* BidiStorageAgent.cpp */,
 				5EEC724D2DC1B31300D012DD /* BidiStorageAgent.h */,
+				E903C8DC7CBEDDBA7E0B8270 /* BidiStorageAgent.swift */,
 				F3A94F002DB6F3310023CE9D /* BidiUserContext.cpp */,
 				F3A94EFF2DB6F3310023CE9D /* BidiUserContext.h */,
+				316059E56CBADA6D03C91101 /* BidiUserContext.swift */,
 				DCCB565EDBD4471CBF56BE45 /* InspectorPassthroughChannel.cpp */,
 				4B7C93E896284D3C811021EC /* InspectorPassthroughChannel.h */,
+				13C8D974FF6A794A791C92A6 /* InspectorPassthroughChannel.swift */,
 				995226D5207D184600F78420 /* SimulatedInputDispatcher.cpp */,
 				995226D4207D184500F78420 /* SimulatedInputDispatcher.h */,
+				CC3087693C0AA728FB709F72 /* SimulatedInputDispatcher.swift */,
 				9955A6EA1C7980BB00EB6A93 /* WebAutomationSession.cpp */,
 				9955A6EB1C7980BB00EB6A93 /* WebAutomationSession.h */,
 				1C0A19591C9006EA00FE0EBB /* WebAutomationSession.messages.in */,
+				F219D7ED8657B078BD1E4917 /* WebAutomationSession.swift */,
 				99A5144F2D5AB7D500937177 /* WebDriverBidiProcessor.cpp */,
 				99A5144E2D5AB7D500937177 /* WebDriverBidiProcessor.h */,
+				53CB3C0997FDE5636E239081 /* WebDriverBidiProcessor.swift */,
 			);
 			path = Automation;
 			sourceTree = "<group>";
@@ -23445,15 +23541,25 @@
 				413E5C9229B0CF7C002F4987 /* BackgroundFetchStateCocoa.mm in Sources */,
 				B0EA45604F2D4477AAEB3FBE /* BackgroundFetchStoreManager.swift in Sources */,
 				F3EEEE5A2DB318270038CC1D /* BidiBrowserAgent.cpp in Sources */,
+				1E28B73BDBEFF59DC6DA8737 /* BidiBrowserAgent.swift in Sources */,
 				F3272B802DB997C6007B3A9A /* BidiBrowsingContextAgent.cpp in Sources */,
+				99919F98A0F58F2EBEF3F088 /* BidiBrowsingContextAgent.swift in Sources */,
 				2790DB2B37644A61AA0AD21E /* BidiDigitalCredentialsAgent.cpp in Sources */,
+				22D00629E33272658A837BF7 /* BidiDigitalCredentialsAgent.swift in Sources */,
 				77D3C227CB6CAE6AE2A4FC21 /* BidiEmulationAgent.cpp in Sources */,
+				B0C10E21E4562A9320BFAD5B /* BidiEmulationAgent.swift in Sources */,
 				C08D230F423262D7A726C259 /* BidiInputAgent.cpp in Sources */,
+				0E5AF296AEB31E6E59594045 /* BidiInputAgent.swift in Sources */,
 				997EB9DB2E5544FC002CFED7 /* BidiPermissionsAgent.cpp in Sources */,
+				D90F34D0F0427B190E19C573 /* BidiPermissionsAgent.swift in Sources */,
 				F3272B812DB997C6007B3A9A /* BidiScriptAgent.cpp in Sources */,
+				F1C1B4724FE0CF56C40ADFF5 /* BidiScriptAgent.swift in Sources */,
 				5EEC72502DC1B32100D012DD /* BidiSessionAgent.cpp in Sources */,
+				3ED6F124CB31E46EA3F9CF6A /* BidiSessionAgent.swift in Sources */,
 				5EEC724C2DC1B30700D012DD /* BidiStorageAgent.cpp in Sources */,
+				E654ABEA66A17AF53FBD6003 /* BidiStorageAgent.swift in Sources */,
 				F3A94F012DB6F3310023CE9D /* BidiUserContext.cpp in Sources */,
+				E3F0EDCADCA08EBE0D4D9783 /* BidiUserContext.swift in Sources */,
 				ABDA362A75394D14881A83FF /* CacheStorageCache.swift in Sources */,
 				053E8C2D8DDD48FCB952A66C /* CacheStorageDiskStore.swift in Sources */,
 				F0BF494409454651A6509E0A /* CacheStorageManager.swift in Sources */,
@@ -23476,6 +23582,7 @@
 				406CB7739BBED76B9D1E2028 /* CtapNfcDriver.swift in Sources */,
 				D0F399FA97F7991B05268DDF /* CxxOptional+Extras.swift in Sources */,
 				299D1FE52603447ABE38BF6A /* DatabaseUtilities.swift in Sources */,
+				E2405DD21C4A3059D9EF95D1 /* DebuggerPauseCoordinator.swift in Sources */,
 				2D0C56FE229F1DEA00BD33E7 /* DeviceManagementSoftLink.mm in Sources */,
 				E382D57F2C21D500005F7653 /* DownloadProxyCocoa.mm in Sources */,
 				CDCDC99E248FE8DA00A69522 /* EndowmentStateTracker.mm in Sources */,
@@ -23488,6 +23595,7 @@
 				074D6A672F3854F0006089F6 /* FloatRectCG.swift in Sources */,
 				0ADBE5DEF5F74906894AA722 /* FloatSizeCG.swift in Sources */,
 				079A4DA72D72CEDC00CA387F /* Foundation+Extras.swift in Sources */,
+				F178E8D1C3A52E637A064F19 /* FrameInspectorTargetProxy.swift in Sources */,
 				CDA93DB122F8BCF400490A69 /* FullscreenTouchSecheuristicParameters.cpp in Sources */,
 				D89CD6068EF808220467B402 /* GeneratedSerializers.swift in Sources */,
 				BE65E75CCC420DBA7132DD24 /* GeneratedSerializersCommon.mm in Sources */,
@@ -23516,7 +23624,13 @@
 				522F792928D50EBB0069B45B /* HidService.mm in Sources */,
 				2749F6442146561B008380BF /* InjectedBundleNodeHandle.cpp in Sources */,
 				2749F6452146561E008380BF /* InjectedBundleRangeHandle.cpp in Sources */,
+				7256A4A0E7947C7A21E6B809 /* InspectorBackendSyncState.swift in Sources */,
+				03EF0F9558D3DE5CEDBBB272 /* InspectorBrowserAgent.swift in Sources */,
+				93A81BC7BFA45A48226AB1A2 /* InspectorCookieStoreHelpers.swift in Sources */,
 				48E4FD912C91486DA934D031 /* InspectorPassthroughChannel.cpp in Sources */,
+				D661702A54CBE076A50A7CDE /* InspectorPassthroughChannel.swift in Sources */,
+				083E886B6E320F97329ACA36 /* InspectorStorageAgent.swift in Sources */,
+				E8EC032300DA2F10E93D4293 /* InspectorTargetProxy.swift in Sources */,
 				4FE57E1A10284A05A301B7AB /* IntPointCG.swift in Sources */,
 				074D6A652F385435006089F6 /* IntRectCG.swift in Sources */,
 				7B3E91D52F1A5C60008D4E27 /* IPCConnectionTester.swift in Sources */,
@@ -23613,6 +23727,7 @@
 				54163C77398B4D5F9BF2D8EA /* NfcService.swift in Sources */,
 				DD4BDE7B2CA38213001A3339 /* ObjectiveCBlockConversions.swift in Sources */,
 				C87F73C42BEA4135B324F7D1 /* OriginQuotaManager.swift in Sources */,
+				D26686F38CC423C339CF6F9E /* PageInspectorTargetProxy.swift in Sources */,
 				652C5CF187D079245D7A20DD /* PhoneNumberPossessionController.swift in Sources */,
 				AD68F1ED46BFEA0437BA3D85 /* PhoneNumberPossessionManaging.swift in Sources */,
 				1CB9138F2E8C6D500002BCB7 /* PlatformUnifiedSource1-ARC.mm in Sources */,
@@ -23628,6 +23743,8 @@
 				2D54C31B212F4DA60049C174 /* ProcessLauncher.cpp in Sources */,
 				1F0A1C4E2FB0B6A100A9C024 /* ProcessLauncher.swift in Sources */,
 				1F0A1C4E2FB0B6A100A9C02C /* ProcessThrottler.swift in Sources */,
+				36B574317204EB242152A092 /* ProxyingNetworkAgent.swift in Sources */,
+				24842E7B2BE84F133439E6DB /* ProxyingPageAgent.swift in Sources */,
 				517B5F7B275E97A9002DC22D /* PushClientConnection.mm in Sources */,
 				EB36B16927A7B4500050E00D /* PushService.mm in Sources */,
 				EBA8D3B727A5E33F00CB7900 /* PushServiceConnection.mm in Sources */,
@@ -23759,6 +23876,7 @@
 				8333770672D9F3C1E3284F29 /* RemoteVideoFrameObjectHeap.swift in Sources */,
 				879D93787D70BB63AECE0390 /* RemoteVideoFrameObjectHeapMessageReceiver.swift in Sources */,
 				C5AD30689BCF34402B1A7302 /* RemoteVideoTrackProxy.swift in Sources */,
+				40B5E21C9D66807BECED3DD9 /* RemoteWebInspectorUIProxy.swift in Sources */,
 				50749696CA9B4EB5A41421E6 /* RemoteXRBinding.swift in Sources */,
 				6E172589DB59497E9E8A225B /* RemoteXRBindingMessageReceiver.swift in Sources */,
 				C7449424B87745819FFDF8F4 /* RemoteXRProjectionLayer.swift in Sources */,
@@ -23786,6 +23904,7 @@
 				9BF622522C3E8559007F7021 /* SharedPreferencesForWebProcess.cpp in Sources */,
 				6538C5962416EE95F379CAC7 /* SharedVideoFrameImpl.swift in Sources */,
 				575B1BB923CE9C0B0020639A /* SimulatedInputDispatcher.cpp in Sources */,
+				CAAAB62F559D4E46A0530413 /* SimulatedInputDispatcher.swift in Sources */,
 				0773A93B3023B0FB002C57FE /* SpatialShim.swift in Sources */,
 				D89368BD39804F87987B78B5 /* SQLiteStorageArea.swift in Sources */,
 				ED008DD6F1C84C7E8A20F925 /* StateTable.swift in Sources */,
@@ -24083,6 +24202,7 @@
 				DDFCE8779AA8599FAB5E5889 /* VirtualHidConnection.swift in Sources */,
 				52CDC5C92731DA0D00A3E3EB /* VirtualLocalConnection.mm in Sources */,
 				52CDC5C52731DA0D00A3E3EB /* VirtualService.mm in Sources */,
+				175C3C467C4FE579C1B40A88 /* WasmDebuggerDebuggable.swift in Sources */,
 				4A3FD286528D440ABDE09D58 /* WebAuthenticationPanelClient.swift in Sources */,
 				C0A6DCEEB850DF834E637DF4 /* WebAuthenticationPanelCredentials.swift in Sources */,
 				1896DFEFA50B454AB87929EE /* WebAuthenticatorCoordinatorProxy+AS.swift in Sources */,
@@ -24093,6 +24213,7 @@
 				6D5E1F02A70E40EA91DACD92 /* WebAuthnSoftLinkForSwift.mm in Sources */,
 				866623F929C2248E0029405A /* WebAutocorrectionData.mm in Sources */,
 				575B1BBA23CE9C130020639A /* WebAutomationSession.cpp in Sources */,
+				FDBD1DDEF0A7BB9CDE2FF138 /* WebAutomationSession.swift in Sources */,
 				1C0A19571C90068F00FE0EBB /* WebAutomationSessionMessageReceiver.cpp in Sources */,
 				575B1BB823CE9BFC0020639A /* WebAutomationSessionProxy.cpp in Sources */,
 				5CDEE4932DACEF3400D2400E /* WebBackForwardList.swift in Sources */,
@@ -24103,6 +24224,7 @@
 				99A514672D5ACF1800937177 /* WebDriverBidiBackendDispatchers.cpp in Sources */,
 				99A514682D5ACF1800937177 /* WebDriverBidiFrontendDispatchers.cpp in Sources */,
 				99A5146A2D5ACF1800937177 /* WebDriverBidiProcessor.cpp in Sources */,
+				CE28A3708E3B6A5D6CDCD1C9 /* WebDriverBidiProcessor.swift in Sources */,
 				99A514692D5ACF1800937177 /* WebDriverBidiProtocolObjects.cpp in Sources */,
 				1CB0A0010000000000000002 /* WebExtensionAdditionsHook.mm in Sources */,
 				1C974FE72AFAD17D009DE8FC /* WebExtensionCommand.cpp in Sources */,
@@ -24113,7 +24235,11 @@
 				2E9047845E094133A2AE534A /* WebExtensionSQLiteStore.swift in Sources */,
 				E1F5C1BF5EA94B37A7772AC1 /* WebExtensionStorageSQLiteStore.swift in Sources */,
 				5EA9E78A285873CF0B909BDE /* WebGPUSwiftSupport.swift in Sources */,
+				82974D35459487C443CA5084 /* WebInspectorBackendProxy.swift in Sources */,
 				C18F3A152563334300797E66 /* WebInspectorPreferenceObserver.mm in Sources */,
+				2423A1DDB8B2CF4597DBC530 /* WebInspectorUIExtensionControllerProxy.swift in Sources */,
+				FAFCC557CB32016FD65C7FCD /* WebInspectorUIProxy.swift in Sources */,
+				26A836FED0646A306DD4C6B8 /* WebInspectorUtilities.swift in Sources */,
 				1A6280F31919982A006AD9F9 /* WebKit.m in Sources */,
 				A181A79821ACC74B0059A316 /* WebKitAdditions.mm in Sources */,
 				DD4BDE902CA38269001A3339 /* WebKitSwiftOverlay.swift in Sources */,
@@ -24132,6 +24258,8 @@
 				0732D6EB301D645100C2BFE7 /* WebPage+SPI.swift in Sources */,
 				071467782DFE84E500F77867 /* WebPage+Transferable.swift in Sources */,
 				07CB79962CE9435700199C49 /* WebPage.swift in Sources */,
+				73B971D5366676ED44E2C00F /* WebPageDebuggable.swift in Sources */,
+				8D0B99F68F6216F59AF4AECC /* WebPageInspectorController.swift in Sources */,
 				0715310F2F3037C100B56C0E /* WebPageProxy.swift in Sources */,
 				7CE9CE101FA0767A000177DE /* WebPageUpdatePreferences.cpp in Sources */,
 				079A4DA12D72CC0D00CA387F /* WebPageWebView.swift in Sources */,

@@ -92,7 +92,8 @@ static uint32_t internRecent(Vector<T, inlineCapacity>& vec, const T& item) {
     size_t i = vec.size(), floor = i > 4 ? i - 4 : 0;
     while (i > floor)
         if (vec[--i] == item) return static_cast<uint32_t>(i);
-    return vec.append(item), static_cast<uint32_t>(vec.size() - 1);
+    vec.append(item);
+    return static_cast<uint32_t>(vec.size() - 1);
 }
 
 std::span<const CSSSelector> CSSSelectorListStorage::ensureSelectors() const {
@@ -104,14 +105,27 @@ std::span<const CSSSelector> CSSSelectorListStorage::ensureSelectors() const {
     for (uint32_t idx = 0; idx < m_records.size(); ++idx) {
         const auto& rec = m_records[idx];
         CSSSelector sel;
-        (sel.m_match = rec.match), (sel.m_relation = rec.relation), (sel.m_pseudoType = rec.pseudoType), (sel.m_attributeMatchType = rec.attributeMatchType), (sel.m_storageIndex = idx), (sel.m_ownerStorage = m_self);
-        (sel.m_isFirstInComplexSelector = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsFirstInComplex)), (sel.m_isLastInComplexSelector = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsLastInComplex)), (sel.m_isImplicit = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsImplicit)), (sel.m_isForPage = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsForPage)), (sel.m_isEquivalentToClassSelector = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsEquivalentToClass)), (sel.m_tagIsForNamespaceRule = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagTagIsForNamespaceRule));
+        sel.m_match = rec.match;
+        sel.m_relation = rec.relation;
+        sel.m_pseudoType = rec.pseudoType;
+        sel.m_attributeMatchType = rec.attributeMatchType;
+        sel.m_storageIndex = idx;
+        sel.m_ownerStorage = m_self;
+        sel.m_isFirstInComplexSelector = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsFirstInComplex);
+        sel.m_isLastInComplexSelector = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsLastInComplex);
+        sel.m_isImplicit = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsImplicit);
+        sel.m_isForPage = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsForPage);
+        sel.m_isEquivalentToClassSelector = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsEquivalentToClass);
+        sel.m_tagIsForNamespaceRule = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagTagIsForNamespaceRule);
         if ((sel.match() == CSSSelector::Match::Tag || sel.isAttributeSelector()) && rec.primaryIndex < m_qnames.size()) sel.m_name = m_qnames[rec.primaryIndex];
         if (sel.isAttributeSelector()) sel.m_rareData = adoptRef(*new CSSSelector::RareData(atomAt(rec.auxIndex)));
         else if (rec.auxIndex < r.rarePayloads.size()) {
             const auto& pay = r.rarePayloads[rec.auxIndex];
             Ref rare = adoptRef(*new CSSSelector::RareData(atomAt(rec.primaryIndex)));
-            (rare->serializingValue = pay.serializingValueAtom < m_atoms.size() ? m_atoms[pay.serializingValueAtom] : rare->serializingValue), (rare->argument = atomAt(pay.argumentAtom)), (rare->a = pay.nthA), (rare->b = pay.nthB);
+            rare->serializingValue = pay.serializingValueAtom < m_atoms.size() ? m_atoms[pay.serializingValueAtom] : rare->serializingValue;
+            rare->argument = atomAt(pay.argumentAtom);
+            rare->a = pay.nthA;
+            rare->b = pay.nthB;
             if (pay.sublistIndex < r.sublists.size())
                 rare->selectorList = makeUnique<CSSSelectorList>(Ref { r.sublists[pay.sublistIndex].get() });
             if (pay.listKind == CSSSelectorRarePayload::ListKind::Strings) rare->stringList = FixedVector<AtomString>(m_atoms.span().subspan(pay.listOffset, rec.listCount));
@@ -203,7 +217,8 @@ void CSSSelectorListStorage::appendSelector(CSSSelectorFields fields, const Atom
     }
     if (listSize && fields.list != CSSSelectorFields::List::Strings) rare.intItems.grow(payload.listOffset + listSize);
     while (listSize && fields.list != CSSSelectorFields::List::Integers && m_atoms.size() < payload.listOffset + listSize) m_atoms.append(emptyAtom());
-    return rare.rarePayloads.append(payload), appendDirectRecord(fields, record);
+    rare.rarePayloads.append(payload);
+    return appendDirectRecord(fields, record);
 }
 
 void CSSSelectorListStorage::setListItem(size_t item, const AtomString& atom, int integerOrQuoted) {

@@ -62,6 +62,11 @@ RemoteWebInspectorUIProxy::~RemoteWebInspectorUIProxy()
     }
 }
 
+WebPageProxy* RemoteWebInspectorUIProxy::inspectorPage() const
+{
+    return m_inspectorPage.get();
+}
+
 void RemoteWebInspectorUIProxy::initialize(Ref<API::DebuggableInfo>&& debuggableInfo, const String& backendCommandsURL)
 {
     m_debuggableInfo = WTF::move(debuggableInfo);

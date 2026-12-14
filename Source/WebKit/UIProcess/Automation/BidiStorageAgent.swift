@@ -339,7 +339,7 @@ func bidiCookieFilterFromProtocol(
         result.filter.path = .init(path)
     }
     if let size {
-        result.filter.size = .init(UInt(size))
+        result.filter.size = .init(numericCast(size))
     }
     if let httpOnly {
         result.filter.httpOnly = .init(httpOnly)
@@ -348,7 +348,7 @@ func bidiCookieFilterFromProtocol(
         result.filter.secure = .init(secure)
     }
     if let expiry {
-        result.filter.expiry = .init(UInt(expiry))
+        result.filter.expiry = .init(numericCast(expiry))
     }
 
     if let sameSiteString = stringMember(protocolFilter, name: "sameSite", isInvalid: &isInvalid) {

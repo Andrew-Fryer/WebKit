@@ -100,7 +100,7 @@ void InspectorBrowserAgent::extensionsEnabled(HashMap<String, String>&& extensio
         entries.append({ id, name });
 
     auto payload = WebKit::inspectorBrowserAgentBuildExtensionsEnabledPayload(WTF::move(entries));
-    m_frontendDispatcher->extensionsEnabled(Protocol::BindingTraits<JSON::ArrayOf<Inspector::Protocol::Browser::Extension>>::runtimeCast(payload.releaseNonNull()));
+    m_frontendDispatcher->extensionsEnabled(Inspector::Protocol::BindingTraits<JSON::ArrayOf<Inspector::Protocol::Browser::Extension>>::runtimeCast(payload.releaseNonNull()));
 }
 
 void InspectorBrowserAgent::extensionsDisabled(HashSet<String>&& extensionIDs)
@@ -113,7 +113,7 @@ void InspectorBrowserAgent::extensionsDisabled(HashSet<String>&& extensionIDs)
         ids.append(extensionID);
 
     auto payload = WebKit::inspectorBrowserAgentBuildExtensionsDisabledPayload(WTF::move(ids));
-    m_frontendDispatcher->extensionsDisabled(Protocol::BindingTraits<JSON::ArrayOf<String>>::runtimeCast(payload.releaseNonNull()));
+    m_frontendDispatcher->extensionsDisabled(Inspector::Protocol::BindingTraits<JSON::ArrayOf<String>>::runtimeCast(payload.releaseNonNull()));
 }
 
 } // namespace WebKit

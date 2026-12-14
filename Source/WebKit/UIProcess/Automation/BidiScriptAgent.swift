@@ -1511,8 +1511,8 @@ final class BidiScriptAgentSwiftState {
     }
 
     private func recordRemovedRealm(_ key: RealmKey, into outRemovedRealms: inout WebKit.BidiScriptAgentSupport.UInt64Vector) {
-        outRemovedRealms.append(consuming: UInt(key.processID))
-        outRemovedRealms.append(consuming: UInt(key.objectID))
+        outRemovedRealms.append(consuming: numericCast(key.processID))
+        outRemovedRealms.append(consuming: numericCast(key.objectID))
     }
 
     private func destroyBrowsingContextRealm(

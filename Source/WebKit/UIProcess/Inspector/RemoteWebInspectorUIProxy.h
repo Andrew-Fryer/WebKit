@@ -175,10 +175,7 @@ private:
 
     void swiftFinishInitialize();
 
-    WebPageProxy* inspectorPage() const
-    {
-        return m_inspectorPage.get();
-    }
+    WebPageProxy* inspectorPage() const;
     void sendRemoteFrontendMessage(RemoteFrontendMessage);
     void sendRemoteInitializeAndLoad();
     void registerFrontendMessageReceiver();

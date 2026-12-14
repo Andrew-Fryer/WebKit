@@ -51,7 +51,7 @@ private:
     StyleRuleType styleRuleType() const final { return StyleRuleType::Media; }
     String cssText() const final;
     String cssText(const CSS::SerializationContext&) const final;
-    String conditionText() const final;
+    WEBCORE_EXPORT String conditionText() const final;
 
     NODELETE const MQ::MediaQueryList& mediaQueries() const;
     void setMediaQueries(MQ::MediaQueryList&&);

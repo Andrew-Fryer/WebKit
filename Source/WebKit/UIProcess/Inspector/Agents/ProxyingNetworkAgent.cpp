@@ -123,7 +123,7 @@ static Ref<Protocol::Network::WebSocketFrame> buildObjectForWebSocketFrame(int o
         .release();
 }
 
-static std::pair<RefPtr<WebKit::WebProcessProxy>, std::optional<PageIdentifier>> findProcessAndPage(WebKit::WebPageProxy& inspectedPage, ProcessIdentifier processIdentifier)
+static std::pair<RefPtr<WebKit::WebProcessProxy>, std::optional<PageIdentifier>> findNetworkTargetProcessAndPage(WebKit::WebPageProxy& inspectedPage, ProcessIdentifier processIdentifier)
 {
     RefPtr<WebKit::WebProcessProxy> targetProcess;
     std::optional<PageIdentifier> targetPageID;
@@ -318,7 +318,7 @@ void ProxyingNetworkAgent::getResponseBody(const Protocol::Network::RequestId& r
         return;
     }
 
-    auto [targetProcess, targetPageID] = findProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
+    auto [targetProcess, targetPageID] = findNetworkTargetProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
     if (!targetProcess || !targetPageID) {
         callback->sendFailure("WebProcess not found for requestId"_s);
         return;
@@ -344,7 +344,7 @@ void ProxyingNetworkAgent::getSerializedCertificate(const Protocol::Network::Req
         return;
     }
 
-    auto [targetProcess, targetPageID] = findProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
+    auto [targetProcess, targetPageID] = findNetworkTargetProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
     if (!targetProcess || !targetPageID) {
         callback->sendFailure("WebProcess not found for requestId"_s);
         return;
@@ -381,7 +381,7 @@ void ProxyingNetworkAgent::loadResource(const Protocol::Network::FrameId& frameI
         return;
     }
 
-    auto [targetProcess, targetPageID] = findProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
+    auto [targetProcess, targetPageID] = findNetworkTargetProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
     if (!targetProcess || !targetPageID) {
         callback->sendFailure("WebProcess not found for frameId"_s);
         return;
@@ -407,7 +407,7 @@ void ProxyingNetworkAgent::resolveWebSocket(const Protocol::Network::RequestId& 
         return;
     }
 
-    auto [targetProcess, targetPageID] = findProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
+    auto [targetProcess, targetPageID] = findNetworkTargetProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
     if (!targetProcess || !targetPageID) {
         callback->sendFailure("WebProcess not found for requestId"_s);
         return;

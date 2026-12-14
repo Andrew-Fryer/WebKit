@@ -58,7 +58,7 @@ void InspectorStorageAgentCallback::sendSuccess(JSON::Array* cookies, JSON::Obje
         key->setSourceOrigin(sourceOrigin);
     WTF::switchOn(m_callback, [&](Ref<Inspector::StorageBackendDispatcherHandler::GetCookiesCallback>& target) {
         if (cookies)
-            target->sendSuccess(Protocol::BindingTraits<JSON::ArrayOf<Cookie>>::runtimeCast(Ref { *cookies }), WTF::move(key));
+            target->sendSuccess(Inspector::Protocol::BindingTraits<JSON::ArrayOf<Cookie>>::runtimeCast(Ref { *cookies }), WTF::move(key));
     }, [&](auto& target) {
         target->sendSuccess(WTF::move(key));
     });

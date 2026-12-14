@@ -232,7 +232,10 @@ struct SwiftRuleSetHolder {
         if (w >= disabledWords.size() && enabled) return;
         while (disabledWords.size() <= w) disabledWords.append(0ull);
         uint64_t prev = disabledWords[w], next = enabled ? (prev & ~(1ull << (pos & 63))) : (prev | (1ull << (pos & 63)));
-        if (prev != next) (disabledWords[w] = next), (disabledNonZero += (next != 0) - (prev != 0));
+        if (prev != next) {
+            disabledWords[w] = next;
+            disabledNonZero += !!next - !!prev;
+        }
     }
     WTF_MAKE_TZONE_ALLOCATED_INLINE(SwiftRuleSetHolder);
 };
@@ -337,14 +340,23 @@ static uint64_t packScrollbarState(const std::optional<StyleScrollbarState>& sb)
 
 static HasArgumentCacheSlot& ensureHasSlotReady(const CSSSelectorListStorage& sublist, uint32_t subStart) {
     auto& slot = sublist.ensureHasArgumentSlot(subStart, s_compiledHasSelectorsEpoch);
-    if (uint32_t meta = !std::exchange(slot.initialized, true) ? cssSelectorStorageQuery(sublist.mutableSelf(), 13, subStart) : 0) (slot.traversalKind = static_cast<uint8_t>((meta >> 2) & 3u)), (slot.relationAndFlags = static_cast<uint8_t>(meta & 3u)), (slot.filterKey = cssSelectorStorageQuery(sublist.mutableSelf(), 4, subStart));
+    if (uint32_t meta = !std::exchange(slot.initialized, true) ? cssSelectorStorageQuery(sublist.mutableSelf(), 13, subStart) : 0) {
+        slot.traversalKind = static_cast<uint8_t>((meta >> 2) & 3u);
+        slot.relationAndFlags = static_cast<uint8_t>(meta & 3u);
+        slot.filterKey = cssSelectorStorageQuery(sublist.mutableSelf(), 4, subStart);
+    }
     return slot;
 }
 
 static uint8_t runHasCacheOrFilterOp(Style::SelectorMatchingState* ms, ElementCursor el, const CSSSelectorListStorage& sublist, uint32_t subStart, uint8_t op, uint8_t code) {
     const auto* p = el.targetElement();
     if (!ms || !p || subStart >= sublist.recordCount()) return 0;
-    if (op <= 1) return op ? (ms->hasPseudoClassMatchCache.set(Style::makeHasPseudoClassCacheKey(*p, sublist.records()[subStart]), static_cast<Style::HasPseudoClassMatch>(code)), uint8_t { 0 }) : std::to_underlying(ms->hasPseudoClassMatchCache.get(Style::makeHasPseudoClassCacheKey(*p, sublist.records()[subStart])));
+    if (op == 1) {
+        ms->hasPseudoClassMatchCache.set(Style::makeHasPseudoClassCacheKey(*p, sublist.records()[subStart]), static_cast<Style::HasPseudoClassMatch>(code));
+        return 0;
+    }
+    if (!op)
+        return std::to_underlying(ms->hasPseudoClassMatchCache.get(Style::makeHasPseudoClassCacheKey(*p, sublist.records()[subStart])));
     auto addRes = ms->hasPseudoClassSelectorFilters.add(Style::makeHasPseudoClassFilterKey(*p, op == 2 ? Style::HasSelectorFilter::Type::Children : Style::HasSelectorFilter::Type::Descendants), nullptr);
     if (!addRes.isNewEntry && !addRes.iterator->value) addRes.iterator->value = makeUnique<Style::HasSelectorFilter>(*p, op == 2 ? Style::HasSelectorFilter::Type::Children : Style::HasSelectorFilter::Type::Descendants);
     return (!addRes.isNewEntry && addRes.iterator->value->reject(ensureHasSlotReady(sublist, subStart).filterKey)) ? 1 : 0;
@@ -354,7 +366,11 @@ static uint8_t runHasCacheOrFilterOp(Style::SelectorMatchingState* ms, ElementCu
 static CompiledSelector* ensureCompiledHasSlot(const CSSSelectorListStorage& sublist, uint32_t subStart, uint8_t purpose = 1) {
     auto& slot = purpose == 1 ? ensureHasSlotReady(sublist, subStart) : sublist.ensureHasArgumentSlot(subStart, s_compiledHasSelectorsEpoch);
     if (purpose == 1 && !(slot.relationAndFlags & 2u)) return nullptr;
-    if (slot.compiledPurpose != purpose && subStart < sublist.recordCount()) (slot.compiledSelector = makeUnique<CompiledSelector>()), SelectorCompiler::compileSelector(*slot.compiledSelector, sublist.ensureSelectors()[subStart], SelectorCompiler::SelectorContext::RuleCollector, purpose == 1 ? SelectorCompiler::SelectorPurpose::HasArgument : SelectorCompiler::SelectorPurpose::Normal), (slot.compiledPurpose = purpose);
+    if (slot.compiledPurpose != purpose && subStart < sublist.recordCount()) {
+        slot.compiledSelector = makeUnique<CompiledSelector>();
+        SelectorCompiler::compileSelector(*slot.compiledSelector, sublist.ensureSelectors()[subStart], SelectorCompiler::SelectorContext::RuleCollector, purpose == 1 ? SelectorCompiler::SelectorPurpose::HasArgument : SelectorCompiler::SelectorPurpose::Normal);
+        slot.compiledPurpose = purpose;
+    }
     return (slot.compiledSelector && (slot.compiledSelector->status == SelectorCompilationStatus::SimpleSelectorChecker || slot.compiledSelector->status == SelectorCompilationStatus::SelectorCheckerWithCheckingContext)) ? slot.compiledSelector.get() : nullptr;
 }
 #endif
@@ -369,7 +385,10 @@ static int8_t evalHasArgumentFast(Style::SelectorMatchingState* ms, const Contai
     if (ms) {
         auto cached = ms->hasPseudoClassMatchCache.get(Style::makeHasPseudoClassCacheKey(*el, keyRec));
         if (cached != Style::HasPseudoClassMatch::None) return cached == Style::HasPseudoClassMatch::Matches ? 1 : 0;
-        if (!shadow && slot.traversalKind <= 1 && runHasCacheOrFilterOp(ms, scopeEl, sublist, subStart, slot.traversalKind + 2, 0)) return ms->hasPseudoClassMatchCache.add(Style::makeHasPseudoClassCacheKey(*el, keyRec), slot.traversalKind == 1 ? Style::HasPseudoClassMatch::FailsSubtree : Style::HasPseudoClassMatch::Fails), int8_t { 0 };
+        if (!shadow && slot.traversalKind <= 1 && runHasCacheOrFilterOp(ms, scopeEl, sublist, subStart, slot.traversalKind + 2, 0)) {
+            ms->hasPseudoClassMatchCache.add(Style::makeHasPseudoClassCacheKey(*el, keyRec), slot.traversalKind == 1 ? Style::HasPseudoClassMatch::FailsSubtree : Style::HasPseudoClassMatch::Fails);
+            return 0;
+        }
         const auto* anc = (!shadow && slot.traversalKind == 1) ? el->parentElement() : nullptr;
         for (; anc; anc = anc->parentElement()) if (ms->hasPseudoClassMatchCache.get(Style::makeHasPseudoClassCacheKey(*anc, keyRec)) == Style::HasPseudoClassMatch::FailsSubtree) return 0;
     }
@@ -396,13 +415,21 @@ static int8_t evalHasArgumentFast(Style::SelectorMatchingState* ms, const Contai
     bool simple = compiled->status == SelectorCompilationStatus::SimpleSelectorChecker && !(flags & 1u), matchedInsideScope = false, matched = false;
     std::optional<SelectorChecker::CheckingContext> localCtx;
     auto& hasCtx = reusableHasCtx ? (*reusableHasCtx ? **reusableHasCtx : reusableHasCtx->emplace(SelectorChecker::Mode::ResolvingStyle)) : localCtx.emplace(SelectorChecker::Mode::ResolvingStyle);
-    hasCtx.styleRelations.shrink(0), (hasCtx.publicPseudoElements = { }), (hasCtx.scope = scopeRoot.targetElement() ? static_cast<const ContainerNode*>(scopeRoot.targetElement()) : ((flags & 4u) ? static_cast<const ContainerNode*>(&el->document()) : ctxScope)), (hasCtx.hasScope = el), (hasCtx.disallowHasPseudoClass = true), (hasCtx.matchesAllHasScopes = matchesAllHasScopes), (hasCtx.styleScopeOrdinal = scopeOrdinal);
+    hasCtx.styleRelations.shrink(0);
+    hasCtx.publicPseudoElements = { };
+    hasCtx.scope = scopeRoot.targetElement() ? static_cast<const ContainerNode*>(scopeRoot.targetElement()) : ((flags & 4u) ? static_cast<const ContainerNode*>(&el->document()) : ctxScope);
+    hasCtx.hasScope = el;
+    hasCtx.disallowHasPseudoClass = true;
+    hasCtx.matchesAllHasScopes = matchesAllHasScopes;
+    hasCtx.styleScopeOrdinal = scopeOrdinal;
     const auto* top = slot.traversalKind <= 1 ? ElementTraversal::firstChild(*el) : ElementTraversal::nextSibling(*el);
     while (top && !matched) {
         const ContainerNode* root = slot.traversalKind == 1 ? static_cast<const ContainerNode*>(el) : (slot.traversalKind == 3 ? static_cast<const ContainerNode*>(top) : nullptr);
         const auto* cur = slot.traversalKind == 3 ? ElementTraversal::firstChild(*root) : top;
         while (cur && !matched) {
-            unsigned spec = (compiled->wasUsed(), hasCtx.matchedInsideScope = false, 0u);
+            compiled->wasUsed();
+            hasCtx.matchedInsideScope = false;
+            unsigned spec = 0;
             matched = simple ? SelectorCompiler::ruleCollectorSimpleSelectorChecker(*compiled, cur, &spec) : SelectorCompiler::ruleCollectorSelectorCheckerWithCheckingContext(*compiled, cur, &hasCtx, &spec);
             matchedInsideScope |= hasCtx.matchedInsideScope;
             cur = (!root || matched) ? nullptr : ((ms && ElementTraversal::firstChild(*cur) && ms->hasPseudoClassMatchCache.get(Style::makeHasPseudoClassCacheKey(*cur, keyRec)) == Style::HasPseudoClassMatch::FailsSubtree) ? ElementTraversal::nextSkippingChildren(*cur, root) : ElementTraversal::next(*cur, root));
@@ -428,7 +455,13 @@ static uint64_t dispatchCommonMatchOp(Style::Relations& relations, Style::Select
 
 uint64_t SelectorCheckingFacade::checkOp(ElementCursor a, ElementCursor, const CSSSelectorListStorage* sublist, uint32_t arg, uint8_t op, const AtomString& name) {
     auto& c = static_cast<SelectorCheckingState&>(*this).context;
-    if (op & 0x80u) return (c.publicPseudoElements = (op & 1u) ? EnumSet<PseudoElementType>::fromRaw(arg) : c.publicPseudoElements), (c.matchedInsideScope |= static_cast<bool>(op & 2u)), (c.scopingRootMatchesVisited |= static_cast<bool>(op & 4u)), 0ull;
+    if (op & 0x80u) {
+        if (op & 1u)
+            c.publicPseudoElements = EnumSet<PseudoElementType>::fromRaw(arg);
+        c.matchedInsideScope |= static_cast<bool>(op & 2u);
+        c.scopingRootMatchesVisited |= static_cast<bool>(op & 4u);
+        return 0;
+    }
     return (op == 1 || op == 3) ? (op == 1 ? packScrollbarState(c.scrollbarState) : (a.targetElement() && (arg <= 3 ? (arg <= 1 ? (c.scope.get() == (!arg ? static_cast<const ContainerNode*>(a.targetElement()) : &a.targetElement()->treeScope().rootNode())) : (arg == 2 ? (c.scope.get() == a.targetElement()->parentNode()) : (c.hasScope.get() == a.targetElement()))) : c.classList.contains(name)))) : dispatchCommonMatchOp(c.styleRelations, c.selectorMatchingState, a, sublist, arg, op);
 }
 
@@ -454,7 +487,9 @@ void CSSStringBuilderFacade::appendOutput(uint64_t packed, const AtomString& ide
 
 void CSSStringBuilderFacade::appendCompiledOp(const MQ::CompiledQueryOp& op) {
     auto& ops = static_cast<CSSStringBuilderState&>(*this).pendingCompiledOps;
-    (ops.isEmpty() ? ops.reserveInitialCapacity(2) : void()), ops.append(op);
+    if (ops.isEmpty())
+        ops.reserveInitialCapacity(2);
+    ops.append(op);
 }
 
 WTF::String CSSStringBuilderFacade::queryStep(uint64_t packedMeta, uint32_t totalCount, const AtomString& nameOrType) {
@@ -615,7 +650,8 @@ void CSSSelectorList::buildSelectorsText(StringBuilder& builder) const {
 Ref<CSSSelectorListStorage> CSSSelectorListStorage::sliceRecords(uint32_t start, uint32_t maxCount, uint32_t& outEnd) const {
     RELEASE_ASSERT(m_isHeldByList && start < m_records.size());
     Ref destination = createWithCapacities(maxCount ? std::min<size_t>(maxCount, m_records.size() - start) : 8);
-    return (outEnd = cssSelectorSliceStorage(m_self, destination.ptr(), start, maxCount)), destination;
+    outEnd = cssSelectorSliceStorage(m_self, destination.ptr(), start, maxCount);
+    return destination;
 }
 
 CSSSelectorList CSSSelectorParser::resolveNestingParent(const CSSSelectorList& nestedSelectorList, const CSSSelectorList* parentResolvedSelectorList, bool parentRuleIsScope)
@@ -890,7 +926,10 @@ RuleSet::CollectedMediaQueryChanges RuleSet::evaluateDynamicMediaQueryRules(cons
             }
             for (auto pos : dynamicRules.affectedRulePositions)
                 if (m_ruleCount <= 1024 && pos < 1024) {
-                    if (!(seenBits[pos >> 6] & (1ull << (pos & 63)))) (seenBits[pos >> 6] |= 1ull << (pos & 63)), m_swift->setRuleEnabled(pos, result);
+                    if (!(seenBits[pos >> 6] & (1ull << (pos & 63)))) {
+                        seenBits[pos >> 6] |= 1ull << (pos & 63);
+                        m_swift->setRuleEnabled(pos, result);
+                    }
                 } else if (overflowSeen.add(pos).isNewEntry) m_swift->setRuleEnabled(pos, result);
             collectedChanges.changedQueryIndexes.append(i);
             collectedChanges.affectedRules.append(&dynamicRules.affectedRules);
@@ -948,7 +987,10 @@ RuleSetBuilder::~RuleSetBuilder()
     auto& impl = m_ruleSet->m_swift->impl;
     if (uint32_t f = m_collectFeatures ? impl.op(10, 0, 0) : 0) {
         auto& feat = m_ruleSet->m_features;
-        (feat.usesHasPseudoClass |= static_cast<bool>(f & 2u)), (feat.usesFirstLineRules |= static_cast<bool>(f & 4u)), (feat.usesFirstLetterRules |= static_cast<bool>(f & 8u)), (feat.hasStartingStyleRules |= static_cast<bool>(f & 16u));
+        feat.usesHasPseudoClass |= static_cast<bool>(f & 2u);
+        feat.usesFirstLineRules |= static_cast<bool>(f & 4u);
+        feat.usesFirstLetterRules |= static_cast<bool>(f & 8u);
+        feat.hasStartingStyleRules |= static_cast<bool>(f & 16u);
         uint32_t i = impl.op(11, 0, 0);
         while (i--) feat.idsInRules.add(impl.featureAtomAt(0, i));
     }
@@ -1350,7 +1392,10 @@ bool RuleSetBuilder::MediaQueryCollector::pushAndEvaluate(const Box<const MQ::Me
         return true;
     auto dynamicDependencies = evaluator.collectDynamicDependencies(*mediaQueries);
     allDynamicDependencies.add(dynamicDependencies);
-    if (scannerState) return (scannerState = (scannerState & ~(0x3Full << 56)) | (static_cast<uint64_t>(((scannerState >> 56) & 0x3Fu) + 1) << 56) | ((!dynamicDependencies.isEmpty() && ((scannerState >> 56) & 0x3Fu) < 56) ? (1ull << ((scannerState >> 56) & 0x3Fu)) : 0)), (!dynamicDependencies.isEmpty() || evaluator.evaluate(*mediaQueries));
+    if (scannerState) {
+        scannerState = (scannerState & ~(0x3Full << 56)) | (static_cast<uint64_t>(((scannerState >> 56) & 0x3Fu) + 1) << 56) | ((!dynamicDependencies.isEmpty() && ((scannerState >> 56) & 0x3Fu) < 56) ? (1ull << ((scannerState >> 56) & 0x3Fu)) : 0);
+        return !dynamicDependencies.isEmpty() || evaluator.evaluate(*mediaQueries);
+    }
     if (!dynamicDependencies.isEmpty()) {
         dynamicContextStack.append({ mediaQueries });
         if (collectDynamic)
@@ -1436,7 +1481,12 @@ static ALWAYS_INLINE uint64_t runCollectorJITOrSlow(const Element& el, EnumSet<P
 #else
     if (!compileIfNeeded) return UINT64_MAX;
 #endif
-    (ctx.styleScopeOrdinal = static_cast<ScopeOrdinal>(static_cast<int8_t>(arg2))), (ctx.scope = (arg2 & 0x200u) ? ((arg1 & 0x4000'0000u) ? static_cast<const ContainerNode*>(&el.document()) : scopeRoot) : nullptr), (ctx.scopingRootMatchesVisited = (arg2 & 0x200u) && (arg2 & 0x100u)), (ctx.publicPseudoElements = { }), (ctx.matchedInsideScope = false), ctx.styleRelations.shrink(0);
+    ctx.styleScopeOrdinal = static_cast<ScopeOrdinal>(static_cast<int8_t>(arg2));
+    ctx.scope = (arg2 & 0x200u) ? ((arg1 & 0x4000'0000u) ? static_cast<const ContainerNode*>(&el.document()) : scopeRoot) : nullptr;
+    ctx.scopingRootMatchesVisited = (arg2 & 0x200u) && (arg2 & 0x100u);
+    ctx.publicPseudoElements = { };
+    ctx.matchedInsideScope = false;
+    ctx.styleRelations.shrink(0);
     bool hasSpec = false, matched = false;
 #if ENABLE(CSS_SELECTOR_JIT)
     if ((hasSpec = compiled && compiled->status == SelectorCompilationStatus::SelectorCheckerWithCheckingContext)) matched = (compiled->wasUsed(), SelectorCompiler::ruleCollectorSelectorCheckerWithCheckingContext(*compiled, &el, &ctx, &spec));
@@ -1473,13 +1523,21 @@ bool ElementRuleCollectorFacade::acquireRuleSetForVisit(ElementCursor scopeCurso
     const auto& holder = rs->swiftHolder();
     if (bucketMode >= 1 && bucketMode <= 4 && !((holder.shadowBucketMask == 0xFF ? (holder.shadowBucketMask = static_cast<uint8_t>(holder.impl.op(8, 0, 0))) : holder.shadowBucketMask) & (1u << (bucketMode - 1)))) return false;
     uint32_t slot = (rs == state.activeRuleSet && !state.visitedRuleSets.isEmpty()) ? static_cast<uint32_t>(state.visitedRuleSets.size() - 1) : static_cast<uint32_t>(state.visitedRuleSets.size());
-    if (slot == state.visitedRuleSets.size()) (state.activeRuleSet = rs), state.visitedRuleSets.append(rs);
-    return (outSlotAndMeta = static_cast<uint64_t>(slot) | (holder.disabledNonZero ? (1ull << 31) : 0ull) | (!rs->m_isBuilding ? (static_cast<uint64_t>(holder.frozenId) << 32) : 0ull)), true;
+    if (slot == state.visitedRuleSets.size()) {
+        state.activeRuleSet = rs;
+        state.visitedRuleSets.append(rs);
+    }
+    outSlotAndMeta = static_cast<uint64_t>(slot) | (holder.disabledNonZero ? (1ull << 31) : 0ull) | (!rs->m_isBuilding ? (static_cast<uint64_t>(holder.frozenId) << 32) : 0ull);
+    return true;
 }
 
 uint64_t ElementRuleCollectorFacade::evalOrCheck(uint8_t op, const Element* scopeRoot, uint32_t arg0, uint32_t arg1, uint64_t arg2) {
     auto& state = static_cast<ElementRuleCollectorState&>(*this);
-    if (op == 7) return (arg0 < state.visitedRuleSets.size() ? state.session.bindVisitedRuleSet(state.visitedRuleSets[arg0]->swiftHolder().impl) : void()), 0ull;
+    if (op == 7) {
+        if (arg0 < state.visitedRuleSets.size())
+            state.session.bindVisitedRuleSet(state.visitedRuleSets[arg0]->swiftHolder().impl);
+        return 0;
+    }
     if (op == 1) {
         for (uint32_t cqId = arg2 & 0xFF'FFFFu; state.activeRuleSet && cqId; cqId = state.activeRuleSet->m_containerQueries[cqId - 1].parent) if (!evalContainerQuery(state.elementRef, state.activeRuleSet->m_containerQueries[cqId - 1].containerRule->containerQuery(), !(arg1 & 0xC000'0000u) ? ContainerQueryEvaluator::SelectionMode::Element : ((arg1 & 0x4000'0000u) ? ContainerQueryEvaluator::SelectionMode::PartPseudoElement : ((state.activeRuleSet->m_styleRules[arg0 - 1]->selectorList().storage() && (arg1 & 0xFFFFu) < state.activeRuleSet->m_styleRules[arg0 - 1]->selectorList().componentCount() && !WebCore::cssSelectorStorageQuery(state.activeRuleSet->m_styleRules[arg0 - 1]->selectorList().storage()->mutableSelf(), 10, arg1 & 0xFFFFu)) ? ContainerQueryEvaluator::SelectionMode::PseudoElement : ContainerQueryEvaluator::SelectionMode::Element)), static_cast<ScopeOrdinal>(static_cast<int8_t>(arg2 >> 24)), state.collector.m_selectorMatchingState ? &state.collector.m_selectorMatchingState->containerQueryEvaluationState : nullptr, &state.cqCache, &state.cqCacheNext)) return 0;
         return 1;
@@ -1528,7 +1586,12 @@ int8_t ElementRuleCollectorFacade::runHasArgumentFast(ElementCursor element, Ele
 }
 
 [[clang::noinline]] uint64_t ElementRuleCollector::facadeEvalOrCheckSlow(uint8_t op, const RuleSet* ruleSet, const Element* scopeRoot, uint32_t arg0, uint32_t arg1, uint64_t arg2, Element*& outImplicitRoot, SelectorChecker::CheckingContext& context) {
-    if (op == 6) return ruleSet ? resolveImplicitScope(ruleSet->m_scopeRules, arg0, element(), arg1, outImplicitRoot) : ((outImplicitRoot = nullptr), 0ull);
+    if (op == 6) {
+        if (ruleSet)
+            return resolveImplicitScope(ruleSet->m_scopeRules, arg0, element(), arg1, outImplicitRoot);
+        outImplicitRoot = nullptr;
+        return 0;
+    }
     return (ruleSet && arg0 && arg0 <= ruleSet->m_styleRules.size()) ? runCollectorJITOrSlow(element(), m_matchedPseudoElements, m_pseudoElementBoxGeneration, m_styleRelations, ruleSet->m_styleRules[arg0 - 1].get(), scopeRoot, arg1, arg2, context, true, element().document().settings().cssSelectorJITCompilerEnabled()) : 0;
 }
 
@@ -1655,8 +1718,13 @@ uint32_t ElementRuleCollector::runCollector(uint8_t entryOp, bool matchAuthorAnd
     ElementCursorScope cursorScope;
     ElementRuleCollectorState state { *this, element(), m_mode, m_scopeRuleSets ? &m_scopeRuleSets->rawSwiftHolder() : nullptr };
     auto& docRef = element().document();
-    state.jitContext.selectorMatchingState = m_selectorMatchingState, state.isQuirksMode = docRef.inQuirksMode();
-    if (m_pseudoElementRequest) state.jitContext.setRequestedPseudoElement(m_pseudoElementRequest->identifier()), (state.jitContext.scrollbarState = m_pseudoElementRequest->scrollbarState()), (state.jitContext.classList = isNamedViewTransitionPseudoElement(m_pseudoElementRequest->identifier()) ? classListForNamedViewTransitionPseudoElement(protect(docRef), m_pseudoElementRequest->nameOrPart()) : Vector<AtomString> { });
+    state.jitContext.selectorMatchingState = m_selectorMatchingState;
+    state.isQuirksMode = docRef.inQuirksMode();
+    if (m_pseudoElementRequest) {
+        state.jitContext.setRequestedPseudoElement(m_pseudoElementRequest->identifier());
+        state.jitContext.scrollbarState = m_pseudoElementRequest->scrollbarState();
+        state.jitContext.classList = isNamedViewTransitionPseudoElement(m_pseudoElementRequest->identifier()) ? classListForNamedViewTransitionPseudoElement(protect(docRef), m_pseudoElementRequest->nameOrPart()) : Vector<AtomString> { };
+    }
 #if ENABLE(CSS_SELECTOR_JIT)
     state.jitEnabled = docRef.settings().cssSelectorJITCompilerEnabled();
 #endif
@@ -1728,7 +1796,10 @@ SelectorMatchingState::~SelectorMatchingState() {
 
 static SelectorMatchingState& invalidationMatchingState(bool reset = false) {
     static NeverDestroyed<SelectorMatchingState> state;
-    static const bool unscoped [[maybe_unused]] = (--WebCore::detail::g_cursorTable.scopeDepth, true);
+    [[maybe_unused]] static const bool unscoped = [] {
+        --WebCore::detail::g_cursorTable.scopeDepth;
+        return true;
+    }();
     return (reset && std::exchange(s_invalidationStateDirty, false)) ? (state->hasPseudoClassMatchCache.clear(), state->hasPseudoClassSelectorFilters.clear(), state.get()) : state.get();
 }
 
@@ -1758,13 +1829,18 @@ Element* styleInvalidationSlotElementAt(const Element& element, uint32_t index) 
 int8_t styleInvalidationTryJITOrHas([[maybe_unused]] ElementCursor element, [[maybe_unused]] ElementCursor scopeRoot, [[maybe_unused]] const CSSSelectorListStorage& storage, [[maybe_unused]] uint32_t startIndex, uint32_t, uint8_t mode) {
     RELEASE_ASSERT(isMainThread());
     if (!s_invBloomPoolDepth) return mode >= 2 ? 0 : -1;
-    if (mode) return (s_invalidationStateDirty |= mode == 1 || static_cast<bool>((mode - 2u) & 3u)), mode >= 2 ? static_cast<int8_t>(runHasCacheOrFilterOp(&invalidationMatchingState(), element, storage, startIndex, (mode - 2u) & 3u, (mode - 2u) >> 2)) : evalHasArgumentFast(&invalidationMatchingState(), nullptr, element, scopeRoot, storage, startIndex, 0, SelectorChecker::Mode::StyleInvalidation, false, ScopeOrdinal::Element, nullptr);
+    if (mode) {
+        s_invalidationStateDirty |= mode == 1 || static_cast<bool>((mode - 2u) & 3u);
+        return mode >= 2 ? static_cast<int8_t>(runHasCacheOrFilterOp(&invalidationMatchingState(), element, storage, startIndex, (mode - 2u) & 3u, (mode - 2u) >> 2)) : evalHasArgumentFast(&invalidationMatchingState(), nullptr, element, scopeRoot, storage, startIndex, 0, SelectorChecker::Mode::StyleInvalidation, false, ScopeOrdinal::Element, nullptr);
+    }
 #if ENABLE(CSS_SELECTOR_JIT)
     if (auto* compiled = (element.targetElement() && startIndex < storage.recordCount() && element.targetElement()->document().settings().cssSelectorJITCompilerEnabled()) ? ensureCompiledHasSlot(storage, startIndex, 2) : nullptr) {
         unsigned spec = (compiled->wasUsed(), 0u);
         if (compiled->status == SelectorCompilationStatus::SimpleSelectorChecker) return SelectorCompiler::ruleCollectorSimpleSelectorChecker(*compiled, element.targetElement(), &spec) ? 1 : 0;
         SelectorChecker::CheckingContext invCtx { SelectorChecker::Mode::StyleInvalidation };
-        return (invCtx.selectorMatchingState = &invalidationMatchingState()), (s_invalidationStateDirty = true), SelectorCompiler::ruleCollectorSelectorCheckerWithCheckingContext(*compiled, element.targetElement(), &invCtx, &spec) ? 1 : 0;
+        invCtx.selectorMatchingState = &invalidationMatchingState();
+        s_invalidationStateDirty = true;
+        return SelectorCompiler::ruleCollectorSelectorCheckerWithCheckingContext(*compiled, element.targetElement(), &invCtx, &spec) ? 1 : 0;
     }
 #endif
     return -1;
@@ -1848,7 +1924,8 @@ RuleSet* ScopeRuleSets::styleForDeclarationOrigin(DeclarationOrigin origin)
 
 const Vector<InvalidationRuleSet>* ScopeRuleSets::pseudoClassInvalidationRuleSets(const PseudoClassInvalidationKey& pseudoClassKey) const
 {
-    return features(), m_pseudoClassInvalidationRuleSets.ensure(pseudoClassKey, [&] -> std::unique_ptr<Vector<InvalidationRuleSet>> {
+    features();
+    return m_pseudoClassInvalidationRuleSets.ensure(pseudoClassKey, [&] -> std::unique_ptr<Vector<InvalidationRuleSet>> {
         const std::array<const RuleSet*, 5> origins { UserAgentStyle::sheets().defaultStyle.get(), userAgentMediaQueryStyle(), m_authorStyle.get(), userStyle(), quirkStyle() };
         Vector<InvalidationRuleSet> out;
         uint32_t gc = WebCore::swiftBeginPseudoClassInvalidationBuild(m_swift->impl, static_cast<uint16_t>(std::get<0>(pseudoClassKey)), std::get<1>(pseudoClassKey), std::get<2>(pseudoClassKey));
@@ -1867,7 +1944,8 @@ const Vector<InvalidationRuleSet>* ScopeRuleSets::pseudoClassInvalidationRuleSet
 const HashSet<AtomString>& ScopeRuleSets::customPropertyNamesInStyleContainerQueries() const
 {
     if (!m_customPropertyNamesInStyleContainerQueries) {
-        features(), m_customPropertyNamesInStyleContainerQueries.emplace();
+        features();
+        m_customPropertyNamesInStyleContainerQueries.emplace();
         uint32_t i = 0;
         AtomString atom;
         while (!(atom = m_swift->impl.featureAtomAt(i++)).isNull()) m_customPropertyNamesInStyleContainerQueries->add(WTF::move(atom));
@@ -1877,11 +1955,13 @@ const HashSet<AtomString>& ScopeRuleSets::customPropertyNamesInStyleContainerQue
 
 SelectorsForStyleAttribute ScopeRuleSets::selectorsForStyleAttribute() const
 {
-    return features(), static_cast<SelectorsForStyleAttribute>(m_swift->impl.selectorsForStyleAttribute());
+    features();
+    return static_cast<SelectorsForStyleAttribute>(m_swift->impl.selectorsForStyleAttribute());
 }
 
 bool ScopeRuleSets::hasSelectorForAttribute(const AtomString& attributeName, bool isHTML) const {
-    return features(), m_swift->impl.hasSelectorForAttribute(atomStringIdentity(attributeName), isHTML);
+    features();
+    return m_swift->impl.hasSelectorForAttribute(atomStringIdentity(attributeName), isHTML);
 }
 
 void ScopeRuleSets::initializeUserStyle()
@@ -2664,7 +2744,9 @@ LayoutSize ContainerQueryEvaluator::queryContainerLogicalSize(const RenderBox& q
 IfConditionEvaluator::Result IfConditionEvaluator::evaluate(CSSParserTokenRange branchCondition) {
     QueryEvaluationState state { m_styleBuilder, m_context, branchCondition.serialize(CSSParserToken::SerializationMode::CustomProperty) };
     uint16_t out = cssSelectorEvaluateQuery(state, { }, 0, 2, (state.parentStyle ? 16ull : 0) | (m_context.cssScrollStateContainerQueriesEnabled ? 32ull : 0) | ((!state.document->renderView() || state.document->renderView()->writingMode().isHorizontal()) ? 64ull : 0) | (state.style->writingMode().isHorizontal() ? 128ull : 0) | (((m_context.cssScrollStateContainerQueriesEnabled ? 1ull : 0) | (m_context.cssTreeCountingFunctionsEnabled ? 2ull : 0) | (isUASheetBehavior(m_context.mode) ? 4ull : 0) | (m_context.useSystemAppearance ? 8ull : 0) | (m_context.viewportSegmentsAPIEnabled ? 16ull : 0)) << 32), -1.0, -1.0, 1.0);
-    return (out & 0x10 ? (void)(m_referencedAttrTaintedValue = true) : void()), (!(out & 3) ? Result::True : ((out & 3) == 1 ? Result::False : Result::Invalid));
+    if (out & 0x10)
+        m_referencedAttrTaintedValue = true;
+    return !(out & 3) ? Result::True : ((out & 3) == 1 ? Result::False : Result::Invalid);
 }
 
 } // namespace Style
