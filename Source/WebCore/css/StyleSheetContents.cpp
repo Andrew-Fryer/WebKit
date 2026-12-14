@@ -475,6 +475,8 @@ void StyleSheetContents::checkLoaded()
 void StyleSheetContents::notifyLoadedSheet(const CachedCSSStyleSheet* sheet)
 {
     ASSERT(sheet);
+    if (!sheet)
+        return;
     m_didLoadErrorOccur |= sheet->errorOccurred();
     m_didLoadErrorOccur |= !sheet->mimeTypeAllowedByNosniff();
 }

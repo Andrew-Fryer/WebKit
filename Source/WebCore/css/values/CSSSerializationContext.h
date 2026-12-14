@@ -33,7 +33,7 @@ class CSSStyleSheet;
 
 namespace CSS {
 
-struct SerializationContext {
+struct __attribute__((swift_attr("~Sendable"))) SerializationContext {
     WEBCORE_EXPORT SerializationContext();
     SerializationContext(HashMap<WTF::String, WTF::String>&&, HashMap<Ref<CSSStyleSheet>, WTF::String>&&, bool);
     ~SerializationContext();

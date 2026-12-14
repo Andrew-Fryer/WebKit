@@ -33,7 +33,7 @@ class DOMMapAdapter;
 class StyleRuleCSSStyleProperties;
 class StyleRuleFontPaletteValues;
 
-class CSSFontPaletteValuesRule final : public CSSRule {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSOMRulesSwift.swift") CSSFontPaletteValuesRule final : public CSSRule {
 public:
     static Ref<CSSFontPaletteValuesRule> create(StyleRuleFontPaletteValues& rule, CSSStyleSheet* sheet) { return adoptRef(*new CSSFontPaletteValuesRule(rule, sheet)); }
 

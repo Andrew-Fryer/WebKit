@@ -29,10 +29,11 @@
 #include "CSSRule.h"
 #include "StyleProperties.h"
 #include "StyleRule.h"
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/AtomString.h>
 
 namespace WebCore {
-class StyleRuleCounterStyle final : public StyleRuleBase {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSCounterStylesSwift.swift") StyleRuleCounterStyle final : public StyleRuleBase {
 public:
     static Ref<StyleRuleCounterStyle> create(CSSCounterStyleDescriptors&&);
     ~StyleRuleCounterStyle();
@@ -43,15 +44,15 @@ public:
     CSSCounterStyleDescriptors& mutableDescriptors() LIFETIME_BOUND { return m_descriptors; };
 
     const AtomString& name() const LIFETIME_BOUND { return m_descriptors.m_name; }
-    String system() const { return m_descriptors.systemCSSText(); }
-    String negative() const { return m_descriptors.negativeCSSText(); }
-    String prefix() const { return m_descriptors.prefixCSSText(); }
-    String suffix() const { return m_descriptors.suffixCSSText(); }
-    String range() const { return { m_descriptors.rangesCSSText() }; }
-    String pad() const { return m_descriptors.padCSSText(); }
-    String fallback() const { return m_descriptors.fallbackCSSText(); }
-    String symbols() const { return m_descriptors.symbolsCSSText(); }
-    String additiveSymbols() const { return m_descriptors.additiveSymbolsCSSText(); }
+    String system() const;
+    String negative() const;
+    String prefix() const;
+    String suffix() const;
+    String range() const;
+    String pad() const;
+    String fallback() const;
+    String symbols() const;
+    String additiveSymbols() const;
     String speakAs() const { return { }; }
 
 private:
@@ -97,14 +98,13 @@ public:
 private:
     CSSCounterStyleRule(StyleRuleCounterStyle&, CSSStyleSheet* parent);
 
-    RefPtr<CSSValue> cssValueFromText(CSSPropertyID, const String&);
+    void setDescriptor(CSSPropertyID, const String&);
+
     const CSSCounterStyleDescriptors& descriptors() const LIFETIME_BOUND { return m_counterStyleRule->descriptors(); }
     CSSCounterStyleDescriptors& mutableDescriptors() LIFETIME_BOUND { return m_counterStyleRule->mutableDescriptors(); }
 
     Ref<StyleRuleCounterStyle> m_counterStyleRule;
 };
-
-CSSCounterStyleDescriptors::System toCounterStyleSystemEnum(const CSSValue*);
 
 } // namespace WebCore
 

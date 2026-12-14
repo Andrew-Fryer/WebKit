@@ -37,10 +37,12 @@ namespace WebCore {
 struct CSSParserContext;
 enum class StyleRuleType : uint8_t;
 
-class PropertySetCSSDescriptors : public CSSStyleDeclaration, public RefCounted<PropertySetCSSDescriptors> {
+class BASE_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/CSSStylePropertiesSwift.swift") PropertySetCSSDescriptors : public CSSStyleDeclaration, public RefCounted<PropertySetCSSDescriptors> {
     WTF_MAKE_TZONE_ALLOCATED(PropertySetCSSDescriptors);
 public:
+    SWIFT_UNSAFE
     void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE
     void deref() const final { RefCounted::deref(); }
 
     virtual ~PropertySetCSSDescriptors();

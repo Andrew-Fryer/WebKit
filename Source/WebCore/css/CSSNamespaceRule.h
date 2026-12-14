@@ -31,7 +31,7 @@ namespace WebCore {
 
 class StyleRuleNamespace;
 
-class CSSNamespaceRule final : public CSSRule {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSOMRulesSwift.swift") CSSNamespaceRule final : public CSSRule {
 public:
     static Ref<CSSNamespaceRule> create(StyleRuleNamespace& rule, CSSStyleSheet* sheet) { return adoptRef(*new CSSNamespaceRule(rule, sheet)); }
 

@@ -77,6 +77,8 @@
 
 #include "CSSParserSwiftState.h"
 
+#include "CSSOMSwiftInterop.h"
+
 #include "ContentSecurityPolicySwift.h"
 
 #include "CacheValidation.h"

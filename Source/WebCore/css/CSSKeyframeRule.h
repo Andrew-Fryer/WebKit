@@ -36,7 +36,7 @@ class CSSKeyframesRule;
 class StyleProperties;
 class StyleRuleCSSStyleProperties;
 
-class StyleRuleKeyframe final : public StyleRuleBase {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSOMRulesSwift.swift") StyleRuleKeyframe final : public StyleRuleBase {
 public:
     NODELETE static Ref<StyleRuleKeyframe> create(Ref<StyleProperties>&&);
     static Ref<StyleRuleKeyframe> create(Vector<std::pair<CSSValueID, CSS::Percentage<>>>&& keys, Ref<StyleProperties>&&);

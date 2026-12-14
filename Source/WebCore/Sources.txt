@@ -867,9 +867,6 @@ css/CSSComputedStyleDeclaration.cpp @header:RenderStyleGetters
 css/CSSConditionRule.cpp
 css/CSSContainerRule.cpp
 css/CSSContentValue.cpp
-css/CSSCounterStyleDescriptors.cpp
-css/CSSCounterStyleRegistry.cpp
-css/CSSCounterStyleRule.cpp
 css/CSSEnvironmentMapRule.cpp
 css/CSSCrossfadeValue.cpp
 css/CSSCursorImageValue.cpp
@@ -918,7 +915,6 @@ css/CSSKeyframesRule.cpp
 css/CSSLayerBlockRule.cpp
 css/CSSLayerStatementRule.cpp
 css/CSSLightDarkImageValue.cpp
-css/CSSMarkup.cpp
 css/CSSMaskBorderOutsetValue.cpp
 css/CSSMaskBorderRepeatValue.cpp
 css/CSSMaskBorderSliceValue.cpp
@@ -944,6 +940,7 @@ css/CSSPrimitiveValue.cpp @header:RenderStyleGetters
 css/CSSProperty.cpp
 css/CSSPropertyInitialValues.cpp
 css/CSSPropertyRule.cpp
+css/CSSOMSwiftInterop.cpp
 css/CSSPropertySourceData.cpp
 css/CSSQuotesValue.cpp
 css/CSSRandomKeyParser.cpp
@@ -961,7 +958,6 @@ css/CSSSelectorSwiftInterop.cpp
 css/CSSStartingStyleRule.cpp
 css/CSSStringValue.cpp
 css/CSSStyleDeclaration.cpp
-css/CSSStyleProperties.cpp @cost:3
 css/CSSStyleResource.cpp
 css/CSSStyleRule.cpp
 css/CSSStyleSheet.cpp @cost:3
@@ -997,10 +993,8 @@ css/MediaQueryListEvent.cpp
 css/MediaQueryMatcher.cpp @cost:3
 css/MutableStyleProperties.cpp
 css/PropertySetCSSDescriptors.cpp
-css/ShorthandSerializer.cpp
 css/StyleAttributeMutationScope.cpp
 css/StyleMedia.cpp
-css/StyleProperties.cpp
 css/StylePropertyShorthand.cpp
 css/StyleRule.cpp
 css/StyleRuleFunction.cpp

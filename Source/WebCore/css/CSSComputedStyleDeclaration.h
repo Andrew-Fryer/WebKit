@@ -26,6 +26,7 @@
 #include <WebCore/RenderStyleConstants.h>
 #include <wtf/FixedVector.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/text/WTFString.h>
 
@@ -37,7 +38,9 @@ class MutableStyleProperties;
 class CSSComputedStyleDeclaration final : public CSSStyleProperties, public RefCounted<CSSComputedStyleDeclaration> {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(CSSComputedStyleDeclaration, WEBCORE_EXPORT);
 public:
+    SWIFT_UNSAFE
     void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE
     void deref() const final { RefCounted::deref(); }
 
     enum class AllowVisited : bool { No, Yes };

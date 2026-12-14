@@ -25,6 +25,7 @@
 #include <WebCore/ScriptWrappable.h>
 #include <wtf/AbstractRefCountedAndCanMakeWeakPtr.h>
 #include <wtf/CheckedRef.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -47,11 +48,14 @@ enum class StyleDeclarationType : uint8_t {
     Function
 };
 
-class CSSStyleDeclaration : public ScriptWrappable, public AbstractRefCountedAndCanMakeSingleThreadWeakPtr<CSSStyleDeclaration> {
+class BASE_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) CSSStyleDeclaration : public ScriptWrappable, public AbstractRefCountedAndCanMakeSingleThreadWeakPtr<CSSStyleDeclaration> {
     WTF_MAKE_NONCOPYABLE(CSSStyleDeclaration);
     WTF_MAKE_TZONE_ALLOCATED(CSSStyleDeclaration);
 public:
     virtual ~CSSStyleDeclaration();
+
+    SWIFT_UNSAFE void ref() const override = 0;
+    SWIFT_UNSAFE void deref() const override = 0;
 
     virtual StyleDeclarationType styleDeclarationType() const = 0;
 

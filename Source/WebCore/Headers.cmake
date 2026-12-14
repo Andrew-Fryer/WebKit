@@ -987,6 +987,8 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/CSSComputedStyleDeclaration.h
     css/CSSConditionRule.h
     css/CSSCounterStyleDescriptors.h
+    css/CSSCounterStyleRegistry.h
+    css/CSSCounterStyleRule.h
     css/CSSCustomPropertyValue.h
     css/CSSFontFaceDescriptors.h
     css/CSSFontFaceRule.h
@@ -996,16 +998,23 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/CSSGridTemplateListValue.h
     css/CSSGroupingRule.h
     css/CSSImportRule.h
+    css/CSSKeyframeRule.h
     css/CSSKeywordValue.h
     css/CSSKeywordValueInlines.h
+    css/CSSMarkup.h
     css/CSSMediaRule.h
     css/CSSNamespacePrefixMap.h
+    css/CSSNamespaceRule.h
+    css/CSSOMSwiftInterop.h
     css/CSSPageDescriptors.h
     css/CSSPageRule.h
+    css/CSSPositionTryDescriptors.h
+    css/CSSPositionTryRule.h
     css/CSSPositionValue.h
     css/CSSPrimitiveValue.h
     css/CSSProperty.h
     css/CSSPropertyInitialValues.h
+    css/CSSRegisteredCounterStyle.h
     css/CSSRegisteredCustomProperty.h
     css/CSSRule.h
     css/CSSRuleList.h
@@ -1026,6 +1035,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/CSSValuePair.h
     css/CSSValuePool.h
     css/CSSVariableData.h
+    css/CSSViewTransitionRule.h
     css/CSSWideKeyword.h
     css/ComputedStyleDependencies.h
     css/DOMCSSPaintWorklet.h
@@ -1039,6 +1049,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/ShorthandSerializer.h
     css/StyleProperties.h
     css/StylePropertiesInlines.h
+    css/StylePropertyShorthand.h
     css/StyleRule.h
     css/StyleRuleImport.h
     css/StyleRuleType.h

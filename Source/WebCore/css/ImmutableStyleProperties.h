@@ -33,7 +33,7 @@ DECLARE_ALLOCATOR_WITH_HEAP_IDENTIFIER(ImmutableStyleProperties);
 class ImmutableStyleProperties final : public StyleProperties {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED_WITH_HEAP_IDENTIFIER(ImmutableStyleProperties, ImmutableStyleProperties);
 public:
-    inline void deref() const;
+    SWIFT_UNSAFE inline void deref() const;
 
     WEBCORE_EXPORT ~ImmutableStyleProperties();
     static Ref<ImmutableStyleProperties> create(std::span<const CSSProperty> properties, CSSParserMode);

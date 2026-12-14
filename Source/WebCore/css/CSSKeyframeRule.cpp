@@ -35,7 +35,6 @@
 #include "MutableStyleProperties.h"
 #include "StyleProperties.h"
 #include "StylePropertiesInlines.h"
-#include <wtf/text/MakeString.h>
 #include <wtf/text/StringBuilder.h>
 
 namespace WebCore {
@@ -94,17 +93,6 @@ MutableStyleProperties& StyleRuleKeyframe::mutableProperties()
     return uncheckedDowncast<MutableStyleProperties>(m_properties.get());
 }
 
-String StyleRuleKeyframe::keyText() const
-{
-    StringBuilder keyText;
-    for (size_t i = 0; i < m_keys.size(); ++i) {
-        if (i)
-            keyText.append(',');
-        m_keys[i].writeToString(keyText);
-    }
-    return keyText.toString();
-}
-    
 bool StyleRuleKeyframe::setKeyText(const String& keyText)
 {
     ASSERT(!keyText.isNull());
@@ -115,13 +103,6 @@ bool StyleRuleKeyframe::setKeyText(const String& keyText)
         return { pair.first, pair.second };
     });
     return true;
-}
-
-String StyleRuleKeyframe::cssText() const
-{
-    if (auto declarations = protect(m_properties)->asText(CSS::defaultSerializationContext()); !declarations.isEmpty())
-        return makeString(keyText(), " { "_s, declarations, " }"_s);
-    return makeString(keyText(), " { }"_s);
 }
 
 CSSKeyframeRule::CSSKeyframeRule(StyleRuleKeyframe& keyframe, CSSKeyframesRule* parent)

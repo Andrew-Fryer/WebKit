@@ -26,6 +26,7 @@
 #include <WebCore/StyleRuleType.h>
 #include <wtf/Lock.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TypeCasts.h>
 #include <wtf/text/WTFString.h>
 
@@ -57,8 +58,8 @@ public:
     virtual String cssText(const CSS::SerializationContext&) const { return cssText(); }
     virtual void reattach(StyleRuleBase&) = 0;
 
-    void setParentStyleSheet(CSSStyleSheet*);
-    void setParentRule(CSSRule*);
+    SWIFT_UNSAFE void setParentStyleSheet(CSSStyleSheet*);
+    SWIFT_UNSAFE void setParentRule(CSSRule*);
     CSSStyleSheet* parentStyleSheet() const;
     CSSRule* parentRule() const { return m_parentIsRule ? m_parentRule : nullptr; }
     bool hasStyleRuleAncestor() const;

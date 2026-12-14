@@ -37,7 +37,7 @@ enum class ViewTransitionNavigation : bool {
     None,
 };
 
-class StyleRuleViewTransition final : public StyleRuleBase {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSOMRulesSwift.swift") StyleRuleViewTransition final : public StyleRuleBase {
 public:
     static Ref<StyleRuleViewTransition> create(Ref<StyleProperties>&&);
     ~StyleRuleViewTransition();
@@ -61,7 +61,7 @@ private:
     Vector<AtomString> m_types;
 };
 
-class CSSViewTransitionRule final : public CSSRule {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSOMRulesSwift.swift") CSSViewTransitionRule final : public CSSRule {
 public:
     using ViewTransitionNavigation = WebCore::ViewTransitionNavigation;
 

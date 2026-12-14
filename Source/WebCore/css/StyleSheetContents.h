@@ -26,6 +26,7 @@
 #include <wtf/CheckedRef.h>
 #include <wtf/Function.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/URL.h>
 #include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
@@ -48,15 +49,15 @@ enum class CachePolicy : uint8_t;
 
 class StyleSheetContents final : public RefCountedAndCanMakeWeakPtr<StyleSheetContents> {
 public:
-    static Ref<StyleSheetContents> create(const CSSParserContext& context = CSSParserContext(HTMLStandardMode))
+    SWIFT_UNSAFE static Ref<StyleSheetContents> create(const CSSParserContext& context = CSSParserContext(HTMLStandardMode))
     {
         return adoptRef(*new StyleSheetContents(nullptr, String(), context));
     }
-    static Ref<StyleSheetContents> create(const String& originalURL, const CSSParserContext& context)
+    SWIFT_UNSAFE static Ref<StyleSheetContents> create(const String& originalURL, const CSSParserContext& context)
     {
         return adoptRef(*new StyleSheetContents(nullptr, originalURL, context));
     }
-    static Ref<StyleSheetContents> create(StyleRuleImport* ownerRule, const String& originalURL, const CSSParserContext& context)
+    SWIFT_UNSAFE static Ref<StyleSheetContents> create(StyleRuleImport* ownerRule, const String& originalURL, const CSSParserContext& context)
     {
         return adoptRef(*new StyleSheetContents(ownerRule, originalURL, context));
     }
@@ -111,7 +112,7 @@ public:
     SWIFT_UNSAFE const Vector<Ref<StyleRuleNamespace>>& namespaceRules() const LIFETIME_BOUND { return m_namespaceRules; }
     SWIFT_UNSAFE const Vector<Ref<StyleRuleBase>>& childRules() const LIFETIME_BOUND { return m_childRules; }
 
-    void notifyLoadedSheet(const CachedCSSStyleSheet*);
+    SWIFT_UNSAFE void notifyLoadedSheet(const CachedCSSStyleSheet*);
     
     NODELETE StyleSheetContents* parentStyleSheet() const;
     NODELETE StyleRuleImport* ownerRule() const;
@@ -139,8 +140,8 @@ public:
 
     Ref<StyleSheetContents> copy() const { return adoptRef(*new StyleSheetContents(*this)); }
 
-    void registerClient(CSSStyleSheet*);
-    void unregisterClient(CSSStyleSheet*);
+    SWIFT_UNSAFE void registerClient(CSSStyleSheet*);
+    SWIFT_UNSAFE void unregisterClient(CSSStyleSheet*);
     bool hasOneClient() { return m_clients.size() == 1; }
     Vector<CSSStyleSheet*> clients() const { return m_clients; }
 

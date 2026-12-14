@@ -586,6 +586,18 @@
 		01569E1F9A5F47E2970E860C /* CSSParserRulesSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31A1A4F720848D6A0EB00F3 /* CSSParserRulesSwift.swift */; };
 		60DB09E797734DD5814E696C /* CSSParserSelectorSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBCAF019D8B0437A974853ED /* CSSParserSelectorSwift.swift */; };
 		C43F842F492B4CADB7BBE0F0 /* CSSParserSwiftState.h in Headers */ = {isa = PBXBuildFile; fileRef = 158434FBA13840788DCBAD58 /* CSSParserSwiftState.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		002AF5ACE5FA43D19F950D5C /* CSSOMSwiftInterop.h in Headers */ = {isa = PBXBuildFile; fileRef = A218DFD41B864FB58CE6125D /* CSSOMSwiftInterop.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		35BAC54763B340CB9676FBDB /* CSSCounterStylesSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC52BDEA73744D0B567538D /* CSSCounterStylesSwift.swift */; };
+		685EC0B4996A40BAA810ACB8 /* CSSMarkupSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8A8B3E9FDDB42D380159EBC /* CSSMarkupSwift.swift */; };
+		EDE90672C70A4AFDB090D6E9 /* ShorthandSerializerSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = B57B58056A444CC582681667 /* ShorthandSerializerSwift.swift */; };
+		EA132F55D3544B4A864AD8FC /* StylePropertiesSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAABCDAC15034D04B1DBA8D5 /* StylePropertiesSwift.swift */; };
+		ADC311B810364301AB7D7F7E /* CSSStylePropertiesSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = 872E3F1E99D74C8CA85C81A4 /* CSSStylePropertiesSwift.swift */; };
+		9295DBBB4E4144E89563BB3B /* CSSOMRulesSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0542EE125C44C69A4D6EC72 /* CSSOMRulesSwift.swift */; };
+		27DDBF9725C54A5287E33795 /* CSSMarkup.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 946D37471D6D060C0077084F /* CSSMarkup.cpp */; };
+		9ED74B4442254298ACC847E6 /* ShorthandSerializer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 930A76C1297FA0470055B743 /* ShorthandSerializer.cpp */; };
+		27B9B60B9BAB4B70BC194EDA /* CSSCounterStyleDescriptors.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4CB808842964AF4700BC59FE /* CSSCounterStyleDescriptors.cpp */; };
+		6180CA46C19747468AA2A32C /* CSSCounterStyleRegistry.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4CBE86972955BA7F00832AAA /* CSSCounterStyleRegistry.cpp */; };
+		0D31D21509ED4FB19DA83503 /* CSSCounterStyleRule.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 98F9D66525FDDFE700BD842D /* CSSCounterStyleRule.cpp */; };
 		DB8C25B3D6414A56AAF905D8 /* CSSParserSwiftState.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F351DCF657934915A2AA6777 /* CSSParserSwiftState.cpp */; };
 		EE5716363D30463BB1D2F0A9 /* StyleTransformFunctionSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4564400D54442CBC8FA29B /* StyleTransformFunctionSwift.swift */; };
 		D4AB6D265E6D4FC680B78613 /* StyleTransformListSwift.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190DEC1E51EB40CA8859C6D8 /* StyleTransformListSwift.swift */; };
@@ -1633,7 +1645,7 @@
 		31078CCA1880AACE008099DC /* JSOESTextureHalfFloatLinear.h in Headers */ = {isa = PBXBuildFile; fileRef = 31078CC61880AAAA008099DC /* JSOESTextureHalfFloatLinear.h */; };
 		310D71961B335C9E009C7B73 /* ThemeCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = 310D71941B335C9D009C7B73 /* ThemeCocoa.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		311518FC1E78C15F00EC514A /* GPUBasedCanvasRenderingContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 311518FB1E78C15F00EC514A /* GPUBasedCanvasRenderingContext.h */; };
-		31288E730E3005D6003619AE /* CSSKeyframeRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 31288E6F0E3005D6003619AE /* CSSKeyframeRule.h */; };
+		31288E730E3005D6003619AE /* CSSKeyframeRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 31288E6F0E3005D6003619AE /* CSSKeyframeRule.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		31288E750E3005D6003619AE /* CSSKeyframesRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 31288E710E3005D6003619AE /* CSSKeyframesRule.h */; };
 		3128CA6B147331630074C72A /* NotificationController.h in Headers */ = {isa = PBXBuildFile; fileRef = 3128CA6A147331630074C72A /* NotificationController.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		312C0C41146DC6CC0016C911 /* Notification.h in Headers */ = {isa = PBXBuildFile; fileRef = 333F704F0FB49CA2008E12A6 /* Notification.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -1800,6 +1812,7 @@
 		3F8020371E9E47C500DEC61D /* CoreAudioCaptureDeviceManager.h in Headers */ = {isa = PBXBuildFile; fileRef = 3F8020341E9E381D00DEC61D /* CoreAudioCaptureDeviceManager.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		3FBC4AF3189881560046EE38 /* VideoPresentationInterfaceIOS.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3FBC4AF1189881560046EE38 /* VideoPresentationInterfaceIOS.mm */; };
 		3FBC4AF4189881560046EE38 /* VideoPresentationInterfaceIOS.h in Headers */ = {isa = PBXBuildFile; fileRef = 3FBC4AF2189881560046EE38 /* VideoPresentationInterfaceIOS.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		3FE4DE61D7C34BB79EFF182F /* CSSRegisteredCounterStyle.h in Headers */ = {isa = PBXBuildFile; fileRef = BC2C011F2F7C40BE00F65FC9 /* CSSRegisteredCounterStyle.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		3FF813A71DBA8640009BF001 /* PointerLockController.h in Headers */ = {isa = PBXBuildFile; fileRef = 5CFC434F192406A900A0D3B5 /* PointerLockController.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		40B28A037C464E17B639FAB7 /* IntegrityPolicy.h in Headers */ = {isa = PBXBuildFile; fileRef = BA79DEEF2DDDF89D000DB04C /* IntegrityPolicy.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		410398A72B593B7100C9E03D /* MediaStreamTrackDataHolder.h in Headers */ = {isa = PBXBuildFile; fileRef = 410398A52B593B7000C9E03D /* MediaStreamTrackDataHolder.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -2506,7 +2519,7 @@
 		4C15D8D0294786F000A220AD /* TrustedFonts.h in Headers */ = {isa = PBXBuildFile; fileRef = 4C15D8CF294786F000A220AD /* TrustedFonts.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		4C96385829BF4A51003E5741 /* StyleListStyleType.h in Headers */ = {isa = PBXBuildFile; fileRef = 4C96385729BF4A51003E5741 /* StyleListStyleType.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		4CB808852964AF9A00BC59FE /* CSSCounterStyleDescriptors.h in Headers */ = {isa = PBXBuildFile; fileRef = 4CB808832964AF4600BC59FE /* CSSCounterStyleDescriptors.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		4CBE86982955BAA500832AAA /* CSSCounterStyleRegistry.h in Headers */ = {isa = PBXBuildFile; fileRef = 4CBE86962955BA7F00832AAA /* CSSCounterStyleRegistry.h */; };
+		4CBE86982955BAA500832AAA /* CSSCounterStyleRegistry.h in Headers */ = {isa = PBXBuildFile; fileRef = 4CBE86962955BA7F00832AAA /* CSSCounterStyleRegistry.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		4D3B00AB215D69A70076B983 /* MediaRecorder.h in Headers */ = {isa = PBXBuildFile; fileRef = 4D3B00A9215D69A70076B983 /* MediaRecorder.h */; };
 		4D3B00AF215D6A690076B983 /* BlobEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 4D3B00AD215D6A690076B983 /* BlobEvent.h */; };
 		4D3B5016217E58B700665DB1 /* MediaRecorderPrivate.h in Headers */ = {isa = PBXBuildFile; fileRef = 4D3B5014217E58B700665DB1 /* MediaRecorderPrivate.h */; };
@@ -4506,7 +4519,7 @@
 		9418278F1D8CAF9200492764 /* CSSShorthandSubstitutionValue.h in Headers */ = {isa = PBXBuildFile; fileRef = 9418278D1D8CAE9500492764 /* CSSShorthandSubstitutionValue.h */; };
 		9444CBE81D8861C20073A074 /* CSSVariableData.h in Headers */ = {isa = PBXBuildFile; fileRef = 9444CBDD1D8861580073A074 /* CSSVariableData.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		9444CBEA1D8861CA0073A074 /* CSSSubstitutionValue.h in Headers */ = {isa = PBXBuildFile; fileRef = 9444CBDB1D8861580073A074 /* CSSSubstitutionValue.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		946D374A1D6D06280077084F /* CSSMarkup.h in Headers */ = {isa = PBXBuildFile; fileRef = 946D37481D6D060C0077084F /* CSSMarkup.h */; };
+		946D374A1D6D06280077084F /* CSSMarkup.h in Headers */ = {isa = PBXBuildFile; fileRef = 946D37481D6D060C0077084F /* CSSMarkup.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		9478A8EC2C180DF400808739 /* WrappedCryptoKey.h in Headers */ = {isa = PBXBuildFile; fileRef = 9478A8EB2C180D7A00808739 /* WrappedCryptoKey.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		947949311E0459FA00018D85 /* JSDeprecatedCSSOMCounter.h in Headers */ = {isa = PBXBuildFile; fileRef = 947949191E02F6DE00018D85 /* JSDeprecatedCSSOMCounter.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		947949321E0459FA00018D85 /* JSDeprecatedCSSOMPrimitiveValue.h in Headers */ = {isa = PBXBuildFile; fileRef = 9479491B1E02F6DE00018D85 /* JSDeprecatedCSSOMPrimitiveValue.h */; };
@@ -4516,7 +4529,7 @@
 		9479493A1E0459FA00018D85 /* JSDeprecatedCSSOMValueList.h in Headers */ = {isa = PBXBuildFile; fileRef = 9479492C1E033B2800018D85 /* JSDeprecatedCSSOMValueList.h */; };
 		94925CE92B320BCC001C62B8 /* CorrectionIndicator.h in Headers */ = {isa = PBXBuildFile; fileRef = 94925CE62B320BCC001C62B8 /* CorrectionIndicator.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		94DF80222B4E562000FF079A /* CryptoKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 948FD0332B4C9D0600043FEB /* CryptoKit.framework */; };
-		94E839511DFB2A0E007BC6A7 /* CSSNamespaceRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 94E8394F1DFB2700007BC6A7 /* CSSNamespaceRule.h */; };
+		94E839511DFB2A0E007BC6A7 /* CSSNamespaceRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 94E8394F1DFB2700007BC6A7 /* CSSNamespaceRule.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		94E839561DFB2BC4007BC6A7 /* JSCSSNamespaceRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 94E839541DFB2BA6007BC6A7 /* JSCSSNamespaceRule.h */; };
 		950183CD25D633D900D4340F /* ApplePayDetailsUpdateBase.h in Headers */ = {isa = PBXBuildFile; fileRef = 950183CB25D633D800D4340F /* ApplePayDetailsUpdateBase.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		950FECE2285025EC0002DE4E /* ApplePayAutomaticReloadPaymentRequest.h in Headers */ = {isa = PBXBuildFile; fileRef = 950FECE0285025E90002DE4E /* ApplePayAutomaticReloadPaymentRequest.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -4671,7 +4684,7 @@
 		98CBC8052618F68C001593C8 /* SelectionRestorationMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 98CBC8032618F68B001593C8 /* SelectionRestorationMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		98CE432A129E00E5005821DC /* LinkLoader.h in Headers */ = {isa = PBXBuildFile; fileRef = 98CE4329129E00E5005821DC /* LinkLoader.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		98EB1F951313FE0500D0E1EA /* NotImplemented.h in Headers */ = {isa = PBXBuildFile; fileRef = 98EB1F941313FE0500D0E1EA /* NotImplemented.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		98F9D66925FDE02200BD842D /* CSSCounterStyleRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 98F9D66825FDDFE800BD842D /* CSSCounterStyleRule.h */; };
+		98F9D66925FDE02200BD842D /* CSSCounterStyleRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 98F9D66825FDDFE800BD842D /* CSSCounterStyleRule.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		9910B40A2F556998008E8CD9 /* UncachedLoadType.h in Headers */ = {isa = PBXBuildFile; fileRef = 9910B4092F556998008E8CD9 /* UncachedLoadType.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		9940EAFB2E8DBD6E007F64DD /* InspectorResourceType.h in Headers */ = {isa = PBXBuildFile; fileRef = 9940EAFA2E8DBD6E007F64DD /* InspectorResourceType.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		99AA17022F1A00010001AAAA /* NetworkInterception.h in Headers */ = {isa = PBXBuildFile; fileRef = 99AA17012F1A00010001AAAA /* NetworkInterception.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -5129,7 +5142,7 @@
 		A78FE13C12366B1000ACE8D0 /* SpellChecker.h in Headers */ = {isa = PBXBuildFile; fileRef = A78FE13A12366B1000ACE8D0 /* SpellChecker.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A79BADA2161E7F3F00C2E652 /* RuleFeature.h in Headers */ = {isa = PBXBuildFile; fileRef = A79BAD9E161E7F3F00C2E652 /* RuleFeature.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A79BADA4161E7F3F00C2E652 /* RuleSet.h in Headers */ = {isa = PBXBuildFile; fileRef = A79BADA0161E7F3F00C2E652 /* RuleSet.h */; };
-		A79CF86F2C59D09F00F67C7A /* CSSViewTransitionRule.h in Headers */ = {isa = PBXBuildFile; fileRef = A79CF86C2C59D09800F67C7A /* CSSViewTransitionRule.h */; };
+		A79CF86F2C59D09F00F67C7A /* CSSViewTransitionRule.h in Headers */ = {isa = PBXBuildFile; fileRef = A79CF86C2C59D09800F67C7A /* CSSViewTransitionRule.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A79CF88A2C5B2A6400F67C7A /* PageSwapEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = A79CF8872C5B2A5700F67C7A /* PageSwapEvent.h */; };
 		A79CF88B2C5B2A6A00F67C7A /* PageRevealEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = A79CF8842C5B2A5700F67C7A /* PageRevealEvent.h */; };
 		A7A3D55128939156008D683D /* WorkerClient.h in Headers */ = {isa = PBXBuildFile; fileRef = A7A3D55028939156008D683D /* WorkerClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -5750,7 +5763,7 @@
 		BC2387EB2D88D3BA00698102 /* CSSStyleProperties.h in Headers */ = {isa = PBXBuildFile; fileRef = BC2387E92D88D3BA00698102 /* CSSStyleProperties.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BC2388132D89D94800698102 /* CSSFontFaceDescriptors.h in Headers */ = {isa = PBXBuildFile; fileRef = BC23880B2D88EFDA00698102 /* CSSFontFaceDescriptors.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BC23888A2D8C72D900698102 /* CSSPageDescriptors.h in Headers */ = {isa = PBXBuildFile; fileRef = BC2388882D8C72D900698102 /* CSSPageDescriptors.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		BC23888E2D8C801300698102 /* CSSPositionTryDescriptors.h in Headers */ = {isa = PBXBuildFile; fileRef = BC23888C2D8C801300698102 /* CSSPositionTryDescriptors.h */; };
+		BC23888E2D8C801300698102 /* CSSPositionTryDescriptors.h in Headers */ = {isa = PBXBuildFile; fileRef = BC23888C2D8C801300698102 /* CSSPositionTryDescriptors.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BC2388912D8C816C00698102 /* PropertySetCSSDescriptors.h in Headers */ = {isa = PBXBuildFile; fileRef = BC2388902D8C816C00698102 /* PropertySetCSSDescriptors.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BC23BAB12D6E38870069A80B /* StyleCornerShapeValue.h in Headers */ = {isa = PBXBuildFile; fileRef = BC23BAB02D6E38870069A80B /* StyleCornerShapeValue.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BC23BAB52D6E47AC0069A80B /* RectCorners.h in Headers */ = {isa = PBXBuildFile; fileRef = BC23BAB42D6E47AC0069A80B /* RectCorners.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -7449,7 +7462,7 @@
 		E1ADECBF0E76ACF1004A1A5E /* MessagePort.h in Headers */ = {isa = PBXBuildFile; fileRef = E1ADECBD0E76ACF1004A1A5E /* MessagePort.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E1ADECCE0E76AD8B004A1A5E /* MessageChannel.h in Headers */ = {isa = PBXBuildFile; fileRef = E1ADECCC0E76AD8B004A1A5E /* MessageChannel.h */; };
 		E1ADEDDA0E76BD93004A1A5E /* JSMessagePort.h in Headers */ = {isa = PBXBuildFile; fileRef = E1ADEDD80E76BD93004A1A5E /* JSMessagePort.h */; };
-		E1B25107152A0BB00069B779 /* StylePropertyShorthand.h in Headers */ = {isa = PBXBuildFile; fileRef = E1B25105152A0BAF0069B779 /* StylePropertyShorthand.h */; };
+		E1B25107152A0BB00069B779 /* StylePropertyShorthand.h in Headers */ = {isa = PBXBuildFile; fileRef = E1B25105152A0BAF0069B779 /* StylePropertyShorthand.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E1B533491717DEE300F205F9 /* CachedRawResourceClient.h in Headers */ = {isa = PBXBuildFile; fileRef = E1B533481717DEE300F205F9 /* CachedRawResourceClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E1BD331A182D8DDD00C05D9F /* CryptoAlgorithmRSASSA_PKCS1_v1_5.h in Headers */ = {isa = PBXBuildFile; fileRef = E1BD3318182D8DDD00C05D9F /* CryptoAlgorithmRSASSA_PKCS1_v1_5.h */; };
 		E1BE512E0CF6C512002EA959 /* XSLTUnicodeSort.h in Headers */ = {isa = PBXBuildFile; fileRef = E1BE512C0CF6C512002EA959 /* XSLTUnicodeSort.h */; };
@@ -7832,7 +7845,7 @@
 		EE042903F1A0DE0100A1B2C3 /* JSDOMBindingFacade.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EE042901F1A0DE0100A1B2C3 /* JSDOMBindingFacade.cpp */; };
 		EE042904F1A0DE0100A1B2C3 /* JSDOMBindingFacade.h in Headers */ = {isa = PBXBuildFile; fileRef = EE042902F1A0DE0100A1B2C3 /* JSDOMBindingFacade.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		EE0730583035331700B23328 /* StyleResolvedColors.h in Headers */ = {isa = PBXBuildFile; fileRef = EE073056303532EF00B23328 /* StyleResolvedColors.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		EE0C7E042CE845CB0043DAF8 /* CSSPositionTryRule.h in Headers */ = {isa = PBXBuildFile; fileRef = EE0C7E002CE845CB0043DAF8 /* CSSPositionTryRule.h */; };
+		EE0C7E042CE845CB0043DAF8 /* CSSPositionTryRule.h in Headers */ = {isa = PBXBuildFile; fileRef = EE0C7E002CE845CB0043DAF8 /* CSSPositionTryRule.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		EE0D3C492D2F4B4C00072978 /* StageModeOperations.h in Headers */ = {isa = PBXBuildFile; fileRef = EE0D3C482D2F4AE600072978 /* StageModeOperations.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		EE1A93AA2F2AE00A0054FAE4 /* NavigationActivation.h in Headers */ = {isa = PBXBuildFile; fileRef = DFD9B92D2C29D16200E10B53 /* NavigationActivation.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		EE1A93AB2F2AE7D20054FAE4 /* NavigationHistoryEntry.h in Headers */ = {isa = PBXBuildFile; fileRef = A9C6E65D0D7400B4006442E9 /* NavigationHistoryEntry.h */; };
@@ -20983,6 +20996,14 @@
 		158434FBA13840788DCBAD58 /* CSSParserSwiftState.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSSParserSwiftState.h; sourceTree = "<group>"; };
 		4E44DD5EA9014BC995D8D250 /* CSSParserSwiftParse.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSSParserSwiftParse.h; sourceTree = "<group>"; };
 		F351DCF657934915A2AA6777 /* CSSParserSwiftState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSSParserSwiftState.cpp; sourceTree = "<group>"; };
+		A218DFD41B864FB58CE6125D /* CSSOMSwiftInterop.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSSOMSwiftInterop.h; sourceTree = "<group>"; };
+		5D9A75B16FE74C21AB0BF171 /* CSSOMSwiftInterop.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSSOMSwiftInterop.cpp; sourceTree = "<group>"; };
+		BAC52BDEA73744D0B567538D /* CSSCounterStylesSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSSCounterStylesSwift.swift; sourceTree = "<group>"; };
+		A8A8B3E9FDDB42D380159EBC /* CSSMarkupSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSSMarkupSwift.swift; sourceTree = "<group>"; };
+		B57B58056A444CC582681667 /* ShorthandSerializerSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShorthandSerializerSwift.swift; sourceTree = "<group>"; };
+		EAABCDAC15034D04B1DBA8D5 /* StylePropertiesSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePropertiesSwift.swift; sourceTree = "<group>"; };
+		872E3F1E99D74C8CA85C81A4 /* CSSStylePropertiesSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSSStylePropertiesSwift.swift; sourceTree = "<group>"; };
+		F0542EE125C44C69A4D6EC72 /* CSSOMRulesSwift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSSOMRulesSwift.swift; sourceTree = "<group>"; };
 		3F564A8A3EF78E07352E65B4 /* WebAuthnU2f.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthnU2f.swift; sourceTree = "<group>"; };
 		5F675F65769BA57BB5375E73 /* WebAuthnCtapResponses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthnCtapResponses.swift; sourceTree = "<group>"; };
 		C2C25CE2134FEABF1908ED86 /* WebAuthnCtapRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthnCtapRequests.swift; sourceTree = "<group>"; };
@@ -43321,6 +43342,9 @@
 				98F9D66525FDDFE700BD842D /* CSSCounterStyleRule.cpp */,
 				98F9D66825FDDFE800BD842D /* CSSCounterStyleRule.h */,
 				98F9D66725FDDFE800BD842D /* CSSCounterStyleRule.idl */,
+				BAC52BDEA73744D0B567538D /* CSSCounterStylesSwift.swift */,
+				5D9A75B16FE74C21AB0BF171 /* CSSOMSwiftInterop.cpp */,
+				A218DFD41B864FB58CE6125D /* CSSOMSwiftInterop.h */,
 				2D8FEBDA143E3EF70072502B /* CSSCrossfadeValue.cpp */,
 				2D8FEBDB143E3EF70072502B /* CSSCrossfadeValue.h */,
 				AA0978ED0ABAA6E100874480 /* CSSCursorImageValue.cpp */,
@@ -43434,6 +43458,7 @@
 				4958FE5F2FCABB9F008AF649 /* CSSLightDarkImageValue.h */,
 				946D37471D6D060C0077084F /* CSSMarkup.cpp */,
 				946D37481D6D060C0077084F /* CSSMarkup.h */,
+				A8A8B3E9FDDB42D380159EBC /* CSSMarkupSwift.swift */,
 				BC0D73392FB657F600952D29 /* CSSMaskBorderOutsetValue.cpp */,
 				BC0D73382FB657F600952D29 /* CSSMaskBorderOutsetValue.h */,
 				BC0D733B2FB657F600952D29 /* CSSMaskBorderRepeatValue.cpp */,
@@ -43664,6 +43689,10 @@
 				43107BE118CC19DE00CC18E8 /* SelectorPseudoTypeMap.h */,
 				930A76C1297FA0470055B743 /* ShorthandSerializer.cpp */,
 				930A76C2297FA04A0055B743 /* ShorthandSerializer.h */,
+				B57B58056A444CC582681667 /* ShorthandSerializerSwift.swift */,
+				EAABCDAC15034D04B1DBA8D5 /* StylePropertiesSwift.swift */,
+				872E3F1E99D74C8CA85C81A4 /* CSSStylePropertiesSwift.swift */,
+				F0542EE125C44C69A4D6EC72 /* CSSOMRulesSwift.swift */,
 				9B9DA70A2BB53D6600B8D6DB /* StyleAttributeMutationScope.cpp */,
 				9B9DA7092BB5393000B8D6DB /* StyleAttributeMutationScope.h */,
 				0FF5026E102BA9660066F39A /* StyleMedia.cpp */,
@@ -46755,6 +46784,7 @@
 				BCFE79AC2BE3081700114272 /* CSSParserMode.h in Headers */,
 				F6A77C9596D2E8EC17867716 /* CSSParserObserver.h in Headers */,
 				C43F842F492B4CADB7BBE0F0 /* CSSParserSwiftState.h in Headers */,
+				002AF5ACE5FA43D19F950D5C /* CSSOMSwiftInterop.h in Headers */,
 				BCFE79AF2BE308A200114272 /* CSSParserToken.h in Headers */,
 				BCFE79B12BE308B900114272 /* CSSParserTokenRange.h in Headers */,
 				BCB2721C2CC1F21B00265123 /* CSSPathFunction.h in Headers */,
@@ -46804,6 +46834,7 @@
 				CAE9F910146441F000C245B0 /* CSSRatioValue.h in Headers */,
 				BCEA07342CC6D45D000AC148 /* CSSRayFunction.h in Headers */,
 				BCB272122CC1F21B00265123 /* CSSRectFunction.h in Headers */,
+				3FE4DE61D7C34BB79EFF182F /* CSSRegisteredCounterStyle.h in Headers */,
 				4BDA40012151B6F500FD6604 /* CSSRegisteredCustomProperty.h in Headers */,
 				BC4AF4202CF972D20037C65C /* CSSResolvedColor.h in Headers */,
 				2A538A2826F0103C00965FC8 /* CSSRotate.h in Headers */,
@@ -53093,6 +53124,17 @@
 				FA04E9B124EACF40DE10C89F /* CSSNumericConversion.swift in Sources */,
 				EE7E4DC5772220CAA1A786D8 /* CSSNumericReify.swift in Sources */,
 				F2FFDCC4EEFB9A8120F5FA2E /* CSSNumericValue.swift in Sources */,
+				27B9B60B9BAB4B70BC194EDA /* CSSCounterStyleDescriptors.cpp in Sources */,
+				6180CA46C19747468AA2A32C /* CSSCounterStyleRegistry.cpp in Sources */,
+				0D31D21509ED4FB19DA83503 /* CSSCounterStyleRule.cpp in Sources */,
+				35BAC54763B340CB9676FBDB /* CSSCounterStylesSwift.swift in Sources */,
+				27DDBF9725C54A5287E33795 /* CSSMarkup.cpp in Sources */,
+				685EC0B4996A40BAA810ACB8 /* CSSMarkupSwift.swift in Sources */,
+				9ED74B4442254298ACC847E6 /* ShorthandSerializer.cpp in Sources */,
+				EDE90672C70A4AFDB090D6E9 /* ShorthandSerializerSwift.swift in Sources */,
+				EA132F55D3544B4A864AD8FC /* StylePropertiesSwift.swift in Sources */,
+				ADC311B810364301AB7D7F7E /* CSSStylePropertiesSwift.swift in Sources */,
+				9295DBBB4E4144E89563BB3B /* CSSOMRulesSwift.swift in Sources */,
 				EA5E606D888149549E845C5C /* CSSNumericValueSwift.swift in Sources */,
 				B458C922A0BA6A38362E7DC8 /* CSSTypedOMSwiftBridge.cpp in Sources */,
 				1DF2A20FA7333E1F18C7D3D1 /* CSSColorPerceptualModels.swift in Sources */,

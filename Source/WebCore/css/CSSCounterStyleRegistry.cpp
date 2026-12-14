@@ -29,6 +29,7 @@
 #include "CSSPrimitiveValue.h"
 #include "CSSValuePair.h"
 #include "StyleListStyleType.h"
+#include "WebCore-Swift.h"
 #include <wtf/NeverDestroyed.h>
 
 namespace WebCore {
@@ -37,71 +38,17 @@ DEFINE_ALLOCATOR_WITH_HEAP_IDENTIFIER(CSSCounterStyleRegistry);
 
 void CSSCounterStyleRegistry::resolveUserAgentReferences()
 {
-    for (auto& [name, counter] : userAgentCounterStyles()) {
-        // decimal counter has no fallback or extended references because it is the last resource for both cases.
-        if (counter->name() == "decimal"_s)
-            continue;
-        if (counter->isFallbackUnresolved())
-            resolveFallbackReference(counter);
-        if (counter->isExtendsSystem() && counter->isExtendsUnresolved())
-            resolveExtendsReference(counter);
-    }
+    CSSCounterStyleRegistry registry;
+    WebCore::cssomResolveCounterStyleReferences(registry, true);
 }
+
 void CSSCounterStyleRegistry::resolveReferencesIfNeeded()
 {
     if (!m_hasUnresolvedReferences)
         return;
 
-    for (auto& [name, counter] : m_authorCounterStyles) {
-        if (counter->isFallbackUnresolved())
-            resolveFallbackReference(counter, &m_authorCounterStyles);
-        if (counter->isExtendsSystem() && counter->isExtendsUnresolved())
-            resolveExtendsReference(counter, &m_authorCounterStyles);
-    }
+    WebCore::cssomResolveCounterStyleReferences(*this, false);
     m_hasUnresolvedReferences = false;
-}
-
-void CSSCounterStyleRegistry::resolveExtendsReference(CSSRegisteredCounterStyle& counterStyle, NamedCounterStyleMap* map)
-{
-    OrderedHashSet<CSSRegisteredCounterStyle*> countersInChain;
-    resolveExtendsReference(counterStyle, countersInChain, map);
-}
-
-void CSSCounterStyleRegistry::resolveExtendsReference(CSSRegisteredCounterStyle& counter, OrderedHashSet<CSSRegisteredCounterStyle*>& countersInChain, NamedCounterStyleMap* map)
-{
-    ASSERT(counter.isExtendsSystem() && counter.isExtendsUnresolved());
-    if (!(counter.isExtendsSystem() && counter.isExtendsUnresolved()))
-        return;
-
-    auto cycleStart = countersInChain.find(&counter);
-    if (cycleStart != countersInChain.end()) {
-        // Chain of references forms a cycle. Only the counter styles that are part of the cycle
-        // (from the first occurrence of `counter` onwards) are treated as extending decimal
-        // (https://www.w3.org/TR/css-counter-styles-3/#extends-system). Counter styles that merely
-        // point into the cycle keep extending their referenced counter.
-        auto decimal = decimalCounter();
-        for (auto it = cycleStart; it != countersInChain.end(); ++it) {
-            ASSERT(*it);
-            if (RefPtr counterInChain = *it)
-                counterInChain->extendAndResolve(decimal);
-        }
-        // Recursion return for circular chain.
-        return;
-    }
-    countersInChain.add(&counter);
-
-    auto extendedCounter = counterStyle(counter.extendsName(), map);
-    if (extendedCounter->isExtendsSystem() && extendedCounter->isExtendsUnresolved())
-        resolveExtendsReference(extendedCounter, countersInChain, map);
-
-    // Recursion return for non-circular chain. Calling resolveExtendsReference() for the extendedCounter might have already resolved this counter style if a circle was formed. If it is still unresolved, it should get resolved here.
-    if (counter.isExtendsUnresolved())
-        counter.extendAndResolve(extendedCounter);
-}
-
-void CSSCounterStyleRegistry::resolveFallbackReference(CSSRegisteredCounterStyle& counter, NamedCounterStyleMap* map)
-{
-    counter.setFallbackReference(counterStyle(counter.fallbackName(), map));
 }
 
 void CSSCounterStyleRegistry::addCounterStyle(const CSSCounterStyleDescriptors& descriptors)

@@ -39,9 +39,10 @@
 namespace WebCore {
 
 class StyleSheetContents;
+struct CSSOMRemovePropertyResult;
 struct CSSParserContext;
 
-class CSSStyleProperties : public CSSStyleDeclaration {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSStylePropertiesSwift.swift") CSSStyleProperties : public CSSStyleDeclaration {
     WTF_MAKE_TZONE_ALLOCATED(CSSStyleProperties);
 public:
     StyleDeclarationType styleDeclarationType() const final { return StyleDeclarationType::Style; }
@@ -78,7 +79,7 @@ public:
     static CSSPropertyID getCSSPropertyIDFromJavaScriptPropertyName(const AtomString&);
 };
 
-class PropertySetCSSStyleProperties : public CSSStyleProperties {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSStylePropertiesSwift.swift") PropertySetCSSStyleProperties : public CSSStyleProperties {
     WTF_MAKE_TZONE_ALLOCATED(PropertySetCSSStyleProperties);
 public:
     explicit PropertySetCSSStyleProperties(MutableStyleProperties& propertySet)
@@ -86,8 +87,8 @@ public:
     {
     }
 
-    NODELETE void ref() const override;
-    void deref() const override;
+    SWIFT_UNSAFE NODELETE void ref() const override;
+    SWIFT_UNSAFE void deref() const override;
 
     StyleSheetContents* contextStyleSheet() const;
 
@@ -124,7 +125,18 @@ private:
 
     [[nodiscard]] virtual bool willMutate() { return true; }
     virtual void didMutate(MutationType) { }
+
+    friend Ref<MutableStyleProperties> cssomPropertySetStylePropertiesMutableSet(const PropertySetCSSStyleProperties&);
+    friend bool cssomPropertySetApplyMutation(PropertySetCSSStyleProperties&, CSSPropertyID, const String&, const String&, IsImportant);
+    friend CSSOMRemovePropertyResult cssomPropertySetStylePropertiesApplyRemoveProperty(PropertySetCSSStyleProperties&, CSSPropertyID, const String&);
 };
+
+// FIXME: Remove once Swift can read PropertySetCSSStyleProperties::m_propertySet directly.
+inline Ref<MutableStyleProperties> cssomPropertySetStylePropertiesMutableSet(const PropertySetCSSStyleProperties& declaration)
+{
+    RELEASE_ASSERT(declaration.m_propertySet);
+    return *declaration.m_propertySet;
+}
 
 // Owns the property set of a StyleRuleCSSStyleProperties. It is inherited before PropertySetCSSStyleProperties
 // so that it is destroyed after PropertySetCSSStyleProperties::m_propertySet.
@@ -141,10 +153,12 @@ private:
     Ref<MutableStyleProperties> m_ownedPropertySet;
 };
 
-class StyleRuleCSSStyleProperties final : private StyleRuleCSSStylePropertiesOwner, public PropertySetCSSStyleProperties, public RefCounted<StyleRuleCSSStyleProperties> {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) StyleRuleCSSStyleProperties final : private StyleRuleCSSStylePropertiesOwner, public PropertySetCSSStyleProperties, public RefCounted<StyleRuleCSSStyleProperties> {
     WTF_MAKE_TZONE_ALLOCATED(StyleRuleCSSStyleProperties);
 public:
+    SWIFT_UNSAFE
     void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE
     void deref() const final { RefCounted::deref(); }
 
     static Ref<StyleRuleCSSStyleProperties> create(MutableStyleProperties& propertySet, CSSRule& parentRule)

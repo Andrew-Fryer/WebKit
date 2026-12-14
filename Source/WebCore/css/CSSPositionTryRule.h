@@ -35,7 +35,7 @@ namespace WebCore {
 
 class CSSPositionTryDescriptors;
 
-class StyleRulePositionTry final : public StyleRuleBase {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSOMRulesSwift.swift") StyleRulePositionTry final : public StyleRuleBase {
 public:
     NODELETE static Ref<StyleRulePositionTry> create(AtomString&& name, Ref<StyleProperties>&&);
 
@@ -54,7 +54,7 @@ private:
     Ref<StyleProperties> m_properties;
 };
 
-class CSSPositionTryRule final : public CSSRule {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSOMRulesSwift.swift") CSSPositionTryRule final : public CSSRule {
 public:
     NODELETE static Ref<CSSPositionTryRule> create(StyleRulePositionTry&, CSSStyleSheet*);
     virtual ~CSSPositionTryRule();

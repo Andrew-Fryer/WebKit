@@ -3429,10 +3429,16 @@ set(_webcore_swift_interop_sources_all_ports
     css/parser/CSSPropertyParserSwift.cpp
     css/parser/CSSParserSwiftState.cpp
     css/parser/CSSParserToken.cpp
-
     css/typedom/CSSTypedOMPropertyMapSwiftBridge.cpp
     css/typedom/CSSTypedOMSwiftBridge.cpp
     css/typedom/CSSTypedOMValuesSwiftBridge.cpp
+    css/CSSCounterStyleDescriptors.cpp
+    css/CSSCounterStyleRegistry.cpp
+    css/CSSCounterStyleRule.cpp
+    css/CSSMarkup.cpp
+    css/CSSStyleProperties.cpp
+    css/ShorthandSerializer.cpp
+    css/StyleProperties.cpp
     ${_webcore_style_transforms_swift_interop_sources}
     html/parser/HTMLPreloadScanner.cpp
     html/parser/HTMLDocumentParser.cpp
@@ -4093,6 +4099,12 @@ if (APPLE)
         ${WEBCORE_DIR}/css/CSSSelectorSwift.swift
         ${WEBCORE_DIR}/css/SelectorCheckerSwift.swift
         ${WEBCORE_DIR}/css/SelectorFilterSwift.swift
+        ${WEBCORE_DIR}/css/CSSCounterStylesSwift.swift
+        ${WEBCORE_DIR}/css/CSSMarkupSwift.swift
+        ${WEBCORE_DIR}/css/CSSOMRulesSwift.swift
+        ${WEBCORE_DIR}/css/CSSStylePropertiesSwift.swift
+        ${WEBCORE_DIR}/css/ShorthandSerializerSwift.swift
+        ${WEBCORE_DIR}/css/StylePropertiesSwift.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcEvaluation.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcNode.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcParser.swift
@@ -4530,6 +4542,12 @@ else ()
         ${WEBCORE_DIR}/css/CSSSelectorSwift.swift
         ${WEBCORE_DIR}/css/SelectorCheckerSwift.swift
         ${WEBCORE_DIR}/css/SelectorFilterSwift.swift
+        ${WEBCORE_DIR}/css/CSSCounterStylesSwift.swift
+        ${WEBCORE_DIR}/css/CSSMarkupSwift.swift
+        ${WEBCORE_DIR}/css/CSSOMRulesSwift.swift
+        ${WEBCORE_DIR}/css/CSSStylePropertiesSwift.swift
+        ${WEBCORE_DIR}/css/ShorthandSerializerSwift.swift
+        ${WEBCORE_DIR}/css/StylePropertiesSwift.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcEvaluation.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcNode.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcParser.swift
@@ -5384,17 +5402,45 @@ else ()
         css/CSSSelectorList.h
         css/CSSSelectorSwiftInterop.h
         css/SelectorFilter.h
-
         css/query/ContainerQuery.h
         css/query/GenericMediaQueryTypes.h
         css/query/MediaQuery.h
-
         dom/SpaceSplitString.h
-
         style/PropertyAllowlist.h
         style/RuleData.h
         style/RuleFeature.h
     )
+    list(APPEND _webcore_swift_core_submodules
+        css/CSSOMSwiftInterop.h
+        css/CSSRegisteredCounterStyle.h
+        css/CSSCounterStyleDescriptors.h
+        css/CSSCounterStyleRegistry.h
+        css/CSSCounterStyleRule.h
+        css/CSSFontPaletteValuesRule.h
+        css/CSSKeyframeRule.h
+        css/CSSMarkup.h
+        css/CSSNamespaceRule.h
+        css/CSSPageDescriptors.h
+        css/CSSPositionTryDescriptors.h
+        css/CSSPositionTryRule.h
+        css/CSSPropertyInitialValues.h
+        css/CSSRule.h
+        css/CSSStyleDeclaration.h
+        css/CSSStyleProperties.h
+        css/CSSViewTransitionRule.h
+        css/IsImportant.h
+        css/MutableStyleProperties.h
+        css/PropertySetCSSDescriptors.h
+        css/StyleProperties.h
+        css/StylePropertiesInlines.h
+        css/StylePropertyShorthand.h
+        css/StyleRule.h
+        css/StyleRuleImport.h
+        css/StyleSheetContents.h
+        css/values/CSSSerializationContext.h
+        platform/graphics/ColorSerialization.h
+        platform/graphics/FontPaletteValues.h
+        platform/text/WritingMode.h)
     list(REMOVE_DUPLICATES _webcore_swift_core_submodules)
 
     list(APPEND WebCore_SWIFT_INTEROP_SOURCES html/parser/HTMLPreloadScanner.cpp)

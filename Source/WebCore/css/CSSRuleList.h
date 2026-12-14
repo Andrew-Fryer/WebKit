@@ -25,6 +25,7 @@
 #include <wtf/AbstractRefCounted.h>
 #include <wtf/RefCounted.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/Vector.h>
 
@@ -57,7 +58,9 @@ protected:
 
 class StaticCSSRuleList final : public CSSRuleList, public RefCounted<StaticCSSRuleList> {
 public:
+    SWIFT_UNSAFE
     void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE
     void deref() const final { RefCounted::deref(); }
 
     static Ref<StaticCSSRuleList> create() { return adoptRef(*new StaticCSSRuleList); }
@@ -88,7 +91,9 @@ public:
     {
     }
     
+    SWIFT_UNSAFE
     void ref() const final { m_rule->ref(); }
+    SWIFT_UNSAFE
     void deref() const final { m_rule->deref(); }
 
 private:

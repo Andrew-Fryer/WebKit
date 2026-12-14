@@ -1,6 +1,6 @@
 /**
  * (C) 1999-2003 Lars Knoll (knoll@kde.org)
- * Copyright (C) 2004-2023 Apple Inc. All rights reserved.
+ * Copyright (C) 2004-2026 Apple Inc. All rights reserved.
  * Copyright (C) 2011 Research In Motion Limited. All rights reserved.
  * Copyright (C) 2013 Intel Corporation. All rights reserved.
  *
@@ -25,22 +25,21 @@
 
 #include "CSSColorValue.h"
 #include "CSSCustomPropertyValue.h"
-#include "CSSMarkup.h"
-#include "CSSPrimitiveValue.h"
+#include "CSSOMSwiftInterop.h"
 #include "CSSPropertyInitialValues.h"
 #include "CSSPropertyNames.h"
 #include "CSSPropertyParserConsumer+Color.h"
 #include "CSSPropertyParserConsumer+Font.h"
 #include "CSSSerializationContext.h"
-#include "CSSShorthandSubstitutionValue.h"
 #include "CSSStyleProperties.h"
+#include "CSSStyleSheet.h"
 #include "CSSValueKeywords.h"
 #include "CSSValueList.h"
 #include "Color.h"
 #include "ShorthandSerializer.h"
 #include "StylePropertiesInlines.h"
 #include "StylePropertyShorthand.h"
-#include <bitset>
+#include "WebCore-Swift.h"
 #include <wtf/text/MakeString.h>
 #include <wtf/text/StringBuilder.h>
 
@@ -52,8 +51,6 @@
 namespace WebCore {
 
 DEFINE_ALLOCATOR_WITH_HEAP_IDENTIFIER(StyleProperties);
-
-constexpr unsigned maxShorthandsForLonghand = 4; // FIXME: Generate this from CSSProperties.json and use it for StylePropertyShorthandVector too.
 
 Ref<ImmutableStyleProperties> StyleProperties::immutableCopyIfNeeded() const
 {
@@ -77,21 +74,6 @@ String serializeLonghandValue(const CSS::SerializationContext& context, CSSPrope
     }
 
     return value.isImplicitInitialValue() ? initialValueTextForLonghand(property) : value.cssText(context);
-}
-
-inline String StyleProperties::serializeLonghandValue(const CSS::SerializationContext& context, CSSPropertyID propertyID) const
-{
-    return WebCore::serializeLonghandValue(context, propertyID, getPropertyCSSValue(propertyID).get());
-}
-
-inline String StyleProperties::serializeShorthandValue(const CSS::SerializationContext& context, CSSPropertyID propertyID) const
-{
-    return WebCore::serializeShorthandValue(context, *this, propertyID);
-}
-
-String StyleProperties::getPropertyValue(CSSPropertyID propertyID) const
-{
-    return isLonghand(propertyID) ? serializeLonghandValue(CSS::defaultSerializationContext(), propertyID) : serializeShorthandValue(CSS::defaultSerializationContext(), propertyID);
 }
 
 std::optional<Color> StyleProperties::propertyAsColor(CSSPropertyID property) const
@@ -120,20 +102,6 @@ String StyleProperties::getCustomPropertyValue(const String& propertyName) const
     return String();
 }
 
-RefPtr<CSSValue> StyleProperties::getPropertyCSSValue(CSSPropertyID propertyID) const
-{
-    int foundPropertyIndex = findPropertyIndex(propertyID);
-    if (foundPropertyIndex == -1)
-        return nullptr;
-    auto property = propertyAt(foundPropertyIndex);
-    RefPtr value = property.value();
-    // System fonts are represented as CSSPrimitiveValue for various font subproperties, but these must serialize as the empty string.
-    // It might be better to implement this as a special CSSValue type instead of turning them into null here.
-    if (property.shorthandID() == CSSPropertyID::Font && CSSPropertyParserHelpers::isSystemFontShorthand(valueID(value)))
-        return nullptr;
-    return value;
-}
-
 RefPtr<CSSValue> StyleProperties::getCustomPropertyCSSValue(const String& propertyName) const
 {
     int foundPropertyIndex = findCustomPropertyIndex(propertyName);
@@ -142,190 +110,12 @@ RefPtr<CSSValue> StyleProperties::getCustomPropertyCSSValue(const String& proper
     return propertyAt(foundPropertyIndex).value();
 }
 
-bool StyleProperties::propertyIsImportant(CSSPropertyID propertyID) const
-{
-    if (isLonghand(propertyID)) {
-        int foundPropertyIndex = findPropertyIndex(propertyID);
-        if (foundPropertyIndex != -1)
-            return propertyAt(foundPropertyIndex).isImportant();
-        return false;
-    }
-
-    ASSERT(shorthandForProperty(propertyID).length());
-    for (auto longhand : shorthandForProperty(propertyID)) {
-        if (!propertyIsImportant(longhand))
-            return false;
-    }
-    return true;
-}
-
 bool StyleProperties::customPropertyIsImportant(const String& propertyName) const
 {
     int foundPropertyIndex = findCustomPropertyIndex(propertyName);
     if (foundPropertyIndex != -1)
         return propertyAt(foundPropertyIndex).isImportant();
     return false;
-}
-
-String StyleProperties::getPropertyShorthand(CSSPropertyID propertyID) const
-{
-    int foundPropertyIndex = findPropertyIndex(propertyID);
-    if (foundPropertyIndex == -1)
-        return String();
-    return nameString(propertyAt(foundPropertyIndex).shorthandID());
-}
-
-bool StyleProperties::isPropertyImplicit(CSSPropertyID propertyID) const
-{
-    int foundPropertyIndex = findPropertyIndex(propertyID);
-    if (foundPropertyIndex == -1)
-        return false;
-    return propertyAt(foundPropertyIndex).isImplicit();
-}
-
-String StyleProperties::asText(const CSS::SerializationContext& context) const
-{
-    return asTextInternal(context).toString();
-}
-
-AtomString StyleProperties::asTextAtom(const CSS::SerializationContext& context) const
-{
-    return asTextInternal(context).toAtomString();
-}
-
-NODELETE static constexpr bool canUseShorthandForLonghand(CSSPropertyID shorthandID, CSSPropertyID longhandID)
-{
-    ASSERT(isShorthand(shorthandID));
-    ASSERT(isLonghand(longhandID));
-    switch (shorthandID) {
-    // We are not yet using the CSSPropertyID::Font shorthand here because our editing code is currently incompatible.
-    case CSSPropertyID::Font:
-        return false;
-
-    // Avoid legacy shorthands according to https://www.w3.org/TR/css-cascade-5/#legacy-shorthand
-    case CSSPropertyID::PageBreakAfter:
-    case CSSPropertyID::PageBreakBefore:
-    case CSSPropertyID::PageBreakInside:
-    case CSSPropertyID::WebkitBackgroundSize:
-    case CSSPropertyID::WebkitBorderRadius:
-    case CSSPropertyID::WebkitColumnBreakAfter:
-    case CSSPropertyID::WebkitColumnBreakBefore:
-    case CSSPropertyID::WebkitColumnBreakInside:
-    case CSSPropertyID::WebkitMaskPosition:
-    case CSSPropertyID::WebkitPerspective:
-    case CSSPropertyID::WebkitTextOrientation:
-        return false;
-
-    // No other browser currently supports text-decoration-skip, so it's currently more web
-    // compatible to avoid collapsing text-decoration-skip-ink, its only longhand.
-    case CSSPropertyID::TextDecorationSkip:
-        return false;
-
-    // Avoid collapsing width/height into the new `size` shorthand for copy/paste interop
-    // with engines and older WebKit that don't support it yet. See csswg-drafts#820.
-    // The min-size and max-size shorthands are avoided for the same reason.
-    case CSSPropertyID::Size:
-    case CSSPropertyID::MinSize:
-    case CSSPropertyID::MaxSize:
-        return false;
-
-    // FIXME: -webkit-mask is a legacy shorthand but it's used to serialize -webkit-mask-clip,
-    // which should be a legacy shorthand of mask-clip, but it's implemented as a longhand.
-    case CSSPropertyID::WebkitMask:
-        return longhandID == CSSPropertyID::WebkitMaskClip;
-
-    // FIXME: more mask nonsense.
-    case CSSPropertyID::Mask:
-        return longhandID != CSSPropertyID::MaskComposite && longhandID != CSSPropertyID::MaskMode && longhandID != CSSPropertyID::MaskSize;
-
-    // FIXME: If font-variant-ligatures is none, this depends on the value of the longhand.
-    case CSSPropertyID::FontVariant:
-    // FIXME: These shorthands are avoided for unknown legacy reasons, probably shouldn't be avoided.
-    case CSSPropertyID::ColumnRule:
-    case CSSPropertyID::Columns:
-    case CSSPropertyID::Container:
-    case CSSPropertyID::FontSynthesis:
-    case CSSPropertyID::GridArea:
-    case CSSPropertyID::GridColumn:
-    case CSSPropertyID::GridRow:
-    case CSSPropertyID::MaskPosition:
-    case CSSPropertyID::Offset:
-    case CSSPropertyID::TextEmphasis:
-    case CSSPropertyID::WebkitTextStroke:
-        return false;
-
-    default:
-        return true;
-    }
-}
-
-StringBuilder StyleProperties::asTextInternal(const CSS::SerializationContext& context) const
-{
-    StringBuilder result;
-
-    constexpr unsigned shorthandPropertyCount = std::to_underlying(lastShorthandProperty) - std::to_underlying(firstShorthandProperty) + 1;
-    std::bitset<shorthandPropertyCount> shorthandPropertyUsed;
-    std::bitset<shorthandPropertyCount> shorthandPropertyAppeared;
-
-    unsigned numDecls = 0;
-    for (auto property : *this) {
-        auto propertyID = property.id();
-        ASSERT(isLonghand(propertyID) || propertyID == CSSPropertyID::Custom);
-        Vector<CSSPropertyID, maxShorthandsForLonghand> shorthands;
-
-        if (RefPtr substitutionValue = dynamicDowncast<CSSShorthandSubstitutionValue>(property.value()))
-            shorthands.append(substitutionValue->shorthandPropertyId());
-        else {
-            for (auto& shorthand : matchingShorthandsForLonghand(propertyID)) {
-                if (canUseShorthandForLonghand(shorthand.id(), propertyID))
-                    shorthands.append(shorthand.id());
-            }
-        }
-
-        String value;
-        bool alreadyUsedShorthand = false;
-        for (auto& shorthandPropertyID : shorthands) {
-            ASSERT(isShorthand(shorthandPropertyID));
-            unsigned shorthandPropertyIndex = std::to_underlying(shorthandPropertyID) - std::to_underlying(firstShorthandProperty);
-
-            ASSERT(shorthandPropertyIndex < shorthandPropertyUsed.size());
-            if (shorthandPropertyUsed[shorthandPropertyIndex]) {
-                alreadyUsedShorthand = true;
-                break;
-            }
-            if (shorthandPropertyAppeared[shorthandPropertyIndex])
-                continue;
-            shorthandPropertyAppeared.set(shorthandPropertyIndex);
-
-            value = serializeShorthandValue(context, shorthandPropertyID);
-            if (!value.isNull()) {
-                propertyID = shorthandPropertyID;
-                shorthandPropertyUsed.set(shorthandPropertyIndex);
-                break;
-            }
-        }
-        if (alreadyUsedShorthand)
-            continue;
-
-        if (value.isNull())
-            value = WebCore::serializeLonghandValue(context, propertyID, protect(*property.value()));
-
-        if (numDecls++)
-            result.append(' ');
-
-        if (propertyID == CSSPropertyID::Custom)
-            serializeIdentifier(result, downcast<CSSCustomPropertyValue>(*property.value()).name());
-        else if (propertyID == CSSPropertyID::PageSize) {
-            // `page-size` is stored under its own id but exposed to authors as `size`.
-            result.append(nameLiteral(CSSPropertyID::Size));
-        } else
-            result.append(nameLiteral(propertyID));
-
-        result.append(": "_s, value, property.isImportant() ? " !important"_s : ""_s, ';');
-    }
-
-    ASSERT(!numDecls ^ !result.isEmpty());
-    return result;
 }
 
 bool StyleProperties::hasCSSOMWrapper() const
@@ -363,6 +153,8 @@ bool StyleProperties::mayDependOnBaseURL() const
 
 bool StyleProperties::propertyMatches(CSSPropertyID propertyID, const CSSValue* propertyValue) const
 {
+    if (!propertyValue)
+        return false;
     int foundPropertyIndex = findPropertyIndex(propertyID);
     if (foundPropertyIndex == -1)
         return false;
@@ -432,6 +224,28 @@ const AtomString& StyleProperties::PropertyReference::cssName() const
 String StyleProperties::PropertyReference::cssText(const CSS::SerializationContext& context) const
 {
     return makeString(cssName(), ": "_s, WebCore::serializeLonghandValue(context, id(), protect(*m_value)), isImportant() ? " !important;"_s : ";"_s);
+}
+
+// FIXME: Move these wrappers to Swift once C++ callers can invoke @implementation members directly and CSSCustomPropertyValue is imported.
+
+String StyleProperties::asText(const CSS::SerializationContext& context) const
+{
+    return asTextSwift(context);
+}
+
+AtomString StyleProperties::asTextAtom(const CSS::SerializationContext& context) const
+{
+    return AtomString { asTextSwift(context) };
+}
+
+String StyleProperties::serializeShorthandValue(const CSS::SerializationContext& context, CSSPropertyID propertyID) const
+{
+    return serializeShorthandValueSwift(context, propertyID);
+}
+
+AtomString cssomCustomPropertyName(const CSSValue& value)
+{
+    return downcast<CSSCustomPropertyValue>(value).name();
 }
 
 } // namespace WebCore

@@ -285,6 +285,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/CSSCalcBench.cpp
         Tests/WebCore/CSSConsumersBench.cpp
         Tests/WebCore/CSSFastPathsBench.cpp
+        Tests/WebCore/CSSOMBench.cpp
         Tests/WebCore/CDMClearKeyTests.cpp
         Tests/WebCore/CSSParser.cpp
         Tests/WebCore/CSSParserFastPaths.cpp

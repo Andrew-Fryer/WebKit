@@ -39,12 +39,12 @@ class MutableStyleProperties final : public StyleProperties, public CanMakeCheck
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED_WITH_HEAP_IDENTIFIER(MutableStyleProperties, MutableStyleProperties);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(MutableStyleProperties);
 public:
-    inline void deref() const;
+    SWIFT_UNSAFE inline void deref() const;
 
-    NODELETE static Ref<MutableStyleProperties> create(CSSParserMode);
-    NODELETE WEBCORE_EXPORT static Ref<MutableStyleProperties> create();
-    static Ref<MutableStyleProperties> create(Vector<CSSProperty>&&);
-    NODELETE static Ref<MutableStyleProperties> createEmpty();
+    SWIFT_UNSAFE NODELETE static Ref<MutableStyleProperties> create(CSSParserMode);
+    SWIFT_UNSAFE NODELETE WEBCORE_EXPORT static Ref<MutableStyleProperties> create();
+    SWIFT_UNSAFE static Ref<MutableStyleProperties> create(Vector<CSSProperty>&&);
+    SWIFT_UNSAFE NODELETE static Ref<MutableStyleProperties> createEmpty();
 
     WEBCORE_EXPORT ~MutableStyleProperties();
 

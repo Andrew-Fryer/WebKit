@@ -23,6 +23,7 @@
 
 #include <WebCore/CSSProperty.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -39,12 +40,16 @@ struct SerializationContext;
 }
 
 DECLARE_ALLOCATOR_WITH_HEAP_IDENTIFIER(StyleProperties);
-class StyleProperties : public RefCounted<StyleProperties> {
+class BASE_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/StylePropertiesSwift.swift") StyleProperties : public RefCounted<StyleProperties> {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED_WITH_HEAP_IDENTIFIER(StyleProperties, StyleProperties);
 public:
+    SWIFT_UNSAFE inline void ref() const
+    {
+        RefCounted<StyleProperties>::ref();
+    }
     // Override RefCounted's deref() to ensure operator delete is called on
     // the appropriate subclass type.
-    inline void deref() const;
+    SWIFT_UNSAFE inline void deref() const;
 
     class PropertyReference {
     public:
@@ -132,6 +137,7 @@ public:
     
     String asText(const CSS::SerializationContext&) const;
     AtomString asTextAtom(const CSS::SerializationContext&) const;
+    String serializeShorthandValue(const CSS::SerializationContext&, CSSPropertyID) const;
 
     NODELETE bool hasCSSOMWrapper() const;
     bool isMutable() const { return m_isMutable; }
@@ -160,9 +166,9 @@ protected:
     unsigned m_arraySize : 28 { 0 };
 
 private:
-    StringBuilder asTextInternal(const CSS::SerializationContext&) const;
+    String asTextSwift(CSS::SerializationContext) const;
+    String serializeShorthandValueSwift(CSS::SerializationContext, CSSPropertyID) const;
     String serializeLonghandValue(const CSS::SerializationContext&, CSSPropertyID) const;
-    String serializeShorthandValue(const CSS::SerializationContext&, CSSPropertyID) const;
 };
 
 String serializeLonghandValue(const CSS::SerializationContext&, CSSPropertyID, const CSSValue&);

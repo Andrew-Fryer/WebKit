@@ -30,6 +30,7 @@
 #include <WebCore/WritingMode.h>
 #include <wtf/Forward.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/AtomString.h>
 
@@ -37,10 +38,10 @@ namespace WebCore {
 
 class StyleRuleCounterStyle;
 
-class CSSRegisteredCounterStyle : public RefCountedAndCanMakeWeakPtr<CSSRegisteredCounterStyle> {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSCounterStylesSwift.swift") CSSRegisteredCounterStyle : public RefCountedAndCanMakeWeakPtr<CSSRegisteredCounterStyle> {
 public:
-    static Ref<CSSRegisteredCounterStyle> create(const CSSCounterStyleDescriptors&, bool isPredefinedCounterStyle);
-    static Ref<CSSRegisteredCounterStyle> create(const Style::SymbolsFunction&);
+    SWIFT_UNSAFE static Ref<CSSRegisteredCounterStyle> create(const CSSCounterStyleDescriptors&, bool isPredefinedCounterStyle);
+    SWIFT_UNSAFE static Ref<CSSRegisteredCounterStyle> create(const Style::SymbolsFunction&);
 
     bool operator==(const CSSRegisteredCounterStyle& other) const
     {
@@ -48,7 +49,7 @@ public:
             && m_predefinedCounterStyle == other.m_predefinedCounterStyle;
     }
 
-    String text(int, WritingMode);
+    WEBCORE_EXPORT String text(int, WritingMode);
     const CSSCounterStyleDescriptors::Name& name() const LIFETIME_BOUND { return m_descriptors.m_name; }
     CSSCounterStyleDescriptors::System system() const { return m_descriptors.m_system; }
     const CSSCounterStyleDescriptors::NegativeSymbols& negative() const LIFETIME_BOUND { return m_descriptors.m_negativeSymbols; }
@@ -80,13 +81,18 @@ public:
     bool isFallbackUnresolved() { return !m_fallbackReference; }
     bool isExtendsUnresolved() { return !m_descriptors.m_isExtendedResolved; };
     bool isExtendsSystem() const { return system() == CSSCounterStyleDescriptors::System::Extends; }
-    void extendAndResolve(const CSSRegisteredCounterStyle&);
 
     static String counterForSystemSimplifiedChineseInformal(unsigned);
     static String counterForSystemSimplifiedChineseFormal(unsigned);
     static String counterForSystemTraditionalChineseInformal(unsigned);
     static String counterForSystemTraditionalChineseFormal(unsigned);
     static String counterForSystemJapaneseInformal(unsigned);
+    // FIXME: Remove once Swift supports pointer identity comparison on C++ reference types.
+    bool isSameAs(const CSSRegisteredCounterStyle& other) const
+    {
+        return this == &other;
+    }
+
     static String counterForSystemJapaneseFormal(unsigned);
     static String counterForSystemKoreanHangulFormal(unsigned);
     static String counterForSystemKoreanHanjaInformal(unsigned);
@@ -96,35 +102,22 @@ public:
     static String counterForSystemDisclosureOpen(WritingMode);
 
 private:
+    // FIXME: Remove once WeakPtr<CSSRegisteredCounterStyle> imports directly into Swift.
+    RefPtr<CSSRegisteredCounterStyle> fallbackReference() const
+    {
+        return m_fallbackReference.get();
+    }
+    void setFallbackReferenceRaw(CSSRegisteredCounterStyle& other, bool copyFrom)
+    {
+        m_fallbackReference = copyFrom ? other.m_fallbackReference : WeakPtr { other };
+    }
+
     CSSRegisteredCounterStyle(const CSSCounterStyleDescriptors&, bool isPredefinedCounterStyle);
-
-    // https://www.w3.org/TR/css-counter-styles-3/#counter-style-range
-    NODELETE bool isInRange(int) const;
-    // https://www.w3.org/TR/css-counter-styles-3/#counter-style-negative
-    NODELETE bool shouldApplyNegativeSymbols(int) const;
-    // https://www.w3.org/TR/css-counter-styles-3/#counter-style-fallback
-    WeakPtr<CSSRegisteredCounterStyle> fallback() const { return m_fallbackReference; };
-    String fallbackText(int, WritingMode);
-    // Generates a CSSRegisteredCounterStyle object as it was defined by a 'decimal' descriptor. It is used as a last-resource in case we can't resolve fallback references.
-    bool applyPadSymbols(String&, int) const;
-    void applyNegativeSymbols(String&) const;
-    // Initial text representation for the counter, before applying pad and/or negative symbols. Suffix and Prefix are also not considered as described by https://www.w3.org/TR/css-counter-styles-3/#counter-styles.
-    String initialRepresentation(int, WritingMode) const;
-
-    NODELETE String counterForSystemCyclic(int) const;
-    NODELETE String counterForSystemFixed(int) const;
-    String counterForSystemSymbolic(unsigned) const;
-    String counterForSystemAlphabetic(unsigned) const;
-    String counterForSystemNumeric(unsigned) const;
-    String counterForSystemAdditive(unsigned) const;
-
-    bool isPredefinedCounterStyle() const { return m_predefinedCounterStyle; }
-    bool isAutoRange() const { return ranges().isEmpty(); }
 
     CSSCounterStyleDescriptors m_descriptors;
     bool m_predefinedCounterStyle { false };
     CSSCounterStyleDescriptors::Name m_fallbackName;
-    WeakPtr<const CSSRegisteredCounterStyle> m_fallbackReference { nullptr };
+    WeakPtr<CSSRegisteredCounterStyle> m_fallbackReference { nullptr };
     bool m_isFallingBack { false };
 };
 } // namespace WebCore

@@ -26,9 +26,7 @@
 #include "config.h"
 #include "CSSPositionTryRule.h"
 
-#include "CSSMarkup.h"
 #include "CSSPositionTryDescriptors.h"
-#include "CSSSerializationContext.h"
 
 namespace WebCore {
 
@@ -75,35 +73,11 @@ CSSPositionTryRule::CSSPositionTryRule(StyleRulePositionTry& rule, CSSStyleSheet
 
 CSSPositionTryRule::~CSSPositionTryRule() = default;
 
-String CSSPositionTryRule::cssText() const
-{
-    StringBuilder builder;
-    builder.append("@position-try "_s, name(), " {"_s);
-
-    Ref properties = m_positionTryRule->properties();
-
-    if (auto declarations = properties->asText(CSS::defaultSerializationContext()); !declarations.isEmpty())
-        builder.append(' ', declarations, ' ');
-    else
-        builder.append(' ');
-
-    builder.append('}');
-
-    return builder.toString();
-}
-
 void CSSPositionTryRule::reattach(StyleRuleBase& rule)
 {
     m_positionTryRule = downcast<StyleRulePositionTry>(rule);
     if (RefPtr propertiesCSSOMWrapper = m_propertiesCSSOMWrapper)
         propertiesCSSOMWrapper->reattach(protect(protect(positionTryRule())->mutableProperties()));
-}
-
-String CSSPositionTryRule::name() const
-{
-    StringBuilder builder;
-    serializeIdentifier(builder, m_positionTryRule->name());
-    return builder.toString();
 }
 
 CSSPositionTryDescriptors& CSSPositionTryRule::style()

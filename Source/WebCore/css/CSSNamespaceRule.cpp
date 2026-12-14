@@ -26,9 +26,7 @@
 #include "config.h"
 #include "CSSNamespaceRule.h"
 
-#include "CSSMarkup.h"
 #include "StyleRule.h"
-#include <wtf/text/StringBuilder.h>
 
 namespace WebCore {
 
@@ -39,26 +37,6 @@ CSSNamespaceRule::CSSNamespaceRule(StyleRuleNamespace& namespaceRule, CSSStyleSh
 }
 
 CSSNamespaceRule::~CSSNamespaceRule() = default;
-
-AtomString CSSNamespaceRule::namespaceURI() const
-{
-    return m_namespaceRule->uri();
-}
-    
-AtomString CSSNamespaceRule::prefix() const
-{
-    return m_namespaceRule->prefix();
-}
-
-String CSSNamespaceRule::cssText() const
-{
-    auto prefix = this->prefix();
-    StringBuilder result;
-    result.append("@namespace "_s);
-    serializeIdentifier(result, prefix);
-    result.append(prefix.isEmpty() ? ""_s : " "_s, "url("_s, serializeString(namespaceURI()), ");"_s);
-    return result.toString();
-}
 
 void CSSNamespaceRule::reattach(StyleRuleBase&)
 {

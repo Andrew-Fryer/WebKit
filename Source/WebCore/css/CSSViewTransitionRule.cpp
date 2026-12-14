@@ -28,7 +28,6 @@
 
 #include "CSSCustomIdentValue.h"
 #include "CSSKeywordValue.h"
-#include "CSSMarkup.h"
 #include "CSSPropertyParser.h"
 #include "CSSStyleSheet.h"
 #include "CSSTokenizer.h"
@@ -37,7 +36,6 @@
 #include "MutableStyleProperties.h"
 #include "StyleProperties.h"
 #include "StylePropertiesInlines.h"
-#include <wtf/text/StringBuilder.h>
 
 namespace WebCore {
 
@@ -92,49 +90,6 @@ CSSViewTransitionRule::CSSViewTransitionRule(StyleRuleViewTransition& viewTransi
 }
 
 CSSViewTransitionRule::~CSSViewTransitionRule() = default;
-
-String CSSViewTransitionRule::cssText() const
-{
-    StringBuilder builder;
-    builder.append("@view-transition { "_s);
-
-    if (m_viewTransitionRule->navigation()) {
-        builder.append("navigation: "_s);
-        if (*m_viewTransitionRule->navigation() == ViewTransitionNavigation::Auto)
-            builder.append("auto"_s);
-        else
-            builder.append("none"_s);
-        builder.append("; "_s);
-    }
-
-    if (m_viewTransitionRule->explicitlySetTypes()) {
-        builder.append("types:"_s);
-
-        const auto& types = this->types();
-
-        if (!types.isEmpty()) {
-            for (auto& type : types) {
-                builder.append(' ');
-                serializeIdentifier(builder, type);
-            }
-        } else
-            builder.append(" none"_s);
-
-        builder.append("; "_s);
-    }
-
-    builder.append('}');
-    return builder.toString();
-}
-
-AtomString CSSViewTransitionRule::navigation() const
-{
-    if (!m_viewTransitionRule->navigation())
-        return emptyAtom();
-    if (*m_viewTransitionRule->navigation() == ViewTransitionNavigation::Auto)
-        return "auto"_s;
-    return "none"_s;
-}
 
 void CSSViewTransitionRule::reattach(StyleRuleBase& rule)
 {

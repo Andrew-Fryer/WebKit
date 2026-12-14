@@ -232,7 +232,7 @@ private:
     Ref<StyleProperties> m_properties;
 };
 
-class StyleRuleFontPaletteValues final : public StyleRuleBase {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSOMRulesSwift.swift") StyleRuleFontPaletteValues final : public StyleRuleBase {
 public:
     NODELETE static Ref<StyleRuleFontPaletteValues> create(const AtomString& name, Vector<AtomString>&& fontFamilies, std::optional<FontPaletteIndex> basePalette, Vector<FontPaletteValues::OverriddenColor>&&);
 

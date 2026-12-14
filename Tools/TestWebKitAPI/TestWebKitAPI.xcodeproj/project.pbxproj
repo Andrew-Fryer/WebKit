@@ -948,6 +948,7 @@
 				WebCore/CSSCalcBench.cpp,
 				WebCore/CSSConsumersBench.cpp,
 				WebCore/CSSFastPathsBench.cpp,
+				WebCore/CSSOMBench.cpp,
 				WebCore/CSSParser.cpp,
 				WebCore/CSSParserFastPaths.cpp,
 				WebCore/CSSRulesBench.cpp,

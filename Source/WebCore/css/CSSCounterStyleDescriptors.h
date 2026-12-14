@@ -36,17 +36,16 @@ class StyleProperties;
 
 enum class CSSValueID : uint16_t;
 
-struct CSSCounterStyleDescriptors {
+struct __attribute__((swift_attr("~Sendable"))) CSSCounterStyleDescriptors {
     using Name = AtomString;
     using Ranges = Vector<std::pair<int, int>>;
     using SystemData = std::pair<CSSCounterStyleDescriptors::Name, int>;
     // The keywords that can be used as values for the counter-style `system` descriptor.
     // https://www.w3.org/TR/css-counter-styles-3/#counter-style-system
-    struct Symbol {
+    struct __attribute__((swift_attr("~Sendable"))) Symbol {
         bool isCustomIdent { false };
         String text;
         friend bool operator==(const Symbol&, const Symbol&) = default;
-        String cssText() const;
     };
     using AdditiveSymbols = Vector<std::pair<Symbol, unsigned>>;
     enum class System : uint8_t {
@@ -78,13 +77,12 @@ struct CSSCounterStyleDescriptors {
         SpellOut,
         CounterStyleNameReference,
     };
-    struct Pad {
+    struct __attribute__((swift_attr("~Sendable"))) Pad {
         unsigned m_padMinimumLength = 0;
         Symbol m_padSymbol;
         friend bool operator==(const Pad&, const Pad&) = default;
-        String cssText() const;
     };
-    struct NegativeSymbols {
+    struct __attribute__((swift_attr("~Sendable"))) NegativeSymbols {
         Symbol m_prefix = { false, "-"_s };
         Symbol m_suffix;
         friend bool operator==(const NegativeSymbols&, const NegativeSymbols&) = default;
@@ -103,7 +101,7 @@ struct CSSCounterStyleDescriptors {
     };
 
     // create() is prefered here rather than a custom constructor, so that the Struct still classifies as an aggregate.
-    static CSSCounterStyleDescriptors create(AtomString name, const StyleProperties&);
+    static CSSCounterStyleDescriptors create(AtomString name, Ref<StyleProperties>&&);
     static CSSCounterStyleDescriptors createForSymbolsFunction(System, Vector<Symbol>&&);
 
     bool operator==(const CSSCounterStyleDescriptors& other) const
@@ -124,31 +122,8 @@ struct CSSCounterStyleDescriptors {
             && m_fixedSystemFirstSymbolValue == other.m_fixedSystemFirstSymbolValue
             && m_explicitlySetDescriptors == other.m_explicitlySetDescriptors;
     }
-    void setExplicitlySetDescriptors(const StyleProperties&);
     NODELETE bool isValid() const;
     NODELETE WEBCORE_EXPORT static bool areSymbolsValidForSystem(System, size_t symbolsCount, size_t additiveSymbolsCount);
-
-    void setName(Name);
-    void setSystem(System);
-    void setSystemData(SystemData);
-    void setNegative(NegativeSymbols);
-    void setPrefix(Symbol);
-    void setSuffix(Symbol);
-    void setRanges(Ranges);
-    void setPad(Pad);
-    void setFallbackName(Name);
-    void setSymbols(Vector<Symbol>);
-    void setAdditiveSymbols(AdditiveSymbols);
-
-    String systemCSSText() const;
-    String negativeCSSText() const;
-    String prefixCSSText() const;
-    String suffixCSSText() const;
-    String rangesCSSText() const;
-    String padCSSText() const;
-    String fallbackCSSText() const;
-    String symbolsCSSText() const;
-    String additiveSymbolsCSSText() const;
 
     Name m_name;
     System m_system { System::Symbolic };
@@ -166,14 +141,5 @@ struct CSSCounterStyleDescriptors {
     OptionSet<ExplicitlySetDescriptors> m_explicitlySetDescriptors;
     bool m_isExtendedResolved { false };
 };
-
-CSSCounterStyleDescriptors::Ranges rangeFromCSSValue(const CSSValue&);
-CSSCounterStyleDescriptors::AdditiveSymbols additiveSymbolsFromCSSValue(const CSSValue&);
-CSSCounterStyleDescriptors::Pad padFromCSSValue(const CSSValue&);
-CSSCounterStyleDescriptors::NegativeSymbols negativeSymbolsFromCSSValue(const CSSValue&);
-CSSCounterStyleDescriptors::Symbol symbolFromCSSValue(const CSSValue*);
-Vector<CSSCounterStyleDescriptors::Symbol> symbolsFromCSSValue(const CSSValue&);
-CSSCounterStyleDescriptors::Name fallbackNameFromCSSValue(const CSSValue&);
-CSSCounterStyleDescriptors::SystemData extractSystemDataFromCSSValue(const CSSValue*, CSSCounterStyleDescriptors::System);
 
 } // namespace WebCore

@@ -26,6 +26,7 @@
 #pragma once
 
 #include <wtf/Forward.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -36,6 +37,6 @@ enum class CSSValueID : uint16_t;
 bool isInitialValueForLonghand(CSSPropertyID, const CSSValue&);
 ASCIILiteral initialValueTextForLonghand(CSSPropertyID);
 CSSValueID initialValueIDForLonghand(CSSPropertyID);
-Ref<CSSValue> initialCSSValueForLonghand(CSSPropertyID);
+SWIFT_UNSAFE Ref<CSSValue> initialCSSValueForLonghand(CSSPropertyID);
 
 } // namespace WebCore
