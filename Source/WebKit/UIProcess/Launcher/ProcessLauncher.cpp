@@ -79,4 +79,12 @@ void ProcessLauncher::didFinishLaunchingProcess(ProcessID processIdentifier, IPC
     client->didFinishLaunching(this, WTF::move(identifier));
 }
 
+#if !PLATFORM(COCOA)
+void ProcessLauncher::invalidate()
+{
+    m_client = nullptr;
+    platformInvalidate();
+}
+#endif
+
 } // namespace WebKit

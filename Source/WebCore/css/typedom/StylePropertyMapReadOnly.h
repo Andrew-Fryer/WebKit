@@ -70,10 +70,7 @@ public:
     virtual ExceptionOr<bool> has(ScriptExecutionContext&, const AtomString&) const = 0;
     virtual unsigned size() const = 0;
 
-    static RefPtr<CSSStyleValue> reifyValue(Document&, RefPtr<CSSValue>&&, AssociatedProperty&&);
     static RefPtr<CSSStyleValue> reifyValue(Document&, RefPtr<CSSValue>&&, CSSPropertyID);
-    static RefPtr<CSSStyleValue> reifyValue(Document&, RefPtr<CSSValue>&&, AtomString&& customPropertyName);
-    static Vector<RefPtr<CSSStyleValue>> reifyValueToVector(Document&, RefPtr<CSSValue>&&, AssociatedProperty&&);
     static Vector<RefPtr<CSSStyleValue>> reifyValueToVector(Document&, RefPtr<CSSValue>&&, CSSPropertyID);
     static Vector<RefPtr<CSSStyleValue>> reifyValueToVector(Document&, RefPtr<CSSValue>&&, AtomString&& customPropertyName);
 

@@ -30,12 +30,14 @@
 namespace WebCore {
 
 class Document;
+struct CSSTypedOMResult;
 
 class MainThreadStylePropertyMapReadOnly : public StylePropertyMapReadOnly {
 public:
     ExceptionOr<CSSStyleValueOrUndefined> get(ScriptExecutionContext&, const AtomString&) const final;
     ExceptionOr<Vector<RefPtr<CSSStyleValue>>> getAll(ScriptExecutionContext&, const AtomString&) const final;
     ExceptionOr<bool> has(ScriptExecutionContext&, const AtomString&) const final;
+    CSSTypedOMResult getSwift(Document*, AtomString, bool all) const;
 
 protected:
     MainThreadStylePropertyMapReadOnly();

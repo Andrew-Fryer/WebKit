@@ -47,15 +47,13 @@ public:
     const CSSPerspectiveValue& length() const LIFETIME_BOUND { return m_length; }
     ExceptionOr<void> setLength(CSSPerspectiveValue);
 
-    void serialize(StringBuilder&) const final;
-    ExceptionOr<Ref<DOMMatrix>> toMatrix() final;
-    
+
     CSSTransformType transformType() const final { return CSSTransformType::Perspective; }
 
     RefPtr<CSSValue> toCSSValue() const final;
 
-private:
     explicit CSSPerspective(CSSPerspectiveValue);
+private:
 
     NODELETE void setIs2D(bool);
 

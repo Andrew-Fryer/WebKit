@@ -46,21 +46,20 @@ public:
     CSSNumberish y() { return { m_y }; }
     CSSNumberish z() { return { m_z }; }
     const CSSNumericValue& angle() { return m_angle.get(); }
+    friend const CSSNumericValue* cssTypedOMTransformNumericAt(const CSSTransformComponent&, uint8_t);
 
     ExceptionOr<void> setX(CSSNumberish);
     ExceptionOr<void> setY(CSSNumberish);
     ExceptionOr<void> setZ(CSSNumberish);
     ExceptionOr<void> setAngle(Ref<CSSNumericValue>);
 
-    void serialize(StringBuilder&) const final;
-    ExceptionOr<Ref<DOMMatrix>> toMatrix() final;
-    
+
     CSSTransformType transformType() const final { return CSSTransformType::Rotate; }
 
     RefPtr<CSSValue> toCSSValue() const final;
     
-private:
     CSSRotate(CSSTransformComponent::Is2D, Ref<CSSNumericValue>&&, Ref<CSSNumericValue>&&, Ref<CSSNumericValue>&&, Ref<CSSNumericValue>&&);
+private:
     
     Ref<CSSNumericValue> m_x;
     Ref<CSSNumericValue> m_y;

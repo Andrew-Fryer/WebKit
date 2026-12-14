@@ -106,7 +106,7 @@ func queueWriteBufferRange(
     _ optionalSize: WebCore.OptionalGPUSize64
 ) -> WebCore.GPUQueueCopyRange {
     let dataOffset = elementSize &* optionalDataOffset
-    let contentSize = if let size = Optional(fromCxx: optionalSize) { elementSize &* size } else { byteLength &- dataOffset }
+    let contentSize = if let size = Optional(fromCxx: optionalSize) { elementSize &* UInt64(size) } else { byteLength &- dataOffset }
     let valid = dataOffset <= byteLength && dataOffset &+ contentSize <= byteLength && contentSize % 4 == 0
     return WebCore.GPUQueueCopyRange(offset: dataOffset, size: contentSize, valid: valid)
 }

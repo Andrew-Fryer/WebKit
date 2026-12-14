@@ -50,37 +50,9 @@ public:
     NODELETE static std::optional<CSSNumericType> create(CSSUnitType, int exponent = 1);
     friend bool operator==(const CSSNumericType&, const CSSNumericType&) = default;
     static std::optional<CSSNumericType> addTypes(const Vector<Ref<CSSNumericValue>>&);
-    NODELETE static std::optional<CSSNumericType> addTypes(CSSNumericType, CSSNumericType);
     static std::optional<CSSNumericType> multiplyTypes(const Vector<Ref<CSSNumericValue>>&);
-    static std::optional<CSSNumericType> multiplyTypes(const CSSNumericType&, const CSSNumericType&);
     NODELETE BaseTypeStorage& valueForType(CSSNumericBaseType);
     const BaseTypeStorage& valueForType(CSSNumericBaseType type) const { return const_cast<CSSNumericType*>(this)->valueForType(type); }
-    NODELETE void applyPercentHint(CSSNumericBaseType);
-    NODELETE size_t nonZeroEntryCount() const;
-
-    template<CSSNumericBaseType type>
-    bool matches() const
-    {
-        // https://drafts.css-houdini.org/css-typed-om/#cssnumericvalue-match
-        return (type == CSSNumericBaseType::Percent || !percentHint)
-            && nonZeroEntryCount() == 1
-            && valueForType(type)
-            && *valueForType(type);
-    }
-
-    bool matchesNumber() const
-    {
-        // https://drafts.css-houdini.org/css-typed-om/#cssnumericvalue-match
-        return !nonZeroEntryCount() && !percentHint;
-    }
-
-    template<CSSNumericBaseType type>
-    bool matchesTypeOrPercentage() const
-    {
-        return matches<type>() || matches<CSSNumericBaseType::Percent>();
-    }
-
-    String debugString() const;
 };
 
 } // namespace WebCore

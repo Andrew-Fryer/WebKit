@@ -215,21 +215,33 @@ extension WebKit.ProcessThrottler {
         } else {
             // Wraps as the C++ counter does; a repeated ID would match a stale PrepareToSuspend reply.
             let requestID = Self.prepareToSuspendRequestID.wrappingAdd(1, ordering: .relaxed).newValue
+            #if os(Linux)
+            m_pendingRequestToSuspendID = .init(CUnsignedLong(requestID))
+            #else
             m_pendingRequestToSuspendID = .init(requestID)
+            #endif
             let process = m_process.get()
             let remainingRunTime = WebKit.ProcessAssertion.remainingRunTimeInSeconds(process.processID())
             let imminent = isSuspensionImminent == .Yes ? 1 : 0
+            #if canImport(os)
             WebKit.LogChannel.ProcessSuspension().releaseLog
                 .log(
                     "\(self.logIdentifier().description, privacy: .public) - [PID=\(process.processID())] ProcessThrottler::sendPrepareToSuspendIPC: Sending PrepareToSuspend(\(requestID), isSuspensionImminent=\(imminent)) IPC, remainingRunTime=\(remainingRunTime, format: .fixed(precision: 6))s"
                 )
+            #else
+            WebKit.LogChannel.ProcessSuspension().releaseLog
+                .log(
+                    "\(self.logIdentifier().description, privacy: .public) - [PID=\(process.processID())] ProcessThrottler::sendPrepareToSuspendIPC: Sending PrepareToSuspend(\(requestID), isSuspensionImminent=\(imminent)) IPC, remainingRunTime=\(remainingRunTime)s"
+                )
+            #endif
             let weakThis = WebKit.WeakPtrProcessThrottler(self, .Yes)
             process.sendPrepareToSuspend(
                 isSuspensionImminent,
                 remainingRunTime,
                 consuming: .init {
                     if let throttler = weakThis.get(),
-                        Swift.Optional(fromCxx: throttler.m_pendingRequestToSuspendID) == requestID
+                        let pendingID = Swift.Optional(fromCxx: throttler.m_pendingRequestToSuspendID),
+                        UInt64(pendingID) == requestID
                     {
                         throttler.processReadyToSuspend()
                     }

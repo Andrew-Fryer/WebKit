@@ -24,8 +24,10 @@
 // WebProcess's members that are Swift. The class's SWIFT_PRIVATE_FILEID names this file, so its
 // private members are visible here and nowhere else in Swift.
 
-import Foundation
 import WebKit_Internal
+#if WTF_PLATFORM_COCOA
+import Foundation
+#endif
 
 extension WebKit.WebProcess {
     #if USE_APPKIT

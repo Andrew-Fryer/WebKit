@@ -62,6 +62,7 @@
 // NetworkConnectionToWebProcess.h holds a RefPtr<WebSharedWorkerServerToContextConnection>, whose reset in Swift needs
 // the complete type.
 #include "WebSharedWorkerServerToContextConnection.h"
+#include <WebCore/PermissionController.h>
 
 #if PLATFORM(COCOA)
 #include "XPCEndpointMessages.h"

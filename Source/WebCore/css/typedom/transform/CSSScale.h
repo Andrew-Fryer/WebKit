@@ -41,12 +41,11 @@ public:
     static ExceptionOr<Ref<CSSScale>> create(CSSNumberish x, CSSNumberish y, std::optional<CSSNumberish>&& z);
     static ExceptionOr<Ref<CSSScale>> create(Ref<const CSSFunctionValue>, Document&);
 
-    void serialize(StringBuilder&) const final;
-    ExceptionOr<Ref<DOMMatrix>> toMatrix() final;
 
     CSSNumberish x() const { return m_x; }
     CSSNumberish y() const { return m_y; }
     CSSNumberish z() const { return m_z; }
+    friend const CSSNumericValue* cssTypedOMTransformNumericAt(const CSSTransformComponent&, uint8_t);
 
     void setX(CSSNumberish);
     void setY(CSSNumberish);
@@ -56,8 +55,8 @@ public:
 
     RefPtr<CSSValue> toCSSValue() const final;
 
-private:
     CSSScale(CSSTransformComponent::Is2D, Ref<CSSNumericValue>&&, Ref<CSSNumericValue>&&, Ref<CSSNumericValue>&&);
+private:
 
     Ref<CSSNumericValue> m_x;
     Ref<CSSNumericValue> m_y;

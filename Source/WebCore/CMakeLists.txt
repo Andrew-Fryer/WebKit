@@ -3354,7 +3354,6 @@ set(_webcore_css_calc_swift_interop_sources
     css/calc/CSSCalcTree+Parser.cpp
     css/calc/CSSCalcTree+Serialization.cpp
     css/calc/CSSCalcTree+Simplification.cpp
-    css/typedom/CSSNumericValue.cpp
     style/calc/StyleCalculationTree+Conversion.cpp
     style/calc/StyleCalculationTree+Evaluation.cpp
     style/calc/StyleCalculationTree+Substitution.cpp
@@ -3430,6 +3429,10 @@ set(_webcore_swift_interop_sources_all_ports
     css/parser/CSSPropertyParserSwift.cpp
     css/parser/CSSParserSwiftState.cpp
     css/parser/CSSParserToken.cpp
+
+    css/typedom/CSSTypedOMPropertyMapSwiftBridge.cpp
+    css/typedom/CSSTypedOMSwiftBridge.cpp
+    css/typedom/CSSTypedOMValuesSwiftBridge.cpp
     ${_webcore_style_transforms_swift_interop_sources}
     html/parser/HTMLPreloadScanner.cpp
     html/parser/HTMLDocumentParser.cpp
@@ -4124,7 +4127,32 @@ if (APPLE)
         ${WEBCORE_DIR}/css/parser/CSSTokenizerSwift.swift
         ${WEBCORE_DIR}/css/query/ContainerQuerySwift.swift
         ${WEBCORE_DIR}/css/query/MediaQuerySwift.swift
+        ${WEBCORE_DIR}/css/typedom/CSSColorPerceptualModels.swift
+        ${WEBCORE_DIR}/css/typedom/CSSColorSRGBModels.swift
+        ${WEBCORE_DIR}/css/typedom/CSSMathSerialize.swift
+        ${WEBCORE_DIR}/css/typedom/CSSMathToSumValue.swift
+        ${WEBCORE_DIR}/css/typedom/CSSMathUnaryClamp.swift
+        ${WEBCORE_DIR}/css/typedom/CSSMathVariadic.swift
+        ${WEBCORE_DIR}/css/typedom/CSSNumericArray.swift
+        ${WEBCORE_DIR}/css/typedom/CSSNumericConversion.swift
+        ${WEBCORE_DIR}/css/typedom/CSSNumericReify.swift
+        ${WEBCORE_DIR}/css/typedom/CSSNumericType.swift
+        ${WEBCORE_DIR}/css/typedom/CSSNumericValue.swift
         ${WEBCORE_DIR}/css/typedom/CSSNumericValueSwift.swift
+        ${WEBCORE_DIR}/css/typedom/CSSOMColorCore.swift
+        ${WEBCORE_DIR}/css/typedom/CSSStyleValueFactory.swift
+        ${WEBCORE_DIR}/css/typedom/CSSStyleValueFactoryReify.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTransformBasic.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTransformMatrixSerialize.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTransformSkewPerspMatrix.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTransformValue.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTypedOMCoreValues.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTypedOMStringHelpers.swift
+        ${WEBCORE_DIR}/css/typedom/CSSUnitValue.swift
+        ${WEBCORE_DIR}/css/typedom/CSSUnitValuePropertyRange.swift
+        ${WEBCORE_DIR}/css/typedom/CSSUnparsedAndVarValue.swift
+        ${WEBCORE_DIR}/css/typedom/StylePropertyMapMutable.swift
+        ${WEBCORE_DIR}/css/typedom/StylePropertyMapReadOnly.swift
         ${WEBCORE_DIR}/style/ElementRuleCollectorSwift.swift
         ${WEBCORE_DIR}/style/RuleFeatureSwift.swift
         ${WEBCORE_DIR}/style/RuleSetSwift.swift
@@ -4536,7 +4564,32 @@ else ()
         ${WEBCORE_DIR}/css/parser/CSSTokenizerSwift.swift
         ${WEBCORE_DIR}/css/query/ContainerQuerySwift.swift
         ${WEBCORE_DIR}/css/query/MediaQuerySwift.swift
+        ${WEBCORE_DIR}/css/typedom/CSSColorPerceptualModels.swift
+        ${WEBCORE_DIR}/css/typedom/CSSColorSRGBModels.swift
+        ${WEBCORE_DIR}/css/typedom/CSSMathSerialize.swift
+        ${WEBCORE_DIR}/css/typedom/CSSMathToSumValue.swift
+        ${WEBCORE_DIR}/css/typedom/CSSMathUnaryClamp.swift
+        ${WEBCORE_DIR}/css/typedom/CSSMathVariadic.swift
+        ${WEBCORE_DIR}/css/typedom/CSSNumericArray.swift
+        ${WEBCORE_DIR}/css/typedom/CSSNumericConversion.swift
+        ${WEBCORE_DIR}/css/typedom/CSSNumericReify.swift
+        ${WEBCORE_DIR}/css/typedom/CSSNumericType.swift
+        ${WEBCORE_DIR}/css/typedom/CSSNumericValue.swift
         ${WEBCORE_DIR}/css/typedom/CSSNumericValueSwift.swift
+        ${WEBCORE_DIR}/css/typedom/CSSOMColorCore.swift
+        ${WEBCORE_DIR}/css/typedom/CSSStyleValueFactory.swift
+        ${WEBCORE_DIR}/css/typedom/CSSStyleValueFactoryReify.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTransformBasic.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTransformMatrixSerialize.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTransformSkewPerspMatrix.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTransformValue.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTypedOMCoreValues.swift
+        ${WEBCORE_DIR}/css/typedom/CSSTypedOMStringHelpers.swift
+        ${WEBCORE_DIR}/css/typedom/CSSUnitValue.swift
+        ${WEBCORE_DIR}/css/typedom/CSSUnitValuePropertyRange.swift
+        ${WEBCORE_DIR}/css/typedom/CSSUnparsedAndVarValue.swift
+        ${WEBCORE_DIR}/css/typedom/StylePropertyMapMutable.swift
+        ${WEBCORE_DIR}/css/typedom/StylePropertyMapReadOnly.swift
         ${WEBCORE_DIR}/style/ElementRuleCollectorSwift.swift
         ${WEBCORE_DIR}/style/RuleFeatureSwift.swift
         ${WEBCORE_DIR}/style/RuleSetSwift.swift
@@ -4759,8 +4812,45 @@ else ()
     list(APPEND _webcore_swift_core_submodules css/parser/CSSCustomPropertySyntax.h)
     # The position values and the CSS::Position they hold, which the consumers' Swift builds.
     list(APPEND _webcore_swift_core_submodules css/CSSPositionValue.h css/values/primitives/CSSPosition.h)
-    list(APPEND _webcore_swift_core_submodules css/typedom/CSSNumericValueSwiftTypes.h css/CSSProperty.h
-        css/CSSKeywordValueInlines.h)
+    list(APPEND _webcore_swift_core_submodules
+        css/CSSKeywordValueInlines.h
+        css/CSSPrimitiveValue.h
+        css/CSSProperty.h
+        css/CSSValue.h
+    )
+    list(APPEND _webcore_swift_core_submodules
+        css/CSSFunctionValue.h
+        css/CSSTransformListValue.h
+        css/CSSUnits.h
+
+        css/typedom/CSSNumericValue.h
+        css/typedom/CSSOMKeywordValue.h
+        css/typedom/CSSOMVariableReferenceValue.h
+        css/typedom/CSSStyleValue.h
+        css/typedom/CSSTypedOMSwiftBridge.h
+        css/typedom/CSSUnitValue.h
+        css/typedom/CSSUnparsedValue.h
+        css/typedom/MainThreadStylePropertyMapReadOnly.h
+        css/typedom/StylePropertyMap.h
+        css/typedom/StylePropertyMapReadOnly.h
+
+        css/typedom/color/CSSOMColorValue.h
+
+        css/typedom/numeric/CSSMathValue.h
+        css/typedom/numeric/CSSNumericArray.h
+        css/typedom/numeric/CSSNumericBaseType.h
+
+        css/typedom/transform/CSSMatrixComponent.h
+        css/typedom/transform/CSSPerspective.h
+        css/typedom/transform/CSSRotate.h
+        css/typedom/transform/CSSScale.h
+        css/typedom/transform/CSSSkew.h
+        css/typedom/transform/CSSSkewX.h
+        css/typedom/transform/CSSSkewY.h
+        css/typedom/transform/CSSTransformComponent.h
+        css/typedom/transform/CSSTransformValue.h
+        css/typedom/transform/CSSTranslate.h
+    )
     # The transform sources call style/values/transforms/*Swift.swift's entry points through WebCore-Swift.h.
     list(APPEND _webcore_swift_core_submodules style/values/transforms/StyleTransformFunction.h
         style/values/transforms/StyleTransformList.h style/values/transforms/StyleTransformSwiftTypes.h

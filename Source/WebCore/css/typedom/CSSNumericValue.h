@@ -59,33 +59,26 @@ public:
     ExceptionOr<Ref<CSSNumericValue>> div(FixedVector<CSSNumberish>&&);
     ExceptionOr<Ref<CSSNumericValue>> min(FixedVector<CSSNumberish>&&);
     ExceptionOr<Ref<CSSNumericValue>> max(FixedVector<CSSNumberish>&&);
-    
+
     bool equals(FixedVector<CSSNumberish>&&);
-    
+
     ExceptionOr<Ref<CSSUnitValue>> to(String&&);
     ExceptionOr<Ref<CSSUnitValue>> to(CSSUnitType);
     ExceptionOr<Ref<CSSMathSum>> toSum(FixedVector<String>&&);
 
     const CSSNumericType& type() const LIFETIME_BOUND { return m_type; }
-    
+
     static ExceptionOr<Ref<CSSNumericValue>> parse(Document&, String&&);
     static Ref<CSSNumericValue> rectifyNumberish(CSSNumberish&&);
 
     static ExceptionOr<Ref<CSSNumericValue>> reifyValue(Document&, const CSSValue&);
     static ExceptionOr<Ref<CSSNumericValue>> reifyValue(Document&, const CSSPrimitiveValue&);
 
-    // https://drafts.css-houdini.org/css-typed-om/#sum-value-value
-    using UnitMap = HashMap<CSSUnitType, int, WTF::IntHash<CSSUnitType>>;
-    struct Addend {
-        double value;
-        UnitMap units;
-    };
-    using SumValue = Vector<Addend>;
-    virtual std::optional<SumValue> toSumValue() const = 0;
     virtual bool equals(const CSSNumericValue&) const = 0;
 
     // The calc() tree of this value, as a one-child sum when `wrapInSum`; std::nullopt where it has none.
     std::optional<CSSCalc::Tree> toCalcTree(bool wrapInSum) const;
+    RefPtr<CSSNumericValue> toCSSCalcRef() const;
 
     // The operands of a math value, in the order its calc() node has them (a clamp's lower, value and upper),
     // and null past the last one; a CSSUnitValue has none.
@@ -98,10 +91,6 @@ public:
     static ExceptionOr<Ref<CSSNumericValue>> reifyMathExpression(const CSSCalc::Tree&);
 
 protected:
-    ExceptionOr<Ref<CSSNumericValue>> addInternal(Vector<Ref<CSSNumericValue>>&&);
-    ExceptionOr<Ref<CSSNumericValue>> multiplyInternal(Vector<Ref<CSSNumericValue>>&&);
-    template<typename T> Vector<Ref<CSSNumericValue>> prependItemsOfTypeOrThis(Vector<Ref<CSSNumericValue>>&&);
-
     CSSNumericValue(CSSNumericType type = { })
         : m_type(WTF::move(type)) { }
 

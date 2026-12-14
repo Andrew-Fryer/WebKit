@@ -520,9 +520,10 @@ extension WebCore {
     static func toJSON(_ descriptor: WebCore.GPURenderBundleEncoderDescriptor) -> WebCore.RefJSONObject {
         let json = labeledJSON(descriptor.label)
         let colorFormats = WTF.JSONImpl.Array.create()
-        // FIXME: Swift cannot iterate a WTF::Vector member of a C++ value with for-in.
-        for index in 0..<descriptor.colorFormats.size() {
-            if let colorFormat = Optional(fromCxx: descriptor.colorFormats[index]) {
+        // FIXME: Swift cannot iterate a WTF::Vector member of a C++ value with for-in,
+        // and accessing base-class Vector fields triggers a ClangImporter SourceLocation assertion.
+        for index in 0..<descriptor.colorFormatCount() {
+            if let colorFormat = Optional(fromCxx: descriptor.colorFormatAt(index)) {
                 colorFormats.get().push(gpuEnumName(colorFormat))
             } else {
                 colorFormats.get().pushNull()

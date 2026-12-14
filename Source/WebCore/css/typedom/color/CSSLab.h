@@ -33,25 +33,18 @@ class CSSLab final : public CSSOMColorValue {
     WTF_MAKE_TZONE_ALLOCATED(CSSLab);
 public:
     static ExceptionOr<Ref<CSSLab>> create(CSSColorPercent&& lightness, CSSColorNumber&& a, CSSColorNumber&& b, CSSColorPercent&& alpha);
-
     CSSColorPercent l() const;
     ExceptionOr<void> setL(CSSColorPercent&&);
     CSSColorNumber a() const;
     ExceptionOr<void> setA(CSSColorNumber&&);
     CSSColorNumber b() const;
     ExceptionOr<void> setB(CSSColorNumber&&);
-    CSSColorPercent alpha() const;
-    ExceptionOr<void> setAlpha(CSSColorPercent&&);
+    using CSSOMColorValue::alpha;
+    using CSSOMColorValue::setAlpha;
 
 private:
-    CSSLab(RectifiedCSSColorPercent&&, RectifiedCSSColorNumber&&, RectifiedCSSColorNumber&&, RectifiedCSSColorPercent&&);
 
     CSSStyleValueType styleValueType() const final { return CSSStyleValueType::CSSColorLab; }
-
-    RectifiedCSSColorPercent m_lightness;
-    RectifiedCSSColorNumber m_a;
-    RectifiedCSSColorNumber m_b;
-    RectifiedCSSColorPercent m_alpha;
 };
     
 } // namespace WebCore

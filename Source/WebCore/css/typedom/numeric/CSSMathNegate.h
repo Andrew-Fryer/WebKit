@@ -44,9 +44,6 @@ public:
 private:
     CSSMathOperator getOperator() const final { return CSSMathOperator::Negate; }
     CSSStyleValueType styleValueType() const final { return CSSStyleValueType::CSSMathNegate; }
-    void serialize(StringBuilder&, OptionSet<SerializationArguments>) const final;
-    std::optional<SumValue> toSumValue() const final;
-    bool equals(const CSSNumericValue& other) const final;
 
     CSSMathNegate(CSSNumberish&&);
     const Ref<CSSNumericValue> m_value;

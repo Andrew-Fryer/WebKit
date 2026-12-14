@@ -25,9 +25,10 @@
 
 #pragma once
 
-#include "DOMMatrix.h"
+#include <WebCore/CSSValue.h>
 #include <wtf/RefCounted.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/text/WTFString.h>
 
 namespace WebCore {
 
@@ -46,16 +47,17 @@ class DOMMatrix;
 template<typename> class ExceptionOr;
 
 class CSSTransformComponent : public RefCounted<CSSTransformComponent> {
-protected:
+public:
     enum class Is2D : bool { No, Yes };
+protected:
     CSSTransformComponent(Is2D is2D)
         : m_is2D(is2D) { }
 public:
     String toString() const;
-    virtual void serialize(StringBuilder&) const = 0;
+    void serialize(StringBuilder&) const;
     bool is2D() const { return m_is2D == Is2D::Yes; }
     virtual void setIs2D(bool is2D) { m_is2D = is2D ? Is2D::Yes : Is2D::No; }
-    virtual ExceptionOr<Ref<DOMMatrix>> toMatrix() = 0;
+    ExceptionOr<Ref<DOMMatrix>> toMatrix();
     virtual ~CSSTransformComponent() = default;
     virtual CSSTransformType transformType() const = 0;
 

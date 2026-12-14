@@ -44,6 +44,7 @@ class CSSOMKeywordValue final : public CSSStyleValue {
     WTF_MAKE_TZONE_ALLOCATED(CSSOMKeywordValue);
 public:
     static ExceptionOr<Ref<CSSOMKeywordValue>> create(const String&);
+    static Ref<CSSOMKeywordValue> createUnchecked(const String&);
 
     static ExceptionOr<Ref<CSSOMKeywordValue>> reifyValue(Document&, const CSSValue&);
     static Ref<CSSOMKeywordValue> reifyValue(Document&, const CSSKeywordValue&);

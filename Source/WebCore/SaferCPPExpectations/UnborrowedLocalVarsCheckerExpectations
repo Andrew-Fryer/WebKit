@@ -79,14 +79,6 @@ css/parser/CSSParser.cpp
 css/parser/CSSParserObserverWrapper.cpp
 css/parser/CSSPropertyParser.cpp
 css/parser/CSSPropertyParserConsumer+Image.cpp
-css/typedom/CSSNumericValue.cpp
-css/typedom/CSSStyleValueFactory.cpp
-css/typedom/CSSUnparsedValue.cpp
-css/typedom/StylePropertyMap.cpp
-css/typedom/numeric/CSSMathInvert.cpp
-css/typedom/numeric/CSSMathProduct.cpp
-css/typedom/numeric/CSSMathSum.cpp
-css/typedom/transform/CSSTransformValue.cpp
 css/values/color/CSSColorLayersResolver.cpp
 css/values/grid/CSSGridNamedAreaMap.cpp
 cssjit/SelectorCompiler.cpp

@@ -45,8 +45,7 @@ public:
 
     double value() const { return m_value; }
     void setValue(double value) { m_value = value; }
-    ASCIILiteral unit() const;
-    ASCIILiteral unitSerialization() const;
+    String unit() const;
     CSSUnitType unitEnum() const { return m_unit; }
 
     NODELETE RefPtr<CSSUnitValue> convertTo(CSSUnitType) const;
@@ -61,7 +60,6 @@ private:
     CSSUnitValue(double, CSSUnitType);
 
     CSSStyleValueType styleValueType() const final { return CSSStyleValueType::CSSUnitValue; }
-    std::optional<SumValue> toSumValue() const final;
     NODELETE bool equals(const CSSNumericValue&) const final;
 
     double m_value;

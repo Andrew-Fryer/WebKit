@@ -25,8 +25,8 @@
 
 #pragma once
 
-#include "CSSMatrixComponentOptions.h"
-#include "CSSTransformComponent.h"
+#include <WebCore/CSSMatrixComponentOptions.h>
+#include <WebCore/CSSTransformComponent.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
@@ -47,12 +47,11 @@ public:
     NODELETE DOMMatrix& matrix();
     void setMatrix(Ref<DOMMatrix>&&);
 
-    void serialize(StringBuilder&) const final;
-    ExceptionOr<Ref<DOMMatrix>> toMatrix() final;
     
     CSSTransformType transformType() const final { return CSSTransformType::MatrixComponent; }
 
     RefPtr<CSSValue> toCSSValue() const final;
+    friend struct CSSTypedOMMatrixResult cssTypedOMReadTransformExtra(const CSSTransformComponent&);
 
 private:
     CSSMatrixComponent(Ref<DOMMatrixReadOnly>&&, Is2D);

@@ -76,7 +76,7 @@ import WebCore_Private.Core.ColorSpace
 import WebCore_Private.Core.CSSFilterRendererView
 import WebCore_Private.Core.FEImageParameters
 import WebCore_Private.Core.FilterEffectView
-import WebCore_Private.Core.FilterSwiftBridge
+public import WebCore_Private.Core.FilterSwiftBridge
 import WebCore_Private.Core.FloatRect
 import WebCore_Private.Core.FloatSize
 import WebCore_Private.Core.GraphicsContextSwiftBridge

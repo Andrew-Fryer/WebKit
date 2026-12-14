@@ -53,6 +53,10 @@ public:
     CSSStyleValueType styleValueType() const final { return CSSStyleValueType::CSSUnparsedValue; }
 
     RefPtr<CSSValue> toCSSValue() const final;
+    String serializeSwift() const;
+
+    friend Ref<CSSUnparsedValue> cssTypedOMUnparsedPush(CSSUnparsedValue*, String, CSSUnparsedValue*, bool);
+    friend const CSSOMVariableReferenceValue* cssTypedOMUnparsedSegmentAt(const CSSUnparsedValue*, size_t, String&);
 
 private:
     explicit CSSUnparsedValue(Vector<CSSUnparsedSegment>&& segments);

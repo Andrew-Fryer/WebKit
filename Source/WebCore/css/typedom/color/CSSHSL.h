@@ -33,25 +33,18 @@ class CSSHSL final : public CSSOMColorValue {
     WTF_MAKE_TZONE_ALLOCATED(CSSHSL);
 public:
     static ExceptionOr<Ref<CSSHSL>> create(CSSColorAngle&& hue, CSSColorPercent&& saturation, CSSColorPercent&& lightness, CSSColorPercent&& alpha);
-
     CSSColorAngle h() const;
     ExceptionOr<void> setH(CSSColorAngle&&);
     CSSColorPercent s() const;
     ExceptionOr<void> setS(CSSColorPercent&&);
     CSSColorPercent l() const;
     ExceptionOr<void> setL(CSSColorPercent&&);
-    CSSColorPercent alpha() const;
-    ExceptionOr<void> setAlpha(CSSColorPercent&&);
+    using CSSOMColorValue::alpha;
+    using CSSOMColorValue::setAlpha;
 
 private:
-    CSSHSL(RectifiedCSSColorAngle&&, RectifiedCSSColorPercent&&, RectifiedCSSColorPercent&&, RectifiedCSSColorPercent&&);
 
     CSSStyleValueType styleValueType() const final { return CSSStyleValueType::CSSColorHSL; }
-
-    RectifiedCSSColorAngle m_hue;
-    RectifiedCSSColorPercent m_saturation;
-    RectifiedCSSColorPercent m_lightness;
-    RectifiedCSSColorPercent m_alpha;
 };
     
 } // namespace WebCore

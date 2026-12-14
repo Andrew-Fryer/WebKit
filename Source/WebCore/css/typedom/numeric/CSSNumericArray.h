@@ -38,7 +38,7 @@ public:
     NODELETE RefPtr<CSSNumericValue> item(size_t index);
     bool isSupportedPropertyIndex(unsigned index) const { return index < m_array.size(); }
     const Vector<Ref<CSSNumericValue>>& array() const LIFETIME_BOUND { return m_array; }
-    void forEach(Function<void(const CSSNumericValue&, bool first)>);
+    const CSSNumericValue* elementAt(size_t) const;
 
 private:
     Vector<Ref<CSSNumericValue>> m_array;

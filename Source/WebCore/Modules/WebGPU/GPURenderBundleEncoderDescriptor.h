@@ -50,6 +50,10 @@ struct GPURenderBundleEncoderDescriptor : public GPURenderPassLayout {
         };
     }
 
+    // FIXME: Remove once Swift's ClangImporter handles inherited WTF::Vector fields without asserting.
+    size_t colorFormatCount() const { return colorFormats.size(); }
+    std::optional<GPUTextureFormat> colorFormatAt(size_t index) const { return colorFormats[index]; }
+
     bool depthReadOnly { false };
     bool stencilReadOnly { false };
 };

@@ -26,8 +26,10 @@
 
 #if ENABLE_GPU_PROCESS
 
-import Foundation
 import WebKit_Internal
+#if WTF_PLATFORM_COCOA
+import Foundation
+#endif
 
 extension WebKit.GPUProcessProxy {
     @cxx

@@ -32,33 +32,23 @@ namespace WebCore {
 template<typename> class ExceptionOr;
 
 using CSSColorRGBComp = Variant<double, Ref<CSSNumericValue>, String, Ref<CSSOMKeywordValue>>;
-using RectifiedCSSColorRGBComp = Variant<Ref<CSSNumericValue>, Ref<CSSOMKeywordValue>>;
 
 class CSSRGB final : public CSSOMColorValue {
     WTF_MAKE_TZONE_ALLOCATED(CSSRGB);
 public:
     static ExceptionOr<Ref<CSSRGB>> create(CSSColorRGBComp&&, CSSColorRGBComp&&, CSSColorRGBComp&&, CSSColorPercent&&);
-
     CSSColorRGBComp r() const;
     ExceptionOr<void> setR(CSSColorRGBComp&&);
     CSSColorRGBComp g() const;
     ExceptionOr<void> setG(CSSColorRGBComp&&);
     CSSColorRGBComp b() const;
     ExceptionOr<void> setB(CSSColorRGBComp&&);
-    CSSColorPercent alpha() const;
-    ExceptionOr<void> setAlpha(CSSColorPercent&&);
-
-    static ExceptionOr<RectifiedCSSColorRGBComp> rectifyCSSColorRGBComp(CSSColorRGBComp&&);
+    using CSSOMColorValue::alpha;
+    using CSSOMColorValue::setAlpha;
 
 private:
-    CSSRGB(RectifiedCSSColorRGBComp&&, RectifiedCSSColorRGBComp&&, RectifiedCSSColorRGBComp&&, RectifiedCSSColorPercent&&);
 
     CSSStyleValueType styleValueType() const final { return CSSStyleValueType::CSSColorRGB; }
-
-    RectifiedCSSColorRGBComp m_red;
-    RectifiedCSSColorRGBComp m_green;
-    RectifiedCSSColorRGBComp m_blue;
-    RectifiedCSSColorPercent m_alpha;
 };
     
 } // namespace WebCore

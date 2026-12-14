@@ -47,7 +47,7 @@ public:
 
     size_t length() const { return m_components.size(); }
     bool isSupportedPropertyIndex(unsigned index) const { return index < m_components.size(); }
-    NODELETE RefPtr<CSSTransformComponent> item(size_t);
+    NODELETE RefPtr<CSSTransformComponent> item(size_t) const;
     ExceptionOr<Ref<CSSTransformComponent>> setItem(size_t, Ref<CSSTransformComponent>&&);
     
     bool is2D() const;
@@ -57,6 +57,7 @@ public:
     CSSStyleValueType styleValueType() const override { return CSSStyleValueType::CSSTransformValue; }
 
     RefPtr<CSSValue> toCSSValue() const final;
+    String serializeSwift() const;
 
 private:
     CSSTransformValue(Vector<Ref<CSSTransformComponent>>&&);

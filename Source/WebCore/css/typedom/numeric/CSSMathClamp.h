@@ -50,9 +50,6 @@ public:
 private:
     CSSMathOperator getOperator() const final { return CSSMathOperator::Clamp; }
     CSSStyleValueType styleValueType() const final { return CSSStyleValueType::CSSMathClamp; }
-    void serialize(StringBuilder&, OptionSet<SerializationArguments>) const final;
-    std::optional<SumValue> toSumValue() const final;
-    bool equals(const CSSNumericValue&) const final;
 
     CSSMathClamp(CSSNumericType&&, Ref<CSSNumericValue>&&, Ref<CSSNumericValue>&&, Ref<CSSNumericValue>&&);
 

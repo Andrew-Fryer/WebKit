@@ -1099,10 +1099,17 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/query/MediaQuery.h
 
     css/typedom/CSSNumericValue.h
-    css/typedom/CSSNumericValueSwiftTypes.h
     css/typedom/CSSOMKeywordValue.h
+    css/typedom/CSSOMVariableReferenceValue.h
     css/typedom/CSSStyleValue.h
+    css/typedom/CSSTypedOMSwiftBridge.h
     css/typedom/CSSUnitValue.h
+    css/typedom/CSSUnparsedValue.h
+    css/typedom/MainThreadStylePropertyMapReadOnly.h
+    css/typedom/StylePropertyMap.h
+    css/typedom/StylePropertyMapReadOnly.h
+
+    css/typedom/color/CSSOMColorValue.h
 
     css/typedom/numeric/CSSMathClamp.h
     css/typedom/numeric/CSSMathInvert.h
@@ -1115,6 +1122,18 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/typedom/numeric/CSSNumericArray.h
     css/typedom/numeric/CSSNumericBaseType.h
     css/typedom/numeric/CSSNumericType.h
+
+    css/typedom/transform/CSSMatrixComponent.h
+    css/typedom/transform/CSSMatrixComponentOptions.h
+    css/typedom/transform/CSSPerspective.h
+    css/typedom/transform/CSSRotate.h
+    css/typedom/transform/CSSScale.h
+    css/typedom/transform/CSSSkew.h
+    css/typedom/transform/CSSSkewX.h
+    css/typedom/transform/CSSSkewY.h
+    css/typedom/transform/CSSTransformComponent.h
+    css/typedom/transform/CSSTransformValue.h
+    css/typedom/transform/CSSTranslate.h
 
     css/values/CSSNoConversionDataRequiredToken.h
     css/values/CSSSerializationContext.h

@@ -44,14 +44,8 @@ public:
     ExceptionOr<void> setAlpha(CSSNumberish&&);
 
 private:
-    CSSHWB(Ref<CSSNumericValue>&& hue, Ref<CSSNumericValue>&& whiteness, Ref<CSSNumericValue>&& m_blackness, Ref<CSSNumericValue>&& alpha);
 
     CSSStyleValueType styleValueType() const final { return CSSStyleValueType::CSSColorHWB; }
-
-    Ref<CSSNumericValue> m_hue;
-    Ref<CSSNumericValue> m_whiteness;
-    Ref<CSSNumericValue> m_blackness;
-    Ref<CSSNumericValue> m_alpha;
 };
     
 } // namespace WebCore

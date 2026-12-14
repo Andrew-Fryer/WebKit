@@ -33,25 +33,18 @@ class CSSLCH final : public CSSOMColorValue {
     WTF_MAKE_TZONE_ALLOCATED(CSSLCH);
 public:
     static ExceptionOr<Ref<CSSLCH>> create(CSSColorPercent&& lightness, CSSColorPercent&& chroma, CSSColorAngle&& hue, CSSColorPercent&& alpha);
-
     CSSColorPercent l() const;
     ExceptionOr<void> setL(CSSColorPercent&&);
     CSSColorPercent c() const;
     ExceptionOr<void> setC(CSSColorPercent&&);
     CSSColorAngle h() const;
     ExceptionOr<void> setH(CSSColorAngle&&);
-    CSSColorPercent alpha() const;
-    ExceptionOr<void> setAlpha(CSSColorPercent&&);
+    using CSSOMColorValue::alpha;
+    using CSSOMColorValue::setAlpha;
 
 private:
-    CSSLCH(RectifiedCSSColorPercent&& lightness, RectifiedCSSColorPercent&& chroma, RectifiedCSSColorAngle&& hue, RectifiedCSSColorPercent&& alpha);
 
     CSSStyleValueType styleValueType() const final { return CSSStyleValueType::CSSColorLCH; }
-
-    RectifiedCSSColorPercent m_lightness;
-    RectifiedCSSColorPercent m_chroma;
-    RectifiedCSSColorAngle m_hue;
-    RectifiedCSSColorPercent m_alpha;
 };
     
 } // namespace WebCore

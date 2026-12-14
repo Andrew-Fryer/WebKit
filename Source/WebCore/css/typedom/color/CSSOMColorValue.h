@@ -25,9 +25,11 @@
 
 #pragma once
 
-#include "CSSNumericValue.h"
-#include "CSSOMKeywordValue.h"
-#include "CSSStyleValue.h"
+#include <WebCore/CSSNumericValue.h>
+#include <WebCore/CSSOMKeywordValue.h>
+#include <WebCore/CSSStyleValue.h>
+#include <WebCore/ExceptionOr.h>
+#include <array>
 
 namespace WebCore {
 
@@ -35,11 +37,8 @@ class CSSOMKeywordValue;
 
 using CSSOMKeywordish = Variant<String, Ref<CSSOMKeywordValue>>;
 using CSSColorPercent = Variant<double, Ref<CSSNumericValue>, String, Ref<CSSOMKeywordValue>>;
-using RectifiedCSSColorPercent = Variant<Ref<CSSNumericValue>, Ref<CSSOMKeywordValue>>;
 using CSSColorNumber = Variant<double, Ref<CSSNumericValue>, String, Ref<CSSOMKeywordValue>>;
-using RectifiedCSSColorNumber = Variant<Ref<CSSNumericValue>, Ref<CSSOMKeywordValue>>;
 using CSSColorAngle = Variant<double, Ref<CSSNumericValue>, String, Ref<CSSOMKeywordValue>>;
-using RectifiedCSSColorAngle = Variant<Ref<CSSNumericValue>, Ref<CSSOMKeywordValue>>;
 
 class CSSOMColorValue : public CSSStyleValue {
 public:
@@ -47,15 +46,18 @@ public:
     RefPtr<CSSOMColorValue> to(CSSOMKeywordish);
     NODELETE static std::optional<Variant<Ref<CSSOMColorValue>, Ref<CSSStyleValue>>> parse(const String&);
 
-    static ExceptionOr<RectifiedCSSColorPercent> rectifyCSSColorPercent(CSSColorPercent&&);
-    static ExceptionOr<RectifiedCSSColorAngle> rectifyCSSColorAngle(CSSColorAngle&&);
-    static ExceptionOr<RectifiedCSSColorNumber> rectifyCSSColorNumber(CSSColorNumber&&);
-    static CSSColorPercent toCSSColorPercent(const RectifiedCSSColorPercent&);
-    static CSSColorPercent toCSSColorPercent(const CSSNumberish&);
-    static CSSColorAngle toCSSColorAngle(const RectifiedCSSColorAngle&);
-    static CSSColorNumber toCSSColorNumber(const RectifiedCSSColorNumber&);
-
     RefPtr<CSSValue> toCSSValue() const final;
+
+protected:
+    CSSColorPercent alpha() const;
+    ExceptionOr<void> setAlpha(CSSColorPercent&&);
+    CSSColorPercent channel(uint8_t) const;
+    ExceptionOr<void> setChannel(uint8_t, CSSColorPercent&&);
+
+    template<typename T>
+    static ExceptionOr<Ref<T>> createColor(CSSColorPercent&&, CSSColorPercent&&, CSSColorPercent&&, CSSColorPercent&&);
+
+    std::array<RefPtr<CSSStyleValue>, 4> m_channels;
 };
 
 } // namespace WebCore

@@ -47,16 +47,14 @@ public:
     ExceptionOr<void> setAx(Ref<CSSNumericValue>);
     ExceptionOr<void> setAy(Ref<CSSNumericValue>);
 
-    void serialize(StringBuilder&) const final;
-    ExceptionOr<Ref<DOMMatrix>> toMatrix() final;
     void setIs2D(bool) final { };
 
     CSSTransformType transformType() const final { return CSSTransformType::Skew; }
 
     RefPtr<CSSValue> toCSSValue() const final;
 
-private:
     CSSSkew(Ref<CSSNumericValue>&& ax, Ref<CSSNumericValue>&& ay);
+private:
 
     Ref<CSSNumericValue> m_ax;
     Ref<CSSNumericValue> m_ay;

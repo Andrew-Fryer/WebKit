@@ -38,7 +38,7 @@ use Getopt::Long;
 my $srcRoot = realpath(File::Spec->catfile(dirname(abs_path($0)), "../.."));
 my @platformPrefixes = ("ca", "cf", "cocoa", "Cocoa", "curl", "gtk", "ios", "mac", "playstation", "soup", "win", "wpe");
 my @frameworks = ("WebKit");
-my @skippedPrefixes = ("PAL");
+my @skippedPrefixes = ("PAL", "Modules/GPUProxySwift");
 my @frameworkHeaders;
 my $framework;
 my %neededHeaders;

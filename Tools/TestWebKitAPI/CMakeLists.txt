@@ -291,6 +291,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/CSSRulesBench.cpp
         Tests/WebCore/CSSTokenizerBench.cpp
         Tests/WebCore/CSSTokenizerTests.cpp
+        Tests/WebCore/CSSTypedOMBench.cpp
         Tests/WebCore/CSSValueAggregates.cpp
         Tests/WebCore/CachedMatchFinder.cpp
         Tests/WebCore/ColorTests.cpp
@@ -455,6 +456,12 @@ if (ENABLE_WEBCORE)
     set(TestWebCore_PRIVATE_INCLUDE_DIRECTORIES
         ${CMAKE_BINARY_DIR}
         ${TESTWEBKITAPI_DIR}
+        ${WebCore_PRIVATE_FRAMEWORK_HEADERS_DIR}/WebCore
+        ${WEBCORE_DIR}/css
+        ${WEBCORE_DIR}/css/typedom
+        ${WEBCORE_DIR}/css/typedom/color
+        ${WEBCORE_DIR}/css/typedom/numeric
+        ${WEBCORE_DIR}/css/typedom/transform
     )
 
     if (NOT TESTWEBKITAPI_MERGED_BINARY)

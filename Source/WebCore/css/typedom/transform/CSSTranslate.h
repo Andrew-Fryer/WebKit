@@ -48,14 +48,11 @@ public:
     void setX(Ref<CSSNumericValue> x) { m_x = WTF::move(x); }
     void setY(Ref<CSSNumericValue> y) { m_y = WTF::move(y); }
     ExceptionOr<void> setZ(Ref<CSSNumericValue>);
-    
-    void serialize(StringBuilder&) const final;
-    ExceptionOr<Ref<DOMMatrix>> toMatrix() final;
 
     RefPtr<CSSValue> toCSSValue() const final;
 
-private:
     CSSTranslate(CSSTransformComponent::Is2D, Ref<CSSNumericValue>&&, Ref<CSSNumericValue>&&, Ref<CSSNumericValue>&&);
+private:
 
     CSSTransformType transformType() const final { return CSSTransformType::Translate; }
 

@@ -37,8 +37,6 @@ public:
     ExceptionOr<void> append(Document&, const AtomString& property, FixedVector<Variant<Ref<CSSStyleValue>, String>>&& values);
     ExceptionOr<void> remove(Document&, const AtomString& property);
     virtual void clear() = 0;
-
-protected:
     virtual void removeProperty(CSSPropertyID) = 0;
     virtual void removeCustomProperty(const AtomString&) = 0;
     virtual bool setShorthandProperty(CSSPropertyID, const String&) = 0;

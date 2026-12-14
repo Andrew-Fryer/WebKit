@@ -1083,51 +1083,14 @@ css/parser/CSSTokenizer.cpp
 css/parser/CSSTokenizerInputStream.cpp
 css/parser/CSSSubstitutionParser.cpp
 css/parser/SizesAttributeParser.cpp @header:RenderStyleGetters
-css/typedom/CSSOMKeywordValue.cpp
-css/typedom/CSSNumericFactory.cpp
-css/typedom/CSSNumericValue.cpp
-css/typedom/CSSOMVariableReferenceValue.cpp
 css/typedom/CSSStyleImageValue.cpp
-css/typedom/CSSStyleValue.cpp
-css/typedom/CSSStyleValueFactory.cpp
-css/typedom/CSSUnitValue.cpp
-css/typedom/CSSUnparsedValue.cpp
+css/typedom/CSSTypedOMPropertyMapSwiftBridge.cpp @no-unify
+css/typedom/CSSTypedOMSwiftBridge.cpp @no-unify
+css/typedom/CSSTypedOMValuesSwiftBridge.cpp @no-unify
 css/typedom/ComputedStylePropertyMapReadOnly.cpp @header:RenderStyleGetters
 css/typedom/DeclaredStylePropertyMap.cpp
 css/typedom/HashMapStylePropertyMapReadOnly.cpp
 css/typedom/InlineStylePropertyMap.cpp
-css/typedom/MainThreadStylePropertyMapReadOnly.cpp
-css/typedom/StylePropertyMap.cpp
-css/typedom/StylePropertyMapReadOnly.cpp
-css/typedom/color/CSSHSL.cpp
-css/typedom/color/CSSHWB.cpp
-css/typedom/color/CSSLCH.cpp
-css/typedom/color/CSSLab.cpp
-css/typedom/color/CSSOKLCH.cpp
-css/typedom/color/CSSOKLab.cpp
-css/typedom/color/CSSOMColor.cpp
-css/typedom/color/CSSOMColorValue.cpp
-css/typedom/color/CSSRGB.cpp
-css/typedom/numeric/CSSMathClamp.cpp
-css/typedom/numeric/CSSMathInvert.cpp
-css/typedom/numeric/CSSMathMax.cpp
-css/typedom/numeric/CSSMathMin.cpp
-css/typedom/numeric/CSSMathNegate.cpp
-css/typedom/numeric/CSSMathProduct.cpp
-css/typedom/numeric/CSSMathSum.cpp
-css/typedom/numeric/CSSMathValue.cpp
-css/typedom/numeric/CSSNumericArray.cpp
-css/typedom/numeric/CSSNumericType.cpp
-css/typedom/transform/CSSMatrixComponent.cpp
-css/typedom/transform/CSSPerspective.cpp
-css/typedom/transform/CSSRotate.cpp
-css/typedom/transform/CSSScale.cpp
-css/typedom/transform/CSSSkew.cpp
-css/typedom/transform/CSSSkewX.cpp
-css/typedom/transform/CSSSkewY.cpp
-css/typedom/transform/CSSTransformComponent.cpp
-css/typedom/transform/CSSTransformValue.cpp
-css/typedom/transform/CSSTranslate.cpp
 css/values/CSSSerializationContext.cpp
 css/values/CSSValueTypes.cpp
 css/values/CSSValueTypes+DeprecatedCSSOMValueCreation.cpp

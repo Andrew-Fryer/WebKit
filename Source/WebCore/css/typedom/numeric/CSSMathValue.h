@@ -45,33 +45,13 @@ public:
 
     virtual CSSMathOperator getOperator() const = 0;
 
-    template<typename T> bool equalsImpl(const CSSNumericValue&) const;
+    String serializeMath(bool nested, bool withoutParentheses) const;
+    void serialize(StringBuilder&, OptionSet<SerializationArguments>) const final;
+    bool equals(const CSSNumericValue&) const final;
 
     RefPtr<CSSCalc::Value> toCSSCalcValue() const;
     RefPtr<CSSValue> toCSSValue() const final;
 };
-
-template<typename T> bool CSSMathValue::equalsImpl(const CSSNumericValue& other) const
-{
-    // https://drafts.css-houdini.org/css-typed-om/#equal-numeric-value
-    auto* otherT = dynamicDowncast<T>(other);
-    if (!otherT)
-        return false;
-
-    ASSERT(styleValueType() == other.styleValueType());
-    Ref thisValues = downcast<T>(*this).values();
-    Ref otherValues = otherT->values();
-    auto length = thisValues->length();
-    if (length != otherValues->length())
-        return false;
-
-    for (size_t i = 0 ; i < length; ++i) {
-        if (!protect(thisValues->array()[i])->equals(otherValues->array()[i].get()))
-            return false;
-    }
-
-    return true;
-}
 
 } // namespace WebCore
 

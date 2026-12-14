@@ -34,7 +34,7 @@ namespace WebCore {
 template<typename> class ExceptionOr;
 class CSSUnparsedValue;
 
-class CSSOMVariableReferenceValue : public RefCounted<CSSOMVariableReferenceValue> {
+class SWIFT_PRIVATE_FILEID("WebCore/CSSUnparsedAndVarValue.swift") CSSOMVariableReferenceValue : public RefCounted<CSSOMVariableReferenceValue> {
     WTF_MAKE_TZONE_ALLOCATED(CSSOMVariableReferenceValue);
 public:
     static ExceptionOr<Ref<CSSOMVariableReferenceValue>> create(String&&, RefPtr<CSSUnparsedValue>&& fallback = { });
@@ -45,7 +45,7 @@ public:
 
     const String& variable() const LIFETIME_BOUND { return m_variable; }
     CSSUnparsedValue* fallback() { return m_fallback.get(); }
-    
+
 private:
     CSSOMVariableReferenceValue(String&& variable, RefPtr<CSSUnparsedValue>&& fallback)
         : m_variable(WTF::move(variable))

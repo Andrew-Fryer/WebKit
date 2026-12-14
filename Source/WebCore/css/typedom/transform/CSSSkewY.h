@@ -44,16 +44,14 @@ public:
     const CSSNumericValue& ay() const { return m_ay.get(); }
     ExceptionOr<void> setAy(Ref<CSSNumericValue>);
 
-    void serialize(StringBuilder&) const final;
-    ExceptionOr<Ref<DOMMatrix>> toMatrix() final;
     void setIs2D(bool) final { };
 
     CSSTransformType transformType() const final { return CSSTransformType::SkewY; }
 
     RefPtr<CSSValue> toCSSValue() const final;
 
-private:
     CSSSkewY(Ref<CSSNumericValue>&& ay);
+private:
     
     Ref<CSSNumericValue> m_ay;
 };

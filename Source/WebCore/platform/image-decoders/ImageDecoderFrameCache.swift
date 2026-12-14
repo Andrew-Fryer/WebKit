@@ -308,7 +308,7 @@ struct ImageDecoderFrameCache: ~Copyable {
 
     /// A copy of the backing store of frame `index`, which must have one, or
     /// nil if the copy cannot be allocated.
-    mutating func copyStore(of index: Int) -> ImageDecoderFrameStore? {
+    func copyStore(of index: Int) -> ImageDecoderFrameStore? {
         switch frames[index].store {
         case .some(let source):
             return ImageDecoderFrameStore(copying: source)

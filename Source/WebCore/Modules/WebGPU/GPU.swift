@@ -22,9 +22,9 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-internal import WebCore_Private.Core.GPU
-internal import WebCore_Private.Core.GPUTextureFormat
-internal import WebCore_Private.Core.WebGPU
+public import WebCore_Private.Core.GPU
+public import WebCore_Private.Core.GPUTextureFormat
+public import WebCore_Private.Core.WebGPU
 
 extension WebCore.GPU {
     @cxx

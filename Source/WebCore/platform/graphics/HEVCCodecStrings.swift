@@ -312,7 +312,10 @@ private func parseHEVCDecoderConfigurationRecord(_ codecCode: UInt32, _ bytes: S
 // The NAL unit arrays of an HEVCDecoderConfigurationRecord (ISO/IEC 14496-15, 8.3.3.1). Each parameter set NAL unit
 // goes into parameterSets as four words: the NAL unit type of its array, its offset in hvcc (low half, then high
 // half), and its size. On failure parameterSets may hold the ones found before the error.
+// FIXME: Remove @_optimize(none) once Swift's SIL optimizer preserves SpanBitReader's borrowed Span lifetime
+// across nested-loop early returns without failing LinearLifetimeChecker.
 @_expose(Cxx)
+@_optimize(none)
 func parseHVCCParameterSetsImpl(
     _ hvcc: borrowing WebCore.MediaParserBytes,
     _ lengthFieldSize: inout Int,

@@ -71,7 +71,7 @@
 
 #include "CSSCalcSwiftTypes.h"
 
-#include "CSSNumericValueSwiftTypes.h"
+#include "CSSTypedOMSwiftBridge.h"
 
 #include "CSSPropertyConsumerSwiftTypes.h"
 

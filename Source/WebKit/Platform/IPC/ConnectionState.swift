@@ -248,7 +248,7 @@ private struct ReceiveQueues {
             }
             return
         }
-        let key = DestinationKey(receiverName, destinationID)
+        let key = DestinationKey(receiverName, UInt64(destinationID))
         let isNew = destinationQueues[key] == nil
         assert(isNew)
         if isNew {
@@ -270,7 +270,7 @@ private struct ReceiveQueues {
             }
             return
         }
-        let removed = destinationQueues.removeValue(forKey: DestinationKey(receiverName, destinationID))
+        let removed = destinationQueues.removeValue(forKey: DestinationKey(receiverName, UInt64(destinationID)))
         assert(removed != nil)
     }
 }
@@ -1417,6 +1417,7 @@ extension IPC.Connection {
         return isInvalid && isValid()
     }
 
+    #if canImport(Darwin)
     /// On the connection queue, for each event of the receive source: a received message, or nil and the reason.
     fileprivate func receiveSourceEventHandler(_ decoder: IPC.Decoder?, _ result: IPC.MachMessageReceiveResult) {
         // MACH_PORT_VALID: neither MACH_PORT_NULL nor MACH_PORT_DEAD.
@@ -1455,6 +1456,7 @@ extension IPC.Connection {
 
         unsafe processIncomingMessage(decoder) // U5(connection queue): this handler's queue
     }
+    #endif
 
     @cxx
     @implementation
