@@ -48,7 +48,7 @@ void AutomationClient::requestAutomationSession(const String& sessionIdentifier,
 {
     ASSERT(isMainRunLoop());
 
-    auto session = adoptRef(new WebAutomationSession());
+    auto session = WebAutomationSession::create();
     session->setSessionIdentifier(sessionIdentifier);
     session->setClient(WTF::makeUnique<AutomationSessionClient>(sessionIdentifier, capabilities));
     m_processPool->setAutomationSession(WTF::move(session));

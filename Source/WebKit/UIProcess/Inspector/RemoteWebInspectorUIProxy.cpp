@@ -56,61 +56,17 @@ RemoteWebInspectorUIProxy::RemoteWebInspectorUIProxy()
 RemoteWebInspectorUIProxy::~RemoteWebInspectorUIProxy()
 {
     ASSERT(!m_inspectorPage);
-}
-
-void RemoteWebInspectorUIProxy::invalidate()
-{
-    closeFrontendPageAndWindow();
-}
-
-void RemoteWebInspectorUIProxy::setDiagnosticLoggingAvailable(bool available)
-{
-#if ENABLE(INSPECTOR_TELEMETRY)
-    if (RefPtr page = m_inspectorPage.get())
-        protect(page->legacyMainFrameProcess())->send(Messages::RemoteWebInspectorUI::SetDiagnosticLoggingAvailable(available), page->webPageIDInMainFrameProcess());
-#else
-    UNUSED_PARAM(available);
-#endif
+    if (m_inspectorPage) {
+        unregisterFrontendMessageReceiver();
+        platformCloseFrontendPageAndWindow();
+    }
 }
 
 void RemoteWebInspectorUIProxy::initialize(Ref<API::DebuggableInfo>&& debuggableInfo, const String& backendCommandsURL)
 {
     m_debuggableInfo = WTF::move(debuggableInfo);
     m_backendCommandsURL = backendCommandsURL;
-
-    createFrontendPageAndWindow();
-
-    RefPtr inspectorPage = m_inspectorPage.get();
-    protect(inspectorPage->legacyMainFrameProcess())->send(Messages::RemoteWebInspectorUI::Initialize(m_debuggableInfo->debuggableInfoData(), backendCommandsURL), m_inspectorPage->webPageIDInMainFrameProcess());
-    inspectorPage->loadRequest(URL { WebInspectorUIProxy::inspectorPageURL() });
-}
-
-void RemoteWebInspectorUIProxy::closeFromBackend()
-{
-    closeFrontendPageAndWindow();
-}
-
-void RemoteWebInspectorUIProxy::closeFromCrash()
-{
-    // Behave as if the frontend just closed, so clients are informed the frontend is gone.
-    frontendDidClose();
-}
-
-void RemoteWebInspectorUIProxy::show()
-{
-    bringToFront();
-}
-
-void RemoteWebInspectorUIProxy::showConsole()
-{
-    if (RefPtr page = m_inspectorPage.get())
-        protect(page->legacyMainFrameProcess())->send(Messages::RemoteWebInspectorUI::ShowConsole { }, page->webPageIDInMainFrameProcess());
-}
-
-void RemoteWebInspectorUIProxy::showResources()
-{
-    if (RefPtr page = m_inspectorPage.get())
-        protect(page->legacyMainFrameProcess())->send(Messages::RemoteWebInspectorUI::ShowResources { }, page->webPageIDInMainFrameProcess());
+    swiftFinishInitialize();
 }
 
 void RemoteWebInspectorUIProxy::sendMessageToFrontend(const String& message)
@@ -119,51 +75,19 @@ void RemoteWebInspectorUIProxy::sendMessageToFrontend(const String& message)
         protect(page->legacyMainFrameProcess())->send(Messages::RemoteWebInspectorUI::SendMessageToFrontend(message), page->webPageIDInMainFrameProcess());
 }
 
-void RemoteWebInspectorUIProxy::frontendLoaded()
-{
-#if ENABLE(INSPECTOR_EXTENSIONS)
-    protect(extensionController())->inspectorFrontendLoaded();
-#endif
-}
-
-void RemoteWebInspectorUIProxy::frontendDidClose()
-{
-    Ref<RemoteWebInspectorUIProxy> protect(*this);
-
-    if (CheckedPtr client = m_client.get())
-        client->closeFromFrontend();
-
-    closeFrontendPageAndWindow();
-}
-
-void RemoteWebInspectorUIProxy::reopen()
-{
-    ASSERT(!m_backendCommandsURL.isEmpty());
-
-    closeFrontendPageAndWindow();
-    initialize(m_debuggableInfo.copyRef(), m_backendCommandsURL);
-}
-
-void RemoteWebInspectorUIProxy::resetState()
-{
-    platformResetState();
-}
-
-void RemoteWebInspectorUIProxy::bringToFront()
-{
-    platformBringToFront();
-}
-
+// FIXME: (rdar://192229333) Implement in Swift when @cxx @implementation supports rvalue references.
 void RemoteWebInspectorUIProxy::save(Vector<InspectorFrontendClient::SaveData>&& saveDatas, bool forceSaveAs)
 {
     platformSave(WTF::move(saveDatas), forceSaveAs);
 }
 
+// FIXME: (rdar://192229333) Implement in Swift when @cxx @implementation supports rvalue references and move-only CompletionHandler&&.
 void RemoteWebInspectorUIProxy::load(const String& path, CompletionHandler<void(const String&)>&& completionHandler)
 {
     platformLoad(path, WTF::move(completionHandler));
 }
 
+// FIXME: (rdar://192229333) Implement in Swift when @cxx @implementation supports rvalue references and move-only CompletionHandler&&.
 void RemoteWebInspectorUIProxy::pickColorFromScreen(CompletionHandler<void(const std::optional<WebCore::Color>&)>&& completionHandler)
 {
     platformPickColorFromScreen(WTF::move(completionHandler));
@@ -172,16 +96,6 @@ void RemoteWebInspectorUIProxy::pickColorFromScreen(CompletionHandler<void(const
 void RemoteWebInspectorUIProxy::setSheetRect(const FloatRect& rect)
 {
     platformSetSheetRect(rect);
-}
-
-void RemoteWebInspectorUIProxy::setForcedAppearance(InspectorFrontendClient::Appearance appearance)
-{
-    platformSetForcedAppearance(appearance);
-}
-
-void RemoteWebInspectorUIProxy::startWindowDrag()
-{
-    platformStartWindowDrag();
 }
 
 void RemoteWebInspectorUIProxy::openURLExternally(const String& url)
@@ -199,40 +113,58 @@ void RemoteWebInspectorUIProxy::showCertificate(const CertificateInfo& certifica
     platformShowCertificate(certificateInfo);
 }
 
-void RemoteWebInspectorUIProxy::setInspectorPageDeveloperExtrasEnabled(bool enabled)
-{
-    RefPtr inspectorPage = m_inspectorPage.get();
-    if (!inspectorPage)
-        return;
-
-    protect(inspectorPage->preferences())->setDeveloperExtrasEnabled(enabled);
-}
-
-void RemoteWebInspectorUIProxy::setPageAndTextZoomFactors(double pageZoomFactor, double textZoomFactor)
-{
-    RefPtr inspectorPage = m_inspectorPage.get();
-    if (!inspectorPage)
-        return;
-
-    inspectorPage->setPageAndTextZoomFactors(pageZoomFactor, textZoomFactor);
-}
-
 void RemoteWebInspectorUIProxy::sendMessageToBackend(const String& message)
 {
-    if (CheckedPtr client = m_client.get())
+    if (CheckedPtr client = m_client)
         client->sendMessageToBackend(message);
 }
 
-void RemoteWebInspectorUIProxy::createFrontendPageAndWindow()
+// FIXME: Move IPC and WebProcessProxy/client helpers to Swift when WebKit IPC senders and client types are exposed to Swift.
+void RemoteWebInspectorUIProxy::sendRemoteFrontendMessage(RemoteFrontendMessage message)
 {
-    if (m_inspectorPage)
+    RefPtr page = m_inspectorPage;
+    if (!page)
         return;
 
-    m_inspectorPage = platformCreateFrontendPageAndWindow();
+    switch (message) {
+    case RemoteFrontendMessage::ShowConsole:
+        protect(page->legacyMainFrameProcess())->send(Messages::RemoteWebInspectorUI::ShowConsole { }, page->webPageIDInMainFrameProcess());
+        return;
+    case RemoteFrontendMessage::ShowResources:
+        protect(page->legacyMainFrameProcess())->send(Messages::RemoteWebInspectorUI::ShowResources { }, page->webPageIDInMainFrameProcess());
+        return;
+    case RemoteFrontendMessage::SetDiagnosticLoggingAvailableTrue:
+    case RemoteFrontendMessage::SetDiagnosticLoggingAvailableFalse:
+#if ENABLE(INSPECTOR_TELEMETRY)
+        protect(page->legacyMainFrameProcess())->send(Messages::RemoteWebInspectorUI::SetDiagnosticLoggingAvailable(message == RemoteFrontendMessage::SetDiagnosticLoggingAvailableTrue), page->webPageIDInMainFrameProcess());
+#endif
+        return;
+    }
+}
+
+void RemoteWebInspectorUIProxy::sendRemoteInitializeAndLoad()
+{
     RefPtr inspectorPage = m_inspectorPage.get();
+    if (!inspectorPage)
+        return;
+
+    protect(inspectorPage->legacyMainFrameProcess())->send(Messages::RemoteWebInspectorUI::Initialize(m_debuggableInfo->debuggableInfoData(), m_backendCommandsURL), inspectorPage->webPageIDInMainFrameProcess());
+    inspectorPage->loadRequest(URL { WebInspectorUIProxy::inspectorPageURL() });
+}
+
+bool RemoteWebInspectorUIProxy::createPlatformFrontendPageAndAssign()
+{
+    m_inspectorPage = platformCreateFrontendPageAndWindow();
+    return !!m_inspectorPage;
+}
+
+void RemoteWebInspectorUIProxy::registerFrontendMessageReceiver()
+{
+    RefPtr inspectorPage = m_inspectorPage.get();
+    if (!inspectorPage)
+        return;
 
     trackInspectorPage(*inspectorPage, nullptr);
-
     protect(inspectorPage->legacyMainFrameProcess())->addMessageReceiver(Messages::RemoteWebInspectorUIProxy::messageReceiverName(), inspectorPage->webPageIDInMainFrameProcess(), *this);
 
 #if ENABLE(INSPECTOR_EXTENSIONS)
@@ -240,26 +172,49 @@ void RemoteWebInspectorUIProxy::createFrontendPageAndWindow()
 #endif
 }
 
-void RemoteWebInspectorUIProxy::closeFrontendPageAndWindow()
+void RemoteWebInspectorUIProxy::unregisterFrontendMessageReceiver()
 {
     RefPtr inspectorPage = m_inspectorPage.get();
     if (!inspectorPage)
         return;
 
     protect(inspectorPage->legacyMainFrameProcess())->removeMessageReceiver(Messages::RemoteWebInspectorUIProxy::messageReceiverName(), inspectorPage->webPageIDInMainFrameProcess());
-
     untrackInspectorPage(*inspectorPage);
 
 #if ENABLE(INSPECTOR_EXTENSIONS)
     // This extension controller may be kept alive by the IPC dispatcher beyond the point
     // when m_inspectorPage is cleared below. Notify the controller so it can clean up before then.
-    protect(extensionController())->inspectorFrontendWillClose();
+    if (RefPtr controller = extensionController())
+        controller->inspectorFrontendWillClose();
     m_extensionController = nullptr;
 #endif
 
     m_inspectorPage = nullptr;
+}
 
-    platformCloseFrontendPageAndWindow();
+void RemoteWebInspectorUIProxy::notifyExtensionControllerFrontendLoaded()
+{
+#if ENABLE(INSPECTOR_EXTENSIONS)
+    if (RefPtr controller = extensionController())
+        controller->inspectorFrontendLoaded();
+#endif
+}
+
+void RemoteWebInspectorUIProxy::notifyClientCloseFromFrontend()
+{
+    if (CheckedPtr client = m_client)
+        client->closeFromFrontend();
+}
+
+void RemoteWebInspectorUIProxy::reopenWithStoredDebuggableInfo()
+{
+    initialize(m_debuggableInfo.copyRef(), m_backendCommandsURL);
+}
+
+void RemoteWebInspectorUIProxy::setInspectorPageDeveloperExtrasEnabledOnPage(bool enabled)
+{
+    if (RefPtr inspectorPage = m_inspectorPage)
+        protect(inspectorPage->preferences())->setDeveloperExtrasEnabled(enabled);
 }
 
 #if !ENABLE(REMOTE_INSPECTOR) || (!PLATFORM(MAC) && !PLATFORM(GTK) && !PLATFORM(WIN))

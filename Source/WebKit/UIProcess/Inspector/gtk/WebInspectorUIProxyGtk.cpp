@@ -41,6 +41,7 @@
 #include "WebInspectorUIMessages.h"
 #include "WebInspectorUIProxyClient.h"
 #include "WebInspectorUIProxyGLib.h"
+#include "WebKit-Swift.h"
 #include "WebKitInspectorWindow.h"
 #include "WebKitWebViewBasePrivate.h"
 #include "WebOpenPanelResultListenerProxy.h"
@@ -49,10 +50,8 @@
 #include "WebProcessProxy.h"
 #include "WebsiteDataStore.h"
 #include <WebCore/CertificateInfo.h>
-#include <WebCore/InspectorDebuggableType.h>
 #include <WebCore/NotImplemented.h>
 #include <wtf/FileSystem.h>
-#include <wtf/text/Base64.h>
 #include <wtf/text/CString.h>
 #include <wtf/text/WTFString.h>
 
@@ -80,12 +79,12 @@ void WebInspectorUIProxy::updateInspectorWindowTitle() const
 
 static unsigned long long exceededDatabaseQuota(WKPageRef, WKFrameRef, WKSecurityOriginRef, WKStringRef, WKStringRef, unsigned long long, unsigned long long, unsigned long long currentDatabaseUsage, unsigned long long expectedUsage, const void*)
 {
-    return std::max<unsigned long long>(expectedUsage, currentDatabaseUsage * 1.25);
+    return WebKit::inspectorExceededDatabaseQuota(currentDatabaseUsage, expectedUsage);
 }
 
 static void runOpenPanel(WKPageRef pageRef, WKFrameRef, WKOpenPanelParametersRef, WKOpenPanelResultListenerRef openPanelListener, const void *clientInfo)
 {
-    WebInspectorUIProxy* inspector = static_cast<WebInspectorUIProxy*>(const_cast<void*>(clientInfo));
+    const auto* inspector = static_cast<const WebInspectorUIProxy*>(clientInfo);
 
     GtkWidget* parent = gtk_widget_get_toplevel(gtk_widget_get_toplevel(inspector->inspectorView()));
     if (!widgetIsOnscreenToplevelWindow(parent))
@@ -118,9 +117,10 @@ static void webProcessDidCrash(WKPageRef, const void* clientInfo)
 
 static void decidePolicyForNavigationAction(WKPageRef pageRef, WKNavigationActionRef navigationActionRef, WKFramePolicyListenerRef listenerRef, WKTypeRef, const void* clientInfo)
 {
-    // Allow non-main frames to navigate anywhere.
     API::FrameInfo* sourceFrame = toImpl(navigationActionRef)->sourceFrame();
-    if (sourceFrame && !sourceFrame->isMainFrame()) {
+    const bool hasSourceFrame = sourceFrame != nullptr;
+    const bool sourceFrameIsMainFrame = hasSourceFrame && sourceFrame->isMainFrame();
+    if (WebKit::inspectorShouldAllowNavigation(hasSourceFrame, sourceFrameIsMainFrame, false)) {
         toImpl(listenerRef)->use({ });
         return;
     }
@@ -130,8 +130,7 @@ static void decidePolicyForNavigationAction(WKPageRef pageRef, WKNavigationActio
 
     WebCore::ResourceRequest request = toImpl(navigationActionRef)->request();
 
-    // Allow loading of the main inspector file.
-    if (WebInspectorUIProxy::isMainOrTestInspectorPage(request.url())) {
+    if (WebKit::inspectorShouldAllowNavigation(hasSourceFrame, sourceFrameIsMainFrame, WebInspectorUIProxy::isMainOrTestInspectorPage(request.url()))) {
         toImpl(listenerRef)->use({ });
         return;
     }
@@ -143,6 +142,13 @@ static void decidePolicyForNavigationAction(WKPageRef pageRef, WKNavigationActio
     protect(inspector->inspectedPage())->loadRequest(WTF::move(request));
 }
 
+static_assert(kWKContextMenuItemTagOpenLinkInNewWindow == 1);
+static_assert(kWKContextMenuItemTagDownloadLinkToDisk == 2);
+static_assert(kWKContextMenuItemTagOpenImageInNewWindow == 4);
+static_assert(kWKContextMenuItemTagDownloadImageToDisk == 5);
+static_assert(kWKContextMenuItemTagOpenFrameInNewWindow == 7);
+static_assert(kWKContextMenuItemTagOpenMediaInNewWindow == 75);
+
 static void getContextMenuFromProposedMenu(WKPageRef pageRef, WKArrayRef proposedMenuRef, WKArrayRef* newMenuRef, WKHitTestResultRef, WKTypeRef, const void*)
 {
     WKMutableArrayRef menuItems = WKMutableArrayCreate();
@@ -150,18 +156,8 @@ static void getContextMenuFromProposedMenu(WKPageRef pageRef, WKArrayRef propose
     size_t count = WKArrayGetSize(proposedMenuRef);
     for (size_t i = 0; i < count; ++i) {
         WKContextMenuItemRef contextMenuItem = static_cast<WKContextMenuItemRef>(WKArrayGetItemAtIndex(proposedMenuRef, i));
-        switch (WKContextMenuItemGetTag(contextMenuItem)) {
-        case kWKContextMenuItemTagOpenLinkInNewWindow:
-        case kWKContextMenuItemTagOpenImageInNewWindow:
-        case kWKContextMenuItemTagOpenFrameInNewWindow:
-        case kWKContextMenuItemTagOpenMediaInNewWindow:
-        case kWKContextMenuItemTagDownloadLinkToDisk:
-        case kWKContextMenuItemTagDownloadImageToDisk:
-            break;
-        default:
+        if (WebKit::inspectorShouldKeepContextMenuItemTag(static_cast<uint32_t>(WKContextMenuItemGetTag(contextMenuItem))))
             WKArrayAppendItem(menuItems, contextMenuItem);
-            break;
-        }
     }
 
     *newMenuRef = menuItems;
@@ -169,7 +165,7 @@ static void getContextMenuFromProposedMenu(WKPageRef pageRef, WKArrayRef propose
 
 static Ref<WebsiteDataStore> inspectorWebsiteDataStore()
 {
-    static constexpr auto versionedDirectory = "webkitgtk-" WEBKITGTK_API_VERSION G_DIR_SEPARATOR_S "WebInspector" G_DIR_SEPARATOR_S ""_s;
+    String versionedDirectory = WebKit::inspectorVersionedDataDirectory(String::fromLatin1(WEBKITGTK_API_VERSION), String::fromLatin1(G_DIR_SEPARATOR_S));
     String baseCacheDirectory = FileSystem::pathByAppendingComponent(FileSystem::userCacheDirectory(), versionedDirectory);
     String baseDataDirectory = FileSystem::pathByAppendingComponent(FileSystem::userDataDirectory(), versionedDirectory);
 
@@ -177,26 +173,20 @@ static Ref<WebsiteDataStore> inspectorWebsiteDataStore()
     return WebsiteDataStore::create(WTF::move(configuration), PAL::SessionID::generatePersistentSessionID());
 }
 
+// FIXME: Move GTK widget and WKPage C client registration to Swift when GTK C API interop avoids raw pointers.
 RefPtr<WebPageProxy> WebInspectorUIProxy::platformCreateFrontendPage()
 {
     ASSERT(m_inspectedPage);
     ASSERT(!m_inspectorView);
     Ref preferences = WebPreferences::create(String(), "WebKit2."_s, "WebKit2."_s);
 #if ENABLE(DEVELOPER_MODE)
-    // Allow developers to inspect the Web Inspector in debug builds without changing settings.
-    preferences->setDeveloperExtrasEnabled(true);
-    preferences->setLogsPageMessagesToSystemConsoleEnabled(true);
+    constexpr bool developerMode = true;
+#else
+    constexpr bool developerMode = false;
 #endif
-    // The Find banner and Search sidebar use the legacy results=N attribute for recent searches.
-    preferences->setSearchInputResultsAttributeEnabled(true);
-    preferences->setAllowTopNavigationToDataURLs(true);
-    preferences->setJavaScriptRuntimeFlags({
-    });
-    preferences->setHiddenPageDOMTimerThrottlingEnabled(false);
     Ref inspectedPagePreferences = protect(inspectedPage())->preferences();
-    preferences->setAcceleratedCompositingEnabled(inspectedPagePreferences->acceleratedCompositingEnabled());
-    preferences->setForceCompositingMode(inspectedPagePreferences->forceCompositingMode());
-    preferences->setThreadedScrollingEnabled(inspectedPagePreferences->threadedScrollingEnabled());
+    WebKit::inspectorConfigureFrontendPreferences(preferences.ptr(), inspectedPagePreferences.ptr(), developerMode);
+    preferences->setJavaScriptRuntimeFlags({ });
     auto pageGroup = WebPageGroup::create(WebKit::defaultInspectorPageGroupIdentifierForPage(protect(inspectedPage()).get()));
     auto websiteDataStore = inspectorWebsiteDataStore();
     auto& processPool = WebKit::defaultInspectorProcessPool(inspectionLevel());
@@ -218,91 +208,19 @@ RefPtr<WebPageProxy> WebInspectorUIProxy::platformCreateFrontendPage()
 #endif
     }
 
-    WKPageUIClientV2 uiClient = {
-        { 2, this },
-        nullptr, // createNewPage_deprecatedForUseWithV0
-        nullptr, // showPage
-        nullptr, // closePage
-        nullptr, // takeFocus
-        nullptr, // focus
-        nullptr, // unfocus
-        nullptr, // runJavaScriptAlert
-        nullptr, // runJavaScriptConfirm
-        nullptr, // runJavaScriptPrompt
-        nullptr, // setStatusText
-        nullptr, // mouseDidMoveOverElement_deprecatedForUseWithV0
-        nullptr, // missingPluginButtonClicked_deprecatedForUseWithV0
-        nullptr, // didNotHandleKeyEvent
-        nullptr, // didNotHandleWheelEvent
-        nullptr, // areToolbarsVisible
-        nullptr, // setToolbarsVisible
-        nullptr, // isMenuBarVisible
-        nullptr, // setMenuBarVisible
-        nullptr, // isStatusBarVisible
-        nullptr, // setStatusBarVisible
-        nullptr, // isResizable
-        nullptr, // setResizable
-        nullptr, // getWindowFrame,
-        nullptr, // setWindowFrame,
-        nullptr, // runBeforeUnloadConfirmPanel
-        nullptr, // didDraw
-        nullptr, // pageDidScroll
-        exceededDatabaseQuota,
-        runOpenPanel,
-        nullptr, // decidePolicyForGeolocationPermissionRequest
-        nullptr, // headerHeight
-        nullptr, // footerHeight
-        nullptr, // drawHeader
-        nullptr, // drawFooter
-        nullptr, // printFrame
-        nullptr, // runModal
-        nullptr, // unused
-        nullptr, // saveDataToFileInDownloadsFolder
-        nullptr, // shouldInterruptJavaScript
-        nullptr, // createPage
-        nullptr, // mouseDidMoveOverElement
-        nullptr, // decidePolicyForNotificationPermissionRequest
-        nullptr, // unavailablePluginButtonClicked_deprecatedForUseWithV1
-        nullptr, // showColorPicker
-        nullptr, // hideColorPicker
-        nullptr, // unavailablePluginButtonClicked
-    };
+    WKPageUIClientV2 uiClient { };
+    uiClient.base = { 2, this };
+    uiClient.exceededDatabaseQuota = exceededDatabaseQuota;
+    uiClient.runOpenPanel = runOpenPanel;
 
-    WKPageNavigationClientV0 navigationClient = {
-        { 0, this },
-        decidePolicyForNavigationAction,
-        nullptr, // decidePolicyForNavigationResponse
-        nullptr, // decidePolicyForPluginLoad
-        nullptr, // didStartProvisionalNavigation
-        nullptr, // didReceiveServerRedirectForProvisionalNavigation
-        nullptr, // didFailProvisionalNavigation
-        nullptr, // didCommitNavigation
-        nullptr, // didFinishNavigation
-        nullptr, // didFailNavigation
-        nullptr, // didFailProvisionalLoadInSubframe
-        nullptr, // didFinishDocumentLoad
-        nullptr, // didSameDocumentNavigation
-        nullptr, // renderingProgressDidChange
-        nullptr, // canAuthenticateAgainstProtectionSpace
-        nullptr, // didReceiveAuthenticationChallenge
-        webProcessDidCrash,
-        nullptr, // copyWebCryptoMasterKey
+    WKPageNavigationClientV0 navigationClient { };
+    navigationClient.base = { 0, this };
+    navigationClient.decidePolicyForNavigationAction = decidePolicyForNavigationAction;
+    navigationClient.webProcessDidCrash = webProcessDidCrash;
 
-        nullptr, // didBeginNavigationGesture
-        nullptr, // willEndNavigationGesture
-        nullptr, // didEndNavigationGesture
-        nullptr, // didRemoveNavigationGestureSnapshot
-    };
-
-    WKPageContextMenuClientV3 contextMenuClient = {
-        { 3, this },
-        nullptr, // getContextMenuFromProposedMenu_deprecatedForUseWithV0
-        nullptr, // customContextMenuItemSelected
-        nullptr, // contextMenuDismissed
-        getContextMenuFromProposedMenu,
-        nullptr, // showContextMenu
-        nullptr, // hideContextMenu
-    };
+    WKPageContextMenuClientV3 contextMenuClient { };
+    contextMenuClient.base = { 3, this };
+    contextMenuClient.getContextMenuFromProposedMenu = getContextMenuFromProposedMenu;
 
     RefPtr inspectorPage = webkitWebViewBaseGetPage(WEBKIT_WEB_VIEW_BASE(m_inspectorView.get()));
     ASSERT(inspectorPage);
@@ -338,7 +256,7 @@ void WebInspectorUIProxy::platformCloseFrontendPageAndWindow()
 {
     // Sink and release the floating ref in case nothing took ownership of the view.
     if (GRefPtr inspectorView = m_inspectorView.get()) {
-        g_signal_handlers_disconnect_by_func(inspectorView.get(), reinterpret_cast<void*>(inspectorViewDestroyed), this);
+        g_signal_handlers_disconnect_by_data(inspectorView.get(), this);
         m_inspectorView = nullptr;
     }
 
@@ -419,39 +337,15 @@ void WebInspectorUIProxy::platformShowCertificate(const WebCore::CertificateInfo
     notImplemented();
 }
 
-String WebInspectorUIProxy::inspectorPageURL()
-{
-    return "resource:///org/webkit/inspector/UserInterface/Main.html"_s;
-}
-
-String WebInspectorUIProxy::inspectorTestPageURL()
-{
-    return "resource:///org/webkit/inspector/UserInterface/Test.html"_s;
-}
-
-DebuggableInfoData WebInspectorUIProxy::infoForLocalDebuggable()
-{
-    // FIXME <https://webkit.org/b/205536>: this should infer more useful data about the debug target.
-    auto data = DebuggableInfoData::empty();
-    data.debuggableType = Inspector::DebuggableType::WebPage;
-    return data;
-}
-
-// Set a default sizes based on InspectorFrontendClientLocal.
-static constexpr unsigned s_defaultAttachedSize = 300;
-static constexpr unsigned s_minimumAttachedWidth = 750;
-static constexpr unsigned s_minimumAttachedHeight = 250;
-
 bool WebInspectorUIProxy::platformCanAttach(bool)
 {
-    RefPtr inspectedPage = m_inspectedPage.get();
+    RefPtr inspectedPage = m_inspectedPage;
     if (!inspectedPage)
         return false;
 
     unsigned inspectedPageHeight = gtk_widget_get_allocated_height(inspectedPage->viewWidget());
     unsigned inspectedPageWidth = gtk_widget_get_allocated_width(inspectedPage->viewWidget());
-    unsigned maximumAttachedHeight = inspectedPageHeight * 3 / 4;
-    return s_minimumAttachedHeight <= maximumAttachedHeight && s_minimumAttachedWidth <= inspectedPageWidth;
+    return WebKit::inspectorCanAttach(inspectedPageWidth, inspectedPageHeight);
 }
 
 void WebInspectorUIProxy::platformAttach()
@@ -469,12 +363,10 @@ void WebInspectorUIProxy::platformAttach()
 
     if (m_attachmentSide == AttachmentSide::Bottom) {
         unsigned inspectedWindowHeight = gtk_widget_get_allocated_height(protect(inspectedPage())->viewWidget());
-        unsigned maximumAttachedHeight = inspectedWindowHeight * 3 / 4;
-        platformSetAttachedWindowHeight(std::max(s_minimumAttachedHeight, std::min(s_defaultAttachedSize, maximumAttachedHeight)));
+        platformSetAttachedWindowHeight(WebKit::inspectorInitialAttachedSize(true, inspectedWindowHeight));
     } else {
         unsigned inspectedWindowWidth = gtk_widget_get_allocated_width(protect(inspectedPage())->viewWidget());
-        unsigned maximumAttachedWidth = inspectedWindowWidth * 3 / 4;
-        platformSetAttachedWindowWidth(std::max(s_minimumAttachedWidth, std::min(s_defaultAttachedSize, maximumAttachedWidth)));
+        platformSetAttachedWindowWidth(WebKit::inspectorInitialAttachedSize(false, inspectedWindowWidth));
     }
 
     if (m_client && m_client->attach(*this))
@@ -503,7 +395,7 @@ void WebInspectorUIProxy::platformDetach()
     if (!m_isVisible) {
         // The inspector view will be destroyed, but we don't need to notify the web process to close the
         // inspector in this case, since it's already closed.
-        g_signal_handlers_disconnect_by_func(m_inspectorView.get(), reinterpret_cast<void*>(inspectorViewDestroyed), this);
+        g_signal_handlers_disconnect_by_data(m_inspectorView.get(), this);
         m_inspectorView = nullptr;
         return;
     }
@@ -562,8 +454,8 @@ void WebInspectorUIProxy::platformSave(Vector<WebCore::InspectorFrontendClient::
     // as web-inspector. So we can't rely on the URL being a valid file:/// URL
     // unfortunately.
     URL url { saveDatas[0].url };
-    // Strip leading / character.
-    gtk_file_chooser_set_current_name(chooser, makeUTF8CString(url.path().substring(1)).legacyCStringPointer());
+    auto suggestedName = WebKit::inspectorSuggestedSaveFileName(url.path().toString());
+    gtk_file_chooser_set_current_name(chooser, makeUTF8CString(suggestedName).legacyCStringPointer());
 
     if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(dialog.get())) != GTK_RESPONSE_ACCEPT)
         return;

@@ -27,6 +27,8 @@
 
 #include "InspectorTargetProxy.h"
 #include <JavaScriptCore/InspectorTarget.h>
+#include <WebCore/PageIdentifier.h>
+#include <type_traits>
 #include <wtf/Noncopyable.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/TypeCasts.h>
@@ -36,6 +38,16 @@ namespace WebKit {
 
 class ProvisionalPageProxy;
 class WebPageProxy;
+class WebProcessProxy;
+
+namespace PageInspectorTargetProxySupport {
+
+WebProcessProxy* provisionalPageProcess(ProvisionalPageProxy&);
+void sendConnectInspector(WebProcessProxy&, WebCore::PageIdentifier, Inspector::FrontendChannel::ConnectionType);
+void sendDisconnectInspector(WebProcessProxy&, WebCore::PageIdentifier);
+void sendMessageToTargetBackend(WebProcessProxy&, WebCore::PageIdentifier, const String&);
+
+} // namespace PageInspectorTargetProxySupport
 
 class PageInspectorTargetProxy final : public InspectorTargetProxy {
     WTF_MAKE_TZONE_ALLOCATED(PageInspectorTargetProxy);
@@ -45,6 +57,7 @@ public:
     static std::unique_ptr<PageInspectorTargetProxy> create(WebPageProxy&, const String& targetId, Inspector::InspectorTargetType);
     static std::unique_ptr<PageInspectorTargetProxy> create(ProvisionalPageProxy&, const String& targetId, Inspector::InspectorTargetType);
     PageInspectorTargetProxy(WebPageProxy&, const String& targetId, Inspector::InspectorTargetType);
+    ~PageInspectorTargetProxy();
 
     void didCommitProvisionalTarget() override;
     bool isProvisional() const override;
@@ -58,6 +71,8 @@ private:
     WeakRef<WebPageProxy> m_page;
     WeakPtr<ProvisionalPageProxy> m_provisionalPage;
 };
+
+static_assert(!std::is_trivially_destructible_v<PageInspectorTargetProxy>);
 
 } // namespace WebKit
 

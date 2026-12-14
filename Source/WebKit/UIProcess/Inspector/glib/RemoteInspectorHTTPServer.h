@@ -28,14 +28,22 @@
 #if ENABLE(REMOTE_INSPECTOR)
 
 #include "RemoteInspectorClient.h"
+#include <WebKit/WKDeclarationSpecifiers.h>
 #include <libsoup/soup.h>
+#include <memory>
+#include <wtf/Noncopyable.h>
 #include <wtf/glib/GRefPtr.h>
 
 namespace WebKit {
 
-class RemoteInspectorHTTPServer final : public RemoteInspectorObserver {
+class RemoteInspectorHTTPServerSwiftState;
+
+class WK_EXPORT RemoteInspectorHTTPServer final : public RemoteInspectorObserver {
+    WTF_MAKE_NONCOPYABLE(RemoteInspectorHTTPServer);
+    friend struct InspectorAutomationBenchSupportAccess;
 public:
     static RemoteInspectorHTTPServer& singleton();
+    ~RemoteInspectorHTTPServer();
 
     bool start(GRefPtr<GSocketAddress>&&, unsigned inspectorPort);
     bool isRunning() const { return !!m_server; }
@@ -45,6 +53,8 @@ public:
     void targetDidClose(uint64_t connectionID, uint64_t targetID);
 
 private:
+    RemoteInspectorHTTPServer();
+
     unsigned handleRequest(const char*, SoupMessageHeaders*, SoupMessageBody*) const;
     void handleWebSocket(const char*, SoupWebsocketConnection*);
 
@@ -56,9 +66,12 @@ private:
 
     GRefPtr<SoupServer> m_server;
     const std::unique_ptr<RemoteInspectorClient> m_client;
-    HashMap<std::pair<uint64_t, uint64_t>, GRefPtr<SoupWebsocketConnection>> m_webSocketConnectionMap;
-    HashMap<SoupWebsocketConnection*, std::pair<uint64_t, uint64_t>> m_webSocketConnectionToTargetMap;
+    const std::unique_ptr<RemoteInspectorHTTPServerSwiftState> m_swiftState;
+    HashMap<uint64_t, GRefPtr<SoupWebsocketConnection>> m_socketsByHandle;
+    HashMap<SoupWebsocketConnection*, uint64_t> m_handleBySocket;
 };
+
+static_assert(!std::is_trivially_destructible_v<RemoteInspectorHTTPServer>);
 
 } // namespace WebKit
 

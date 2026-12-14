@@ -29,63 +29,28 @@
 #if ENABLE(WEBDRIVER_BIDI)
 
 #include "AutomationProtocolObjects.h"
+#include "BidiBrowsingContextAgent.h"
 #include "BidiUserContext.h"
 #include "WebAutomationSession.h"
 #include "WebAutomationSessionMacros.h"
 #include "WebDriverBidiProtocolObjects.h"
+#include "WebKit-Swift.h"
 #include "WebPageProxy.h"
-#include "WebProcessPool.h"
-#include "WebProcessProxy.h"
 #include "WebsiteDataStore.h"
 #include <pal/SessionID.h>
-#include <wtf/Borrow.h>
-#include <wtf/FastMalloc.h>
-#include <wtf/HexNumber.h>
-#include <wtf/NeverDestroyed.h>
-#include <wtf/Noncopyable.h>
-#include <wtf/text/StringBuilder.h>
+#include <wtf/TZoneMallocInlines.h>
 
 namespace WebKit {
 
 using namespace Inspector;
 using UserContextInfo = Inspector::Protocol::BidiBrowser::UserContextInfo;
 
-namespace {
-
-String toUserContextIDProtocolString(const PAL::SessionID& sessionID)
-{
-    StringBuilder builder;
-    builder.append(hex(sessionID.toUInt64(), 16));
-    return builder.toString();
-}
-
-const String& defaultUserContextID()
-{
-    static NeverDestroyed<const String> contextID(MAKE_STATIC_STRING_IMPL("default"));
-    return contextID;
-}
-
-} // namespace
-
-struct BidiBrowserAgent::BidiUserContextDeletionRecord {
-    WTF_MAKE_TZONE_ALLOCATED_INLINE(BidiUserContextDeletionRecord);
-    WTF_MAKE_NONCOPYABLE(BidiUserContextDeletionRecord);
-public:
-    BidiUserContextDeletionRecord(std::unique_ptr<BidiUserContext>&& userContext, size_t pageCount, CommandCallback<void>&& callback)
-        : userContext(WTF::move(userContext))
-        , pageCount(pageCount)
-        , callback(WTF::move(callback)) { }
-
-    std::unique_ptr<BidiUserContext> userContext;
-    size_t pageCount;
-    CommandCallback<void> callback;
-};
-
 WTF_MAKE_TZONE_ALLOCATED_IMPL(BidiBrowserAgent);
 
 BidiBrowserAgent::BidiBrowserAgent(WebAutomationSession& session, BackendDispatcher& backendDispatcher)
     : m_session(session)
     , m_browserDomainDispatcher(BidiBrowserBackendDispatcher::create(backendDispatcher, this))
+    , m_swiftState(makeUniqueWithoutFastMallocCheck<BidiBrowserAgentSwiftState>(BidiBrowserAgentSwiftState::init()))
 {
 }
 
@@ -93,86 +58,55 @@ BidiBrowserAgent::~BidiBrowserAgent() = default;
 
 void BidiBrowserAgent::didCreatePage(WebPageProxy& page)
 {
-    // Remember the default user context's data store, so that it can still be found after its last page closes.
-    if (!m_defaultUserContextDataStore && page.isControlledByAutomation() && userContextForPage(page) == defaultUserContextID())
+    auto action = m_swiftState->didCreatePage(page.sessionID().toUInt64(), page.isControlledByAutomation(), static_cast<bool>(m_defaultUserContextDataStore));
+    if (action.shouldRememberDefaultDataStore())
         m_defaultUserContextDataStore = &page.websiteDataStore();
-
-    String userContextID = toUserContextIDProtocolString(page.sessionID());
-    auto it = m_userContextsPendingDeletion.find(userContextID);
-    if (it == m_userContextsPendingDeletion.end())
-        return;
-
-    ++it->value->pageCount;
-    page.askClientToClose();
+    if (action.shouldClosePage())
+        page.askClientToClose();
 }
 
 void BidiBrowserAgent::willClosePage(const WebPageProxy& page)
 {
-    String userContextID = toUserContextIDProtocolString(page.sessionID());
-    auto it = m_userContextsPendingDeletion.find(userContextID);
-    if (it == m_userContextsPendingDeletion.end())
+    auto result = m_swiftState->willClosePage(page.sessionID().toUInt64());
+    if (!result.completed())
         return;
 
-    --it->value->pageCount;
-    if (it->value->pageCount)
-        return;
-
-    it->value->callback({ });
-    m_userContextsPendingDeletion.remove(it);
+    if (auto callback = m_pendingDeletionCallbacks.take(result.callbackID()))
+        callback({ });
+    m_userContextsPendingDeletion.remove(result.completedUserContextID());
 }
 
 bool BidiBrowserAgent::isValidUserContext(const String& userContextID) const
 {
-    if (userContextID.isEmpty())
-        return false;
-
-    if (userContextID == defaultUserContextID())
-        return true;
-
-    return m_userContexts.contains(userContextID);
+    return m_swiftState->isValidUserContext(userContextID);
 }
 
 String BidiBrowserAgent::userContextForPage(const WebPageProxy& page) const
 {
-    String userContextID = toUserContextIDProtocolString(page.sessionID());
-    // A user context that browser.removeUserContext is closing is still the page's user context, not the default one.
-    if (m_userContexts.contains(userContextID) || m_userContextsPendingDeletion.contains(userContextID))
-        return userContextID;
-    return defaultUserContextID();
+    return m_swiftState->userContextForSessionID(page.sessionID().toUInt64());
 }
 
 RefPtr<WebsiteDataStore> BidiBrowserAgent::dataStoreForUserContext(const String& userContextID)
 {
-    if (userContextID != defaultUserContextID()) {
+    if (!m_swiftState->isDefaultUserContext(userContextID)) {
         auto it = m_userContexts.find(userContextID);
-        if (it == m_userContexts.end())
-            return nullptr;
-        return &it->value->dataStore();
+        return it != m_userContexts.end() ? RefPtr<WebsiteDataStore>(&it->value->dataStore()) : nullptr;
     }
 
     if (m_defaultUserContextDataStore)
         return m_defaultUserContextDataStore;
 
-    // The session's first pages can predate it, so look for an automation page in the default user context.
-    // Pages that automation does not control can share the process pool and use the browser's own data
-    // store (for example in Safari), so they are never used.
     RefPtr session = m_session;
     if (!session)
         return nullptr;
 
-    RefPtr processPool = session->processPool();
-    if (!processPool)
+    auto candidatePages = BidiBrowsingContextAgent::automationControlledPages(*session);
+    auto pageIndex = m_swiftState->findDefaultDataStorePageIndex(candidatePages);
+    if (pageIndex < 0)
         return nullptr;
 
-    for (Ref process : borrow(processPool->processes()).get()) {
-        for (Ref page : process->mainPages()) {
-            if (page->isControlledByAutomation() && userContextForPage(page) == defaultUserContextID()) {
-                m_defaultUserContextDataStore = &page->websiteDataStore();
-                return m_defaultUserContextDataStore;
-            }
-        }
-    }
-    return nullptr;
+    m_defaultUserContextDataStore = &candidatePages[pageIndex]->websiteDataStore();
+    return m_defaultUserContextDataStore;
 }
 
 // MARK: Inspector::BidiBrowserDispatcherHandler methods.
@@ -183,7 +117,6 @@ CommandResult<void> BidiBrowserAgent::close()
     SYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
 
     session->terminate();
-
     return { };
 }
 
@@ -195,22 +128,17 @@ CommandResult<String> BidiBrowserAgent::createUserContext()
 
     ASSERT(!userContext->dataStore().isPersistent());
 
-    PAL::SessionID sessionID = userContext->dataStore().sessionID();
-    String userContextID = toUserContextIDProtocolString(sessionID);
+    String userContextID = m_swiftState->registerCreatedUserContext(userContext->dataStore().sessionID().toUInt64());
     m_userContexts.set(userContextID, WTF::move(userContext));
-
     return userContextID;
 }
 
 CommandResult<Ref<JSON::ArrayOf<UserContextInfo>>> BidiBrowserAgent::getUserContexts()
 {
     auto userContexts = JSON::ArrayOf<UserContextInfo>::create();
-    userContexts->addItem(UserContextInfo::create()
-        .setUserContext(defaultUserContextID())
-        .release());
-    for (const auto& pair : m_userContexts) {
+    for (const auto& userContextID : m_swiftState->allUserContextIDs()) {
         userContexts->addItem(UserContextInfo::create()
-            .setUserContext(pair.key)
+            .setUserContext(userContextID)
             .release());
     }
     return userContexts;
@@ -218,21 +146,23 @@ CommandResult<Ref<JSON::ArrayOf<UserContextInfo>>> BidiBrowserAgent::getUserCont
 
 void BidiBrowserAgent::removeUserContext(const String& userContextID, CommandCallback<void>&& callback)
 {
-    // https://www.w3.org/TR/webdriver-bidi/#command-browser-removeUserContext step 2.
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(userContextID == defaultUserContextID(), InvalidParameter, "Cannot delete default user context."_s);
-
     auto it = m_userContexts.find(userContextID);
-    // https://www.w3.org/TR/webdriver-bidi/#command-browser-removeUserContext step 4.
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(it == m_userContexts.end(), InvalidParameter, "no such user context"_s);
+    uint64_t pageCount = it != m_userContexts.end() ? static_cast<uint64_t>(it->value->allPages().size()) : 0;
+
+    auto plan = m_swiftState->beginRemoveUserContext(userContextID, pageCount);
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
+    }
 
     auto userContext = m_userContexts.take(it);
-    size_t pageCount = userContext->allPages().size();
-    if (!pageCount) {
+    if (plan.completeImmediately()) {
         callback({ });
         return;
     }
 
-    m_userContextsPendingDeletion.set(userContextID, makeUnique<BidiUserContextDeletionRecord>(WTF::move(userContext), pageCount, WTF::move(callback)));
+    m_userContextsPendingDeletion.set(userContextID, WTF::move(userContext));
+    m_pendingDeletionCallbacks.set(plan.callbackID(), WTF::move(callback));
 }
 
 #if !USE(GLIB)
@@ -246,4 +176,3 @@ std::unique_ptr<BidiUserContext> BidiBrowserAgent::platformCreateUserContext(Str
 } // namespace WebKit
 
 #endif // ENABLE(WEBDRIVER_BIDI)
-

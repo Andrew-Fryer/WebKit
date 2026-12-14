@@ -81,6 +81,10 @@ list(APPEND TestWebKit_PRIVATE_INCLUDE_DIRECTORIES
     ${FORWARDING_HEADERS_DIR}
 )
 
+list(APPEND TestWebKit_LIBRARIES
+    Soup3::Soup3
+)
+
 if (ENABLE_WPE_LEGACY_API)
     list(APPEND TestWebKit_PRIVATE_LIBRARIES WebKit::WPEToolingBackends)
 endif ()

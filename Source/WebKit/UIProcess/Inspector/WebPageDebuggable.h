@@ -28,13 +28,25 @@
 #if ENABLE(REMOTE_INSPECTOR)
 
 #include <JavaScriptCore/RemoteInspectionTarget.h>
+#include <type_traits>
 #include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebKit {
 
 class WebPageProxy;
+
+namespace WebPageDebuggableSupport {
+
+String mainFrameTitle(WebPageProxy&);
+String mainFrameURL(WebPageProxy&);
+bool hasLocalFrontend(WebPageProxy&);
+void dispatchMessageFromFrontend(WebPageProxy&, const String&);
+void setIndicating(WebPageProxy&, bool);
+
+} // namespace WebPageDebuggableSupport
 
 class WebPageDebuggable final : public Inspector::RemoteInspectionTarget {
     WTF_MAKE_TZONE_ALLOCATED(WebPageDebuggable);
@@ -49,7 +61,7 @@ public:
     String url() const final;
     bool hasLocalDebugger() const final;
 
-    void connect(Inspector::FrontendChannel&, bool isAutomaticConnection = false, bool immediatelyPause = false) final;
+    SWIFT_UNSAFE void connect(Inspector::FrontendChannel&, bool isAutomaticConnection = false, bool immediatelyPause = false) final;
     void disconnect(Inspector::FrontendChannel&) final;
     void dispatchMessageFromRemote(String&& message) final;
     void setIndicating(bool) final;
@@ -65,6 +77,8 @@ private:
     WeakPtr<WebPageProxy> m_page;
     String m_nameOverride;
 };
+
+static_assert(!std::is_trivially_destructible_v<WebPageDebuggable>);
 
 } // namespace WebKit
 

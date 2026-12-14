@@ -31,98 +31,26 @@
 
 #include "AutomationProtocolObjects.h"
 #include "FrameTreeNodeData.h"
-#include "Logging.h"
-#include "PageLoadState.h"
 #include "WebAutomationSession.h"
 #include "WebAutomationSessionMacros.h"
-#include "WebDriverBidiProcessor.h"
 #include "WebDriverBidiProtocolObjects.h"
 #include "WebFrameProxy.h"
+#include "WebKit-Swift.h"
 #include "WebPageProxy.h"
 #include "WebProcessPool.h"
-#include <JavaScriptCore/MathCommon.h>
-#include <limits>
 #include <wtf/Borrow.h>
-#include <wtf/JSONValues.h>
-#include <wtf/Ref.h>
 #include <wtf/URL.h>
-#include <wtf/Vector.h>
-#include <wtf/text/WTFString.h>
 
 namespace WebKit {
 
 using namespace Inspector;
 using BrowsingContext = Inspector::Protocol::BidiBrowsingContext::BrowsingContext;
-using ReadinessState = Inspector::Protocol::BidiBrowsingContext::ReadinessState;
 using PageLoadStrategy = Inspector::Protocol::Automation::PageLoadStrategy;
-using UserPromptType = Inspector::Protocol::BidiBrowsingContext::UserPromptType;
-using UserPromptHandlerType = Inspector::Protocol::BidiSession::UserPromptHandlerType;
+
+// https://www.w3.org/TR/webdriver/#dfn-session-page-load-timeout
+static constexpr Seconds defaultPageLoadTimeout = 300_s;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(BidiBrowsingContextAgent);
-
-// Reads a serializationOptions depth, which is a js-uint or null. Validation happens in WebDriverBidiProcessor::validateSerializationOptions().
-static CommandResult<void> readSerializationDepth(const JSON::Object& serializationOptions, ASCIILiteral key, std::optional<double>& depth)
-{
-    auto value = serializationOptions.getValue(key);
-    if (!value)
-        return { };
-    if (value->isNull()) {
-        depth = std::nullopt;
-        return { };
-    }
-
-    auto number = value->asDouble();
-    if (!number || !std::isfinite(*number))
-        return makeUnexpected(makeString("serializationOptions."_s, key, " must be a non-negative integer or null"_s));
-    depth = *number;
-    return { };
-}
-
-static CommandResult<Ref<JSON::ArrayOf<Inspector::Protocol::BidiScript::RemoteValue>>> parseLocateNodesResult(const String& resultString)
-{
-    using RemoteValue = Inspector::Protocol::BidiScript::RemoteValue;
-    using RemoteValueType = Inspector::Protocol::BidiScript::RemoteValueType;
-
-    auto parsedValue = JSON::Value::parseJSON(resultString);
-    auto resultObject = parsedValue ? parsedValue->asObject() : nullptr;
-    if (!resultObject)
-        return makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME_AND_DETAILS(InternalError, "Malformed browsingContext.locateNodes result"_s));
-
-    if (auto errorName = resultObject->getString("error"_s); !errorName.isNull()) {
-        // The web process names these errors after ErrorMessage values. Page script can interfere with the injected
-        // script, so only the errors locateNodes can report are passed on, and anything else is an unknown error.
-        using ErrorMessage = Inspector::Protocol::Automation::ErrorMessage;
-        auto errorMessage = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<ErrorMessage>(errorName);
-        bool isLocateNodesError = errorMessage && (*errorMessage == ErrorMessage::InvalidParameter || *errorMessage == ErrorMessage::InvalidSelector || *errorMessage == ErrorMessage::NodeNotFound);
-        auto details = resultObject->getString("message"_s);
-        if (!isLocateNodesError)
-            return makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME_AND_DETAILS(InternalError, details));
-        return makeUnexpected(makeString(Inspector::Protocol::AutomationHelpers::getEnumConstantValue(*errorMessage), errorNameAndDetailsSeparator, details));
-    }
-
-    auto serializedNodes = resultObject->getArray("nodes"_s);
-    if (!serializedNodes)
-        return makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME_AND_DETAILS(InternalError, "Malformed browsingContext.locateNodes result"_s));
-
-    auto nodes = JSON::ArrayOf<RemoteValue>::create();
-    for (unsigned i = 0; i < serializedNodes->length(); ++i) {
-        RefPtr serializedNodeValue = serializedNodes->get(i);
-        auto serializedNode = serializedNodeValue ? serializedNodeValue->asObject() : nullptr;
-        if (!serializedNode || serializedNode->getString("type"_s) != "node"_s)
-            return makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME_AND_DETAILS(InternalError, "Malformed browsingContext.locateNodes result"_s));
-
-        auto node = RemoteValue::create()
-            .setType(RemoteValueType::Node)
-            .release();
-        if (auto sharedId = serializedNode->getString("sharedId"_s); !sharedId.isNull())
-            node->setSharedId(sharedId);
-        if (auto value = serializedNode->getValue("value"_s))
-            node->setValue(value.releaseNonNull());
-        nodes->addItem(WTF::move(node));
-    }
-
-    return nodes;
-}
 
 Ref<BidiBrowsingContextAgent> BidiBrowsingContextAgent::create(WebAutomationSession& session, BackendDispatcher& backendDispatcher)
 {
@@ -137,181 +65,90 @@ BidiBrowsingContextAgent::BidiBrowsingContextAgent(WebAutomationSession& session
 
 BidiBrowsingContextAgent::~BidiBrowsingContextAgent() = default;
 
+bool BidiBrowsingContextAgent::extractBrowsingContextHandles(WebAutomationSession& session, const String& browsingContext, String& pageHandle, String& frameHandle, String& errorProtocolString)
+{
+    auto handles = session.extractBrowsingContextHandles(browsingContext);
+    if (!handles) {
+        errorProtocolString = handles.error().toProtocolString();
+        return false;
+    }
+
+    pageHandle = handles.value().first;
+    frameHandle = handles.value().second;
+    return true;
+}
+
+BidiBrowsingContextAgent::PageRefPtrVector BidiBrowsingContextAgent::automationControlledPages(WebAutomationSession& session)
+{
+    PageRefPtrVector pages;
+    RefPtr processPool = session.processPool();
+    if (!processPool)
+        return pages;
+
+    for (Ref process : borrow(processPool->processes()).get()) {
+        for (Ref page : process->mainPages()) {
+            if (page->isControlledByAutomation())
+                pages.append(WTF::move(page));
+        }
+    }
+    return pages;
+}
+
 void BidiBrowsingContextAgent::activate(const BrowsingContext& browsingContext, CommandCallback<void>&& callback)
 {
     RefPtr session = m_session.get();
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
+    if (auto error = bidiBrowsingContextValidateActivate(session.get(), browsingContext); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
+    }
 
-    RefPtr webPageProxy = session->webPageProxyForHandle(browsingContext);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!webPageProxy, WindowNotFound);
-
-    // FIXME: detect non-top level browsing contexts, returning `invalid argument`.
     session->switchToBrowsingContext(browsingContext, emptyString(), [callback = WTF::move(callback)](CommandResult<void>&& result) {
         if (!result) {
             callback(makeUnexpected(result.error()));
             return;
         }
-
         callback({ });
     });
 }
 
 void BidiBrowsingContextAgent::captureScreenshot(const BrowsingContext& browsingContext, const String& optionalOrigin, RefPtr<JSON::Object>&& optionalFormat, RefPtr<JSON::Object>&& optionalClip, RefPtr<JSON::Object>&& optionalImageSize, CommandCallback<String>&& callback)
 {
-    // https://w3c.github.io/webdriver-bidi/#command-browsingContext-captureScreenshot
     RefPtr session = m_session.get();
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
-
-    // The "get a navigable" algorithm uses `no such frame` for both top-level and child contexts.
-    // https://w3c.github.io/webdriver-bidi/#get-a-navigable
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(browsingContext.isEmpty(), FrameNotFound);
-
-    auto handles = session->extractBrowsingContextHandles(browsingContext);
-    ASYNC_FAIL_IF_UNEXPECTED_RESULT(handles);
-    auto [pageHandle, frameHandle] = handles.value();
-
-    // FIXME: implement the `document` origin; captures are always relative to the viewport. <https://webkit.org/b/323419>
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!optionalOrigin.isNull() && optionalOrigin != "viewport"_s && optionalOrigin != "document"_s, InvalidParameter);
-
-    if (optionalFormat) {
-        // https://w3c.github.io/webdriver-bidi/#cddl-type-browsingcontextimageformat
-        RefPtr formatType = optionalFormat->getValue("type"_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!formatType, MissingParameter);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(formatType->asString().isNull(), InvalidParameter);
-
-        if (RefPtr quality = optionalFormat->getValue("quality"_s)) {
-            auto qualityValue = quality->asDouble();
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!qualityValue, InvalidParameter);
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(*qualityValue < 0 || *qualityValue > 1, InvalidParameter);
-        }
-
-        // FIXME: honor the requested image format and quality; captures are always encoded as PNG. <https://webkit.org/b/323422>
+    auto plan = bidiBrowsingContextValidateCaptureScreenshot(session.get(), browsingContext, optionalOrigin, optionalFormat.get(), optionalClip.get(), optionalImageSize.get());
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
     }
 
-    if (optionalImageSize) {
-        // https://w3c.github.io/webdriver-bidi/#cddl-type-browsingcontextimagesize
-        for (auto key : { "maxWidth"_s, "maxHeight"_s }) {
-            if (RefPtr value = optionalImageSize->getValue(key)) {
-                // maxWidth and maxHeight are js-uint (0..2^53-1) constrained to be greater than 1.
-                // asInteger() truncates a JSON double, so validate integrality and both bounds
-                // against the raw double, matching the js-uint handling in getTree above.
-                auto doubleValue = value->asDouble();
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!doubleValue, InvalidParameter);
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(std::floor(*doubleValue) != *doubleValue, InvalidParameter);
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(*doubleValue <= 1 || *doubleValue > JSC::maxSafeInteger(), InvalidParameter);
-            }
-        }
-
-        // FIXME: honor the requested image size; the captured image is never downscaled. <https://webkit.org/b/323419>
-    }
-
-    if (optionalClip) {
-        // https://w3c.github.io/webdriver-bidi/#cddl-type-browsingcontextcliprectangle
-        RefPtr clipTypeValue = optionalClip->getValue("type"_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!clipTypeValue, MissingParameter);
-
-        auto clipType = clipTypeValue->asString();
-        if (clipType == "element"_s) {
-            RefPtr elementValue = optionalClip->getValue("element"_s);
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!elementValue, MissingParameter);
-
-            RefPtr element = elementValue->asObject();
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!element, InvalidParameter);
-
-            RefPtr sharedIdValue = element->getValue("sharedId"_s);
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!sharedIdValue, MissingParameter);
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(sharedIdValue->asString().isNull(), InvalidParameter);
-
-            // `handle` is an optional script.Handle (a string) on a script.SharedReference; reject
-            // a malformed one as `invalid argument` before the deferred node-resolution result.
-            // https://w3c.github.io/webdriver-bidi/#cddl-type-scriptsharedreference
-            if (RefPtr handleValue = element->getValue("handle"_s))
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(handleValue->asString().isNull(), InvalidParameter);
-
-            // FIXME: resolve shared references once the BiDi script module supports node serialization.
-            // Until then, no shared reference can name a known node. <https://webkit.org/b/323423>
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR(NodeNotFound);
-        } else if (clipType == "box"_s) {
-            for (auto key : { "x"_s, "y"_s, "width"_s, "height"_s }) {
-                RefPtr value = optionalClip->getValue(key);
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!value, MissingParameter);
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!value->asDouble(), InvalidParameter);
-            }
-
-            // A zero-area clip rectangle cannot intersect the origin rectangle. Negative
-            // width or height is valid input: the spec's "normalize rect" step flips it to a
-            // positive extent, so only an exactly-zero dimension is rejected here.
-            // https://w3c.github.io/webdriver-bidi/#normalize-rect
-            auto width = *optionalClip->getDouble("width"_s);
-            auto height = *optionalClip->getDouble("height"_s);
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!width || !height, ScreenshotError);
-
-            // FIXME: apply the clip rectangle to the captured image. <https://webkit.org/b/323419>
-        } else
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR(InvalidParameter);
-    }
-
-    // FIXME: this always captures the full page viewport: the empty node handle, and the
-    // absent scrollIntoViewIfNeeded and clipToViewport arguments, are placeholders until the
-    // origin, clip, and image-size options above are applied. <https://webkit.org/b/323419>
-    session->takeScreenshot(pageHandle, frameHandle, emptyString(), std::nullopt, std::nullopt, WTF::move(callback));
+    session->takeScreenshot(plan.pageHandle(), plan.frameHandle(), emptyString(), std::nullopt, std::nullopt, WTF::move(callback));
 }
 
 void BidiBrowsingContextAgent::close(const BrowsingContext& browsingContext, std::optional<bool>&& optionalPromptUnload, CommandCallback<void>&& callback)
 {
     RefPtr session = m_session.get();
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
-
-    // FIXME: implement `promptUnload` option.
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(browsingContext.isEmpty(), FrameNotFound);
-
-    auto handles = session->extractBrowsingContextHandles(browsingContext);
-    ASYNC_FAIL_IF_UNEXPECTED_RESULT(handles);
-    auto [pageHandle, frameHandle] = handles.value();
-
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!frameHandle.isEmpty(), InvalidParameter);
-
-    RefPtr webPageProxy = session->webPageProxyForHandle(pageHandle);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!webPageProxy, FrameNotFound);
-
-    session->closeBrowsingContext(pageHandle, WTF::move(callback));
-}
-
-static constexpr Inspector::Protocol::Automation::BrowsingContextPresentation defaultBrowsingContextPresentation = Inspector::Protocol::Automation::BrowsingContextPresentation::Tab;
-
-NODELETE static Inspector::Protocol::Automation::BrowsingContextPresentation browsingContextPresentationFromCreateType(Inspector::Protocol::BidiBrowsingContext::CreateType createType)
-{
-    switch (createType) {
-    case Inspector::Protocol::BidiBrowsingContext::CreateType::Tab:
-        return Inspector::Protocol::Automation::BrowsingContextPresentation::Tab;
-    case Inspector::Protocol::BidiBrowsingContext::CreateType::Window:
-        return Inspector::Protocol::Automation::BrowsingContextPresentation::Window;
+    auto plan = bidiBrowsingContextValidateClose(session.get(), browsingContext);
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
     }
 
-    ASSERT_NOT_REACHED();
-    return defaultBrowsingContextPresentation;
+    session->closeBrowsingContext(plan.pageHandle(), WTF::move(callback));
 }
 
 void BidiBrowsingContextAgent::create(Inspector::Protocol::BidiBrowsingContext::CreateType createType, const BrowsingContext& optionalReferenceContext, std::optional<bool>&& optionalBackground, const String& optionalUserContext, CommandCallback<BrowsingContext>&& callback)
 {
     RefPtr session = m_session.get();
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
-
-    if (!optionalUserContext.isNull()) {
-        bool isValid = session->isValidUserContext(optionalUserContext);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!isValid, NoSuchUserContext);
+    auto plan = bidiBrowsingContextValidateCreate(session.get(), createType, optionalUserContext);
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
     }
 
-    // FIXME: implement `referenceContext` option.
-    // FIXME: implement `background` option.
-    // FIXME: implement `userContext` option (use validated context to create in specific user context).
-
-    session->createBrowsingContext(browsingContextPresentationFromCreateType(createType), [callback = WTF::move(callback)](CommandResultOf<BrowsingContext, Inspector::Protocol::Automation::BrowsingContextPresentation>&& result) {
+    session->createBrowsingContext(plan.presentation(), [callback = WTF::move(callback)](CommandResultOf<BrowsingContext, Inspector::Protocol::Automation::BrowsingContextPresentation>&& result) {
         if (!result) {
             callback(makeUnexpected(result.error()));
             return;
         }
-
         auto [resultContext, resultPresentation] = WTF::move(result.value());
         callback(WTF::move(resultContext));
     });
@@ -333,10 +170,6 @@ Inspector::Protocol::BidiBrowsingContext::BrowsingContext BidiBrowsingContextAge
 
 Ref<Inspector::Protocol::BidiBrowsingContext::Info> BidiBrowsingContextAgent::getNavigableInfo(const WebKit::FrameTreeNodeData& tree, std::optional<uint64_t> maxDepth, IncludeParentID includeParentID)
 {
-    // https://w3c.github.io/webdriver-bidi/#get-the-navigable-info
-
-    // FIXME: Properly support different user contexts, which will likely map to different WebAutomationSessions.
-    // https://bugs.webkit.org/show_bug.cgi?id=288104
     auto info = Inspector::Protocol::BidiBrowsingContext::Info::create()
         .setContext(getBrowsingContextID(tree.info.frameID))
         .setUrl(tree.info.request.url().string())
@@ -345,9 +178,6 @@ Ref<Inspector::Protocol::BidiBrowsingContext::Info> BidiBrowsingContextAgent::ge
         .setChildrenIsNull()
         .setOriginalOpenerIsNull()
         .release();
-
-    // FIXME: Support originalOpener attribute.
-    // https://w3c.github.io/webdriver-bidi/#original-opener
 
     if (includeParentID == IncludeParentID::Yes) {
         RefPtr frame = WebFrameProxy::webFrame(tree.info.frameID);
@@ -382,8 +212,6 @@ static const FrameTreeNodeData* findFrameTreeNode(const FrameTreeNodeData& tree,
     return nullptr;
 }
 
-// Recursively traverses the frame tree of the given pages, one page at a time.
-// We need such recursion because we need to wait for the frame tree of the current page to be fully processed before moving on to the next page.
 void BidiBrowsingContextAgent::getNextTree(Vector<Ref<WebPageProxy>>&& pagesToProcess, Ref<JSON::ArrayOf<Inspector::Protocol::BidiBrowsingContext::Info>> resultsObject, std::optional<uint64_t> maxDepth, CommandCallback<Ref<JSON::ArrayOf<Inspector::Protocol::BidiBrowsingContext::Info>>>&& callback)
 {
     if (pagesToProcess.isEmpty()) {
@@ -404,34 +232,24 @@ void BidiBrowsingContextAgent::getNextTree(Vector<Ref<WebPageProxy>>&& pagesToPr
 
 void BidiBrowsingContextAgent::getTree(const BrowsingContext& optionalRoot, std::optional<double>&& optionalMaxDepth, CommandCallback<Ref<JSON::ArrayOf<Inspector::Protocol::BidiBrowsingContext::Info>>>&& callback)
 {
-    // https://w3c.github.io/webdriver-bidi/#command-browsingContext-getTree
     RefPtr session = m_session.get();
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
-
-    std::optional<uint64_t> maxDepth;
-    if (optionalMaxDepth) {
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(*optionalMaxDepth < 0, InvalidParameter);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(std::floor(*optionalMaxDepth) != *optionalMaxDepth, InvalidParameter);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(*optionalMaxDepth > JSC::maxSafeInteger(), InvalidParameter);
-        maxDepth = std::optional<uint64_t>(static_cast<uint64_t>(*optionalMaxDepth));
+    auto plan = bidiBrowsingContextValidateGetTree(session.get(), optionalRoot, optionalMaxDepth.has_value(), optionalMaxDepth.value_or(0));
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
     }
 
-    // A child frame as the root: the tree is that frame's subtree within its page.
-    if (!optionalRoot.isEmpty() && !session->webPageProxyForHandle(optionalRoot)) {
-        auto handles = session->extractBrowsingContextHandles(optionalRoot);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!handles, FrameNotFound);
-        auto [pageHandle, frameHandle] = handles.value();
-
-        RefPtr page = session->webPageProxyForHandle(pageHandle);
+    std::optional<uint64_t> maxDepth = plan.hasMaxDepth() ? std::optional<uint64_t>(plan.maxDepth()) : std::nullopt;
+    if (plan.isChildRoot()) {
+        RefPtr page = session->webPageProxyForHandle(plan.childPageHandle());
         bool frameNotFound = false;
-        auto frameID = session->webFrameIDForHandle(frameHandle, frameNotFound);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!page || frameNotFound || !frameID, FrameNotFound);
-
-        page->getAllFrames([weakThis = WeakPtr { *this }, frameID = *frameID, maxDepth, callback = WTF::move(callback)](std::optional<FrameTreeNodeData>&& tree) mutable {
+        auto childFrameID = session->webFrameIDForHandle(plan.childFrameHandle(), frameNotFound);
+        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!page || frameNotFound || !childFrameID, FrameNotFound);
+        page->getAllFrames([weakThis = WeakPtr { *this }, childFrameID = *childFrameID, maxDepth, callback = WTF::move(callback)](std::optional<FrameTreeNodeData>&& tree) mutable {
             RefPtr protectedThis = weakThis;
             if (!protectedThis)
                 return;
-            const auto* node = tree ? findFrameTreeNode(*tree, frameID) : nullptr;
+            const auto* node = tree ? findFrameTreeNode(*tree, childFrameID) : nullptr;
             ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!node, FrameNotFound);
 
             auto resultsObject = JSON::ArrayOf<Inspector::Protocol::BidiBrowsingContext::Info>::create();
@@ -441,399 +259,171 @@ void BidiBrowsingContextAgent::getTree(const BrowsingContext& optionalRoot, std:
         return;
     }
 
-    Vector<Ref<WebPageProxy>> pagesToProcess;
-
-    RefPtr processPool = session->processPool();
-    for (Ref process : borrow(processPool->processes()).get()) {
-        for (Ref page : process->mainPages()) {
-            if (!page->isControlledByAutomation())
-                continue;
-
-            if (!optionalRoot.isEmpty()) {
-                if (session->handleForWebPageProxy(page) == optionalRoot) {
-                    pagesToProcess.append(page);
-                    break;
-                }
-            } else
-                pagesToProcess.append(page);
-        }
-    }
-
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!optionalRoot.isEmpty() && pagesToProcess.isEmpty(), FrameNotFound);
-
-    if (pagesToProcess.isEmpty()) {
+    auto pagesToProcessRaw = plan.pagesToProcess();
+    if (pagesToProcessRaw.isEmpty()) {
         callback({ { JSON::ArrayOf<Inspector::Protocol::BidiBrowsingContext::Info>::create() } });
         return;
     }
 
-    pagesToProcess.reverse();
+    Vector<Ref<WebPageProxy>> pagesToProcess;
+    pagesToProcess.reserveInitialCapacity(pagesToProcessRaw.size());
+    for (auto& page : pagesToProcessRaw)
+        pagesToProcess.append(page.releaseNonNull());
 
     auto resultsObject = JSON::ArrayOf<Inspector::Protocol::BidiBrowsingContext::Info>::create();
-    getNextTree(WTF::move(pagesToProcess), WTF::move(resultsObject), WTF::move(maxDepth), [callback = WTF::move(callback)](auto&& result) {
-        callback(WTF::move(result));
-    });
+    getNextTree(WTF::move(pagesToProcess), WTF::move(resultsObject), WTF::move(maxDepth), WTF::move(callback));
 }
 
 void BidiBrowsingContextAgent::handleUserPrompt(const BrowsingContext& browsingContext, std::optional<bool>&& optionalShouldAccept, const String& optionalUserText, CommandCallback<void>&& callback)
 {
-    // https://w3c.github.io/webdriver-bidi/#command-browsingContext-handleUserPrompt
     RefPtr session = m_session.get();
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(browsingContext.isEmpty(), FrameNotFound);
+    auto plan = bidiBrowsingContextValidateHandleUserPrompt(session.get(), browsingContext, optionalShouldAccept.has_value(), optionalShouldAccept.value_or(true), optionalUserText);
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
+    }
 
-    // User prompts belong to the top-level traversable, so a child context handles its page's prompt.
-    auto handles = session->extractBrowsingContextHandles(browsingContext);
-    ASYNC_FAIL_IF_UNEXPECTED_RESULT(handles);
-    auto& pageHandle = handles.value().first;
-
-    if (!optionalShouldAccept.value_or(true)) {
+    auto pageHandle = plan.pageHandle();
+    if (!plan.shouldAccept()) {
         callback(session->dismissCurrentJavaScriptDialog(pageHandle));
         return;
     }
 
-    // A prompt is answered with userText, or the empty string when it is omitted, not with the dialog's default
-    // text. userText only applies to prompt dialogs, so ignore the error that other dialog types report.
-    // Accepting still fails with no such alert when no dialog is showing.
-    std::ignore = session->setUserInputForCurrentJavaScriptPrompt(pageHandle, optionalUserText.isNull() ? emptyString() : optionalUserText);
-
+    std::ignore = session->setUserInputForCurrentJavaScriptPrompt(pageHandle, plan.promptText());
     callback(session->acceptCurrentJavaScriptDialog(pageHandle));
 }
 
 void BidiBrowsingContextAgent::locateNodes(const BrowsingContext& browsingContext, Ref<JSON::Object>&& locator, std::optional<double>&& optionalMaxNodeCount, RefPtr<JSON::Object>&& optionalSerializationOptions, RefPtr<JSON::Array>&& optionalStartNodes, CommandCallback<Ref<JSON::ArrayOf<Inspector::Protocol::BidiScript::RemoteValue>>>&& callback)
 {
-    // https://w3c.github.io/webdriver-bidi/#command-browsingContext-locateNodes
     RefPtr session = m_session.get();
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
-
-    String locatorType;
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!locator->getString("type"_s, locatorType), InvalidParameter);
-
-    RefPtr<JSON::Value> locatorValue;
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!locator->getValue("value"_s, locatorValue), InvalidParameter);
-
-    std::optional<uint64_t> maxNodeCount;
-    if (optionalMaxNodeCount) {
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(*optionalMaxNodeCount <= 0, InvalidParameter);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(std::floor(*optionalMaxNodeCount) != *optionalMaxNodeCount, InvalidParameter);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(*optionalMaxNodeCount > JSC::maxSafeInteger(), InvalidParameter);
-        maxNodeCount = static_cast<uint64_t>(*optionalMaxNodeCount);
+    auto plan = bidiBrowsingContextValidateLocateNodes(session.get(), browsingContext, locator.ptr(), optionalMaxNodeCount.has_value(), optionalMaxNodeCount.value_or(0), optionalSerializationOptions.get(), optionalStartNodes.get());
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
     }
 
-    // SerializationOptions defaults: DOM depth 0, object depth unlimited, and no shadow tree children.
-    std::optional<double> maxObjectDepth;
-    std::optional<double> maxDomDepth { 0 };
-    String includeShadowTree = "none"_s;
-    if (optionalSerializationOptions) {
-        auto& serializationOptions = *optionalSerializationOptions;
-        auto result = WebDriverBidiProcessor::validateSerializationOptions(serializationOptions);
-        if (!result)
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, result.error());
-
-        if (auto depthResult = readSerializationDepth(serializationOptions, "maxDomDepth"_s, maxDomDepth); !depthResult)
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, depthResult.error());
-        if (auto depthResult = readSerializationDepth(serializationOptions, "maxObjectDepth"_s, maxObjectDepth); !depthResult)
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, depthResult.error());
-
-        if (auto includeShadowTreeValue = serializationOptions.getValue("includeShadowTree"_s)) {
-            String includeShadowTreeString;
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!includeShadowTreeValue->asString(includeShadowTreeString), InvalidParameter);
-            auto parsedIncludeShadowTree = Inspector::Protocol::WebDriverBidiHelpers::parseEnumValueFromString<Inspector::Protocol::BidiScript::SerializationOptions::IncludeShadowTree>(includeShadowTreeString);
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!parsedIncludeShadowTree, InvalidParameter);
-            includeShadowTree = includeShadowTreeString;
-        }
-    }
-
-    // https://w3c.github.io/webdriver-bidi/#type-script-SharedReference
-    std::optional<Vector<String>> startNodeIdentifiers;
-    if (optionalStartNodes) {
-        if (!optionalStartNodes->length())
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "startNodes must not be empty"_s);
-
-        Vector<String> identifiers;
-        for (unsigned i = 0; i < optionalStartNodes->length(); ++i) {
-            RefPtr startNodeValue = optionalStartNodes->get(i);
-            auto startNode = startNodeValue ? startNodeValue->asObject() : nullptr;
-            String sharedId = startNode ? startNode->getString("sharedId"_s) : String();
-            if (sharedId.isNull())
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "Each item of startNodes must be a shared reference to a node"_s);
-            identifiers.append(WTF::move(sharedId));
-        }
-        startNodeIdentifiers = WTF::move(identifiers);
-    }
-
-    if (locatorType.isEmpty())
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "Locator type cannot be empty"_s);
-
-    String childContextForContextLocator;
-
-    if (locatorType == "css"_s || locatorType == "xpath"_s || locatorType == "innerText"_s) {
-        String selector;
-        if (!locatorValue->asString(selector))
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, makeString(locatorType, " locator value must be a string"_s));
-        if (selector.isEmpty())
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidSelector, makeString(locatorType, " locator value must not be empty"_s));
-    } else if (locatorType == "accessibility"_s) {
-        // https://w3c.github.io/webdriver-bidi/#type-browsingContext-Locator
-        auto selector = locatorValue->asObject();
-        if (!selector)
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "accessibility locator value must be an object"_s);
-
-        bool hasAccessibilityAttribute = false;
-        for (auto key : { "role"_s, "name"_s }) {
-            auto attributeValue = selector->getValue(key);
-            if (!attributeValue)
-                continue;
-            if (attributeValue->type() != JSON::Value::Type::String)
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, makeString("accessibility locator "_s, key, " must be a string"_s));
-            hasAccessibilityAttribute = true;
-        }
-        if (!hasAccessibilityAttribute)
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidSelector, "accessibility locator must have a role or a name"_s);
-    } else if (locatorType == "context"_s) {
-        auto selector = locatorValue->asObject();
-        if (!selector)
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "context locator value must be an object"_s);
-
-        auto childContextValue = selector->getValue("context"_s);
-        if (!childContextValue || !childContextValue->asString(childContextForContextLocator))
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "context locator context must be a string"_s);
-    } else {
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, makeString("Invalid locator type: '"_s, locatorType, "'"_s));
-    }
-
-    if (locatorType == "innerText"_s) {
-        if (auto ignoreCase = locator->getValue("ignoreCase"_s); ignoreCase && ignoreCase->type() != JSON::Value::Type::Boolean)
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "innerText locator ignoreCase must be a boolean"_s);
-
-        if (auto matchType = locator->getValue("matchType"_s)) {
-            String matchTypeString;
-            if (!matchType->asString(matchTypeString) || (matchTypeString != "full"_s && matchTypeString != "partial"_s))
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "innerText locator matchType must be \"full\" or \"partial\""_s);
-        }
-
-        if (auto maxDepth = locator->getValue("maxDepth"_s)) {
-            auto maxDepthNumber = maxDepth->asDouble();
-            if (!maxDepthNumber || *maxDepthNumber < 0 || std::floor(*maxDepthNumber) != *maxDepthNumber || *maxDepthNumber > JSC::maxSafeInteger())
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "innerText locator maxDepth must be a non-negative integer"_s);
-        }
-    }
-
-    auto pageAndFrameHandles = session->extractBrowsingContextHandles(browsingContext);
-    ASYNC_FAIL_IF_UNEXPECTED_RESULT(pageAndFrameHandles);
-    auto& [topLevelContextHandle, frameHandle] = pageAndFrameHandles.value();
-
-    // The context locator finds the container element of a child navigable. The web process that has the
-    // browsing context's document also has the element, so resolve the child to its frame here. With
-    // startNodes the command fails once the web process has checked them, so the child isn't looked at.
     std::optional<WebCore::FrameIdentifier> containerFrameID;
-    if (locatorType == "context"_s && !startNodeIdentifiers) {
-        // https://w3c.github.io/webdriver-bidi/#get-a-navigable: no navigable has an empty id, so it is "no such frame".
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(childContextForContextLocator.isEmpty(), FrameNotFound);
-
-        auto childHandles = session->extractBrowsingContextHandles(childContextForContextLocator);
-        ASYNC_FAIL_IF_UNEXPECTED_RESULT(childHandles);
-
-        // A top-level context has no frame handle and no parent.
+    if (auto childFrameHandle = plan.childFrameHandleForContextLocator(); !childFrameHandle.isEmpty()) {
         bool childFrameNotFound = false;
-        auto childFrameID = session->webFrameIDForHandle(childHandles.value().second, childFrameNotFound);
+        auto childFrameID = session->webFrameIDForHandle(childFrameHandle, childFrameNotFound);
         ASSERT(!childFrameNotFound);
         RefPtr childFrame = childFrameID ? WebFrameProxy::webFrame(*childFrameID) : nullptr;
         RefPtr parentFrame = childFrame ? childFrame->parentFrame() : nullptr;
 
-        // Compare frames rather than handles, since asking for a frame's handle creates one.
         bool isChildOfBrowsingContext = false;
-        if (parentFrame && frameHandle.isEmpty()) {
-            RefPtr page = session->webPageProxyForHandle(topLevelContextHandle);
+        if (parentFrame && plan.frameHandle().isEmpty()) {
+            RefPtr page = session->webPageProxyForHandle(plan.topLevelContextHandle());
             isChildOfBrowsingContext = page && parentFrame->isMainFrame() && parentFrame->page() == page.get();
         } else if (parentFrame) {
             bool frameNotFound = false;
-            auto frameID = session->webFrameIDForHandle(frameHandle, frameNotFound);
+            auto frameID = session->webFrameIDForHandle(plan.frameHandle(), frameNotFound);
             isChildOfBrowsingContext = frameID && parentFrame->frameID() == *frameID;
         }
-        if (!isChildOfBrowsingContext)
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "context locator context must be a child of the browsing context"_s);
-
+        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!isChildOfBrowsingContext, InvalidParameter, "context locator context must be a child of the browsing context"_s);
         containerFrameID = childFrameID;
     }
 
-    session->locateNodesForBidi(topLevelContextHandle, frameHandle, locator->toJSONString(), WTF::move(startNodeIdentifiers), maxNodeCount, maxObjectDepth, maxDomDepth, includeShadowTree, containerFrameID, [callback = WTF::move(callback)](Inspector::CommandResult<String>&& result) mutable {
-        if (!result) {
-            callback(makeUnexpected(result.error()));
-            return;
-        }
+    session->locateNodesForBidi(
+        plan.topLevelContextHandle(),
+        plan.frameHandle(),
+        plan.locatorJSON(),
+        plan.hasStartNodes() ? std::optional<Vector<String>>(plan.startNodeIdentifiers()) : std::nullopt,
+        plan.hasMaxNodeCount() ? std::optional<uint64_t>(plan.maxNodeCount()) : std::nullopt,
+        plan.hasMaxObjectDepth() ? std::optional<double>(plan.maxObjectDepth()) : std::nullopt,
+        plan.hasMaxDomDepth() ? std::optional<double>(plan.maxDomDepth()) : std::nullopt,
+        plan.includeShadowTree(),
+        containerFrameID,
+        [callback = WTF::move(callback)](Inspector::CommandResult<String>&& result) mutable {
+            if (!result) {
+                callback(makeUnexpected(result.error()));
+                return;
+            }
 
-        callback(parseLocateNodesResult(result.value()));
-    });
-}
+            auto parsed = bidiBrowsingContextParseLocateNodesResult(result.value());
+            if (auto parseError = parsed.error(); !parseError.isEmpty()) {
+                callback(makeUnexpected(WTF::move(parseError)));
+                return;
+            }
 
-
-// https://www.w3.org/TR/webdriver/#dfn-session-page-load-timeout
-static constexpr Seconds defaultPageLoadTimeout = 300_s;
-// https://w3c.github.io/webdriver-bidi/#command-browsingContext-navigate: `wait` defaults to "none".
-static constexpr ReadinessState defaultReadinessState = ReadinessState::None;
-
-NODELETE static PageLoadStrategy pageLoadStrategyFromReadinessState(ReadinessState state)
-{
-    switch (state) {
-    case ReadinessState::None:
-        return PageLoadStrategy::None;
-    case ReadinessState::Interactive:
-        return PageLoadStrategy::Eager;
-    case ReadinessState::Complete:
-        return PageLoadStrategy::Normal;
-    }
-
-    ASSERT_NOT_REACHED();
-    return PageLoadStrategy::Normal;
+            using RemoteValue = Inspector::Protocol::BidiScript::RemoteValue;
+            using RemoteValueType = Inspector::Protocol::BidiScript::RemoteValueType;
+            auto nodes = JSON::ArrayOf<RemoteValue>::create();
+            for (intptr_t index = 0; index < parsed.count(); ++index) {
+                auto node = RemoteValue::create().setType(RemoteValueType::Node).release();
+                if (auto sharedID = parsed.sharedID(index); !sharedID.isNull())
+                    node->setSharedId(sharedID);
+                if (RefPtr value = parsed.value(index))
+                    node->setValue(value.releaseNonNull());
+                nodes->addItem(WTF::move(node));
+            }
+            callback(WTF::move(nodes));
+        });
 }
 
 void BidiBrowsingContextAgent::navigate(const BrowsingContext& browsingContext, const String& url, const String& optionalWait, CommandCallbackOf<String, Inspector::Protocol::BidiBrowsingContext::NavigationID>&& callback)
 {
     RefPtr session = m_session.get();
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
+    auto plan = bidiBrowsingContextValidateNavigate(session.get(), browsingContext, url, optionalWait);
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
+    }
 
-    // https://w3c.github.io/webdriver-bidi/#get-a-navigable: no navigable has an empty id, so it is "no such frame".
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(browsingContext.isEmpty(), FrameNotFound);
-
-    auto handles = session->extractBrowsingContextHandles(browsingContext);
-    ASYNC_FAIL_IF_UNEXPECTED_RESULT(handles);
-    auto [pageHandle, frameHandle] = handles.value();
-
-    RefPtr webPageProxy = session->webPageProxyForHandle(pageHandle);
+    RefPtr webPageProxy = session->webPageProxyForHandle(plan.pageHandle());
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!webPageProxy, FrameNotFound);
 
-    // The URL is parsed against the navigable's active document.
     URL baseURL { webPageProxy->currentURL() };
-    if (!frameHandle.isEmpty()) {
+    if (!plan.frameHandle().isEmpty()) {
         bool frameNotFound = false;
-        auto frameID = session->webFrameIDForHandle(frameHandle, frameNotFound);
+        auto frameID = session->webFrameIDForHandle(plan.frameHandle(), frameNotFound);
         RefPtr frame = frameID && !frameNotFound ? WebFrameProxy::webFrame(*frameID) : nullptr;
         ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!frame, FrameNotFound);
         baseURL = frame->url();
     }
+
     URL urlRecord { baseURL, url };
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!urlRecord.isValid(), InvalidParameter);
 
-    // `wait` is modeled as an optional string so we can reject invalid provided values (e.g. "" per WPT).
-    std::optional<ReadinessState> waitCondition;
-    if (!optionalWait.isNull()) {
-        waitCondition = Inspector::Protocol::WebDriverBidiHelpers::parseEnumValueFromString<ReadinessState>(optionalWait);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!waitCondition, InvalidParameter);
-    }
-
-    auto readinessState = waitCondition.value_or(defaultReadinessState);
-    auto pageLoadStrategy = pageLoadStrategyFromReadinessState(readinessState);
-    session->navigateBrowsingContextForBidi(pageHandle, frameHandle, urlRecord.string(), pageLoadStrategy, defaultPageLoadTimeout, WTF::move(callback));
+    session->navigateBrowsingContextForBidi(plan.pageHandle(), plan.frameHandle(), urlRecord.string(), plan.pageLoadStrategy(), defaultPageLoadTimeout, WTF::move(callback));
 }
 
 void BidiBrowsingContextAgent::reload(const BrowsingContext& browsingContext, std::optional<bool>&& optionalIgnoreCache, const String& optionalWait, CommandCallbackOf<String, Inspector::Protocol::BidiBrowsingContext::NavigationID>&& callback)
 {
-    // https://w3c.github.io/webdriver-bidi/#command-browsingContext-reload
     RefPtr session = m_session.get();
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
-
-    // https://w3c.github.io/webdriver-bidi/#get-a-navigable: no navigable has an empty id, so it is "no such frame".
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(browsingContext.isEmpty(), FrameNotFound);
-
-    auto handles = session->extractBrowsingContextHandles(browsingContext);
-    ASYNC_FAIL_IF_UNEXPECTED_RESULT(handles);
-    auto [pageHandle, frameHandle] = handles.value();
-
-    // `wait` is modeled as an optional string so we can reject invalid provided values (e.g. "" per WPT).
-    std::optional<ReadinessState> waitCondition;
-    if (!optionalWait.isNull()) {
-        waitCondition = Inspector::Protocol::WebDriverBidiHelpers::parseEnumValueFromString<ReadinessState>(optionalWait);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!waitCondition, InvalidParameter);
+    auto plan = bidiBrowsingContextValidateReload(session.get(), browsingContext, optionalWait);
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
     }
 
-    auto pageLoadStrategy = pageLoadStrategyFromReadinessState(waitCondition.value_or(defaultReadinessState));
     auto ignoreCache = optionalIgnoreCache.value_or(false) ? WebAutomationSession::IgnoreCache::Yes : WebAutomationSession::IgnoreCache::No;
-    session->reloadBrowsingContextForBidi(pageHandle, frameHandle, ignoreCache, pageLoadStrategy, defaultPageLoadTimeout, WTF::move(callback));
+    session->reloadBrowsingContextForBidi(plan.pageHandle(), plan.frameHandle(), ignoreCache, plan.pageLoadStrategy(), defaultPageLoadTimeout, WTF::move(callback));
 }
 
 void BidiBrowsingContextAgent::traverseHistory(const BrowsingContext& browsingContext, double delta, CommandCallback<void>&& callback)
 {
-    // https://w3c.github.io/webdriver-bidi/#command-browsingContext-traverseHistory
     RefPtr session = m_session.get();
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
+    auto plan = bidiBrowsingContextValidateTraverseHistory(session.get(), browsingContext, delta);
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
+    }
 
-    // The delta is a js-int: an integer within the safe integer range. The protocol declares it as a
-    // number rather than an integer because an integer parameter is read with JSON::Value::asInteger(),
-    // which truncates, so 1.5 would arrive as 1 and out-of-range values would wrap before they could be
-    // rejected. It is narrowed to int only once it has been validated.
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!JSC::isSafeInteger(delta), InvalidParameter, "delta must be an integer"_s);
-
-    // The "get a navigable" algorithm uses `no such frame` for both top-level and child contexts.
-    // https://w3c.github.io/webdriver-bidi/#get-a-navigable
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(browsingContext.isEmpty(), FrameNotFound);
-
-    auto handles = session->extractBrowsingContextHandles(browsingContext);
-    ASYNC_FAIL_IF_UNEXPECTED_RESULT(handles);
-    auto [pageHandle, frameHandle] = handles.value();
-
-    // Only a top-level traversable has a session history to traverse.
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!frameHandle.isEmpty(), InvalidParameter, "The browsing context is not a top-level browsing context"_s);
-
-    // A safe integer can be as large as 2^53 - 1, beyond the range of int, so this guards the cast below.
-    // No session history is anywhere near that long, so such a delta cannot name an entry.
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(std::abs(delta) > std::numeric_limits<int>::max(), NoSuchHistoryEntry);
-
-    session->traverseHistoryInBrowsingContext(pageHandle, static_cast<int>(delta), WTF::move(callback));
-}
-
-static std::optional<int> parseNonNegativeInteger(const JSON::Object& object, const String& key)
-{
-    auto value = object.getDouble(key);
-    if (!value || !JSC::isInteger(*value))
-        return std::nullopt;
-
-    if (*value < 0 || *value > std::numeric_limits<int>::max())
-        return std::nullopt;
-
-    return static_cast<int>(*value);
+    session->traverseHistoryInBrowsingContext(plan.pageHandle(), plan.delta(), WTF::move(callback));
 }
 
 void BidiBrowsingContextAgent::setViewport(const BrowsingContext& optionalContext, RefPtr<JSON::Object>&& optionalViewport, std::optional<double>&& optionalDevicePixelRatio, RefPtr<JSON::Array>&& optionalUserContexts, CommandCallback<void>&& callback)
 {
     RefPtr session = m_session.get();
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
-
-    bool hasContext = !optionalContext.isEmpty();
-    bool hasUserContexts = optionalUserContexts && optionalUserContexts->length() > 0;
-
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(hasContext && hasUserContexts, InvalidParameter);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!hasContext && !hasUserContexts, InvalidParameter);
-
-    std::optional<int> viewportWidth;
-    std::optional<int> viewportHeight;
-    if (optionalViewport) {
-        viewportWidth = parseNonNegativeInteger(*optionalViewport, "width"_s);
-        viewportHeight = parseNonNegativeInteger(*optionalViewport, "height"_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!viewportWidth || !viewportHeight, InvalidParameter);
+    auto plan = bidiBrowsingContextValidateSetViewport(session.get(), optionalContext, optionalViewport.get(), optionalDevicePixelRatio.has_value(), optionalDevicePixelRatio.value_or(0), optionalUserContexts.get());
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
     }
 
-    if (optionalDevicePixelRatio)
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(*optionalDevicePixelRatio <= 0, InvalidParameter);
-
-    if (hasContext) {
-        RefPtr page = session->webPageProxyForHandle(optionalContext);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!page, FrameNotFound);
-
-        RefPtr mainFrame = page->mainFrame();
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!mainFrame, InvalidParameter);
-        auto mainFrameID = getBrowsingContextID(mainFrame->frameID());
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(mainFrameID != optionalContext, InvalidParameter);
-
-        session->setViewportForPage(*page, viewportWidth, viewportHeight, optionalDevicePixelRatio, WTF::move(callback));
-    } else {
-        for (const auto& userContextValue : *optionalUserContexts) {
-            auto userContext = userContextValue->asString();
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(userContext.isEmpty(), InvalidParameter);
-        }
-        // FIXME: Support applying the viewport to user contexts.
-        // https://bugs.webkit.org/show_bug.cgi?id=288104
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(true, NotImplemented);
-    }
+    RefPtr page = session->webPageProxyForHandle(optionalContext);
+    ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!page, FrameNotFound);
+    session->setViewportForPage(*page, plan.hasViewport() ? std::optional<int>(plan.viewportWidth()) : std::nullopt, plan.hasViewport() ? std::optional<int>(plan.viewportHeight()) : std::nullopt, optionalDevicePixelRatio, WTF::move(callback));
 }
 
 } // namespace WebKit

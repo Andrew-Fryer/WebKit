@@ -47,6 +47,7 @@
 #include <wtf/JSONValues.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/text/StringHash.h>
 
@@ -63,27 +64,120 @@ namespace Inspector {
 using ResourceID = WebCore::ScopedResourceLoaderIdentifier;
 using FrameID = WebCore::FrameIdentifier;
 
-class ProxyingNetworkAgent : public RefCounted<ProxyingNetworkAgent>, public WebKit::InspectorAgentBase, public NetworkBackendDispatcherHandler, public IPC::MessageReceiver, public CanMakeCheckedPtr<ProxyingNetworkAgent> {
+class ProxyingNetworkAgent final : public RefCounted<ProxyingNetworkAgent>, public WebKit::InspectorAgentBase, public NetworkBackendDispatcherHandler, public IPC::MessageReceiver, public CanMakeCheckedPtr<ProxyingNetworkAgent> {
     WTF_MAKE_TZONE_ALLOCATED(ProxyingNetworkAgent);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ProxyingNetworkAgent);
     WTF_MAKE_NONCOPYABLE(ProxyingNetworkAgent);
 public:
     OVERRIDE_ABSTRACT_CAN_MAKE_CHECKEDPTR(CanMakeCheckedPtr);
 
-    ProxyingNetworkAgent(WebKit::WebPageAgentContext&);
+    SWIFT_UNSAFE static Ref<ProxyingNetworkAgent> create(WebKit::WebPageAgentContext& context)
+    {
+        return adoptRef(*new ProxyingNetworkAgent(context));
+    }
     ~ProxyingNetworkAgent() override;
 
     // RefCounted
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final
+    {
+        RefCounted::ref();
+    }
+    SWIFT_UNSAFE void deref() const final
+    {
+        RefCounted::deref();
+    }
 
     // InspectorAgentBase
     void didCreateFrontendAndBackend() final;
     void willDestroyFrontendAndBackend(DisconnectReason) final;
 
-    bool isEnabled() const { return m_enabled; }
+    bool isEnabled() const;
     void enableInstrumentationForProcess(WebKit::WebProcessProxy&, WebCore::PageIdentifier);
     void disableInstrumentationForProcess(WebKit::WebProcessProxy&, WebCore::PageIdentifier, WebKit::ShouldNotifyWebProcess = WebKit::ShouldNotifyWebProcess::Yes);
+
+    struct SwiftProcessPageEntry {
+        uint64_t processID { 0 };
+        uint64_t pageID { 0 };
+    };
+    using SwiftProcessPageEntryVector = Vector<SwiftProcessPageEntry>;
+
+    struct SwiftHeaderPair {
+        String name;
+        String value;
+    };
+    using SwiftHeaderPairVector = Vector<SwiftHeaderPair>;
+
+    struct SwiftInterceptPattern {
+        NetworkInterceptionPhase phase { NetworkInterceptionPhase::ResponseStarted };
+        String url;
+        bool caseSensitive { true };
+        bool isRegex { false };
+    };
+    using SwiftInterceptPatternVector = Vector<SwiftInterceptPattern>;
+
+    struct SwiftParsedProcessObject {
+        bool valid { false };
+        uint64_t processID { 0 };
+        uint64_t objectID { 0 };
+        String errorString;
+    };
+
+    struct SwiftInterceptionResolutionSpec {
+        bool valid { false };
+        String errorString;
+        uint64_t processID { 0 };
+        uint64_t objectID { 0 };
+        NetworkInterceptionPhase phase { NetworkInterceptionPhase::BeforeRequestSent };
+        NetworkInterceptionAction action { NetworkInterceptionAction::Continue };
+        bool hasURL { false };
+        String url;
+        String method;
+        bool hasHeaders { false };
+        SwiftHeaderPairVector headers;
+        bool hasBody { false };
+        String bodyContent;
+        bool bodyBase64Encoded { false };
+        bool hasStatusCode { false };
+        int statusCode { 0 };
+        String reasonPhrase;
+        String mimeType;
+        NetworkInterceptionErrorType errorType { NetworkInterceptionErrorType::General };
+    };
+
+    // Thin C++ IPC and frontend adapters called by ProxyingNetworkAgent.swift.
+    uint64_t swiftStateID() const
+    {
+        return m_swiftStateID;
+    }
+    bool isSiteIsolationEnabled() const;
+    WebKit::WebProcessProxy* pinnedProcess(uint64_t processID) const;
+    void clearPinnedProcesses();
+    void registerProcessAndEnableInstrumentation(WebKit::WebProcessProxy&, uint64_t pageID);
+    void sendExtraHTTPHeadersToProcess(WebKit::WebProcessProxy&, uint64_t pageID, const SwiftHeaderPairVector&);
+    void sendResourceCachingDisabledToProcess(WebKit::WebProcessProxy&, uint64_t pageID, bool);
+    void unregisterProcessAndDisableInstrumentation(WebKit::WebProcessProxy&, uint64_t pageID, WebKit::ShouldNotifyWebProcess, bool shouldUnpinProcess);
+    void enableInstrumentationForAllFramesAndProcesses();
+    void broadcastExtraHTTPHeaders(const SwiftHeaderPairVector&);
+    void broadcastResourceCachingDisabled(bool);
+    void resetEmulatedConditions();
+    void applyEmulatedConditions(bool hasBandwidth, uint64_t bandwidthBytesPerSecond, int latencyMilliseconds);
+    void resolveNetworkInterceptionOnPage(uint64_t processID, uint64_t objectID, NetworkInterceptionPhase);
+    void updateInterceptPatternsNow();
+    static uint64_t resourceIDObjectValue(const ResourceID& id)
+    {
+        return id.object().toUInt64();
+    }
+    void sendDataReceivedToFrontend(const String& requestId, double timestamp, int dataLength, int encodedDataLength);
+    void sendLoadingFailedToFrontend(const String& requestId, double timestamp, const String& errorText, bool canceled);
+
+    // Non-virtual methods implemented via @cxx @implementation in ProxyingNetworkAgent.swift.
+    void enableImpl();
+    void disableImpl();
+    void continuePendingInterceptions();
+    void setResourceCachingDisabledImpl(bool);
+    void handleLoadingFailed(ResourceID, double timestamp, String errorText, bool canceled);
+    void dataReceived(ResourceID, int dataLength, int encodedDataLength, double timestamp);
+    String setEmulatedConditionsImpl(bool hasBandwidth, int bandwidth, bool hasLatency, int latency);
 
     // NetworkBackendDispatcherHandler
     CommandResult<void> enable() final;
@@ -108,13 +202,14 @@ public:
 #endif
 
 private:
+    explicit ProxyingNetworkAgent(WebKit::WebPageAgentContext&);
+
     // IPC::MessageReceiver
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) override;
 
     // IPC message handlers from WebProcess FrameNetworkAgentProxy
     void requestWillBeSent(ResourceID, FrameID, const String& loaderId, const String& targetID, const String& documentURL, const WebCore::ResourceRequest&, const RequestExtras&, std::optional<WebCore::ResourceResponse>&&, ResourceType, double timestamp, double walltime, InitiatorData&&);
     void responseReceived(ResourceID, FrameID, const String& loaderId, const WebCore::ResourceResponse&, ResourceType, double timestamp, std::optional<MonotonicTime> resourceLoadStartTime);
-    void dataReceived(ResourceID, int dataLength, int encodedDataLength, double timestamp);
     void loadingFinished(ResourceID, double timestamp, const String& sourceMapURL, WebCore::NetworkLoadMetrics&&);
     void loadingFailed(IPC::Connection&, ResourceID, double timestamp, const String& errorText, bool canceled);
     void requestServedFromMemoryCache(ResourceID, FrameID, const String& loaderId, const String& documentURL, const URL&, const WebCore::ResourceResponse&, ResourceType, const String& sourceMapURL, uint64_t bodySize, double timestamp, InitiatorData&&);
@@ -122,8 +217,7 @@ private:
     void responseIntercepted(IPC::Connection&, ResourceID, const WebCore::ResourceResponse&);
 
     void updateInterceptPatterns(CompletionHandler<void()>&& = [] { });
-    CommandResult<void> resolveInterception(const Protocol::Network::RequestId&, NetworkInterceptionPhase, NetworkInterceptionResolution&&);
-    void continuePendingInterceptions();
+    CommandResult<void> applyInterceptionResolution(const SwiftInterceptionResolutionSpec&);
 
     void webSocketCreated(IPC::Connection&, WebCore::ProcessIdentifier, uint64_t channelID, FrameID, const String& loaderId, const String& requestURL);
     void webSocketWillSendHandshakeRequest(IPC::Connection&, WebCore::ProcessIdentifier, uint64_t channelID, double timestamp, double walltime, const WebCore::HTTPHeaderMap&);
@@ -133,26 +227,10 @@ private:
     void webSocketFrameError(IPC::Connection&, WebCore::ProcessIdentifier, uint64_t channelID, double timestamp, const String& errorMessage);
     void webSocketClosed(IPC::Connection&, WebCore::ProcessIdentifier, uint64_t channelID, double timestamp);
 
-    void removeAllRegisteredReceivers();
-
     const UniqueRef<NetworkFrontendDispatcher> m_frontendDispatcher;
     const Ref<NetworkBackendDispatcher> m_backendDispatcher;
     WeakRef<WebKit::WebPageProxy> m_inspectedPage;
-
-    bool m_enabled { false };
-    HashMap<std::pair<WebCore::ProcessIdentifier, WebCore::PageIdentifier>, unsigned> m_instrumentedProcessPageCounts;
-
-    WebCore::HTTPHeaderMap m_extraRequestHeaders;
-    bool m_resourceCachingDisabled { false };
-
-    // Web Inspector's interception state. The page's interception authority holds the patterns
-    // only while interception is enabled (WebPageProxy::setNetworkInterceptPatterns).
-    bool m_interceptionEnabled { false };
-    Vector<InterceptPattern> m_interceptPatterns;
-    // Loads paused for Web Inspector, by protocol request id, each waiting in the process that
-    // started it.
-    HashMap<String, ResourceID> m_pendingInterceptRequests;
-    HashMap<String, ResourceID> m_pendingInterceptResponses;
+    uint64_t m_swiftStateID { 0 };
 
     // Pin each instrumented WebProcessProxy alive while we hold an IPC message
     // receiver registration on it. Without this, the process can be destructed
@@ -160,6 +238,6 @@ private:
     // a map that has already gone away. The receiver's m_messageReceiverMapCount
     // then stays nonzero and ~MessageReceiver fires its debug ASSERT.
     HashMap<WebCore::ProcessIdentifier, Ref<WebKit::WebProcessProxy>> m_pinnedInstrumentedProcesses;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace Inspector

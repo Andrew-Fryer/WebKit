@@ -28,21 +28,33 @@
 
 #if ENABLE(WEBASSEMBLY_DEBUGGER) && ENABLE(REMOTE_INSPECTOR)
 
+#include "WebKit-Swift.h"
 #include "WebPageProxy.h"
 #include "WebProcessProxy.h"
-#include "WebProcessProxyMessages.h"
 #include <JavaScriptCore/InspectorFrontendChannel.h>
-#include <JavaScriptCore/RemoteInspector.h>
-#include <wtf/HashSet.h>
 #include <wtf/MainThread.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/URL.h>
-#include <wtf/text/MakeString.h>
-#include <wtf/text/StringBuilder.h>
 
 namespace WebKit {
 
 using namespace Inspector;
+
+namespace WasmDebuggerDebuggableSupport {
+
+// FIXME: Move to Swift when Vector<Ref<WebPageProxy>> and URL::host() StringView import directly into safe Swift.
+StringVector collectPageHosts(WebProcessProxy& process)
+{
+    StringVector hosts;
+    for (Ref page : process.pages()) {
+        auto urlString = page->currentURL();
+        if (!urlString.isEmpty())
+            hosts.append(URL { urlString }.host().toString());
+    }
+    return hosts;
+}
+
+} // namespace WasmDebuggerDebuggableSupport
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(WasmDebuggerDebuggable);
 
@@ -63,66 +75,26 @@ void WasmDebuggerDebuggable::detachFromProcess()
 
 WasmDebuggerDebuggable::~WasmDebuggerDebuggable() = default;
 
+// FIXME: Move WasmDebuggerDebuggable overrides to Swift when Swift can implement C++ virtual overrides.
 std::optional<ProcessID> WasmDebuggerDebuggable::webContentProcessPID() const
 {
-    auto* process = m_process.get();
-    if (!process)
-        return std::nullopt;
-
-    // WasmDebuggerDebuggable is created in wasmDebugServerReady(), which is an IPC handler
-    // called by the WebContent process after startRWI() succeeds. Since the message came from
-    // the process itself, it is guaranteed to be running and processID() must be non-zero.
-    auto pid = process->processID();
-    RELEASE_ASSERT(pid);
-    return pid;
+    auto pid = WebKit::wasmDebuggerDebuggableWebContentProcessPID(RefPtr { m_process }.get());
+    return pid ? std::optional<ProcessID> { pid } : std::nullopt;
 }
 
 String WasmDebuggerDebuggable::name() const
 {
-    RefPtr process = m_process.get();
-    if (!process)
-        return "WebAssembly Debugger"_s;
-
-    // When process exists, PID must be valid (see webContentProcessPID() and lifetime_proof.md)
-    auto pid = process->processID();
-    RELEASE_ASSERT(pid);
-    return makeString("WebAssembly Debugger (WebContent PID "_s, pid, ")"_s);
+    return WebKit::wasmDebuggerDebuggableName(RefPtr { m_process }.get());
 }
 
 String WasmDebuggerDebuggable::url() const
 {
-    RefPtr process = m_process.get();
-    if (!process)
-        return name();
-
-    // Collect unique hostnames across all pages hosted by this process.
-    // A single WebContent process may host multiple tabs (e.g. earth.google.com and github.com),
-    // so joining all unique hostnames gives a more informative entry in `lldb platform process list`.
-    // Hostnames are used instead of full URLs because LLDB passes the name field through
-    // llvm::sys::path::filename() (equivalent to basename()), which would mangle full URLs.
-    HashSet<String> seenHosts;
-    StringBuilder result;
-    for (Ref page : process->pages()) {
-        auto urlString = page->currentURL();
-        if (urlString.isEmpty())
-            continue;
-        auto host = URL { urlString }.host().toString();
-        if (host.isEmpty() || !seenHosts.add(host).isNewEntry)
-            continue;
-        if (!result.isEmpty())
-            result.append(", "_s);
-        result.append(host);
-    }
-
-    if (!result.isEmpty())
-        return result.toString();
-
-    return name();
+    return WebKit::wasmDebuggerDebuggableURL(RefPtr { m_process }.get());
 }
 
 bool WasmDebuggerDebuggable::hasLocalDebugger() const
 {
-    return false;
+    return WebKit::wasmDebuggerDebuggableHasLocalDebugger();
 }
 
 void WasmDebuggerDebuggable::connect(FrontendChannel& channel, bool isAutomaticConnection, bool immediatelyPause)
@@ -130,50 +102,30 @@ void WasmDebuggerDebuggable::connect(FrontendChannel& channel, bool isAutomaticC
     m_frontendChannel = &channel;
 
     callOnMainRunLoopAndWait([this, protectedThis = Ref { *this }, isAutomaticConnection, immediatelyPause] {
-        auto* process = m_process.get();
-        if (!process)
-            return;
-
-        // Send IPC message to WebContent process to connect WebAssembly target
-        process->connectWasmDebuggerTarget(isAutomaticConnection, immediatelyPause);
+        WebKit::wasmDebuggerDebuggableConnect(RefPtr { m_process }.get(), isAutomaticConnection, immediatelyPause);
     });
 }
 
-void WasmDebuggerDebuggable::disconnect(FrontendChannel& channel)
+void WasmDebuggerDebuggable::disconnect(FrontendChannel&)
 {
     m_frontendChannel = nullptr;
 
     callOnMainRunLoopAndWait([this, protectedThis = Ref { *this }] {
-        auto* process = m_process.get();
-        if (!process)
-            return;
-
-        // Send IPC message to WebContent process to disconnect WebAssembly target
-        process->disconnectWasmDebuggerTarget();
+        WebKit::wasmDebuggerDebuggableDisconnect(RefPtr { m_process }.get());
     });
 }
 
 void WasmDebuggerDebuggable::dispatchMessageFromRemote(String&& message)
 {
     callOnMainRunLoopAndWait([this, protectedThis = Ref { *this }, message = WTF::move(message).isolatedCopy()]() mutable {
-        RefPtr process = m_process.get();
-        if (!process)
-            return;
-
-        // Forward message to WebContent process via IPC
-        process->dispatchWasmDebuggerMessage(WTF::move(message));
+        WebKit::wasmDebuggerDebuggableDispatchMessageFromRemote(RefPtr { m_process }.get(), message);
     });
 }
 
 void WasmDebuggerDebuggable::setIndicating(bool indicating)
 {
     callOnMainRunLoopAndWait([this, protectedThis = Ref { *this }, indicating] {
-        auto* process = m_process.get();
-        if (!process)
-            return;
-
-        // Send IPC message to WebContent process to set indicating state
-        process->setWasmDebuggerTargetIndicating(indicating);
+        WebKit::wasmDebuggerDebuggableSetIndicating(RefPtr { m_process }.get(), indicating);
     });
 }
 

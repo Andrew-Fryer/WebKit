@@ -71,4 +71,9 @@ private:
     WeakPtr<WebCore::LocalFrame> m_inspectedFrame;
 };
 
+inline String frameInspectorTargetToID(WebCore::FrameIdentifier frameID, WebCore::ProcessIdentifier processID)
+{
+    return FrameInspectorTarget::toTargetID(frameID, processID);
+}
+
 } // namespace WebKit

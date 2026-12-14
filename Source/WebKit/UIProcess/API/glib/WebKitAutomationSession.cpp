@@ -249,7 +249,7 @@ static void webkitAutomationSessionConstructed(GObject* object)
 
     G_OBJECT_CLASS(webkit_automation_session_parent_class)->constructed(object);
 
-    session->priv->session = adoptRef(new WebAutomationSession());
+    session->priv->session = WebAutomationSession::create();
     session->priv->session->setSessionIdentifier(String { session->priv->id });
     session->priv->session->setClient(makeUnique<AutomationSessionClient>(session));
 }

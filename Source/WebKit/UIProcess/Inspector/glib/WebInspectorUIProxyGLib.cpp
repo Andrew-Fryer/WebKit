@@ -26,15 +26,14 @@
 #include "config.h"
 #include "WebInspectorUIProxyGLib.h"
 
+#include "WebKit-Swift.h"
 #include <wtf/glib/GUniquePtr.h>
 #include <wtf/glib/WTFGType.h>
-#include <wtf/text/Base64.h>
 
 namespace WebKit {
 
 struct PlatformSaveData {
-    Vector<uint8_t> dataVector;
-    UTF8CString dataString;
+    Vector<char> data;
 };
 WEBKIT_DEFINE_ASYNC_DATA_STRUCT(PlatformSaveData)
 
@@ -50,23 +49,20 @@ static void fileReplaceContentsCallback(GObject* sourceObject, GAsyncResult* res
         LOG_ERROR("Error replacing contents to file %s: %s", g_file_get_path(file), error->message);
 }
 
+// FIXME: Move GFile async callback registration to Swift when GLib C callback interop avoids UnsafeRawPointer.
 void platformSaveDataToFile(GRefPtr<GFile>&& file, const String& content, bool base64Encoded)
 {
+    auto payload = WebKit::inspectorPrepareSavePayload(content, base64Encoded, false);
+    if (!payload.isValid())
+        return;
+
     PlatformSaveDataPtr platformSaveData(createPlatformSaveData(), destroyPlatformSaveData);
+    uint64_t dataLength = payload.byteCount();
+    platformSaveData->data.reserveInitialCapacity(static_cast<size_t>(dataLength));
+    for (uint64_t i = 0; i < dataLength; ++i)
+        platformSaveData->data.append(static_cast<char>(payload.byteAt(i)));
 
-    if (base64Encoded) {
-        auto decodedData = base64Decode(content);
-        if (!decodedData)
-            return;
-        decodedData->shrinkToFit();
-        platformSaveData->dataVector = WTF::move(*decodedData);
-    } else
-        platformSaveData->dataString = makeUTF8CString(content);
-
-    const char* data = !platformSaveData->dataString.isNull() ? platformSaveData->dataString.legacyCStringPointer() : reinterpret_cast<const char*>(platformSaveData->dataVector.span().data());
-    size_t dataLength = !platformSaveData->dataString.isNull() ? platformSaveData->dataString.length() : platformSaveData->dataVector.size();
-
-    g_file_replace_contents_async(file.get(), data, dataLength, nullptr, false,
+    g_file_replace_contents_async(file.get(), platformSaveData->data.span().data(), static_cast<size_t>(dataLength), nullptr, false,
         G_FILE_CREATE_NONE, nullptr, fileReplaceContentsCallback, platformSaveData.release());
 }
 

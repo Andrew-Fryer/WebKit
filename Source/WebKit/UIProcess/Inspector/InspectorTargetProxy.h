@@ -26,15 +26,20 @@
 #pragma once
 
 #include <JavaScriptCore/InspectorTarget.h>
+#include <type_traits>
+#include <wtf/Noncopyable.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebKit {
 
+using FrontendChannelConnectionType = Inspector::FrontendChannel::ConnectionType;
+
 class InspectorTargetProxy : public Inspector::InspectorTarget {
     WTF_MAKE_TZONE_ALLOCATED(InspectorTargetProxy);
+    WTF_MAKE_NONCOPYABLE(InspectorTargetProxy);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(InspectorTargetProxy);
 public:
-    virtual ~InspectorTargetProxy() = default;
+    virtual ~InspectorTargetProxy();
 
     Inspector::InspectorTargetType type() const final { return m_type; }
     String identifier() const final { return m_identifier; }
@@ -48,5 +53,7 @@ private:
     String m_identifier;
     Inspector::InspectorTargetType m_type;
 };
+
+static_assert(!std::is_trivially_destructible_v<InspectorTargetProxy>);
 
 } // namespace WebKit

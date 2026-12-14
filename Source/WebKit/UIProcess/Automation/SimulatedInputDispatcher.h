@@ -25,36 +25,53 @@
 
 #pragma once
 
+#include "AutomationProtocolObjects.h"
+#include <wtf/CompletionHandler.h>
+#include <wtf/text/WTFString.h>
+
+namespace WebKit {
+
+class AutomationCommandError {
+public:
+    Inspector::Protocol::Automation::ErrorMessage type;
+    std::optional<String> message { std::nullopt };
+
+    AutomationCommandError(Inspector::Protocol::Automation::ErrorMessage type)
+        : type(type) { }
+
+    AutomationCommandError(Inspector::Protocol::Automation::ErrorMessage type, const String& message)
+        : type(type)
+        , message(message) { }
+
+    String toProtocolString();
+};
+
+using AutomationCompletionHandler = WTF::CompletionHandler<void(std::optional<AutomationCommandError>)>;
+
+} // namespace WebKit
+
+#if !defined(ENABLE_WEBDRIVER_ACTIONS_API) && (ENABLE(WEBDRIVER_MOUSE_INTERACTIONS) || ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS) || ENABLE(WEBDRIVER_TOUCH_INTERACTIONS) || ENABLE(WEBDRIVER_WHEEL_INTERACTIONS))
+#define ENABLE_WEBDRIVER_ACTIONS_API 1
+#endif
+
 #if ENABLE(WEBDRIVER_ACTIONS_API)
 
 #include <WebCore/FloatPoint.h>
 #include <WebCore/FloatSize.h>
 #include <WebCore/FrameIdentifier.h>
 #include <WebCore/IntPoint.h>
-#include <wtf/CompletionHandler.h>
-#include <wtf/Deque.h>
+#include <WebKit/WKDeclarationSpecifiers.h>
 #include <wtf/ListHashSet.h>
-#include <wtf/MonotonicTime.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
 #include <wtf/RunLoop.h>
 #include <wtf/Seconds.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
-#include <wtf/text/WTFString.h>
-
-namespace Inspector { namespace Protocol { namespace Automation {
-enum class ErrorMessage;
-enum class KeyboardInteractionType;
-enum class MouseButton;
-enum class MouseInteraction;
-enum class MouseMoveOrigin;
-enum class VirtualKey;
-} } }
 
 namespace WebKit {
 
-class AutomationCommandError;
 enum class NodeHandleKind : bool;
-using AutomationCompletionHandler = WTF::CompletionHandler<void(std::optional<AutomationCommandError>)>;
+using OptionalAutomationCommandError = std::optional<AutomationCommandError>;
 
 class WebPageProxy;
 
@@ -63,7 +80,7 @@ using VirtualKey = Inspector::Protocol::Automation::VirtualKey;
 using VirtualKeyMap = HashMap<VirtualKey, VirtualKey, WTF::IntHash<VirtualKey>>;
 
 // https://w3c.github.io/webdriver/#dfn-normalised-key-value
-NODELETE VirtualKey normalizedVirtualKey(VirtualKey);
+NODELETE WK_EXPORT VirtualKey normalizedVirtualKey(VirtualKey);
 
 #if ENABLE(WEBDRIVER_KEYBOARD_GRAPHEME_CLUSTERS)
 // A CharKey must only ever represent a single unicode codepoint or a single grapheme cluster.
@@ -73,7 +90,7 @@ using CharKeySet = ListHashSet<String>;
 using CharKey = char32_t;
 using CharKeySet = ListHashSet<uint32_t>;
 
-std::optional<CharKey> pressedCharKey(const String&);
+WK_EXPORT std::optional<CharKey> pressedCharKey(const String&);
 #endif
 using MouseButton = Inspector::Protocol::Automation::MouseButton;
 using MouseInteraction = Inspector::Protocol::Automation::MouseInteraction;
@@ -108,7 +125,7 @@ struct SimulatedInputSourceState {
     std::optional<WebCore::IntSize> scrollDelta;
     std::optional<Seconds> duration;
 
-    static SimulatedInputSourceState emptyStateForSourceType(SimulatedInputSourceType);
+    WK_EXPORT static SimulatedInputSourceState emptyStateForSourceType(SimulatedInputSourceType);
 };
 
 struct SimulatedInputSource : public RefCounted<SimulatedInputSource> {
@@ -139,10 +156,10 @@ public:
     enum class IsResetKeyFrame : bool { No, Yes };
 
     explicit SimulatedInputKeyFrame(Vector<StateEntry>&&, IsResetKeyFrame = IsResetKeyFrame::No);
-    Seconds maximumDuration() const;
+    WK_EXPORT Seconds maximumDuration() const;
 
-    static SimulatedInputKeyFrame keyFrameFromStateOfInputSources(const HashMap<String, Ref<SimulatedInputSource>>&);
-    static SimulatedInputKeyFrame keyFrameToResetInputSources(const HashMap<String, Ref<SimulatedInputSource>>&);
+    WK_EXPORT static SimulatedInputKeyFrame keyFrameFromStateOfInputSources(const HashMap<String, Ref<SimulatedInputSource>>&);
+    WK_EXPORT static SimulatedInputKeyFrame keyFrameToResetInputSources(const HashMap<String, Ref<SimulatedInputSource>>&);
 
     Vector<StateEntry> states;
     IsResetKeyFrame isResetKeyFrame { IsResetKeyFrame::No };
@@ -162,6 +179,33 @@ struct SimulatedInputRunOptions {
     // FIXME: Classic should spread a scroll over its duration too. <https://webkit.org/b/333196>
     bool interpolateScrolls { false };
 };
+
+struct SwiftSimulatedInputVirtualKeyEntry {
+    VirtualKey normalizedKey;
+    VirtualKey rawKey;
+};
+
+struct SwiftSimulatedInputSourceState {
+    using CharKeyVector = Vector<CharKey>;
+    using VirtualKeyEntryVector = Vector<SwiftSimulatedInputVirtualKeyEntry>;
+
+    CharKeyVector pressedCharKeys;
+    VirtualKeyEntryVector pressedVirtualKeys;
+    std::optional<MouseButton> pressedMouseButton;
+    std::optional<MouseInteraction> mouseInteraction;
+    std::optional<MouseMoveOrigin> origin;
+    std::optional<String> nodeHandle;
+    std::optional<WebCore::IntPoint> location;
+    std::optional<WebCore::IntSize> scrollDelta;
+    std::optional<Seconds> duration;
+};
+
+struct SwiftResolvedLocation {
+    std::optional<WebCore::IntPoint> location;
+    std::optional<AutomationCommandError> error;
+};
+
+using SwiftResolvedLocationCompletionHandler = WTF::CompletionHandler<void(SwiftResolvedLocation)>;
 
 class SimulatedInputDispatcher : public RefCountedAndCanMakeWeakPtr<SimulatedInputDispatcher> {
     WTF_MAKE_NONCOPYABLE(SimulatedInputDispatcher);
@@ -197,117 +241,56 @@ public:
 
     NODELETE bool isActive() const;
 
+    void keyFrameTransitionDurationTimerFired();
+#if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
+    void pointerMoveInterpolationTimerFired();
+#endif
+#if ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
+    void scrollInterpolationTimerFired();
+#endif
+
+    // Thin C++ runtime/client adapters called by SimulatedInputDispatcher.swift.
+    void invokeRunCompletionHandler(OptionalAutomationCommandError);
+    bool controlTimer(uint8_t kind, double seconds);
+
+#if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
+    void clientSimulateMouseInteraction(MouseInteraction, MouseButton, WebCore::IntPoint, const String& pointerType, AutomationCompletionHandler&&);
+    void clientClearDoubleClicks();
+#endif
+#if ENABLE(WEBDRIVER_TOUCH_INTERACTIONS)
+    void clientSimulateTouchInteraction(TouchInteraction, WebCore::IntPoint, double durationSeconds, AutomationCompletionHandler&&);
+#endif
+#if ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
+    void clientSimulateVirtualKeyInteraction(KeyboardInteraction, VirtualKey, AutomationCompletionHandler&&);
+    void clientSimulateCharKeyInteraction(KeyboardInteraction, CharKey, AutomationCompletionHandler&&);
+#endif
+#if ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
+    void clientSimulateWheelInteraction(WebCore::IntPoint, WebCore::IntSize, AutomationCompletionHandler&&);
+#endif
+    void clientViewportInViewCenterPointOfElement(uint64_t frameID, const String& nodeHandle, NodeHandleKind, SwiftResolvedLocationCompletionHandler&&);
+    SimulatedInputSource* registeredInputSource(uint32_t index) const;
+    static SwiftSimulatedInputSourceState readInputSourceState(const SimulatedInputSource&);
+    static void writeInputSourceState(SimulatedInputSource&, const SwiftSimulatedInputSourceState&);
+    static void setInputSourceLocation(SimulatedInputSource&, WebCore::IntPoint);
+    static AutomationCommandError makeAutomationCommandError(Inspector::Protocol::Automation::ErrorMessage, const String& message);
+
+    uint64_t m_swiftStateID { 0 };
+
 private:
     SimulatedInputDispatcher(WebPageProxy&, SimulatedInputDispatcher::Client&);
 
-    void transitionToNextKeyFrame();
-    void transitionBetweenKeyFrames(AutomationCompletionHandler&&);
-
-    void transitionToNextInputSourceState();
-    void transitionInputSourceToState(SimulatedInputSource&, SimulatedInputSourceState& newState, AutomationCompletionHandler&&);
-#if ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
-    void dispatchKeyboardInteractions(Vector<KeyboardInteractionSpec>&&, size_t nextIndex, AutomationCompletionHandler&&);
-#endif
-    void finishDispatching(std::optional<AutomationCommandError>);
-
-    void keyFrameTransitionDurationTimerFired();
-    bool isKeyFrameTransitionComplete() const;
-    void finishKeyFrameTransitionIfComplete();
-    void failKeyFrameTransition(AutomationCommandError);
-
-    WebCore::IntPoint currentLocationOfSource(const SimulatedInputSourceState&) const;
-    void resolveLocation(const WebCore::IntPoint& currentLocation, std::optional<WebCore::IntPoint> location, MouseMoveOrigin, std::optional<String> nodeHandle, Function<void (std::optional<WebCore::IntPoint>, std::optional<AutomationCommandError>)>&&);
-
-#if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-    struct PointerMoveInterpolation {
-        Ref<SimulatedInputSource> inputSource;
-        WebCore::IntPoint start;
-        WebCore::IntPoint end;
-        MouseButton button;
-        String pointerType;
-        MonotonicTime startTime;
-        Seconds duration;
-        Seconds stepInterval;
-        WebCore::IntPoint lastDispatchedLocation;
-        MonotonicTime lastDispatchTime;
-        WebCore::IntPoint lastDeliveredLocation;
-    };
-
-    void startPointerMoveInterpolation(SimulatedInputSource&, const WebCore::IntPoint& start, const WebCore::IntPoint& end, MouseButton, const String& pointerType, Seconds duration);
-    void pointerMoveInterpolationTimerFired();
-
-    struct PendingMouseInteraction {
-        MouseInteraction interaction;
-        MouseButton button;
-        WebCore::IntPoint location;
-        String pointerType;
-        AutomationCompletionHandler completionHandler;
-    };
-
-    void enqueueMouseInteraction(MouseInteraction, MouseButton, const WebCore::IntPoint&, const String& pointerType, AutomationCompletionHandler&&);
-    void dispatchNextMouseInteraction();
-#endif
-
-#if ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
-    struct ScrollInterpolation {
-        Ref<SimulatedInputSource> inputSource;
-        WebCore::IntPoint location;
-        WebCore::IntSize totalDelta;
-        MonotonicTime startTime;
-        Seconds duration;
-        Seconds stepInterval;
-        WebCore::IntSize dispatchedDelta;
-        MonotonicTime lastDispatchTime;
-        WebCore::IntSize deliveredDelta;
-    };
-
-    void startScrollInterpolation(SimulatedInputSource&, const WebCore::IntPoint& location, const WebCore::IntSize& totalDelta, Seconds duration);
-    void scrollInterpolationTimerFired();
-
-    struct PendingWheelInteraction {
-        WebCore::IntPoint location;
-        WebCore::IntSize delta;
-        AutomationCompletionHandler completionHandler;
-    };
-
-    void enqueueWheelInteraction(const WebCore::IntPoint&, const WebCore::IntSize& delta, AutomationCompletionHandler&&);
-    void dispatchNextWheelInteraction();
-#endif
-
     WeakRef<WebPageProxy> m_page;
     SimulatedInputDispatcher::Client& m_client;
-
-    std::optional<WebCore::FrameIdentifier> m_frameID;
     AutomationCompletionHandler m_runCompletionHandler;
-    AutomationCompletionHandler m_keyFrameTransitionCompletionHandler;
     RunLoop::Timer m_keyFrameTransitionDurationTimer;
-    MonotonicTime m_keyFrameStartTime;
-    SimulatedInputRunOptions m_options;
-
 #if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
     RunLoop::Timer m_pointerMoveInterpolationTimer;
-    Vector<PointerMoveInterpolation> m_pointerMoveInterpolations;
-    Deque<PendingMouseInteraction> m_pendingMouseInteractions;
-    bool m_isDispatchingMouseInteraction { false };
 #endif
-
 #if ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
     RunLoop::Timer m_scrollInterpolationTimer;
-    Vector<ScrollInterpolation> m_scrollInterpolations;
-    Deque<PendingWheelInteraction> m_pendingWheelInteractions;
-    bool m_isDispatchingWheelInteraction { false };
 #endif
-
-    Vector<SimulatedInputKeyFrame> m_keyframes;
-    uint64_t m_runCompletionCount { 0 };
-
-    // The position within m_keyframes.
-    unsigned m_keyframeIndex { 0 };
-
-    // The position within the input source state vector at m_keyframes[m_keyframeIndex].
-    // Events that reflect input source state transitions are dispatched serially based on this order.
-    unsigned m_inputSourceStateIndex { 0 };
-};
+    Vector<Ref<SimulatedInputSource>> m_registeredInputSources;
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebKit
 

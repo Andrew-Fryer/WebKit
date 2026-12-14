@@ -29,14 +29,16 @@
 #if USE(CAIRO)
 
 #include "ViewSnapshotStore.h"
+#include "WebKit-Swift.h"
 #include <WebCore/NotImplemented.h>
 #include <WebCore/RefPtrCairo.h>
 #include <cairo.h>
-#include <wtf/text/Base64.h>
+#include <wtf/StdLibExtras.h>
 
 namespace WebKit {
 using namespace WebCore;
 
+// FIXME: Move Cairo PNG stream callback to Swift when Cairo C callback interop avoids UnsafeRawPointer.
 static std::optional<String> base64EncodedPNGData(cairo_surface_t* surface)
 {
     if (!surface)
@@ -45,14 +47,14 @@ static std::optional<String> base64EncodedPNGData(cairo_surface_t* surface)
     Vector<uint8_t> pngData;
     cairo_surface_write_to_png_stream(surface, [](void* userData, const unsigned char* data, unsigned length) -> cairo_status_t {
         auto* pngData = static_cast<Vector<uint8_t>*>(userData);
-        pngData->append(std::span { reinterpret_cast<const uint8_t*>(data), length });
+        pngData->append(unsafeMakeSpan<const uint8_t>(data, length));
         return CAIRO_STATUS_SUCCESS;
     }, &pngData);
 
-    if (pngData.isEmpty())
+    auto encoded = WebKit::cairoEncodePNGBytesToBase64(String(byteCast<Latin1Character>(pngData.span())));
+    if (encoded.isNull())
         return std::nullopt;
-
-    return base64EncodeToString(pngData);
+    return encoded;
 }
 
 std::optional<String> WebAutomationSession::platformGetBase64EncodedPNGData(ShareableBitmap::Handle&& handle)

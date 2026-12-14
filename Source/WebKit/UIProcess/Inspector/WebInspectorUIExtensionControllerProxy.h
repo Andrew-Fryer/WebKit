@@ -31,6 +31,7 @@
 #include "MessageReceiver.h"
 #include <WebCore/FrameIdentifier.h>
 #include <wtf/Forward.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/URL.h>
 #include <wtf/WeakPtr.h>
@@ -43,17 +44,23 @@ namespace WebKit {
 
 class WebPageProxy;
 
-class WebInspectorUIExtensionControllerProxy final
+class SWIFT_PRIVATE_FILEID("WebKit/WebInspectorUIExtensionControllerProxy.swift") WebInspectorUIExtensionControllerProxy final
     : public RefCounted<WebInspectorUIExtensionControllerProxy>
     , public IPC::MessageReceiver {
     WTF_MAKE_TZONE_ALLOCATED(WebInspectorUIExtensionControllerProxy);
     WTF_MAKE_NONCOPYABLE(WebInspectorUIExtensionControllerProxy);
 public:
-    static Ref<WebInspectorUIExtensionControllerProxy> create(WebPageProxy& inspectorPage);
+    SWIFT_UNSAFE static Ref<WebInspectorUIExtensionControllerProxy> create(WebPageProxy& inspectorPage);
     virtual ~WebInspectorUIExtensionControllerProxy();
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final
+    {
+        RefCounted::ref();
+    }
+    SWIFT_UNSAFE void deref() const final
+    {
+        RefCounted::deref();
+    }
 
     // Implemented in generated WebInspectorUIExtensionControllerProxyMessageReceiver.cpp
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) override;
@@ -85,6 +92,13 @@ private:
 
 
     void whenFrontendHasLoaded(Function<void()>&&);
+    bool isFrontendReady() const;
+    void drainFrontendLoadedCallbacks();
+    bool hasInspectorPage() const
+    {
+        return !!m_inspectorPage;
+    }
+    void unregisterMessageReceiverAndClearExtensions();
 
     WeakPtr<WebPageProxy> m_inspectorPage;
     HashMap<Inspector::ExtensionID, Ref<API::InspectorExtension>> m_extensionAPIObjectMap;

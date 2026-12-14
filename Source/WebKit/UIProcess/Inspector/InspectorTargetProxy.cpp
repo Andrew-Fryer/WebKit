@@ -26,13 +26,7 @@
 #include "config.h"
 #include "InspectorTargetProxy.h"
 
-#include "MessageSenderInlines.h"
-#include "PageInspectorTarget.h"
-#include "ProvisionalPageProxy.h"
-#include "WebFrameProxy.h"
-#include "WebPageMessages.h"
-#include "WebPageProxy.h"
-#include "WebProcessProxy.h"
+#include "WebKit-Swift.h"
 #include <JavaScriptCore/InspectorTarget.h>
 #include <wtf/TZoneMallocInlines.h>
 
@@ -42,10 +36,13 @@ using namespace Inspector;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(InspectorTargetProxy);
 
+// FIXME: Move InspectorTargetProxy methods to Swift when Swift can implement C++ virtual base classes.
 InspectorTargetProxy::InspectorTargetProxy(const String& targetId, Inspector::InspectorTargetType type)
-    : m_identifier(targetId)
+    : m_identifier(WebKit::inspectorTargetProxyResolveIdentifier(targetId))
     , m_type(type)
 {
 }
 
-}
+InspectorTargetProxy::~InspectorTargetProxy() = default;
+
+} // namespace WebKit

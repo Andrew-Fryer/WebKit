@@ -30,38 +30,34 @@
 #include "AutomationProtocolObjects.h"
 #include "WebDriverBidiBackendDispatchers.h"
 #include <JavaScriptCore/InspectorBackendDispatcher.h>
+#include <memory>
 #include <wtf/Forward.h>
-#include <wtf/HashMap.h>
 #include <wtf/HashSet.h>
+#include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
-#include <wtf/text/AtomString.h>
-#include <wtf/text/AtomStringHash.h>
 
 namespace WebKit {
 
+class BidiSessionAgentSwiftState;
 class WebAutomationSession;
 
-using BrowsingContext = Inspector::Protocol::BidiBrowsingContext::BrowsingContext;
-using SubscriptionID = Inspector::Protocol::BidiSession::SubscriptionID;
-using UserContext = Inspector::Protocol::BidiBrowser::UserContext;
+namespace BidiSessionAgentSupport {
 
-struct BidiEventSubscription {
-    SubscriptionID id;
-    HashSet<AtomString> events;
-    HashSet<BrowsingContext> browsingContextIDs;
-    HashSet<UserContext> userContextIDs;
+using StringVector = Vector<String>;
 
-    bool isGlobal() const
-    {
-        return browsingContextIDs.isEmpty() && userContextIDs.isEmpty();
-    }
-};
+bool extractPageHandle(WebAutomationSession&, const String& browsingContext, String& pageHandle, String& errorProtocolString);
+void emitEventsForActiveRealms(WebAutomationSession&, const StringVector& browsingContextIDs);
+
+} // namespace BidiSessionAgentSupport
 
 class BidiSessionAgent final : public Inspector::BidiSessionBackendDispatcherHandler {
     WTF_MAKE_TZONE_ALLOCATED(BidiSessionAgent);
+    WTF_MAKE_NONCOPYABLE(BidiSessionAgent);
 public:
-    BidiSessionAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
+    SWIFT_UNSAFE BidiSessionAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
     ~BidiSessionAgent() override;
 
     void subscribe(Ref<JSON::Array>&& events, RefPtr<JSON::Array>&& contexts, RefPtr<JSON::Array>&& userContexts, Inspector::CommandCallback<Inspector::Protocol::BidiSession::SubscriptionID>&&) override;
@@ -70,15 +66,12 @@ public:
     bool eventIsEnabled(const String& eventName, const HashSet<String>& browsingContexts);
 
 private:
-    void unsubscribeByEventName(RefPtr<JSON::Array>&& events, Inspector::CommandCallback<void>&&);
-
     WeakPtr<WebAutomationSession> m_session;
     const Ref<Inspector::BidiSessionBackendDispatcher> m_sessionDomainDispatcher;
-
-    // https://w3c.github.io/webdriver-bidi/#events
-    HashMap<AtomString, unsigned> m_eventSubscriptionCounts;
-    HashMap<SubscriptionID, BidiEventSubscription> m_eventSubscriptions;
+    const std::unique_ptr<BidiSessionAgentSwiftState> m_swiftState;
 };
+
+static_assert(!std::is_trivially_destructible_v<BidiSessionAgent>);
 
 } // namespace WebKit
 

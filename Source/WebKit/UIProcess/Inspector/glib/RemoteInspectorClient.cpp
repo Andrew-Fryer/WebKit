@@ -32,6 +32,7 @@
 #include "APIInspectorConfiguration.h"
 #include "RemoteInspectorHTTPServer.h"
 #include "RemoteWebInspectorUIProxy.h"
+#include "WebKit-Swift.h"
 #include <JavaScriptCore/RemoteInspectorUtils.h>
 #include <WebCore/InspectorDebuggableType.h>
 #include <gio/gio.h>
@@ -39,8 +40,7 @@
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/glib/GLibExtras.h>
 #include <wtf/glib/GUniquePtr.h>
-#include <wtf/text/Base64.h>
-#include <wtf/text/MakeString.h>
+#include <wtf/text/StringBuilder.h>
 
 namespace WebKit {
 
@@ -71,7 +71,7 @@ public:
         // FIXME <https://webkit.org/b/205536>: this should infer more useful data about the debug target.
         Ref<API::DebuggableInfo> debuggableInfo = API::DebuggableInfo::create(DebuggableInfoData::empty());
         debuggableInfo->setDebuggableType(debuggableType);
-        m_proxy->initialize(WTF::move(debuggableInfo), m_inspectorClient.backendCommandsURL());
+        m_proxy->initialize(WTF::move(debuggableInfo), m_inspectorClient->backendCommandsURL());
     }
 
     void show()
@@ -100,12 +100,12 @@ public:
 
     void sendMessageToBackend(const String& message) override
     {
-        m_inspectorClient.sendMessageToBackend(m_connectionID, m_targetID, message);
+        m_inspectorClient->sendMessageToBackend(m_connectionID, m_targetID, message);
     }
 
     void closeFromFrontend() override
     {
-        m_inspectorClient.closeFromFrontend(m_connectionID, m_targetID);
+        m_inspectorClient->closeFromFrontend(m_connectionID, m_targetID);
     }
 
     Ref<API::InspectorConfiguration> configurationForRemoteInspector(RemoteWebInspectorUIProxy&) override
@@ -115,7 +115,7 @@ public:
 
 private:
     const RefPtr<RemoteWebInspectorUIProxy> m_proxy;
-    RemoteInspectorClient& m_inspectorClient;
+    const CheckedRef<RemoteInspectorClient> m_inspectorClient;
     uint64_t m_connectionID;
     uint64_t m_targetID;
 };
@@ -153,7 +153,7 @@ const SocketConnection::MessageHandlers& RemoteInspectorClient::messageHandlers(
             const char* url;
             gboolean hasLocalDebugger;
             while (g_variant_iter_loop(iter.get(), "(t&s&s&sb)", &targetID, &type, &name, &url, &hasLocalDebugger)) {
-                if (!g_strcmp0(type, "JavaScript") || !g_strcmp0(type, "ServiceWorker") || !g_strcmp0(type, "WebPage"))
+                if (remoteInspectorIsSupportedTargetType(String::fromUTF8(type)))
                     targetList.append({ targetID, UTF8CString::unsafeFromUTF8(type), UTF8CString::unsafeFromUTF8(name), UTF8CString::unsafeFromUTF8(url) });
             }
             client.setTargetList(connectionID, WTF::move(targetList));
@@ -176,22 +176,27 @@ RemoteInspectorClient::RemoteInspectorClient(String&& hostAndPort, RemoteInspect
     : m_hostAndPort(WTF::move(hostAndPort))
     , m_observer(observer)
     , m_cancellable(adoptGRef(g_cancellable_new()))
+    , m_swiftState(makeUniqueWithoutFastMallocCheck<RemoteInspectorClientSwiftState>(RemoteInspectorClientSwiftState::init()))
 {
     GRefPtr<GSocketClient> socketClient = adoptGRef(g_socket_client_new());
+    auto weakThis = makeUnique<WeakPtr<RemoteInspectorClient>>(*this);
     g_socket_client_connect_to_host_async(socketClient.get(), makeUTF8CString(m_hostAndPort).legacyCStringPointer(), 0, m_cancellable.get(),
         [](GObject* object, GAsyncResult* result, gpointer userData) {
+            std::unique_ptr<WeakPtr<RemoteInspectorClient>> weakClient(static_cast<WeakPtr<RemoteInspectorClient>*>(userData));
             GUniqueOutPtr<GError> error;
             GRefPtr<GSocketConnection> connection = adoptGRef(g_socket_client_connect_to_host_finish(G_SOCKET_CLIENT(object), result, &error.outPtr()));
             if (g_error_matches(error.get(), G_IO_ERROR, G_IO_ERROR_CANCELLED))
                 return;
-            auto* client = static_cast<RemoteInspectorClient*>(userData);
+            auto* client = weakClient->get();
+            if (!client)
+                return;
             if (connection)
                 client->setupConnection(SocketConnection::create(WTF::move(connection), messageHandlers(), client));
             else {
                 WTFLogAlways("RemoteInspectorClient failed to connect to inspector server: %s", error->message);
                 client->m_observer.connectionClosed(*client);
             }
-    }, this);
+    }, weakThis.release());
 }
 
 RemoteInspectorClient::~RemoteInspectorClient()
@@ -214,26 +219,15 @@ void RemoteInspectorClient::setBackendCommands(const char* backendCommands)
         return;
     }
 
-    m_backendCommandsURL = makeString("data:text/javascript;base64,"_s, base64Encoded(byteCast<std::byte>(unsafeSpan(backendCommands))));
+    m_backendCommandsURL = remoteInspectorFormatBackendCommandsURL(String::fromLatin1(backendCommands));
 }
 
 void RemoteInspectorClient::connectionDidClose()
 {
-    m_targets.clear();
+    m_swiftState->clearTargets();
     m_inspectorProxyMap.clear();
     m_socketConnection = nullptr;
     m_observer.connectionClosed(*this);
-}
-
-static Inspector::DebuggableType debuggableType(const String& targetType)
-{
-    if (targetType == "JavaScript"_s)
-        return Inspector::DebuggableType::JavaScript;
-    if (targetType == "ServiceWorker"_s)
-        return Inspector::DebuggableType::ServiceWorker;
-    if (targetType == "WebPage"_s)
-        return Inspector::DebuggableType::WebPage;
-    RELEASE_ASSERT_NOT_REACHED();
 }
 
 void RemoteInspectorClient::inspect(uint64_t connectionID, uint64_t targetID, const String& targetType, InspectorType inspectorType)
@@ -247,8 +241,12 @@ void RemoteInspectorClient::inspect(uint64_t connectionID, uint64_t targetID, co
     }
 
     m_socketConnection->sendMessage("Setup"_s, g_variant_new("(tt)", connectionID, targetID));
-    if (inspectorType == InspectorType::UI)
-        addResult.iterator->value->initialize(debuggableType(targetType));
+    if (inspectorType == InspectorType::UI) {
+        static_assert(static_cast<uint8_t>(Inspector::DebuggableType::JavaScript) == 1);
+        static_assert(static_cast<uint8_t>(Inspector::DebuggableType::ServiceWorker) == 3);
+        static_assert(static_cast<uint8_t>(Inspector::DebuggableType::WebPage) == 4);
+        addResult.iterator->value->initialize(static_cast<Inspector::DebuggableType>(remoteInspectorDebuggableTypeForTarget(targetType)));
+    }
 }
 
 void RemoteInspectorClient::sendMessageToBackend(uint64_t connectionID, uint64_t targetID, const String& message)
@@ -265,26 +263,25 @@ void RemoteInspectorClient::closeFromFrontend(uint64_t connectionID, uint64_t ta
 
 void RemoteInspectorClient::setTargetList(uint64_t connectionID, Vector<Target>&& targetList)
 {
+    m_swiftState->beginTargetListUpdate(connectionID, targetList.size());
+    for (const auto& target : targetList)
+        m_swiftState->appendTarget(connectionID, target.id, String::fromUTF8(target.type.span()), String::fromUTF8(target.name.span()), String::fromUTF8(target.url.span()));
+    m_swiftState->commitTargetList(connectionID);
+
     // Find closed targets to remove them.
     Vector<uint64_t, 4> targetsToRemove;
-    for (auto& connectionTargetPair : m_inspectorProxyMap.keys()) {
+    for (auto& [connectionTargetPair, proxy] : m_inspectorProxyMap) {
         if (connectionTargetPair.first != connectionID)
             continue;
-        bool found = false;
-        for (const auto& target : targetList) {
-            if (target.id == connectionTargetPair.second) {
-                m_inspectorProxyMap.get(connectionTargetPair)->setTargetName(target.name);
-                found = true;
-                break;
-            }
-        }
-        if (!found)
+        String targetName;
+        if (m_swiftState->findTargetName(connectionID, connectionTargetPair.second, targetName))
+            proxy->setTargetName(makeUTF8CString(targetName));
+        else
             targetsToRemove.append(connectionTargetPair.second);
     }
     for (auto targetID : targetsToRemove)
         m_inspectorProxyMap.remove(std::make_pair(connectionID, targetID));
 
-    m_targets.set(connectionID, WTF::move(targetList));
     m_observer.targetListChanged(*this);
 }
 
@@ -298,69 +295,13 @@ void RemoteInspectorClient::sendMessageToFrontend(uint64_t connectionID, uint64_
 
 void RemoteInspectorClient::appendTargetList(StringBuilder& html, InspectorType inspectorType, ShouldEscapeSingleQuote escapeSingleQuote) const
 {
-    if (m_targets.isEmpty())
-        html.append("<p>No targets found</p>"_s);
-    else {
-        html.append("<table>"_s);
-        for (auto connectionID : m_targets.keys()) {
-            for (auto& target : m_targets.get(connectionID)) {
-                html.append("<tbody><tr>"_s,
-                    "<td class=\"data\"><div class=\"targetname\">"_s, target.name, "</div><div class=\"targeturl\">"_s,
-                    target.url, "</div></td>"_s,
-                    "<td class=\"input\"><input type=\"button\" value=\"Inspect\" onclick="_s);
-
-                switch (inspectorType) {
-                case InspectorType::UI:
-                    html.append("\"window.webkit.messageHandlers.inspector.postMessage("_s);
-                    if (escapeSingleQuote == ShouldEscapeSingleQuote::Yes)
-                        html.append("\\'"_s);
-                    else
-                        html.append('\'');
-                    html.append(connectionID, ':', target.id, ':', target.type);
-                    if (escapeSingleQuote == ShouldEscapeSingleQuote::Yes)
-                        html.append("\\')\""_s);
-                    else
-                        html.append("')\""_s);
-                    break;
-                case InspectorType::HTTP:
-                    html.append("\"window.open('Main.html?ws=' + window.location.host + '/socket/"_s, connectionID, '/', target.id, '/',
-                        target.type, "', '_blank', 'location=no,menubar=no,status=no,toolbar=no');\""_s);
-                    break;
-                }
-
-                html.append("></td></tr></tbody>"_s);
-            }
-        }
-        html.append("</table>"_s);
-    }
+    html.append(m_swiftState->renderTargetListHTML(inspectorType == InspectorType::HTTP, escapeSingleQuote == ShouldEscapeSingleQuote::Yes));
 }
 
 StringBuilder RemoteInspectorClient::buildTargetListPage(InspectorType inspectorType) const
 {
     StringBuilder html;
-    html.append(
-        "<html><head><title>Remote inspector</title>"
-        "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\" />"
-        "<style>"
-        "  h1 { color: #babdb6; text-shadow: 0 1px 0 white; margin-bottom: 0; }"
-        "  html { font-family: -webkit-system-font; font-size: 11pt; color: #2e3436; padding: 20px 20px 0 20px; background-color: #f6f6f4; "
-        "         background-image: -webkit-gradient(linear, left top, left bottom, color-stop(0, #eeeeec), color-stop(1, #f6f6f4));"
-        "         background-size: 100% 5em; background-repeat: no-repeat; }"
-        "  table { width: 100%; border-collapse: collapse; }"
-        "  table, td { border: 1px solid #d3d7cf; border-left: none; border-right: none; }"
-        "  p { margin-bottom: 30px; }"
-        "  td { padding: 15px; }"
-        "  td.data { width: 200px; }"
-        "  .targetname { font-weight: bold; }"
-        "  .targeturl { color: #babdb6; }"
-        "  td.input { width: 64px; }"
-        "  input { width: 100%; padding: 8px; }"
-        "</style>"
-        "</head><body><h1>Inspectable targets</h1>"
-        "<div id='targetlist'>"_s);
-    appendTargetList(html, inspectorType, ShouldEscapeSingleQuote::No);
-    html.append("</div></body></html>"_s);
-
+    html.append(m_swiftState->renderTargetListPageHTML(inspectorType == InspectorType::HTTP));
     return html;
 }
 

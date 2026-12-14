@@ -29,10 +29,9 @@
 
 #include "APIHTTPCookieStore.h"
 #include "WebDriverBidiBackendDispatchers.h"
-
-namespace WebCore {
-struct Cookie;
-}
+#include <WebCore/Cookie.h>
+#include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebKit {
 
@@ -57,6 +56,8 @@ struct BidiStoragePartition {
 // A deserialized storage.CookieFilter. An empty filter matches every cookie.
 // https://w3c.github.io/webdriver-bidi/#deserialize-filter
 struct BidiCookieFilter {
+    using ByteVector = Vector<uint8_t>;
+
     static Inspector::Protocol::ErrorStringOr<BidiCookieFilter> fromProtocol(const RefPtr<JSON::Object>&);
 
     // https://w3c.github.io/webdriver-bidi/#match-cookie
@@ -73,10 +74,43 @@ struct BidiCookieFilter {
     std::optional<uint64_t> expiry;
 };
 
+namespace BidiStorageAgentSupport {
+
+struct SerializedCookieFields {
+    String domain;
+    int size { 0 };
+    Inspector::Protocol::BidiStorage::CookieSameSitePolicy sameSite { Inspector::Protocol::BidiStorage::CookieSameSitePolicy::None };
+    std::optional<double> expiry;
+};
+
+struct CookieFilterResult {
+    BidiCookieFilter filter;
+    String error;
+};
+
+struct SetCookieResult {
+    WebCore::Cookie cookie;
+    String error;
+};
+
+struct ResolvedPartition {
+    RefPtr<WebsiteDataStore> dataStore;
+    String userContext;
+    String sourceOrigin;
+    String sourceOriginHost;
+    String error;
+};
+
+bool resolvePartitionStore(WebAutomationSession&, bool isContext, const String& identifier, ResolvedPartition&);
+bool parseSourceOrigin(const String& sourceOrigin, String& outHost, String& outSerializedOrigin);
+
+} // namespace BidiStorageAgentSupport
+
 class BidiStorageAgent final : public Inspector::BidiStorageBackendDispatcherHandler {
     WTF_MAKE_TZONE_ALLOCATED(BidiStorageAgent);
+    WTF_MAKE_NONCOPYABLE(BidiStorageAgent);
 public:
-    BidiStorageAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
+    SWIFT_UNSAFE BidiStorageAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
     ~BidiStorageAgent() override;
 
     // https://w3c.github.io/webdriver-bidi/#expand-a-storage-partition-spec and #get-the-cookie-store.
@@ -93,6 +127,8 @@ private:
     WeakPtr<WebAutomationSession> m_session;
     const Ref<Inspector::BidiStorageBackendDispatcher> m_storageDomainDispatcher;
 };
+
+static_assert(!std::is_trivially_destructible_v<BidiStorageAgent>);
 
 } // namespace WebKit
 

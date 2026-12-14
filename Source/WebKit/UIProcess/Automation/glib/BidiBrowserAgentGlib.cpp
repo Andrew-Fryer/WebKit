@@ -29,6 +29,7 @@
 #if ENABLE(WEBDRIVER_BIDI)
 
 #include "BidiUserContext.h"
+#include "WebKit-Swift.h"
 #if ENABLE(2022_GLIB_API)
 #include "WebKitNetworkSession.h"
 #endif
@@ -60,7 +61,7 @@ std::unique_ptr<BidiUserContext> BidiBrowserAgent::platformCreateUserContext(Str
 #endif
         nullptr)));
     if (!context) {
-        error = "Failed to create GLib ephemeral context"_s;
+        error = WebKit::bidiBrowserAgentGLibContextCreationError();
         return nullptr;
     }
 
@@ -70,4 +71,3 @@ std::unique_ptr<BidiUserContext> BidiBrowserAgent::platformCreateUserContext(Str
 } // namespace WebKit
 
 #endif // ENABLE(WEBDRIVER_BIDI)
-

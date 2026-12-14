@@ -29,6 +29,7 @@
 #if ENABLE(REMOTE_INSPECTOR)
 
 #include "WebAutomationSession.h"
+#include "WebKit-Swift.h"
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebKit {
@@ -45,8 +46,13 @@ InspectorPassthroughChannel::~InspectorPassthroughChannel() = default;
 
 void InspectorPassthroughChannel::sendMessageToFrontend(const String& message)
 {
-    if (RefPtr session = m_session.get())
-        session->sendInspectorMessageToClient(m_browsingContextHandle, message);
+    if (RefPtr session = m_session)
+        inspectorPassthroughSendMessageToFrontend(session.get(), m_browsingContextHandle, message);
+}
+
+void InspectorPassthroughChannel::deliverMessageToClient(WebAutomationSession& session, const String& browsingContextHandle, const String& message)
+{
+    session.sendInspectorMessageToClient(browsingContextHandle, message);
 }
 
 } // namespace WebKit

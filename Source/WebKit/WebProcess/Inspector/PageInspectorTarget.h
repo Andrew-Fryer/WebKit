@@ -59,4 +59,9 @@ private:
     std::unique_ptr<UIProcessForwardingFrontendChannel> m_channel;
 };
 
+inline String pageInspectorTargetToID(WebCore::PageIdentifier pageID)
+{
+    return PageInspectorTarget::toTargetID(pageID);
+}
+
 } // namespace WebKit

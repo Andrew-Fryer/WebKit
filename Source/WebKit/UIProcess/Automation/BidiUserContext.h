@@ -27,10 +27,13 @@
 
 #if ENABLE(WEBDRIVER_BIDI)
 
+#include "WebPageProxy.h"
 #include <wtf/FastMalloc.h>
 #include <wtf/Forward.h>
 #include <wtf/Noncopyable.h>
 #include <wtf/Ref.h>
+#include <wtf/RefPtr.h>
+#include <wtf/Vector.h>
 
 #if USE(GLIB)
 #include <wtf/glib/GRefPtr.h>
@@ -43,10 +46,15 @@ class WebPageProxy;
 class WebProcessPool;
 class WebsiteDataStore;
 
+namespace BidiUserContextSupport {
+using PageRefPtrVector = Vector<RefPtr<WebPageProxy>>;
+} // namespace BidiUserContextSupport
+
 class BidiUserContext {
     WTF_MAKE_NONCOPYABLE(BidiUserContext);
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(BidiUserContext);
 public:
+    using PageRefPtrVector = BidiUserContextSupport::PageRefPtrVector;
 #if USE(GLIB)
     BidiUserContext(WebsiteDataStore&, WebProcessPool&, GRefPtr<WebKitWebContext>&&);
 #else
@@ -67,6 +75,8 @@ private:
     GRefPtr<WebKitWebContext> m_context;
 #endif
 };
+
+static_assert(!std::is_trivially_destructible_v<BidiUserContext>);
 
 } // namespace WebKit
 

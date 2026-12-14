@@ -28,6 +28,8 @@
 #if ENABLE(REMOTE_INSPECTOR)
 
 #include <JavaScriptCore/InspectorFrontendChannel.h>
+#include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
@@ -42,17 +44,27 @@ class WebAutomationSession;
 // browsingContextHandle so the event can name its origin.
 class InspectorPassthroughChannel final : public Inspector::FrontendChannel {
     WTF_MAKE_TZONE_ALLOCATED(InspectorPassthroughChannel);
+    WTF_MAKE_NONCOPYABLE(InspectorPassthroughChannel);
 public:
-    InspectorPassthroughChannel(WebAutomationSession&, const String& browsingContextHandle);
+    SWIFT_UNSAFE InspectorPassthroughChannel(WebAutomationSession&, const String& browsingContextHandle);
     ~InspectorPassthroughChannel() final;
 
     ConnectionType connectionType() const final { return ConnectionType::Local; }
     void sendMessageToFrontend(const String& message) final;
 
+    static void deliverMessageToClient(WebAutomationSession&, const String& browsingContextHandle, const String& message);
+
 private:
     WeakPtr<WebAutomationSession> m_session;
     String m_browsingContextHandle;
 };
+
+static_assert(!std::is_trivially_destructible_v<InspectorPassthroughChannel>);
+
+inline void inspectorPassthroughDeliverMessageToClient(WebAutomationSession& session, const String& browsingContextHandle, const String& message)
+{
+    InspectorPassthroughChannel::deliverMessageToClient(session, browsingContextHandle, message);
+}
 
 } // namespace WebKit
 

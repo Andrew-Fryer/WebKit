@@ -28,16 +28,49 @@
 
 #if ENABLE(REMOTE_INSPECTOR)
 
-#include "WebFrameProxy.h"
+#include "WebKit-Swift.h"
 #include "WebPageInspectorController.h"
 #include "WebPageProxy.h"
-#include "WebsiteDataStore.h"
 #include <wtf/MainThread.h>
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebKit {
 
 using namespace Inspector;
+
+namespace WebPageDebuggableSupport {
+
+String mainFrameTitle(WebPageProxy& page)
+{
+    if (RefPtr mainFrame = page.mainFrame())
+        return mainFrame->title();
+    return { };
+}
+
+String mainFrameURL(WebPageProxy& page)
+{
+    if (RefPtr mainFrame = page.mainFrame())
+        return mainFrame->url().string();
+    return { };
+}
+
+// FIXME: Move to Swift when WebPageProxy::inspectorController() is directly accessible from Swift.
+bool hasLocalFrontend(WebPageProxy& page)
+{
+    return page.inspectorController().hasLocalFrontend();
+}
+
+void dispatchMessageFromFrontend(WebPageProxy& page, const String& message)
+{
+    page.inspectorController().dispatchMessageFromFrontend(String { message });
+}
+
+void setIndicating(WebPageProxy& page, bool indicating)
+{
+    page.inspectorController().setIndicating(indicating);
+}
+
+} // namespace WebPageDebuggableSupport
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(WebPageDebuggable);
 
@@ -58,42 +91,30 @@ void WebPageDebuggable::detachFromPage()
 
 WebPageDebuggable::~WebPageDebuggable() = default;
 
+// FIXME: Move WebPageDebuggable overrides to Swift when Swift can implement C++ virtual overrides.
 String WebPageDebuggable::name() const
 {
     String name;
     callOnMainRunLoopAndWait([this, protectedThis = Ref { *this }, &name] {
-        RefPtr page = m_page.get();
-        if (!page || !page->mainFrame())
-            return;
-        name = page->mainFrame()->title().isolatedCopy();
+        name = WebKit::webPageDebuggableName(RefPtr { m_page }.get()).isolatedCopy();
     });
     return name;
 }
-
 
 String WebPageDebuggable::url() const
 {
     String url;
     callOnMainRunLoopAndWait([this, protectedThis = Ref { *this }, &url] {
-        RefPtr page = m_page.get();
-        if (!page || !page->mainFrame()) {
-            url = aboutBlankURL().string().isolatedCopy();
-            return;
-        }
-
-        url = page->mainFrame()->url().string().isolatedCopy();
-        if (url.isEmpty())
-            url = aboutBlankURL().string().isolatedCopy();
+        url = WebKit::webPageDebuggableURL(RefPtr { m_page }.get()).isolatedCopy();
     });
     return url;
 }
 
 bool WebPageDebuggable::hasLocalDebugger() const
 {
-    bool hasLocalDebugger;
+    bool hasLocalDebugger = false;
     callOnMainRunLoopAndWait([this, protectedThis = Ref { *this }, &hasLocalDebugger] {
-        RefPtr page = m_page.get();
-        hasLocalDebugger = page && page->inspectorController().hasLocalFrontend();
+        hasLocalDebugger = WebKit::webPageDebuggableHasLocalDebugger(RefPtr { m_page }.get());
     });
     return hasLocalDebugger;
 }
@@ -101,7 +122,7 @@ bool WebPageDebuggable::hasLocalDebugger() const
 void WebPageDebuggable::connect(FrontendChannel& channel, bool isAutomaticConnection, bool immediatelyPause)
 {
     callOnMainRunLoopAndWait([this, protectedThis = Ref { *this }, &channel, isAutomaticConnection, immediatelyPause] {
-        if (RefPtr page = m_page.get())
+        if (RefPtr page = m_page)
             page->inspectorController().connectFrontend(channel, isAutomaticConnection, immediatelyPause);
     });
 }
@@ -109,7 +130,7 @@ void WebPageDebuggable::connect(FrontendChannel& channel, bool isAutomaticConnec
 void WebPageDebuggable::disconnect(FrontendChannel& channel)
 {
     callOnMainRunLoopAndWait([this, protectedThis = Ref { *this }, &channel] {
-        if (RefPtr page = m_page.get())
+        if (RefPtr page = m_page)
             page->inspectorController().disconnectFrontend(channel);
     });
 }
@@ -117,16 +138,14 @@ void WebPageDebuggable::disconnect(FrontendChannel& channel)
 void WebPageDebuggable::dispatchMessageFromRemote(String&& message)
 {
     callOnMainRunLoopAndWait([this, protectedThis = Ref { *this }, message = WTF::move(message).isolatedCopy()]() mutable {
-        if (RefPtr page = m_page.get())
-            page->inspectorController().dispatchMessageFromFrontend(WTF::move(message));
+        WebKit::webPageDebuggableDispatchMessageFromRemote(RefPtr { m_page }.get(), message);
     });
 }
 
 void WebPageDebuggable::setIndicating(bool indicating)
 {
     callOnMainRunLoopAndWait([this, protectedThis = Ref { *this }, indicating] {
-        if (RefPtr page = m_page)
-            page->inspectorController().setIndicating(indicating);
+        WebKit::webPageDebuggableSetIndicating(RefPtr { m_page }.get(), indicating);
     });
 }
 

@@ -28,6 +28,7 @@
 
 #if ENABLE(WEBDRIVER_BIDI)
 
+#include "WebKit-Swift.h"
 #include "WebPageProxy.h"
 #include "WebProcessPool.h"
 #include "WebsiteDataStore.h"
@@ -55,17 +56,18 @@ BidiUserContext::~BidiUserContext() = default;
 
 Vector<Ref<WebPageProxy>> BidiUserContext::allPages() const
 {
-    Vector<Ref<WebPageProxy>> pages;
+    PageRefPtrVector candidatePages;
     for (Ref process : borrow(m_processPool->processes()).get()) {
-        for (Ref page : process->mainPages()) {
-            if (page->websiteDataStore() == m_dataStore.get())
-                pages.append(WTF::move(page));
-        }
+        for (Ref page : process->mainPages())
+            candidatePages.append(WTF::move(page));
     }
+
+    Vector<Ref<WebPageProxy>> pages;
+    for (auto& page : bidiUserContextFilterPages(candidatePages, m_dataStore->sessionID().toUInt64()))
+        pages.append(page.releaseNonNull());
     return pages;
 }
 
 } // namespace WebKit
 
 #endif // ENABLE(WEBDRIVER_BIDI)
-

@@ -27,9 +27,15 @@
 
 #if ENABLE(REMOTE_INSPECTOR)
 
+#include <WebKit/WKDeclarationSpecifiers.h>
+#include <memory>
+#include <wtf/CheckedPtr.h>
 #include <wtf/HashMap.h>
+#include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
+#include <wtf/WeakPtr.h>
 #include <wtf/glib/GRefPtr.h>
 #include <wtf/glib/SocketConnection.h>
 #include <wtf/text/WTFString.h>
@@ -39,6 +45,7 @@ typedef struct _GCancellable GCancellable;
 namespace WebKit {
 
 class RemoteInspectorClient;
+class RemoteInspectorClientSwiftState;
 class RemoteInspectorProxy;
 class RemoteWebInspectorUIProxy;
 
@@ -49,10 +56,13 @@ public:
     virtual void connectionClosed(RemoteInspectorClient&) = 0;
 };
 
-class RemoteInspectorClient {
-    WTF_MAKE_TZONE_ALLOCATED(RemoteInspectorClient);
+class WK_EXPORT RemoteInspectorClient final : public CanMakeWeakPtr<RemoteInspectorClient>, public CanMakeCheckedPtr<RemoteInspectorClient> {
+    WTF_MAKE_TZONE_ALLOCATED_EXPORT(RemoteInspectorClient, WK_EXPORT);
+    WTF_MAKE_NONCOPYABLE(RemoteInspectorClient);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(RemoteInspectorClient);
+    friend struct InspectorAutomationBenchSupportAccess;
 public:
-    RemoteInspectorClient(String&& hostAndPort, RemoteInspectorObserver&);
+    SWIFT_UNSAFE RemoteInspectorClient(String&& hostAndPort, RemoteInspectorObserver&);
     ~RemoteInspectorClient();
 
     const String& hostAndPort() const LIFETIME_BOUND { return m_hostAndPort; }
@@ -87,9 +97,11 @@ private:
     RemoteInspectorObserver& m_observer;
     RefPtr<SocketConnection> m_socketConnection;
     GRefPtr<GCancellable> m_cancellable;
-    HashMap<uint64_t, Vector<Target>> m_targets;
+    const std::unique_ptr<RemoteInspectorClientSwiftState> m_swiftState;
     HashMap<std::pair<uint64_t, uint64_t>, std::unique_ptr<RemoteInspectorProxy>> m_inspectorProxyMap;
 };
+
+static_assert(!std::is_trivially_destructible_v<RemoteInspectorClient>);
 
 } // namespace WebKit
 

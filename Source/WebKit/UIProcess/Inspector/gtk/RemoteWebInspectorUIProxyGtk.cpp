@@ -32,12 +32,13 @@
 #include "HardwareAccelerationManager.h"
 #include "RemoteWebInspectorUIMessages.h"
 #include "WebInspectorUIProxy.h"
+#include "WebKit-Swift.h"
 #include "WebKitInspectorWindow.h"
 #include "WebKitWebViewBasePrivate.h"
 #include "WebPageGroup.h"
 #include "WebProcessPool.h"
 #include <WebCore/CertificateInfo.h>
-#include <wtf/text/Base64.h>
+#include <wtf/glib/WTFGType.h>
 
 namespace WebKit {
 using namespace WebCore;
@@ -60,20 +61,11 @@ WebPageProxy* RemoteWebInspectorUIProxy::platformCreateFrontendPageAndWindow()
 
     auto preferences = WebPreferences::create(String(), "WebKit2."_s, "WebKit2."_s);
 #if ENABLE(DEVELOPER_MODE)
-    // Allow developers to inspect the Web Inspector in debug builds without changing settings.
-    preferences->setDeveloperExtrasEnabled(true);
-    preferences->setLogsPageMessagesToSystemConsoleEnabled(true);
+    constexpr bool developerMode = true;
+#else
+    constexpr bool developerMode = false;
 #endif
-    // The Find banner and Search sidebar use the legacy results=N attribute for recent searches.
-    preferences->setSearchInputResultsAttributeEnabled(true);
-
-    // If hardware acceleration is available and not forced already, force it always for the remote inspector view.
-    const auto& hardwareAccelerationManager = HardwareAccelerationManager::singleton();
-    if (hardwareAccelerationManager.canUseHardwareAcceleration()) {
-        preferences->setAcceleratedCompositingEnabled(true);
-        preferences->setForceCompositingMode(true);
-        preferences->setThreadedScrollingEnabled(true);
-    }
+    WebKit::remoteInspectorConfigurePreferences(preferences.ptr(), developerMode, HardwareAccelerationManager::singleton().canUseHardwareAcceleration());
     auto pageGroup = WebPageGroup::create(WebKit::defaultInspectorPageGroupIdentifierForPage(nullptr));
 
     auto pageConfiguration = API::PageConfiguration::create();
@@ -99,6 +91,7 @@ WebPageProxy* RemoteWebInspectorUIProxy::platformCreateFrontendPageAndWindow()
 void RemoteWebInspectorUIProxy::platformCloseFrontendPageAndWindow()
 {
     if (m_webView) {
+        g_signal_handlers_disconnect_by_data(m_webView.get(), this);
         if (auto* webPage = webkitWebViewBaseGetPage(WEBKIT_WEB_VIEW_BASE(m_webView.get())))
             webPage->close();
     }
@@ -116,12 +109,21 @@ void RemoteWebInspectorUIProxy::platformBringToFront()
         gtk_window_present(GTK_WINDOW(m_window.get()));
 }
 
+struct RemotePlatformSaveData {
+    Vector<char> data;
+};
+WEBKIT_DEFINE_ASYNC_DATA_STRUCT(RemotePlatformSaveData)
+
+using RemotePlatformSaveDataPtr = std::unique_ptr<RemotePlatformSaveData, decltype(&destroyRemotePlatformSaveData)>;
+
 static void remoteFileReplaceContentsCallback(GObject* sourceObject, GAsyncResult* result, gpointer userData)
 {
+    RemotePlatformSaveDataPtr data(static_cast<RemotePlatformSaveData*>(userData), destroyRemotePlatformSaveData);
     GFile* file = G_FILE(sourceObject);
     g_file_replace_contents_finish(file, result, nullptr, nullptr);
 }
 
+// FIXME: Move GTK file chooser and GFile async callback registration to Swift when GTK C API interop avoids raw pointers.
 void RemoteWebInspectorUIProxy::platformSave(Vector<InspectorFrontendClient::SaveData>&& saveDatas, bool forceSaveAs)
 {
     ASSERT(saveDatas.size() == 1);
@@ -139,29 +141,25 @@ void RemoteWebInspectorUIProxy::platformSave(Vector<InspectorFrontendClient::Sav
     // as web-inspector. So we can't rely on the URL being a valid file:/// URL
     // unfortunately.
     URL url { saveDatas[0].url };
-    // Strip leading / character.
-    gtk_file_chooser_set_current_name(chooser, makeUTF8CString(url.path().substring(1)).legacyCStringPointer());
+    auto suggestedName = WebKit::inspectorSuggestedSaveFileName(url.path().toString());
+    gtk_file_chooser_set_current_name(chooser, makeUTF8CString(suggestedName).legacyCStringPointer());
 
     if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(dialog.get())) != GTK_RESPONSE_ACCEPT)
         return;
 
-    Vector<uint8_t> dataVector;
-    UTF8CString dataString;
-    if (saveDatas[0].base64Encoded) {
-        auto decodedData = base64Decode(saveDatas[0].content, { Base64DecodeOption::ValidatePadding });
-        if (!decodedData)
-            return;
-        decodedData->shrinkToFit();
-        dataVector = WTF::move(*decodedData);
-    } else
-        dataString = makeUTF8CString(saveDatas[0].content);
+    auto payload = WebKit::inspectorPrepareSavePayload(saveDatas[0].content, saveDatas[0].base64Encoded, true);
+    if (!payload.isValid())
+        return;
 
-    const char* data = !dataString.isNull() ? dataString.legacyCStringPointer() : reinterpret_cast<const char*>(dataVector.span().data());
-    size_t dataLength = !dataString.isNull() ? dataString.length() : dataVector.size();
+    RemotePlatformSaveDataPtr saveData(createRemotePlatformSaveData(), destroyRemotePlatformSaveData);
+    uint64_t dataLength = payload.byteCount();
+    saveData->data.reserveInitialCapacity(static_cast<size_t>(dataLength));
+    for (uint64_t i = 0; i < dataLength; ++i)
+        saveData->data.append(static_cast<char>(payload.byteAt(i)));
+
     GRefPtr<GFile> file = adoptGRef(gtk_file_chooser_get_file(chooser));
-    GUniquePtr<char> path(g_file_get_path(file.get()));
-    g_file_replace_contents_async(file.get(), data, dataLength, nullptr, false,
-        G_FILE_CREATE_REPLACE_DESTINATION, nullptr, remoteFileReplaceContentsCallback, protect(m_inspectorPage).get());
+    g_file_replace_contents_async(file.get(), saveData->data.span().data(), static_cast<size_t>(dataLength), nullptr, false,
+        G_FILE_CREATE_REPLACE_DESTINATION, nullptr, remoteFileReplaceContentsCallback, saveData.release());
 }
 
 void RemoteWebInspectorUIProxy::platformLoad(const String&, CompletionHandler<void(const String&)>&& completionHandler)

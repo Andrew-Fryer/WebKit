@@ -27,6 +27,7 @@
 
 #include <WebCore/EmulationOverrides.h>
 #include <WebCore/PageIdentifier.h>
+#include <WebKit/WKDeclarationSpecifiers.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebKit {
@@ -46,13 +47,7 @@ class InspectorBackendSyncState {
 public:
     // Update the emulated media type. An empty string clears the override, matching
     // Page.setEmulatedMedia("").
-    void setEmulatedMedia(const String& media)
-    {
-        if (media.isEmpty())
-            m_overrides.emulatedMedia = std::nullopt;
-        else
-            m_overrides.emulatedMedia = media;
-    }
+    WK_EXPORT void setEmulatedMedia(const String&);
 
     void clear() { m_overrides = { }; }
 

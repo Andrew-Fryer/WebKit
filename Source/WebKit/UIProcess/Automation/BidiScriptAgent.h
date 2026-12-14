@@ -34,16 +34,19 @@
 #include <JavaScriptCore/InspectorBackendDispatcher.h>
 #include <WebCore/FrameIdentifier.h>
 #include <WebCore/SecurityOriginData.h>
+#include <memory>
 #include <optional>
-#include <utility>
 #include <wtf/CanMakeWeakPtr.h>
 #include <wtf/CheckedRef.h>
+#include <wtf/Deque.h>
 #include <wtf/Forward.h>
 #include <wtf/HashMap.h>
 #include <wtf/HashSet.h>
+#include <wtf/Noncopyable.h>
 #include <wtf/ObjectIdentifier.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
-#include <wtf/Variant.h>
+#include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
 
@@ -53,14 +56,62 @@ enum PreloadScriptIdentifierType { };
 using PreloadScriptIdentifier = ObjectIdentifier<PreloadScriptIdentifierType>;
 using WorkerIdentifier = String;
 
+class BidiScriptAgentSwiftState;
 class WebAutomationSession;
 class WebFrameProxy;
 class WebPageProxy;
 struct FrameTreeNodeData;
 struct FrameInfoData;
 
+namespace BidiScriptAgentSupport {
+
+using StringVector = Vector<String>;
+using UInt64Vector = Vector<uint64_t>;
+
+struct PreparedScriptTarget {
+    String topLevelContextHandle;
+    String frameHandle;
+    String browsingContext;
+    bool hasTargetRealm { false };
+    uint64_t targetRealmProcessID { 0 };
+    uint64_t targetRealmObjectID { 0 };
+    std::optional<double> maxObjectDepth;
+    std::optional<double> maxDomDepth;
+    String includeShadowTree;
+    String error;
+};
+
+struct ParsedEvaluateResult {
+    String error;
+    bool isException { false };
+    String exceptionText;
+    unsigned lineNumber { 0 };
+    unsigned columnNumber { 0 };
+};
+
+struct RealmInfoFields {
+    String realm;
+    String origin;
+    Inspector::Protocol::BidiScript::RealmType type { Inspector::Protocol::BidiScript::RealmType::Window };
+    String context;
+    StringVector owners;
+};
+
+void setJSONValue(JSON::Object&, const String& key, JSON::Value&);
+void pushJSONValue(JSON::Array&, JSON::Value&);
+bool extractBrowsingContextHandles(WebAutomationSession&, const String& browsingContext, String& outTopLevelHandle, String& outFrameHandle, String& outError);
+String resolveWindowContextHandle(WebAutomationSession&, uint64_t rawFrameID);
+bool hasPageForHandle(WebAutomationSession&, const String& handle);
+String userContextIDForPageHandle(WebAutomationSession&, const String& handle);
+void evaluatePreloadScript(WebAutomationSession&, const String& browsingContext, const String& frameHandle, const String& functionDeclaration, JSON::Array& arguments);
+void emitRealmCreatedEvent(WebAutomationSession&, const String& realmID, const String& origin, Inspector::Protocol::BidiScript::RealmType, const String& context, const StringVector& owners, const StringVector& associatedTopLevelContexts);
+void emitRealmDestroyedEvent(WebAutomationSession&, const String& realmID, const StringVector& associatedTopLevelContexts);
+
+} // namespace BidiScriptAgentSupport
+
 class BidiScriptAgent final : public Inspector::BidiScriptBackendDispatcherHandler, public CanMakeWeakPtr<BidiScriptAgent>, public CanMakeCheckedPtr<BidiScriptAgent> {
     WTF_MAKE_TZONE_ALLOCATED(BidiScriptAgent);
+    WTF_MAKE_NONCOPYABLE(BidiScriptAgent);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(BidiScriptAgent);
 
 public:
@@ -74,8 +125,7 @@ public:
         std::optional<WebCore::FrameIdentifier> frameIdentifier;
     };
 
-
-    BidiScriptAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
+    SWIFT_UNSAFE BidiScriptAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
     ~BidiScriptAgent() override;
 
     // Inspector::BidiScriptBackendDispatcherHandler methods.
@@ -83,8 +133,8 @@ public:
     void removePreloadScript(const String& script, Inspector::CommandCallback<void>&&) override;
     void callFunction(const String& functionDeclaration, bool awaitPromise, Ref<JSON::Object>&& target, RefPtr<JSON::Array>&& optionalArguments, std::optional<Inspector::Protocol::BidiScript::ResultOwnership>&&, RefPtr<JSON::Object>&& optionalSerializationOptions, RefPtr<JSON::Object>&& optionalThis, std::optional<bool>&& optionalUserActivation, Inspector::CommandCallbackOf<Inspector::Protocol::BidiScript::EvaluateResultType, String, RefPtr<Inspector::Protocol::BidiScript::RemoteValue>, RefPtr<Inspector::Protocol::BidiScript::ExceptionDetails>>&&) override;
     void disown(Ref<JSON::Array>&& handles, Ref<JSON::Object>&& target, Inspector::CommandCallback<void>&&) override;
-    void evaluate(const String& expression, bool awaitPromise, Ref<JSON::Object>&& target, std::optional<Inspector::Protocol::BidiScript::ResultOwnership>&&, RefPtr<JSON::Object>&& optionalSerializationOptions,  std::optional<bool>&& optionalUserActivation, Inspector::CommandCallbackOf<Inspector::Protocol::BidiScript::EvaluateResultType, String, RefPtr<Inspector::Protocol::BidiScript::RemoteValue>, RefPtr<Inspector::Protocol::BidiScript::ExceptionDetails>>&&) override;
-    void getRealms(const Inspector::Protocol::BidiBrowsingContext::BrowsingContext& optionalBrowsingContext , std::optional<Inspector::Protocol::BidiScript::RealmType>&& optionalRealmType, Inspector::CommandCallback<Ref<JSON::ArrayOf<Inspector::Protocol::BidiScript::RealmInfo>>>&&) override;
+    void evaluate(const String& expression, bool awaitPromise, Ref<JSON::Object>&& target, std::optional<Inspector::Protocol::BidiScript::ResultOwnership>&&, RefPtr<JSON::Object>&& optionalSerializationOptions, std::optional<bool>&& optionalUserActivation, Inspector::CommandCallbackOf<Inspector::Protocol::BidiScript::EvaluateResultType, String, RefPtr<Inspector::Protocol::BidiScript::RemoteValue>, RefPtr<Inspector::Protocol::BidiScript::ExceptionDetails>>&&) override;
+    void getRealms(const Inspector::Protocol::BidiBrowsingContext::BrowsingContext& optionalBrowsingContext, std::optional<Inspector::Protocol::BidiScript::RealmType>&& optionalRealmType, Inspector::CommandCallback<Ref<JSON::ArrayOf<Inspector::Protocol::BidiScript::RealmInfo>>>&&) override;
 
     // Realm lifecycle events.
     void notifyRealmCreatedFromBrowsingContext(RealmIdentifier, WebCore::FrameIdentifier, Inspector::Protocol::BidiBrowsingContext::BrowsingContext, Inspector::Protocol::BidiBrowsingContext::BrowsingContext topLevelContext, const WebCore::SecurityOriginData&);
@@ -107,65 +157,19 @@ public:
     void executePreloadScriptsForContext(const String& browsingContext, const String& frameHandle);
 
 private:
-    struct AllContextsTag { };
-
-    struct PreloadScriptInfo {
-        String functionDeclaration;
-        RefPtr<JSON::Array> arguments;
-        Variant<AllContextsTag, Vector<String>> contexts;
-        String sandbox;
-        std::optional<Vector<String>> userContexts;
-    };
-
-    struct DedicatedWorkerRealmInfo {
-        WorkerIdentifier workerIdentifier;
-        WebCore::FrameIdentifier ownerFrameIdentifier { WTF::HashTraits<WebCore::FrameIdentifier>::emptyValue() };
-        RealmIdentifier ownerRealmIdentifier { WTF::HashTraits<RealmIdentifier>::emptyValue() };
-        Inspector::Protocol::BidiBrowsingContext::BrowsingContext ownerBrowsingContext;
-    };
-
-    void sendRealmCreatedEvent(RealmIdentifier, const RealmInfo&);
-    void sendRealmDestroyedEvent(RealmIdentifier, const RealmInfo&);
-
-    void processRealmsForPagesAsync(Deque<Ref<WebPageProxy>>&& pagesToProcess, std::optional<Inspector::Protocol::BidiScript::RealmType>&& optionalRealmType, std::optional<String>&& contextHandleFilter, Vector<RefPtr<Inspector::Protocol::BidiScript::RealmInfo>>&& accumulated, Inspector::CommandCallback<Ref<JSON::ArrayOf<Inspector::Protocol::BidiScript::RealmInfo>>>&&);
-    void collectExecutionReadyFrames(FrameTreeNodeData&&, Vector<FrameInfoData>& frames, const std::optional<String>& contextHandleFilter);
-    NODELETE bool isFrameExecutionReady(const FrameInfoData&);
-    static Ref<Inspector::Protocol::BidiScript::RealmInfo> createProtocolRealmInfo(RealmIdentifier, const RealmInfo&);
-    std::optional<RealmIdentifier> registerDedicatedWorkerRealm(const WorkerIdentifier&, WebCore::FrameIdentifier ownerFrameIdentifier, RealmIdentifier, RealmIdentifier ownerRealmIdentifier, const Inspector::Protocol::BidiBrowsingContext::BrowsingContext& ownerBrowsingContext, const WebCore::SecurityOriginData&, bool emitCreatedEvent);
-    void removeDedicatedWorkerRealm(RealmIdentifier);
-    void removeDedicatedWorkerRealmsForOwnerRealm(RealmIdentifier);
-    std::optional<String> contextHandleForFrame(const FrameInfoData&);
-    String generateRealmIdForBrowsingContext(const String& browsingContext);
-    static String originStringFromSecurityOriginData(const WebCore::SecurityOriginData&);
-
-    struct ParsedStackTrace {
-        Ref<JSON::ArrayOf<Inspector::Protocol::BidiScript::StackFrame>> callFrames;
-        unsigned topLineNumber { 0 };
-        unsigned topColumnNumber { 0 };
-    };
-
     void finishEvaluateBidiScriptResult(const String& realmID, Inspector::CommandResult<String>&&, Inspector::CommandCallbackOf<Inspector::Protocol::BidiScript::EvaluateResultType, String, RefPtr<Inspector::Protocol::BidiScript::RemoteValue>, RefPtr<Inspector::Protocol::BidiScript::ExceptionDetails>>&&);
+    void processRealmsForPagesAsync(Deque<Ref<WebPageProxy>>&& pagesToProcess, std::optional<Inspector::Protocol::BidiScript::RealmType>&& optionalRealmType, std::optional<String>&& contextHandleFilter, Vector<RefPtr<Inspector::Protocol::BidiScript::RealmInfo>>&& accumulated, Inspector::CommandCallback<Ref<JSON::ArrayOf<Inspector::Protocol::BidiScript::RealmInfo>>>&&);
+    void removeActiveRealmsFromMirror(const BidiScriptAgentSupport::UInt64Vector& removedRealmPairs);
 
-    ParsedStackTrace parseStackTrace(const String& stackTraceString);
-    Ref<Inspector::Protocol::BidiScript::ExceptionDetails> buildExceptionDetailsFromExceptionObject(const JSON::Object& exceptionObject);
-    static Ref<Inspector::Protocol::BidiScript::StackTrace> createEmptyStackTrace();
-    static Ref<Inspector::Protocol::BidiScript::ExceptionDetails> createExceptionDetails(const String& text, Ref<Inspector::Protocol::BidiScript::RemoteValue>&&, unsigned lineNumber = 0, unsigned columnNumber = 0);
-
-    static std::optional<RealmIdentifier> parseRealmIdentifier(const String& realmID);
-    std::optional<String> browsingContextForRealm(RealmIdentifier) const;
     WeakPtr<WebAutomationSession> m_session;
     const Ref<Inspector::BidiScriptBackendDispatcher> m_scriptDomainDispatcher;
+    const std::unique_ptr<BidiScriptAgentSwiftState> m_swiftState;
 
-    // Track current realm identifier for each browsing context.
-    HashMap<String, RealmIdentifier> m_browsingContextToRealmId;
-
-    // Store active realms (key: realm identifier, value: realm info).
+    // Mirror of active realms for WebAutomationSession IPC checks.
     HashMap<RealmIdentifier, RealmInfo> m_activeRealms;
-
-    // Store dedicated worker identity and ownership by realm identifier.
-    HashMap<RealmIdentifier, DedicatedWorkerRealmInfo> m_dedicatedWorkerRealms;
-    Vector<std::pair<PreloadScriptIdentifier, PreloadScriptInfo>> m_preloadScripts;
 };
+
+static_assert(!std::is_trivially_destructible_v<BidiScriptAgent>);
 
 } // namespace WebKit
 

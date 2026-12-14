@@ -30,12 +30,9 @@
 
 #include "BidiBrowserAgent.h"
 #include "WebAutomationSession.h"
-#include "WebAutomationSessionMacros.h"
 #include "WebDriverBidiProcessor.h"
+#include "WebKit-Swift.h"
 #include "WebPageProxy.h"
-#include "WebProcessPool.h"
-#include "WebProcessProxy.h"
-#include <wtf/Borrow.h>
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebKit {
@@ -48,125 +45,38 @@ WTF_MAKE_TZONE_ALLOCATED_IMPL(BidiEmulationAgent);
 BidiEmulationAgent::BidiEmulationAgent(WebAutomationSession& session, BackendDispatcher& backendDispatcher)
     : m_session(session)
     , m_emulationDomainDispatcher(BidiEmulationBackendDispatcher::create(backendDispatcher, this))
+    , m_swiftState(makeUniqueWithoutFastMallocCheck<BidiEmulationAgentSwiftState>(BidiEmulationAgentSwiftState::init()))
 {
 }
 
 BidiEmulationAgent::~BidiEmulationAgent() = default;
 
-static Vector<Ref<WebPageProxy>> pagesControlledByAutomation(const WebAutomationSession& session)
-{
-    Vector<Ref<WebPageProxy>> pages;
-    RefPtr processPool = session.processPool();
-    if (!processPool)
-        return pages;
+namespace BidiEmulationAgentSupport {
 
-    for (Ref process : borrow(processPool->processes()).get()) {
-        for (Ref page : process->mainPages()) {
-            if (page->isControlledByAutomation())
-                pages.append(WTF::move(page));
-        }
-    }
-    return pages;
+String userContextForPage(WebAutomationSession& session, WebPageProxy& page)
+{
+    return session.bidiProcessor().browserAgent().userContextForPage(page);
 }
+
+void applyScrollbarStyleOverride(WebPageProxy& page, bool hasOverride, ScrollbarStyle style)
+{
+    page.setScrollbarStyleOverride(hasOverride ? std::optional<ScrollbarStyle>(style) : std::nullopt);
+}
+
+} // namespace BidiEmulationAgentSupport
 
 void BidiEmulationAgent::didCreatePage(WebPageProxy& page)
 {
-    page.setScrollbarStyleOverride(scrollbarTypeOverrideForPage(page));
-}
-
-std::optional<ScrollbarStyle> BidiEmulationAgent::scrollbarTypeOverrideForPage(const WebPageProxy& page) const
-{
-    if (auto styleOverride = m_scrollbarTypeOverridesForBrowsingContexts.getOptional(page))
-        return styleOverride;
-
-    if (RefPtr session = m_session) {
-        if (auto styleOverride = m_scrollbarTypeOverridesForUserContexts.getOptional(session->bidiProcessor().browserAgent().userContextForPage(page)))
-            return styleOverride;
-    }
-
-    return m_scrollbarTypeOverride;
+    RefPtr session = m_session;
+    m_swiftState->didCreatePage(&page, session.get());
 }
 
 CommandResult<void> BidiEmulationAgent::setScrollbarTypeOverride(Ref<JSON::Value>&& scrollbarTypeValue, RefPtr<JSON::Array>&& optionalContexts, RefPtr<JSON::Array>&& optionalUserContexts)
 {
     RefPtr session = m_session;
-    SYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
-
-    std::optional<ScrollbarStyle> scrollbarType;
-    if (scrollbarTypeValue->type() != JSON::Value::Type::Null) {
-        auto scrollbarTypeString = scrollbarTypeValue->asString();
-        if (scrollbarTypeString == "classic"_s)
-            scrollbarType = ScrollbarStyle::AlwaysVisible;
-        else if (scrollbarTypeString == "overlay"_s)
-            scrollbarType = ScrollbarStyle::Overlay;
-        else
-            SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "The parameter 'scrollbarType' must be \"classic\", \"overlay\" or null."_s);
-    }
-
-#if PLATFORM(IOS_FAMILY)
-    SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(scrollbarType, NotImplemented, "Scrollbar type overrides are not supported on this platform."_s);
-#endif
-
-    SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(optionalContexts && optionalUserContexts, InvalidParameter, "The parameters 'contexts' and 'userContexts' cannot both be given."_s);
-
-    if (optionalContexts) {
-        SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!optionalContexts->length(), InvalidParameter, "The parameter 'contexts' cannot be empty."_s);
-
-        Vector<Ref<WebPageProxy>> pages;
-        for (const auto& contextValue : *optionalContexts) {
-            auto context = contextValue->asString();
-            SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(context.isNull(), InvalidParameter, "The parameter 'contexts' must contain strings."_s);
-
-            auto handles = session->extractBrowsingContextHandles(context);
-            if (!handles)
-                return makeUnexpected(handles.error().toProtocolString());
-            auto& [pageHandle, frameHandle] = handles.value();
-            SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!frameHandle.isEmpty(), InvalidParameter, "The parameter 'contexts' must contain top-level browsing contexts."_s);
-
-            RefPtr page = session->webPageProxyForHandle(pageHandle);
-            SYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!page, FrameNotFound);
-            pages.append(page.releaseNonNull());
-        }
-
-        for (Ref page : pages) {
-            if (scrollbarType)
-                m_scrollbarTypeOverridesForBrowsingContexts.set(page.get(), *scrollbarType);
-            else
-                m_scrollbarTypeOverridesForBrowsingContexts.remove(page.get());
-            page->setScrollbarStyleOverride(scrollbarTypeOverrideForPage(page));
-        }
-        return { };
-    }
-
-    if (optionalUserContexts) {
-        SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!optionalUserContexts->length(), InvalidParameter, "The parameter 'userContexts' cannot be empty."_s);
-
-        HashSet<String> userContexts;
-        for (const auto& userContextValue : *optionalUserContexts) {
-            auto userContext = userContextValue->asString();
-            SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(userContext.isNull(), InvalidParameter, "The parameter 'userContexts' must contain strings."_s);
-            SYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session->isValidUserContext(userContext), NoSuchUserContext);
-            userContexts.add(userContext);
-        }
-
-        for (auto& userContext : userContexts) {
-            if (scrollbarType)
-                m_scrollbarTypeOverridesForUserContexts.set(userContext, *scrollbarType);
-            else
-                m_scrollbarTypeOverridesForUserContexts.remove(userContext);
-        }
-
-        auto& browserAgent = session->bidiProcessor().browserAgent();
-        for (Ref page : pagesControlledByAutomation(*session)) {
-            if (userContexts.contains(browserAgent.userContextForPage(page)))
-                page->setScrollbarStyleOverride(scrollbarTypeOverrideForPage(page));
-        }
-        return { };
-    }
-
-    m_scrollbarTypeOverride = scrollbarType;
-    for (Ref page : pagesControlledByAutomation(*session))
-        page->setScrollbarStyleOverride(scrollbarTypeOverrideForPage(page));
+    auto error = m_swiftState->setScrollbarTypeOverride(scrollbarTypeValue.ptr(), optionalContexts.get(), optionalUserContexts.get(), session.get());
+    if (!error.isEmpty())
+        return makeUnexpected(WTF::move(error));
     return { };
 }
 

@@ -29,13 +29,24 @@
 
 #include <JavaScriptCore/InspectorFrontendChannel.h>
 #include <JavaScriptCore/RemoteInspectionTarget.h>
+#include <type_traits>
 #include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebKit {
 
 class WebProcessProxy;
+
+namespace WasmDebuggerDebuggableSupport {
+
+using StringVector = Vector<String>;
+
+StringVector collectPageHosts(WebProcessProxy&);
+
+} // namespace WasmDebuggerDebuggableSupport
 
 class WasmDebuggerDebuggable final : public Inspector::RemoteInspectionTarget {
     WTF_MAKE_TZONE_ALLOCATED(WasmDebuggerDebuggable);
@@ -43,7 +54,6 @@ class WasmDebuggerDebuggable final : public Inspector::RemoteInspectionTarget {
 public:
     static Ref<WasmDebuggerDebuggable> create(WebProcessProxy&);
     ~WasmDebuggerDebuggable();
-    WasmDebuggerDebuggable(WebProcessProxy&);
 
     Inspector::RemoteControllableTarget::Type type() const final { return Inspector::RemoteControllableTarget::Type::WasmDebugger; }
 
@@ -51,7 +61,7 @@ public:
     String url() const final;
     bool hasLocalDebugger() const final;
 
-    void connect(Inspector::FrontendChannel&, bool isAutomaticConnection = false, bool immediatelyPause = false) final;
+    SWIFT_UNSAFE void connect(Inspector::FrontendChannel&, bool isAutomaticConnection = false, bool immediatelyPause = false) final;
     void disconnect(Inspector::FrontendChannel&) final;
     void dispatchMessageFromRemote(String&& message) final;
     void setIndicating(bool) final;
@@ -67,10 +77,14 @@ public:
     void sendResponseToFrontend(const String& response);
 
 private:
+    explicit WasmDebuggerDebuggable(WebProcessProxy&);
+
     WeakPtr<WebProcessProxy> m_process;
     String m_nameOverride;
     Inspector::FrontendChannel* m_frontendChannel { nullptr };
 };
+
+static_assert(!std::is_trivially_destructible_v<WasmDebuggerDebuggable>);
 
 } // namespace WebKit
 

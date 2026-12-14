@@ -26,12 +26,10 @@
 #include "config.h"
 #include "FrameInspectorTargetProxy.h"
 
-#include "FrameInspectorTarget.h"
 #include "InspectorTargetProxy.h"
 #include "MessageSenderInlines.h"
-#include "ProvisionalFrameProxy.h"
 #include "WebFrameMessages.h"
-#include "WebFrameProxy.h"
+#include "WebKit-Swift.h"
 #include "WebProcessProxy.h"
 #include <JavaScriptCore/InspectorTarget.h>
 #include <memory>
@@ -39,12 +37,30 @@
 
 namespace WebKit {
 
-using namespace Inspector;
+namespace FrameInspectorTargetProxySupport {
+
+// FIXME: Move to Swift when WebFrame.messages.in generates Swift senders.
+void sendConnectInspector(WebProcessProxy& process, WebCore::FrameIdentifier frameID, Inspector::FrontendChannel::ConnectionType connectionType)
+{
+    protect(process)->send(Messages::WebFrame::ConnectInspector(connectionType), frameID);
+}
+
+void sendDisconnectInspector(WebProcessProxy& process, WebCore::FrameIdentifier frameID)
+{
+    protect(process)->send(Messages::WebFrame::DisconnectInspector(), frameID);
+}
+
+void sendMessageToInspectorTarget(WebProcessProxy& process, WebCore::FrameIdentifier frameID, const String& message)
+{
+    protect(process)->send(Messages::WebFrame::SendMessageToInspectorTarget(message), frameID);
+}
+
+} // namespace FrameInspectorTargetProxySupport
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(FrameInspectorTargetProxy);
 
 FrameInspectorTargetProxy::FrameInspectorTargetProxy(WebCore::FrameIdentifier frameID, WebProcessProxy& process, bool isProvisional)
-    : InspectorTargetProxy(FrameInspectorTarget::toTargetID(frameID, process.coreProcessIdentifier()), Inspector::InspectorTargetType::Frame)
+    : InspectorTargetProxy(WebKit::frameInspectorTargetID(frameID, &process), Inspector::InspectorTargetType::Frame)
     , m_targetProcess(process)
     , m_frameID(frameID)
     , m_processID(process.coreProcessIdentifier())
@@ -54,27 +70,27 @@ FrameInspectorTargetProxy::FrameInspectorTargetProxy(WebCore::FrameIdentifier fr
 
 FrameInspectorTargetProxy::~FrameInspectorTargetProxy() = default;
 
+// FIXME: Move FrameInspectorTargetProxy overrides to Swift when Swift can implement C++ virtual overrides.
 void FrameInspectorTargetProxy::connect(Inspector::FrontendChannel::ConnectionType connectionType)
 {
-    protect(m_targetProcess.get())->send(Messages::WebFrame::ConnectInspector(connectionType), m_frameID);
+    WebKit::frameInspectorTargetConnect(Ref { m_targetProcess }.ptr(), m_frameID, connectionType);
 }
 
 void FrameInspectorTargetProxy::disconnect()
 {
     if (isPaused())
         resume();
-
-    protect(m_targetProcess.get())->send(Messages::WebFrame::DisconnectInspector(), m_frameID);
+    WebKit::frameInspectorTargetDisconnect(Ref { m_targetProcess }.ptr(), m_frameID);
 }
 
 void FrameInspectorTargetProxy::sendMessageToTargetBackend(const String& message)
 {
-    protect(m_targetProcess.get())->send(Messages::WebFrame::SendMessageToInspectorTarget(message), m_frameID);
+    WebKit::frameInspectorTargetSendMessage(Ref { m_targetProcess }.ptr(), m_frameID, message);
 }
 
 void FrameInspectorTargetProxy::didCommitProvisionalTarget()
 {
-    m_isProvisional = false;
+    m_isProvisional = WebKit::frameInspectorTargetProvisionalAfterCommit();
 }
 
 bool FrameInspectorTargetProxy::isProvisional() const
@@ -84,7 +100,7 @@ bool FrameInspectorTargetProxy::isProvisional() const
 
 String FrameInspectorTargetProxy::processIdentifier() const
 {
-    return String::number(m_processID.toUInt64());
+    return WebKit::frameInspectorTargetProcessIdentifier(m_processID);
 }
 
 } // namespace WebKit

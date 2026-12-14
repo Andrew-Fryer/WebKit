@@ -111,24 +111,17 @@ using namespace WebCore;
 
 String AutomationCommandError::toProtocolString()
 {
-    String protocolErrorName = Inspector::Protocol::AutomationHelpers::getEnumConstantValue(type);
-    if (!message)
-        return protocolErrorName;
-    return makeString(protocolErrorName, errorNameAndDetailsSeparator, *message);
+    return WebKit::swiftAutomationCommandErrorToProtocolString(type, message.has_value(), message.value_or(String()));
 }
     
 // §8. Sessions
 // https://www.w3.org/TR/webdriver/#dfn-session-page-load-timeout
 static const Seconds defaultPageLoadTimeout = 300_s;
 
-// JSON can't represent an infinite timeout, so WebDriver sends the maximum safe integer for a null page load timeout.
 static Seconds pageLoadTimeoutFromProtocol(std::optional<double> optionalPageLoadTimeout)
 {
-    if (!optionalPageLoadTimeout)
-        return defaultPageLoadTimeout;
-    if (*optionalPageLoadTimeout >= JSC::maxSafeInteger())
-        return Seconds::infinity();
-    return Seconds::fromMilliseconds(*optionalPageLoadTimeout);
+    double seconds = WebKit::swiftPageLoadTimeoutSeconds(optionalPageLoadTimeout.has_value(), optionalPageLoadTimeout.value_or(0));
+    return std::isinf(seconds) ? Seconds::infinity() : Seconds(seconds);
 }
 
 // How long Close Window waits for the client to close the page before completing anyway.
@@ -188,7 +181,8 @@ void WebAutomationSession::Debuggable::disconnect(Inspector::FrontendChannel& ch
 #endif // ENABLE(REMOTE_INSPECTOR)
 
 WebAutomationSession::WebAutomationSession(bool siteIsolationEnabled)
-    : m_client(makeUnique<API::AutomationSessionClient>())
+    : m_swiftStateID(WebKit::createWebAutomationSessionState())
+    , m_client(makeUnique<API::AutomationSessionClient>())
     , m_siteIsolationEnabled(siteIsolationEnabled)
     , m_frontendRouter(FrontendRouter::create())
     , m_backendDispatcher(BackendDispatcher::create(m_frontendRouter.copyRef()))
@@ -214,10 +208,139 @@ WebAutomationSession::~WebAutomationSession()
 #endif
     ASSERT(!m_client);
     ASSERT(!m_processPool);
+    if (m_processPool)
+        setProcessPool(nullptr);
+    WebKit::destroyWebAutomationSessionState(m_swiftStateID);
 #if ENABLE(REMOTE_INSPECTOR)
     m_debuggable->sessionDestroyed();
 #endif
 }
+
+void WebAutomationSession::stopLoadTimer()
+{
+    m_loadTimer.stop();
+}
+
+void WebAutomationSession::startLoadTimerOneShot(double seconds)
+{
+    m_loadTimer.startOneShot(Seconds(seconds));
+}
+
+uint64_t WebAutomationSession::storeVoidCallback(Inspector::CommandCallback<void>&& callback)
+{
+    uint64_t id = m_nextCallbackID++;
+    m_voidCallbacks.set(id, WTF::move(callback));
+    return id;
+}
+
+uint64_t WebAutomationSession::storeStringCallback(Inspector::CommandCallback<String>&& callback)
+{
+    uint64_t id = m_nextCallbackID++;
+    m_stringCallbacks.set(id, WTF::move(callback));
+    return id;
+}
+
+void WebAutomationSession::completeVoidCallback(uint64_t callbackID, String error)
+{
+    auto callback = m_voidCallbacks.take(callbackID);
+    if (!callback)
+        return;
+    if (!error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
+    }
+    callback({ });
+}
+
+void WebAutomationSession::completeStringCallback(uint64_t callbackID, String value, String error)
+{
+    auto callback = m_stringCallbacks.take(callbackID);
+    if (!callback)
+        return;
+    if (!error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
+    }
+    callback(WTF::move(value));
+}
+
+#if ENABLE(WEBDRIVER_BIDI)
+void WebAutomationSession::notifyRealmsDestroyedForProcess(WebCore::ProcessIdentifier processIdentifier)
+{
+    m_bidiProcessor->scriptAgent().notifyRealmsDestroyedForProcess(processIdentifier);
+}
+#endif
+
+bool WebAutomationSession::isShowingJavaScriptDialogForPageID(uint64_t pageID)
+{
+    if (!m_client)
+        return false;
+    RefPtr page = WebProcessProxy::webPage(ObjectIdentifier<WebPageProxyIdentifierType>(pageID));
+    return page && m_client->isShowingJavaScriptDialogOnPage(*this, *page);
+}
+
+bool WebAutomationSession::isShowingJavaScriptDialogForFrameID(uint64_t processID, uint64_t objectID)
+{
+    if (!m_client)
+        return false;
+    FrameIdentifier frameID { objectID };
+    RefPtr frame = WebFrameProxy::webFrame(frameID);
+    RefPtr page = frame ? frame->page() : nullptr;
+    return page && m_client->isShowingJavaScriptDialogOnPage(*this, *page);
+}
+
+bool WebAutomationSession::frameExists(uint64_t processID, uint64_t objectID) const
+{
+    FrameIdentifier frameID { objectID };
+    return !!WebFrameProxy::webFrame(frameID);
+}
+
+#if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
+void WebAutomationSession::syncLastPosition(bool hasPosition, int x, int y)
+{
+    if (hasPosition)
+        m_lastPosition = WebCore::IntPoint(x, y);
+    else
+        m_lastPosition.reset();
+}
+
+void WebAutomationSession::syncMouseButtonDown(MouseButton button, bool isDown)
+{
+    m_mouseButtonsCurrentlyDown.set(button, isDown);
+}
+#endif
+
+String WebAutomationSession::createUppercaseUUIDString()
+{
+    return createVersion4UUIDString().convertToASCIIUppercase();
+}
+
+double WebAutomationSession::currentMonotonicSeconds()
+{
+    return MonotonicTime::now().secondsSinceEpoch().seconds();
+}
+
+bool WebAutomationSession::hostIsIPAddress(const String& host)
+{
+    return URL::hostIsIPAddress(host);
+}
+
+bool WebAutomationSession::fileExistsAtPath(String path)
+{
+    return FileSystem::fileExists(path);
+}
+
+String WebAutomationSession::mimeTypeForFileExtension(String extension)
+{
+    return WebCore::MIMETypeRegistry::mimeTypeForExtension(extension);
+}
+
+#if ENABLE(WEBDRIVER_KEYBOARD_GRAPHEME_CLUSTERS)
+bool WebAutomationSession::numGraphemeClustersIsOne(String text)
+{
+    return WTF::numGraphemeClusters(text) == 1;
+}
+#endif
 
 void WebAutomationSession::setClient(std::unique_ptr<API::AutomationSessionClient>&& client)
 {
@@ -316,34 +439,8 @@ void WebAutomationSession::sendInspectorMessageToClient(const String& browsingCo
 }
 #endif // ENABLE(REMOTE_INSPECTOR)
 
-void WebAutomationSession::terminate()
+void WebAutomationSession::finishTerminate()
 {
-    for (auto& identifier : copyToVector(m_pendingCloseBrowsingContextCallbacksPerPage.keys())) {
-        for (auto& callback : m_pendingCloseBrowsingContextCallbacksPerPage.take(identifier))
-            callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(InternalError)));
-    }
-
-#if ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
-    for (auto& identifier : copyToVector(m_pendingKeyboardEventsFlushedCallbacksPerPage.keys())) {
-        auto callback = m_pendingKeyboardEventsFlushedCallbacksPerPage.take(identifier);
-        callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(InternalError)));
-    }
-#endif // ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
-
-#if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-    for (auto& identifier : copyToVector(m_pendingMouseEventsFlushedCallbacksPerPage.keys())) {
-        auto callback = m_pendingMouseEventsFlushedCallbacksPerPage.take(identifier);
-        callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(InternalError)));
-    }
-#endif // ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-
-#if ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
-    for (auto& identifier : copyToVector(m_pendingWheelEventsFlushedCallbacksPerPage.keys())) {
-        auto callback = m_pendingWheelEventsFlushedCallbacksPerPage.take(identifier);
-        callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(InternalError)));
-    }
-#endif // ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
-
     clearNetworkInterceptionForAllPages();
 
 #if ENABLE(REMOTE_INSPECTOR)
@@ -383,57 +480,15 @@ void WebAutomationSession::disconnectAllInspectorPassthroughChannels()
 
 RefPtr<WebPageProxy> WebAutomationSession::webPageProxyForHandle(const String& handle)
 {
-    auto iter = m_handleWebPageMap.find(handle);
-    if (iter == m_handleWebPageMap.end())
+    uint64_t pageID = WebKit::swiftPageIDForHandle(m_swiftStateID, handle);
+    if (!pageID)
         return nullptr;
-    return WebProcessProxy::webPage(iter->value);
+    return WebProcessProxy::webPage(ObjectIdentifier<WebPageProxyIdentifierType>(pageID));
 }
 
 String WebAutomationSession::handleForWebPageProxy(const WebPageProxy& webPageProxy)
 {
-    auto iter = m_webPageHandleMap.find(webPageProxy.identifier());
-    if (iter != m_webPageHandleMap.end())
-        return iter->value;
-
-    String handle = makeString("page-"_s, asASCIIUppercase(createVersion4UUIDString()));
-
-    auto firstAddResult = m_webPageHandleMap.add(webPageProxy.identifier(), handle);
-    RELEASE_ASSERT(firstAddResult.isNewEntry);
-
-    auto secondAddResult = m_handleWebPageMap.add(handle, webPageProxy.identifier());
-    RELEASE_ASSERT(secondAddResult.isNewEntry);
-
-    return handle;
-}
-
-void WebAutomationSession::didDestroyFrame(FrameIdentifier frameID)
-{
-    auto handle = m_webFrameHandleMap.take(frameID);
-    if (!handle.isEmpty())
-        m_handleWebFrameMap.remove(handle);
-
-    for (auto& callback : m_pendingNormalNavigationInBrowsingContextCallbacksPerFrame.take(frameID))
-        callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(FrameNotFound)));
-    for (auto& callback : m_pendingEagerNavigationInBrowsingContextCallbacksPerFrame.take(frameID))
-        callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(FrameNotFound)));
-
-    // The spec's navigable seen nodes map is weak between a navigable and its set, so
-    // the set dies with the navigable. Note this runs after a process swap has already
-    // moved the set onto the replacement frame's identifier, so it drops nothing that
-    // is still reachable.
-    m_knownNodeReferences.remove(frameID);
-#if ENABLE(WEBDRIVER_BIDI)
-    // A main frame's command outlives the frame when a cross-site navigation replaces it.
-    auto isForDestroyedFrame = [&](const BidiPendingNavigation& pending) {
-        return !pending.pageID && pending.frameID == frameID;
-    };
-    completeBidiCommitWaits([&](auto& pending) {
-        return isForDestroyedFrame(pending);
-    }, makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(FrameNotFound)));
-    m_bidiPendingNavigations.removeAllMatching([&](auto& pending) {
-        return isForDestroyedFrame(pending.get());
-    });
-#endif
+    return WebKit::swiftHandleForPageID(m_swiftStateID, webPageProxy.identifier().toUInt64());
 }
 
 std::optional<FrameIdentifier> WebAutomationSession::webFrameIDForHandle(const String& handle, bool& frameNotFound)
@@ -441,22 +496,20 @@ std::optional<FrameIdentifier> WebAutomationSession::webFrameIDForHandle(const S
     if (handle.isEmpty())
         return std::nullopt;
 
-    auto iter = m_handleWebFrameMap.find(handle);
-    if (iter == m_handleWebFrameMap.end()) {
+    auto lookup = WebKit::swiftFrameIDForHandle(m_swiftStateID, handle);
+    if (!lookup.getFound()) {
         frameNotFound = true;
         return std::nullopt;
     }
 
-    // The child frames of a document in the back/forward cache keep their handles, so that they still have them when
-    // the document is restored, but commands cannot reach them once they are out of the frame tree. A handle can also
-    // outlive its frame until the next sweep, for example when a back/forward cache entry is discarded.
-    RefPtr frame = WebFrameProxy::webFrame(iter->value);
+    FrameIdentifier frameID { lookup.getObjectID() };
+    RefPtr frame = WebFrameProxy::webFrame(frameID);
     if (!frame || !isInFrameTreeOfItsPage(*frame)) {
         frameNotFound = true;
         return std::nullopt;
     }
 
-    return iter->value;
+    return frameID;
 }
 
 bool WebAutomationSession::isInFrameTreeOfItsPage(const WebFrameProxy& frame)
@@ -479,19 +532,7 @@ String WebAutomationSession::handleForWebFrameID(std::optional<FrameIdentifier> 
     if (auto* frame = WebFrameProxy::webFrame(*frameID); frame && frame->isMainFrame())
         return emptyString();
 
-    auto iter = m_webFrameHandleMap.find(*frameID);
-    if (iter != m_webFrameHandleMap.end())
-        return iter->value;
-
-    String handle = makeString("frame-"_s, asASCIIUppercase(createVersion4UUIDString()));
-
-    auto firstAddResult = m_webFrameHandleMap.add(*frameID, handle);
-    RELEASE_ASSERT(firstAddResult.isNewEntry);
-
-    auto secondAddResult = m_handleWebFrameMap.add(handle, *frameID);
-    RELEASE_ASSERT(secondAddResult.isNewEntry);
-
-    return handle;
+    return WebKit::swiftHandleForFrameID(m_swiftStateID, 0, frameID->toUInt64());
 }
 
 String WebAutomationSession::effectiveHandleForWebFrameProxy(const WebFrameProxy& webFrameProxy)
@@ -544,7 +585,7 @@ std::expected<PageAndFrameHandle, AutomationCommandError> WebAutomationSession::
     if (handle.isEmpty())
         return makeUnexpected(AUTOMATION_COMMAND_ERROR_WITH_NAME_AND_MESSAGE(InvalidParameter, "Browsing context handles cannot be empty"_s));
 
-    if (m_handleWebPageMap.contains(handle))
+    if (WebKit::swiftPageIDForHandle(m_swiftStateID, handle))
         return { { handle, emptyString() } };
 
     bool notFound = false;
@@ -572,18 +613,12 @@ bool WebAutomationSession::isValidUserContext(const String& userContextID) const
     return m_bidiProcessor->browserAgent().isValidUserContext(userContextID);
 }
 
-std::expected<String, AutomationCommandError> WebAutomationSession::nodeHandleForSharedReference(const JSON::Object& sharedReference) const
+std::expected<String, AutomationCommandError> WebAutomationSession::nodeHandleForSharedReference(JSON::Object& sharedReference) const
 {
-    // https://w3c.github.io/webdriver-bidi/#type-script-SharedReference
-    RefPtr sharedId = sharedReference.getValue("sharedId"_s);
-    if (!sharedId || sharedId->type() != JSON::Value::Type::String)
-        return makeUnexpected(AUTOMATION_COMMAND_ERROR_WITH_NAME_AND_MESSAGE(InvalidParameter, "The 'sharedId' parameter must be a string"_s));
-
-    RefPtr handle = sharedReference.getValue("handle"_s);
-    if (handle && handle->type() != JSON::Value::Type::String)
-        return makeUnexpected(AUTOMATION_COMMAND_ERROR_WITH_NAME_AND_MESSAGE(InvalidParameter, "The 'handle' parameter must be a string"_s));
-
-    return sharedId->asString();
+    auto result = WebKit::swiftNodeHandleForSharedReference(&sharedReference);
+    if (result.isInvalid())
+        return makeUnexpected(AUTOMATION_COMMAND_ERROR_WITH_NAME_AND_MESSAGE(InvalidParameter, result.getValue()));
+    return result.getValue();
 }
 #endif
 
@@ -683,15 +718,14 @@ void WebAutomationSession::closeBrowsingContext(const Inspector::Protocol::Autom
     // A close that is already pending for the page (BiDi can send two, and a Classic and a BiDi close can overlap)
     // gets the same reply; the client is not asked again, since it may be partway through closing the page.
     auto pageID = page->identifier();
-    auto addResult = m_pendingCloseBrowsingContextCallbacksPerPage.add(pageID, Vector<Inspector::CommandCallback<void>> { });
-    addResult.iterator->value.append(WTF::move(callback));
-    if (!addResult.isNewEntry)
+    uint64_t callbackID = storeVoidCallback(WTF::move(callback));
+    if (!WebKit::swiftAddPendingCloseCallback(m_swiftStateID, pageID.toUInt64(), callbackID))
         return;
 
     page->askClientToClose();
 
     // A client that closes the page synchronously (e.g. MiniBrowser on Mac) has already completed the command.
-    if (!m_pendingCloseBrowsingContextCallbacksPerPage.contains(pageID))
+    if (!WebKit::swiftHasPendingCloseCallbacks(m_swiftStateID, pageID.toUInt64()))
         return;
 
     // Closing is a request to the client, which may hide the view instead or do nothing at all. A command that is
@@ -700,12 +734,10 @@ void WebAutomationSession::closeBrowsingContext(const Inspector::Protocol::Autom
         RefPtr protectedThis = weakThis;
         if (!protectedThis)
             return;
-        auto callbacks = protectedThis->m_pendingCloseBrowsingContextCallbacksPerPage.take(pageID);
-        if (callbacks.isEmpty())
+        if (!WebKit::swiftHasPendingCloseCallbacks(protectedThis->m_swiftStateID, pageID.toUInt64()))
             return;
         RELEASE_LOG(Automation, "[s:%s] closeBrowsingContext completed after %.0f s although the client did not close page %" PRIu64, makeUTF8CString(protectedThis->sessionIdentifier()), closeBrowsingContextTimeout.seconds(), pageID.toUInt64());
-        for (auto& callback : borrow(callbacks))
-            callback({ });
+        WebKit::swiftCompletePendingCloseCallbacks(protectedThis.get(), pageID.toUInt64());
     });
 }
 
@@ -764,25 +796,14 @@ void WebAutomationSession::switchToBrowsingContext(const Inspector::Protocol::Au
 
 void WebAutomationSession::setWindowFrameOfBrowsingContext(const Inspector::Protocol::Automation::BrowsingContextHandle& handle, RefPtr<JSON::Object>&& origin, RefPtr<JSON::Object>&& size, CommandCallback<void>&& callback)
 {
-    std::optional<double> x;
-    std::optional<double> y;
-    if (origin) {
-        x = origin->getDouble("x"_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!x, MissingParameter, "The 'x' parameter was not found or invalid."_s);
-        y = origin->getDouble("y"_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!y, MissingParameter, "The 'y' parameter was not found or invalid."_s);
-    }
+    auto parsed = WebKit::swiftParseWindowFrameParams(origin.get(), size.get());
+    if (!parsed.getError().isEmpty())
+        return callback(makeUnexpected(parsed.getError()));
 
-    std::optional<double> width;
-    std::optional<double> height;
-    if (size) {
-        width = size->getDouble("width"_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!width, MissingParameter, "The 'width' parameter was not found or invalid."_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(width.value() < 0, InvalidParameter, "The 'width' parameter had an invalid value."_s);
-        height = size->getDouble("height"_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!height, MissingParameter, "The 'height' parameter was not found or invalid."_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(height.value() < 0, InvalidParameter, "The 'height' parameter had an invalid value."_s);
-    }
+    std::optional<double> x = parsed.hasOrigin() ? std::optional { parsed.getX() } : std::nullopt;
+    std::optional<double> y = parsed.hasOrigin() ? std::optional { parsed.getY() } : std::nullopt;
+    std::optional<double> width = parsed.hasSize() ? std::optional { parsed.getWidth() } : std::nullopt;
+    std::optional<double> height = parsed.hasSize() ? std::optional { parsed.getHeight() } : std::nullopt;
 
     auto page = webPageProxyForHandle(handle);
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!page, WindowNotFound);
@@ -856,15 +877,6 @@ void WebAutomationSession::waitForNavigationToComplete(const Inspector::Protocol
     callback({ });
 }
 
-template<typename T, typename CallbackType>
-static void addPendingNavigationCallback(HashMap<T, Vector<CallbackType>>& map, const T& identifier, CallbackType&& callback)
-{
-    auto& vector = map.ensure(identifier, [] {
-        return Vector<CallbackType> { };
-    }).iterator->value;
-    vector.append(WTF::move(callback));
-}
-
 void WebAutomationSession::waitForNavigationToCompleteOnPage(WebPageProxy& page, Inspector::Protocol::Automation::PageLoadStrategy loadStrategy, Seconds timeout, Inspector::CommandCallback<void>&& callback, RefPtr<API::Navigation>&& navigation, SameDocumentNavigation sameDocumentNavigation)
 {
     Ref pageLoadState = page.pageLoadState();
@@ -875,16 +887,13 @@ void WebAutomationSession::waitForNavigationToCompleteOnPage(WebPageProxy& page,
     }
 
     startLoadTimer(timeout);
-    switch (loadStrategy) {
-    case Inspector::Protocol::Automation::PageLoadStrategy::Normal:
-        addPendingNavigationCallback(m_pendingNormalNavigationInBrowsingContextCallbacksPerPage, page.identifier(), PendingPageNavigationCallback { WTF::move(navigation), sameDocumentNavigation == SameDocumentNavigation::Yes, false, WTF::move(callback) });
-        break;
-    case Inspector::Protocol::Automation::PageLoadStrategy::Eager:
-        addPendingNavigationCallback(m_pendingEagerNavigationInBrowsingContextCallbacksPerPage, page.identifier(), PendingPageNavigationCallback { WTF::move(navigation), sameDocumentNavigation == SameDocumentNavigation::Yes, false, WTF::move(callback) });
-        break;
-    case Inspector::Protocol::Automation::PageLoadStrategy::None:
-        ASSERT_NOT_REACHED();
-    }
+    uint64_t callbackID = storeVoidCallback(WTF::move(callback));
+    bool hasNav = !!navigation;
+    uint64_t navProcessID = hasNav ? navigation->navigationID().processIdentifier().toUInt64() : 0;
+    uint64_t navObjectID = hasNav ? navigation->navigationID().object().toUInt64() : 0;
+    uint64_t navSeq = hasNav ? navigation->sequenceNumber() : 0;
+    bool isEager = loadStrategy == Inspector::Protocol::Automation::PageLoadStrategy::Eager;
+    WebKit::swiftAddPendingPageNavigationCallback(m_swiftStateID, page.identifier().toUInt64(), isEager, callbackID, hasNav, navProcessID, navObjectID, navSeq, sameDocumentNavigation == SameDocumentNavigation::Yes);
 }
 
 void WebAutomationSession::waitForNavigationToCompleteOnFrame(WebFrameProxy& frame, Inspector::Protocol::Automation::PageLoadStrategy loadStrategy, Seconds timeout, Inspector::CommandCallback<void>&& callback, LoadStarted loadStarted)
@@ -896,78 +905,9 @@ void WebAutomationSession::waitForNavigationToCompleteOnFrame(WebFrameProxy& fra
     }
 
     startLoadTimer(timeout);
-    switch (loadStrategy) {
-    case Inspector::Protocol::Automation::PageLoadStrategy::Normal:
-        addPendingNavigationCallback(m_pendingNormalNavigationInBrowsingContextCallbacksPerFrame, frame.frameID(), WTF::move(callback));
-        break;
-    case Inspector::Protocol::Automation::PageLoadStrategy::Eager:
-        addPendingNavigationCallback(m_pendingEagerNavigationInBrowsingContextCallbacksPerFrame, frame.frameID(), WTF::move(callback));
-        break;
-    case Inspector::Protocol::Automation::PageLoadStrategy::None:
-        ASSERT_NOT_REACHED();
-    }
-}
-
-void WebAutomationSession::respondToPendingPageNavigationCallbacksWithTimeout(HashMap<WebPageProxyIdentifier, Vector<PendingPageNavigationCallback>>& map)
-{
-    for (auto id : copyToVector(map.keys())) {
-        RefPtr page = WebProcessProxy::webPage(id);
-        bool shouldIgnoreTimeout = page && m_client->isShowingJavaScriptDialogOnPage(*this, *page);
-        for (auto& pending : map.take(id)) {
-            if (shouldIgnoreTimeout)
-                pending.callback({ });
-            else
-                pending.callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(Timeout)));
-        }
-    }
-}
-
-static WebPageProxy* findPageForFrameID(const WebProcessPool& processPool, FrameIdentifier frameID)
-{
-    if (RefPtr frame = WebFrameProxy::webFrame(frameID))
-        return frame->page();
-    return nullptr;
-}
-
-void WebAutomationSession::respondToPendingFrameNavigationCallbacksWithTimeout(HashMap<FrameIdentifier, Vector<Inspector::CommandCallback<void>>>& map)
-{
-    Ref processPool = *m_processPool;
-    for (auto id : copyToVector(map.keys())) {
-        RefPtr page = findPageForFrameID(processPool, id);
-
-        bool shouldIgnoreTimeout = page && m_client->isShowingJavaScriptDialogOnPage(*this, *page);
-        for (auto& callback : map.take(id)) {
-            if (shouldIgnoreTimeout)
-                callback({ });
-            else
-                callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(Timeout)));
-        }
-    }
-}
-
-void WebAutomationSession::startLoadTimer(Seconds timeout)
-{
-    // The timer is shared by every pending wait, classic and BiDi, so the latest wait's timeout applies to all of them.
-    // An infinite timeout (a null page load timeout) stops the timer, so no pending wait times out.
-    // FIXME https://webkit.org/b/323980 Support separate timers, one for each callback
-    if (timeout.isInfinity()) {
-        m_loadTimer.stop();
-        return;
-    }
-    m_loadTimer.startOneShot(timeout);
-}
-
-void WebAutomationSession::loadTimerFired()
-{
-    respondToPendingFrameNavigationCallbacksWithTimeout(m_pendingNormalNavigationInBrowsingContextCallbacksPerFrame);
-    respondToPendingFrameNavigationCallbacksWithTimeout(m_pendingEagerNavigationInBrowsingContextCallbacksPerFrame);
-    respondToPendingPageNavigationCallbacksWithTimeout(m_pendingNormalNavigationInBrowsingContextCallbacksPerPage);
-    respondToPendingPageNavigationCallbacksWithTimeout(m_pendingEagerNavigationInBrowsingContextCallbacksPerPage);
-#if ENABLE(WEBDRIVER_BIDI)
-    completeBidiCommitWaits([](auto&) {
-        return true;
-    }, makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(Timeout)));
-#endif
+    uint64_t callbackID = storeVoidCallback(WTF::move(callback));
+    bool isEager = loadStrategy == Inspector::Protocol::Automation::PageLoadStrategy::Eager;
+    WebKit::swiftAddPendingFrameNavigationCallback(m_swiftStateID, 0, frame.frameID().toUInt64(), isEager, callbackID);
 }
 
 void WebAutomationSession::maximizeWindowOfBrowsingContext(const Inspector::Protocol::Automation::BrowsingContextHandle& browsingContextHandle, CommandCallback<void>&& callback)
@@ -1079,45 +1019,7 @@ void WebAutomationSession::willShowJavaScriptDialog(WebPageProxy& page, const St
         });
 #endif
 
-        if (page->pageLoadState().isLoading()) {
-            m_loadTimer.stop();
-            respondToPendingFrameNavigationCallbacksWithTimeout(m_pendingNormalNavigationInBrowsingContextCallbacksPerFrame);
-            respondToPendingPageNavigationCallbacksWithTimeout(m_pendingNormalNavigationInBrowsingContextCallbacksPerPage);
-        }
-
-        if (!m_evaluateJavaScriptFunctionCallbacks.isEmpty()) {
-            for (auto key : copyToVector(m_evaluateJavaScriptFunctionCallbacks.keys())) {
-                auto callback = m_evaluateJavaScriptFunctionCallbacks.take(key);
-                callback(String("null"_s));
-            }
-        }
-
-#if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-        if (!m_pendingMouseEventsFlushedCallbacksPerPage.isEmpty()) {
-            for (auto key : copyToVector(m_pendingMouseEventsFlushedCallbacksPerPage.keys())) {
-                auto callback = m_pendingMouseEventsFlushedCallbacksPerPage.take(key);
-                callback({ });
-            }
-        }
-#endif // ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-
-#if ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
-        if (!m_pendingKeyboardEventsFlushedCallbacksPerPage.isEmpty()) {
-            for (auto key : copyToVector(m_pendingKeyboardEventsFlushedCallbacksPerPage.keys())) {
-                auto callback = m_pendingKeyboardEventsFlushedCallbacksPerPage.take(key);
-                callback({ });
-            }
-        }
-#endif // ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
-
-#if ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
-        if (!m_pendingWheelEventsFlushedCallbacksPerPage.isEmpty()) {
-            for (auto key : copyToVector(m_pendingWheelEventsFlushedCallbacksPerPage.keys())) {
-                auto callback = m_pendingWheelEventsFlushedCallbacksPerPage.take(key);
-                callback({ });
-            }
-        }
-#endif // ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
+        WebKit::swiftDrainForJavaScriptDialog(this, page->pageLoadState().isLoading());
     });
 }
     
@@ -1191,7 +1093,7 @@ void WebAutomationSession::goForwardInBrowsingContext(const Inspector::Protocol:
 // The classic waits fail with WindowNotFound or FrameNotFound when the page or frame goes away before they end.
 static bool isNavigableClosedError(const String& error)
 {
-    return error.startsWith(STRING_FOR_PREDEFINED_ERROR_NAME(WindowNotFound)) || error.startsWith(STRING_FOR_PREDEFINED_ERROR_NAME(FrameNotFound));
+    return WebKit::swiftIsNavigableClosedError(error);
 }
 
 void WebAutomationSession::traverseHistoryInBrowsingContext(const Inspector::Protocol::Automation::BrowsingContextHandle& handle, int delta, CommandCallback<void>&& callback)
@@ -1237,28 +1139,6 @@ void WebAutomationSession::reloadBrowsingContext(const Inspector::Protocol::Auto
 #if ENABLE(WEBDRIVER_BIDI)
 static String navigationIDToProtocolString(std::optional<WebCore::NavigationIdentifier>);
 
-bool WebAutomationSession::BidiPendingNavigation::matches(const WebFrameProxy& frame) const
-{
-    if (pageID) {
-        RefPtr page = frame.page();
-        return frame.isMainFrame() && page && page->identifier() == *pageID;
-    }
-    return frame.frameID() == frameID;
-}
-
-// A child frame has no API::Navigation, so a command learns its navigation's id from the first navigationStarted or
-// fragmentNavigated WebCore reports for the frame. Navigations start in the order they were requested, so the id goes
-// to the oldest command on the frame that does not have one yet.
-void WebAutomationSession::recordNavigationIDForPendingBidiNavigation(const WebFrameProxy& frame, std::optional<WebCore::NavigationIdentifier> navigationID)
-{
-    for (auto& pending : borrow(m_bidiPendingNavigations)) {
-        if (!pending->navigationID && pending->matches(frame)) {
-            pending->navigationID = navigationID;
-            return;
-        }
-    }
-}
-
 RefPtr<WebFrameProxy> WebAutomationSession::frameForBidiHandles(const Inspector::Protocol::Automation::BrowsingContextHandle& pageHandle, const Inspector::Protocol::Automation::FrameHandle& frameHandle)
 {
     RefPtr page = webPageProxyForHandle(pageHandle);
@@ -1274,19 +1154,12 @@ RefPtr<WebFrameProxy> WebAutomationSession::frameForBidiHandles(const Inspector:
     return nullptr;
 }
 
-void WebAutomationSession::awaitNavigationForBidi(WebPageProxy& page, WebFrameProxy& frame, Ref<BidiPendingNavigation>&& pending, RefPtr<API::Navigation>&& awaitedNavigation, SameDocumentNavigation sameDocumentNavigation, const String& requestedURL, Inspector::Protocol::Automation::PageLoadStrategy pageLoadStrategy, Seconds pageLoadTimeout, Inspector::CommandCallbackOf<String, String>&& callback)
+void WebAutomationSession::awaitNavigationForBidi(WebPageProxy& page, WebFrameProxy& frame, uint64_t pendingNavigationID, RefPtr<API::Navigation>&& awaitedNavigation, SameDocumentNavigation sameDocumentNavigation, const String& requestedURL, Inspector::Protocol::Automation::PageLoadStrategy pageLoadStrategy, Seconds pageLoadTimeout, Inspector::CommandCallbackOf<String, String>&& callback)
 {
-    // Each command keeps its own record, so that an earlier command still waiting on this frame reports its own
-    // navigation's id and failure rather than those of the navigation that replaced it.
-    m_bidiPendingNavigations.append(pending.copyRef());
+    auto completion = [this, protectedThis = Ref { *this }, pendingNavigationID, requestedURL, callback = WTF::move(callback)](Inspector::CommandResult<void>&& result) mutable {
+        auto finished = WebKit::swiftFinishBidiPendingNavigation(m_swiftStateID, pendingNavigationID);
 
-    auto completion = [this, protectedThis = Ref { *this }, pending = pending.copyRef(), requestedURL, callback = WTF::move(callback)](Inspector::CommandResult<void>&& result) mutable {
-        m_bidiPendingNavigations.removeFirstMatching([&](auto& entry) {
-            return entry.ptr() == pending.ptr();
-        });
         if (!result) {
-            // https://w3c.github.io/webdriver-bidi/#await-a-navigation: a navigation that ends because its
-            // navigable closed is an unknown error, not a missing context.
             auto& error = result.error();
             if (isNavigableClosedError(error))
                 ASYNC_FAIL_WITH_PREDEFINED_ERROR(InternalError);
@@ -1294,16 +1167,23 @@ void WebAutomationSession::awaitNavigationForBidi(WebPageProxy& page, WebFramePr
             return;
         }
 
-        // The classic command treats a failed load as a completed navigation; the spec makes it an unknown error.
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(pending->failed, InternalError);
+        ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(finished.getFailed(), InternalError);
 
-        callback({ { requestedURL, navigationIDToProtocolString(pending->navigationID) } });
+        std::optional<WebCore::NavigationIdentifier> navID;
+        if (finished.hasNavigationID())
+            navID = WebCore::NavigationIdentifier { ObjectIdentifier<WebCore::NavigationIdentifierType>(finished.getNavObjectID()), ObjectIdentifier<WebCore::ProcessIdentifierType>(finished.getNavProcessID()) };
+
+        callback({ { requestedURL, navigationIDToProtocolString(navID) } });
     };
 
-    // The classic strategy "none" returns at once, but for BiDi it is the wait condition "committed".
-    if (pageLoadStrategy == Inspector::Protocol::Automation::PageLoadStrategy::None)
-        waitForBidiNavigationToCommit(pending, pageLoadTimeout, WTF::move(completion));
-    else if (frame.isMainFrame())
+    if (pageLoadStrategy == Inspector::Protocol::Automation::PageLoadStrategy::None) {
+        uint64_t commitCallbackID = storeVoidCallback(WTF::move(completion));
+        if (!WebKit::swiftSetBidiPendingCommitCallback(m_swiftStateID, pendingNavigationID, commitCallbackID)) {
+            completeVoidCallback(commitCallbackID, String());
+            return;
+        }
+        startLoadTimer(pageLoadTimeout);
+    } else if (frame.isMainFrame())
         waitForNavigationToCompleteOnPage(page, pageLoadStrategy, pageLoadTimeout, WTF::move(completion), WTF::move(awaitedNavigation), sameDocumentNavigation);
     else
         waitForNavigationToCompleteOnFrame(frame, pageLoadStrategy, pageLoadTimeout, WTF::move(completion), LoadStarted::Yes);
@@ -1318,37 +1198,26 @@ void WebAutomationSession::navigateBrowsingContextForBidi(const Inspector::Proto
 
     URL targetURL { url };
 
-    // A main frame's command is tracked by page, because a cross-site navigation can swap the main frame for one
-    // with another identifier in a new process, and its failure is reported for that frame.
-    Ref pending = BidiPendingNavigation::create(frame->isMainFrame() ? std::optional { page->identifier() } : std::nullopt, frame->frameID());
     RefPtr<API::Navigation> awaitedNavigation;
-    // A fragment navigation stays in the current document, and WebCore reports it with that document's navigation
-    // rather than the new one, so only navigations to another document are awaited. WebCore tells the two apart by
-    // the committed document's URL, not by the URL of a load that is still in flight. A navigation to the fragment
-    // the document is already at is reported only as a pop, which completes the command (see
-    // sameDocumentNavigationOccurredForFrame()). WebFrameProxy::loadURL() currently reloads a child frame for such a
-    // URL instead (https://webkit.org/b/330783), but its command is marked the same way, so that it does not wait out
-    // the page load timeout if only the pop is reported.
+    std::optional<WebCore::NavigationIdentifier> navigationID;
     URL committedURL = frame->url();
     if (frame->isMainFrame()) {
         Ref pageLoadState = page->pageLoadState();
         committedURL = URL { pageLoadState->url() };
     }
     bool isFragmentNavigation = targetURL.hasFragmentIdentifier() && equalIgnoringFragmentIdentifier(targetURL, committedURL);
-    pending->isFragmentNavigation = isFragmentNavigation;
     if (frame->isMainFrame()) {
         if (RefPtr navigation = page->loadRequest(WTF::move(targetURL))) {
-            pending->navigationID = navigation->navigationID();
+            navigationID = navigation->navigationID();
             if (!isFragmentNavigation)
                 awaitedNavigation = WTF::move(navigation);
         }
-    } else {
-        // A child frame has no API::Navigation; its id arrives with WebCore's navigationStarted or fragmentNavigated
-        // report.
+    } else
         frame->loadURL(targetURL);
-    }
 
-    awaitNavigationForBidi(*page, *frame, WTF::move(pending), WTF::move(awaitedNavigation), isFragmentNavigation ? SameDocumentNavigation::Yes : SameDocumentNavigation::No, url, pageLoadStrategy, pageLoadTimeout, WTF::move(callback));
+    uint64_t pendingID = WebKit::swiftCreateBidiPendingNavigation(m_swiftStateID, frame->isMainFrame(), frame->isMainFrame() ? page->identifier().toUInt64() : 0, 0, frame->frameID().toUInt64(), navigationID.has_value(), navigationID ? navigationID->processIdentifier().toUInt64() : 0, navigationID ? navigationID->object().toUInt64() : 0, isFragmentNavigation, url, 0);
+
+    awaitNavigationForBidi(*page, *frame, pendingID, WTF::move(awaitedNavigation), isFragmentNavigation ? SameDocumentNavigation::Yes : SameDocumentNavigation::No, url, pageLoadStrategy, pageLoadTimeout, WTF::move(callback));
 }
 
 void WebAutomationSession::reloadBrowsingContextForBidi(const Inspector::Protocol::Automation::BrowsingContextHandle& pageHandle, const Inspector::Protocol::Automation::FrameHandle& frameHandle, IgnoreCache ignoreCache, Inspector::Protocol::Automation::PageLoadStrategy pageLoadStrategy, Seconds pageLoadTimeout, Inspector::CommandCallbackOf<String, String>&& callback)
@@ -1358,10 +1227,6 @@ void WebAutomationSession::reloadBrowsingContextForBidi(const Inspector::Protoco
     RefPtr page = frame->page();
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!page, FrameNotFound);
 
-    // https://w3c.github.io/webdriver-bidi/#command-browsingContext-reload reloads the navigable's active document and
-    // reports that document's URL, not the URL of a load that is still in flight. A reload always loads a new document,
-    // so its navigation is awaited. FrameLoader::reload() does nothing for a document with an empty URL, which is what
-    // the initial empty document has (see activeOrInitialURL()), so that document is replaced by loading about:blank.
     URL committedURL = frame->url();
     bool isInitialEmptyDocument = committedURL.isEmpty();
     String requestedURL = isInitialEmptyDocument ? aboutBlankURL().string() : committedURL.string();
@@ -1370,194 +1235,52 @@ void WebAutomationSession::reloadBrowsingContextForBidi(const Inspector::Protoco
     if (ignoreCache == IgnoreCache::Yes)
         options.add(WebCore::ReloadOption::FromOrigin);
 
-    // A main frame's command is tracked by page, because a cross-site navigation can swap the main frame for one
-    // with another identifier in a new process, and its failure is reported for that frame.
-    Ref pending = BidiPendingNavigation::create(frame->isMainFrame() ? std::optional { page->identifier() } : std::nullopt, frame->frameID());
     RefPtr<API::Navigation> awaitedNavigation;
+    std::optional<WebCore::NavigationIdentifier> navigationID;
     if (frame->isMainFrame()) {
         RefPtr navigation = isInitialEmptyDocument ? page->loadRequest(URL { aboutBlankURL() }) : page->reload(options);
         if (navigation) {
-            pending->navigationID = navigation->navigationID();
+            navigationID = navigation->navigationID();
             awaitedNavigation = WTF::move(navigation);
         }
     } else if (isInitialEmptyDocument)
         frame->loadURL(aboutBlankURL());
     else {
-        // The UI process has no per-frame reload, so the process that contains the frame reloads it with
-        // FrameLoader::reload(), like WebPage::reload() does for a main frame. Its id arrives with WebCore's
-        // navigationStarted report.
         Ref process = page->processContainingFrame(frame->frameID());
         process->send(Messages::WebAutomationSessionProxy::ReloadFrame(frame->frameID(), options), 0);
     }
 
-    awaitNavigationForBidi(*page, *frame, WTF::move(pending), WTF::move(awaitedNavigation), SameDocumentNavigation::No, requestedURL, pageLoadStrategy, pageLoadTimeout, WTF::move(callback));
-}
+    uint64_t pendingID = WebKit::swiftCreateBidiPendingNavigation(m_swiftStateID, frame->isMainFrame(), frame->isMainFrame() ? page->identifier().toUInt64() : 0, 0, frame->frameID().toUInt64(), navigationID.has_value(), navigationID ? navigationID->processIdentifier().toUInt64() : 0, navigationID ? navigationID->object().toUInt64() : 0, false, requestedURL, 0);
 
-void WebAutomationSession::waitForBidiNavigationToCommit(BidiPendingNavigation& pending, Seconds timeout, Inspector::CommandCallback<void>&& callback)
-{
-    // A main frame load that did not start a navigation (e.g. the page is closing) has nothing to wait for.
-    if (pending.pageID && !pending.navigationID) {
-        callback({ });
-        return;
-    }
-
-    pending.commitCallback = WTF::move(callback);
-    startLoadTimer(timeout);
-}
-
-void WebAutomationSession::completeBidiCommitWaits(NOESCAPE const Function<bool(const BidiPendingNavigation&)>& shouldComplete, const Inspector::CommandResult<void>& result)
-{
-    // A callback removes its command's record, so the callbacks are taken before any of them runs. Every record is
-    // offered to the predicate in order, so that it can tell which records come before a given one.
-    Vector<Inspector::CommandCallback<void>> callbacks;
-    for (auto& pending : borrow(m_bidiPendingNavigations)) {
-        if (shouldComplete(pending.get()) && pending->commitCallback)
-            callbacks.append(std::exchange(pending->commitCallback, nullptr));
-    }
-    if (callbacks.isEmpty())
-        return;
-
-    // FIXME https://webkit.org/b/323980 Support separate timers, one for each callback
-    if (!hasPendingNavigationCallbacks())
-        m_loadTimer.stop();
-    for (auto& callback : borrow(callbacks))
-        callback(Inspector::CommandResult<void> { result });
-}
-
-bool WebAutomationSession::hasBidiCommitWaits() const
-{
-    return std::ranges::any_of(m_bidiPendingNavigations, [](auto& pending) {
-        return !!pending->commitCallback;
-    });
+    awaitNavigationForBidi(*page, *frame, pendingID, WTF::move(awaitedNavigation), SameDocumentNavigation::No, requestedURL, pageLoadStrategy, pageLoadTimeout, WTF::move(callback));
 }
 #endif
-
-void WebAutomationSession::respondToPendingNavigationCallbacksWithSuccess(Vector<Inspector::CommandCallback<void>>&& callbacks)
-{
-    if (callbacks.isEmpty())
-        return;
-
-    // FIXME https://webkit.org/b/323980 Support separate timers, one for each callback
-    if (!hasPendingNavigationCallbacks())
-        m_loadTimer.stop();
-    for (auto& callback : borrow(callbacks))
-        callback({ });
-}
-
-bool WebAutomationSession::hasPendingNavigationCallbacks() const
-{
-#if ENABLE(WEBDRIVER_BIDI)
-    if (hasBidiCommitWaits())
-        return true;
-#endif
-    return !m_pendingNormalNavigationInBrowsingContextCallbacksPerPage.isEmpty() || !m_pendingEagerNavigationInBrowsingContextCallbacksPerPage.isEmpty()
-        || !m_pendingNormalNavigationInBrowsingContextCallbacksPerFrame.isEmpty() || !m_pendingEagerNavigationInBrowsingContextCallbacksPerFrame.isEmpty();
-}
-
-Vector<Inspector::CommandCallback<void>> WebAutomationSession::takePendingPageNavigationCallbacks(HashMap<WebPageProxyIdentifier, Vector<PendingPageNavigationCallback>>& map, const WebPageProxy& page, API::Navigation* finishedNavigation, UnboundWaits unboundWaits, NavigationNotification notification)
-{
-    auto it = map.find(page.identifier());
-    if (it == map.end())
-        return { };
-
-    // A wait bound to a navigation is completed by that navigation, or by one the UI process learned of after
-    // it, which replaced it. Loads started earlier (e.g. the initial about:blank of a new tab) and
-    // notifications that carry no navigation (e.g. a script-driven same-document navigation in the old
-    // document) must not complete it, unless its navigation was destroyed without reporting its end: an error
-    // page that replaced it has no navigation, so the end of a load without one completes the wait then, while a
-    // same-document navigation of the old document still does not. The caller passes the finished navigation: a
-    // provisional load that failed has already left WebNavigationState when its failure is reported.
-    Vector<Inspector::CommandCallback<void>> completedCallbacks;
-    it->value.removeAllMatching([&](auto& pending) {
-        if (RefPtr awaitedNavigation = pending.navigation) {
-            if (!finishedNavigation) {
-                if (!pending.navigationWasDestroyed || notification == NavigationNotification::SameDocumentNavigation)
-                    return false;
-            } else if (finishedNavigation->navigationID() != awaitedNavigation->navigationID() && finishedNavigation->sequenceNumber() <= awaitedNavigation->sequenceNumber())
-                return false;
-        } else if (!pending.isForSameDocumentNavigation && unboundWaits == UnboundWaits::Keep)
-            return false;
-        completedCallbacks.append(WTF::move(pending.callback));
-        return true;
-    });
-    if (it->value.isEmpty())
-        map.remove(it);
-    return completedCallbacks;
-}
-
-void WebAutomationSession::forgetFrameHandles(NOESCAPE const Function<bool(const WebFrameProxy*)>& shouldForget)
-{
-    Vector<FrameIdentifier> framesToForget;
-    for (auto frameID : m_webFrameHandleMap.keys()) {
-        RefPtr frame = WebFrameProxy::webFrame(frameID);
-        if (shouldForget(frame.get()))
-            framesToForget.append(frameID);
-    }
-    for (auto frameID : framesToForget)
-        didDestroyFrame(frameID);
-}
-
-void WebAutomationSession::forgetDestroyedFrames()
-{
-    // Some frames go away without being reported destroyed, such as the child frames detached from the previous main
-    // frame when a provisional page commits, or those of a back/forward cache entry that is discarded. Frames that
-    // still exist keep their handles even when they are out of the frame tree: the child frames of a document in the
-    // back/forward cache are the same frames when it is restored. webFrameIDForHandle() keeps commands from reaching
-    // them in the meantime.
-    forgetFrameHandles([](const WebFrameProxy* frame) {
-        return !frame;
-    });
-}
 
 void WebAutomationSession::navigationOccurredForFrame(const WebFrameProxy& frame, API::Navigation* finishedNavigation, NavigationNotification notification)
 {
+    bool isSameDocument = notification == NavigationNotification::SameDocumentNavigation;
     if (frame.isMainFrame()) {
         Ref page = *protect(frame.page());
-
-        // Child frames keep their handles across a load or a same-document navigation of the main frame: the frames
-        // that the new document created while it loaded, the frames of a document that only navigated within itself,
-        // those of a document that stayed after a failed provisional load, and those of a document that went into the
-        // back/forward cache all still exist.
         if (notification == NavigationNotification::LoadEnded)
             forgetDestroyedFrames();
 
-        // A wait for the eager strategy normally ends when the document has loaded. The navigation it is bound
-        // to may have failed and never get there, and a same-document target has no document load, so those
-        // eager waits are completed here as well; the others are left to documentLoadedForFrame().
-        respondToPendingNavigationCallbacksWithSuccess(takePendingPageNavigationCallbacks(m_pendingNormalNavigationInBrowsingContextCallbacksPerPage, page, finishedNavigation, UnboundWaits::Complete, notification));
-        respondToPendingNavigationCallbacksWithSuccess(takePendingPageNavigationCallbacks(m_pendingEagerNavigationInBrowsingContextCallbacksPerPage, page, finishedNavigation, UnboundWaits::Keep, notification));
+        uint64_t pageID = page->identifier().toUInt64();
+        uint64_t navProcID = finishedNavigation ? finishedNavigation->navigationID().processIdentifier().toUInt64() : 0;
+        uint64_t navObjID = finishedNavigation ? finishedNavigation->navigationID().object().toUInt64() : 0;
+        uint64_t navSeq = finishedNavigation ? finishedNavigation->sequenceNumber() : 0;
+        WebKit::swiftCompletePendingPageNavigation(this, pageID, false, !!finishedNavigation, navProcID, navObjID, navSeq, true, isSameDocument);
+        WebKit::swiftCompletePendingPageNavigation(this, pageID, true, !!finishedNavigation, navProcID, navObjID, navSeq, false, isSameDocument);
         m_domainNotifier->browsingContextCleared(handleForWebPageProxy(page));
     } else {
-        respondToPendingNavigationCallbacksWithSuccess(m_pendingEagerNavigationInBrowsingContextCallbacksPerFrame.take(frame.frameID()));
-        respondToPendingNavigationCallbacksWithSuccess(m_pendingNormalNavigationInBrowsingContextCallbacksPerFrame.take(frame.frameID()));
+        uint64_t objID = frame.frameID().toUInt64();
+        WebKit::swiftCompletePendingFrameNavigation(this, 0, objID, true);
+        WebKit::swiftCompletePendingFrameNavigation(this, 0, objID, false);
     }
 }
 
 void WebAutomationSession::navigationDestroyed(const WebPageProxy& page, const API::Navigation& navigation)
 {
-    // The navigation ended without reporting it, e.g. its policy check was cancelled by another load. That
-    // load may have no navigation of its own (an error page), so the waits bound to the destroyed navigation
-    // end with the end of any load that is not an earlier one.
-    auto markWaitsForDestroyedNavigation = [&](auto& map) {
-        auto it = map.find(page.identifier());
-        if (it == map.end())
-            return;
-        for (auto& pending : it->value) {
-            if (pending.navigation && pending.navigation->navigationID() == navigation.navigationID())
-                pending.navigationWasDestroyed = true;
-        }
-    };
-    markWaitsForDestroyedNavigation(m_pendingNormalNavigationInBrowsingContextCallbacksPerPage);
-    markWaitsForDestroyedNavigation(m_pendingEagerNavigationInBrowsingContextCallbacksPerPage);
-
-#if ENABLE(WEBDRIVER_BIDI)
-    // https://w3c.github.io/webdriver-bidi/#await-a-navigation: a navigation that ends before committing without
-    // failing, e.g. because another load replaced it or it became a download, completes a wait for its commit.
-    // A fragment navigation's own navigation is not the one WebCore reports, so it does not end the command's wait.
-    completeBidiCommitWaits([&](auto& pending) {
-        return !pending.isFragmentNavigation && pending.pageID == page.identifier() && pending.navigationID == navigation.navigationID();
-    }, { });
-#endif
+    WebKit::swiftMarkNavigationDestroyed(this, page.identifier().toUInt64(), navigation.navigationID().processIdentifier().toUInt64(), navigation.navigationID().object().toUInt64());
 }
 
 #if ENABLE(WEBDRIVER_BIDI)
@@ -1588,7 +1311,7 @@ HashSet<String> WebAutomationSession::bidiSubscriptionScopeForFrame(const WebFra
 {
     HashSet<String> scope;
     if (RefPtr page = frame.page()) {
-        if (auto pageHandle = m_webPageHandleMap.get(page->identifier()); !pageHandle.isEmpty())
+        if (auto pageHandle = WebKit::swiftExistingHandleForPageID(m_swiftStateID, page->identifier().toUInt64()); !pageHandle.isEmpty())
             scope.add(pageHandle);
     }
     return scope;
@@ -1606,14 +1329,12 @@ void WebAutomationSession::documentLoadedForFrame(const WebFrameProxy& frame, st
     if (frame.isMainFrame()) {
         Ref page = *protect(frame.page());
         RefPtr finishedNavigation = navigationID ? protect(page->navigationState())->navigation(*navigationID) : nullptr;
-        respondToPendingNavigationCallbacksWithSuccess(takePendingPageNavigationCallbacks(m_pendingEagerNavigationInBrowsingContextCallbacksPerPage, page, finishedNavigation.get(), UnboundWaits::Complete));
-
+        WebKit::swiftCompletePendingPageNavigation(this, page->identifier().toUInt64(), true, !!finishedNavigation, finishedNavigation ? finishedNavigation->navigationID().processIdentifier().toUInt64() : 0, finishedNavigation ? finishedNavigation->navigationID().object().toUInt64() : 0, finishedNavigation ? finishedNavigation->sequenceNumber() : 0, true, false);
 #if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
         resetMouseState();
 #endif
-    } else {
-        respondToPendingNavigationCallbacksWithSuccess(m_pendingEagerNavigationInBrowsingContextCallbacksPerFrame.take(frame.frameID()));
-    }
+    } else
+        WebKit::swiftCompletePendingFrameNavigation(this, 0, frame.frameID().toUInt64(), true);
 }
 
 void WebAutomationSession::loadCompletedForFrame(const WebFrameProxy& frame, std::optional<WebCore::NavigationIdentifier> navigationID, WallTime timestamp)
@@ -1634,8 +1355,8 @@ void WebAutomationSession::inspectorFrontendLoaded(const WebPageProxy& page)
 void WebAutomationSession::mouseEventsFlushedForPage(const WebPageProxy& page)
 {
 #if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-    if (auto callback = m_pendingMouseEventsFlushedCallbacksPerPage.take(page.identifier()))
-        callback({ });
+    if (uint64_t id = WebKit::swiftTakePendingFlushCallback(m_swiftStateID, 0, page.identifier().toUInt64()))
+        completeVoidCallback(id, String());
 #else
     UNUSED_PARAM(page);
 #endif
@@ -1644,8 +1365,8 @@ void WebAutomationSession::mouseEventsFlushedForPage(const WebPageProxy& page)
 void WebAutomationSession::keyboardEventsFlushedForPage(const WebPageProxy& page)
 {
 #if ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
-    if (auto callback = m_pendingKeyboardEventsFlushedCallbacksPerPage.take(page.identifier()))
-        callback({ });
+    if (uint64_t id = WebKit::swiftTakePendingFlushCallback(m_swiftStateID, 1, page.identifier().toUInt64()))
+        completeVoidCallback(id, String());
 #else
     UNUSED_PARAM(page);
 #endif
@@ -1654,8 +1375,8 @@ void WebAutomationSession::keyboardEventsFlushedForPage(const WebPageProxy& page
 void WebAutomationSession::wheelEventsFlushedForPage(const WebPageProxy& page)
 {
 #if ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
-    if (auto callback = m_pendingWheelEventsFlushedCallbacksPerPage.take(page.identifier()))
-        callback({ });
+    if (uint64_t id = WebKit::swiftTakePendingFlushCallback(m_swiftStateID, 2, page.identifier().toUInt64()))
+        completeVoidCallback(id, String());
 #else
     UNUSED_PARAM(page);
 #endif
@@ -1671,7 +1392,8 @@ void WebAutomationSession::didCreatePage(WebPageProxy& page)
 
 void WebAutomationSession::navigationStartedForFrame(const WebFrameProxy& frame, std::optional<WebCore::NavigationIdentifier> navigationID)
 {
-    recordNavigationIDForPendingBidiNavigation(frame, navigationID);
+    RefPtr page = frame.page();
+    WebKit::swiftRecordNavigationIDForPendingBidiNavigation(m_swiftStateID, frame.isMainFrame(), !!page, page ? page->identifier().toUInt64() : 0, 0, frame.frameID().toUInt64(), navigationID.has_value(), navigationID ? navigationID->processIdentifier().toUInt64() : 0, navigationID ? navigationID->object().toUInt64() : 0);
 
     m_bidiProcessor->emitEventIfEnabled(BidiEventNames::BrowsingContext::NavigationStarted, bidiSubscriptionScopeForFrame(frame), [&] {
         m_bidiProcessor->browsingContextDomainNotifier().navigationStarted(effectiveHandleForWebFrameProxy(frame), navigationIDToProtocolString(navigationID), bidiTimestampNow(), frame.url().string());
@@ -1685,53 +1407,21 @@ void WebAutomationSession::navigationCommittedForFrame(const WebFrameProxy& fram
         m_bidiProcessor->browsingContextDomainNotifier().navigationCommitted(frameHandle, navigationIDToProtocolString(navigationID), bidiTimestampNow(), frame.url().string());
     });
 
-    if (RefPtr page = frame.page()) {
-        auto pageHandle = handleForWebPageProxy(*page);
-        m_bidiProcessor->scriptAgent().executePreloadScriptsForContext(pageHandle, frame.isMainFrame() ? emptyString() : frameHandle);
-    }
+    RefPtr page = frame.page();
+    if (page)
+        m_bidiProcessor->scriptAgent().executePreloadScriptsForContext(handleForWebPageProxy(*page), frame.isMainFrame() ? emptyString() : frameHandle);
 
-    // A command waiting on the frame completes when its navigation commits, and so does every command on the frame
-    // requested before it, whose navigation it aborted.
-    RefPtr<BidiPendingNavigation> committed;
-    for (auto& pending : borrow(m_bidiPendingNavigations)) {
-        if (navigationID && pending->navigationID == navigationID && pending->matches(frame))
-            committed = pending.ptr();
-    }
-    if (committed) {
-        bool isAtOrBeforeCommitted = true;
-        completeBidiCommitWaits([&](auto& pending) {
-            bool shouldComplete = isAtOrBeforeCommitted && pending.matches(frame);
-            if (&pending == committed.get())
-                isAtOrBeforeCommitted = false;
-            return shouldComplete;
-        }, { });
-    }
+    WebKit::swiftCompleteBidiCommitWaitsForCommitted(this, frame.isMainFrame(), !!page, page ? page->identifier().toUInt64() : 0, 0, frame.frameID().toUInt64(), navigationID.has_value(), navigationID ? navigationID->processIdentifier().toUInt64() : 0, navigationID ? navigationID->object().toUInt64() : 0);
 }
 
 void WebAutomationSession::navigationFailedForFrame(const WebFrameProxy& frame, std::optional<WebCore::NavigationIdentifier> navigationID)
 {
-    // A failure belongs to the command whose navigation has its id. A child frame command learns its id from
-    // navigationStarted, so a failure with an id it does not have yet is another load's, e.g. an earlier one that
-    // is still failing. A failure without an id is taken to be the oldest command's on the frame.
-    for (auto& pending : borrow(m_bidiPendingNavigations)) {
-        if (!pending->matches(frame))
-            continue;
-        if (!navigationID) {
-            pending->failed = true;
-            break;
-        }
-        if (pending->navigationID == navigationID)
-            pending->failed = true;
-    }
-
     m_bidiProcessor->emitEventIfEnabled(BidiEventNames::BrowsingContext::NavigationFailed, bidiSubscriptionScopeForFrame(frame), [&] {
         m_bidiProcessor->browsingContextDomainNotifier().navigationFailed(effectiveHandleForWebFrameProxy(frame), navigationIDToProtocolString(navigationID), bidiTimestampNow(), frame.url().string());
     });
 
-    // The completion turns the failure into an error.
-    completeBidiCommitWaits([&](auto& pending) {
-        return pending.failed && pending.matches(frame);
-    }, { });
+    RefPtr page = frame.page();
+    WebKit::swiftMarkBidiNavigationFailed(this, frame.isMainFrame(), !!page, page ? page->identifier().toUInt64() : 0, 0, frame.frameID().toUInt64(), navigationID.has_value(), navigationID ? navigationID->processIdentifier().toUInt64() : 0, navigationID ? navigationID->object().toUInt64() : 0);
 }
 
 void WebAutomationSession::navigationAbortedForFrame(const WebFrameProxy& frame, std::optional<WebCore::NavigationIdentifier> navigationID)
@@ -1741,26 +1431,22 @@ void WebAutomationSession::navigationAbortedForFrame(const WebFrameProxy& frame,
     });
 
     if (navigationID) {
-        completeBidiCommitWaits([&](auto& pending) {
-            return pending.navigationID == navigationID && pending.matches(frame);
-        }, { });
+        RefPtr page = frame.page();
+        WebKit::swiftCompleteBidiCommitWaitsForNavID(this, frame.isMainFrame(), !!page, page ? page->identifier().toUInt64() : 0, 0, frame.frameID().toUInt64(), navigationID->processIdentifier().toUInt64(), navigationID->object().toUInt64());
     }
 }
 
 void WebAutomationSession::fragmentNavigatedForFrame(const WebFrameProxy& frame, std::optional<WebCore::NavigationIdentifier> navigationID)
 {
-    recordNavigationIDForPendingBidiNavigation(frame, navigationID);
+    RefPtr page = frame.page();
+    WebKit::swiftRecordNavigationIDForPendingBidiNavigation(m_swiftStateID, frame.isMainFrame(), !!page, page ? page->identifier().toUInt64() : 0, 0, frame.frameID().toUInt64(), navigationID.has_value(), navigationID ? navigationID->processIdentifier().toUInt64() : 0, navigationID ? navigationID->object().toUInt64() : 0);
 
     m_bidiProcessor->emitEventIfEnabled(BidiEventNames::BrowsingContext::FragmentNavigated, bidiSubscriptionScopeForFrame(frame), [&] {
         m_bidiProcessor->browsingContextDomainNotifier().fragmentNavigated(effectiveHandleForWebFrameProxy(frame), navigationIDToProtocolString(navigationID), bidiTimestampNow(), frame.url().string());
     });
 
-    if (navigationID) {
-        completeBidiCommitWaits([&](auto& pending) {
-            return pending.navigationID == navigationID && pending.matches(frame);
-        }, { });
-    }
-    // NOTE: fragment navigations don't create a new document, and therefore do not trigger preload scripts.
+    if (navigationID)
+        WebKit::swiftCompleteBidiCommitWaitsForNavID(this, frame.isMainFrame(), !!page, page ? page->identifier().toUInt64() : 0, 0, frame.frameID().toUInt64(), navigationID->processIdentifier().toUInt64(), navigationID->object().toUInt64());
 }
 
 void WebAutomationSession::historyUpdatedForFrame(const WebFrameProxy& frame)
@@ -1772,63 +1458,37 @@ void WebAutomationSession::historyUpdatedForFrame(const WebFrameProxy& frame)
 
 bool WebAutomationSession::sameDocumentNavigationOccurredForFrame(const WebFrameProxy& frame, SameDocumentNavigationType navigationType, std::optional<WebCore::NavigationIdentifier> navigationID, const URL& previousURL)
 {
-    bool reported = reportSameDocumentNavigationForFrame(frame, navigationType, navigationID, previousURL);
-
-    // A main frame navigate to a fragment is reported with the current document's navigation id rather than the
-    // command's, and a navigation to the fragment the document is already at, in any frame, only as a pop (see
-    // below), so the command completes with the first same-document navigation of the frame that is reported, after
-    // its event.
-    if (reported) {
-        completeBidiCommitWaits([&](auto& pending) {
-            return pending.isFragmentNavigation && pending.matches(frame);
-        }, { });
-    }
-    return reported;
-}
-
-bool WebAutomationSession::reportSameDocumentNavigationForFrame(const WebFrameProxy& frame, SameDocumentNavigationType navigationType, std::optional<WebCore::NavigationIdentifier> navigationID, const URL& previousURL)
-{
+    bool reported = true;
     switch (navigationType) {
     case SameDocumentNavigationType::AnchorNavigation: {
-        // https://w3c.github.io/webdriver-bidi/#await-a-navigation: the event carries the navigation id of the navigate
-        // command that caused it, which WebCore does not know for a main frame command (see above).
         auto reportedNavigationID = navigationID;
-        for (auto& pending : borrow(m_bidiPendingNavigations)) {
-            if (pending->isFragmentNavigation && pending->navigationID && pending->matches(frame)) {
-                reportedNavigationID = pending->navigationID;
-                break;
-            }
-        }
+        RefPtr page = frame.page();
+        auto found = WebKit::swiftFindPendingFragmentNavigationID(m_swiftStateID, frame.isMainFrame(), !!page, page ? page->identifier().toUInt64() : 0, 0, frame.frameID().toUInt64());
+        if (found.getFound())
+            reportedNavigationID = WebCore::NavigationIdentifier { ObjectIdentifier<WebCore::NavigationIdentifierType>(found.getObjectID()), ObjectIdentifier<WebCore::ProcessIdentifierType>(found.getProcessID()) };
         fragmentNavigatedForFrame(frame, reportedNavigationID);
-        return true;
+        break;
     }
     case SameDocumentNavigationType::SessionStatePush:
     case SameDocumentNavigationType::SessionStateReplace:
-        // https://html.spec.whatwg.org/multipage/browsing-the-web.html#url-and-history-update-steps
         historyUpdatedForFrame(frame);
-        return true;
+        break;
     case SameDocumentNavigationType::SessionStatePop: {
-        // FrameLoader::loadInSameDocument() pops the state for every same-document load, and then,
-        // when the URL changed by its fragment alone, also dispatches an anchor navigation. Only that
-        // anchor navigation becomes browsingContext.fragmentNavigated, so a pop that mirrors its
-        // hashChange condition is ignored, and the anchor navigation completes pending navigation commands
-        // after its event. Any other same-document traversal is a history update,
-        // which is what the web platform tests expect for history.back() across pushState entries.
-        // FIXME: A navigation to the fragment the document is already at (location = "#foo" at #foo) has
-        // no hashChange in WebCore, so only this pop arrives, with an unchanged URL, and it is reported as a
-        // history update where the spec has a fragment navigation. Telling the two apart needs WebCore to
-        // report whether the pop came from a new navigation.
         const URL& url = frame.url();
         bool isFragmentNavigation = equalIgnoringFragmentIdentifier(url, previousURL) && !equalRespectingNullity(url.fragmentIdentifier(), previousURL.fragmentIdentifier());
         if (isFragmentNavigation)
-            return false;
-        historyUpdatedForFrame(frame);
-        return true;
+            reported = false;
+        else
+            historyUpdatedForFrame(frame);
+        break;
     }
     }
 
-    ASSERT_NOT_REACHED();
-    return true;
+    if (reported) {
+        RefPtr page = frame.page();
+        WebKit::swiftCompleteBidiFragmentCommitWaits(this, frame.isMainFrame(), !!page, page ? page->identifier().toUInt64() : 0, 0, frame.frameID().toUInt64());
+    }
+    return reported;
 }
 
 void WebAutomationSession::emitContextCreatedEvent(const WebPageProxy& page)
@@ -1875,11 +1535,6 @@ void WebAutomationSession::willDestroyFrame(const WebFrameProxy& frame)
 #if ENABLE(WEBDRIVER_BIDI)
     contextDestroyedForFrame(frame);
 #endif
-}
-
-void WebAutomationSession::webProcessDidTerminate(WebCore::ProcessIdentifier processIdentifier)
-{
-    m_bidiProcessor->scriptAgent().notifyRealmsDestroyedForProcess(processIdentifier);
 }
 
 void WebAutomationSession::contextCreatedForFrame(const WebFrameProxy& frame)
@@ -1965,8 +1620,7 @@ void WebAutomationSession::contextDestroyedForPage(const WebPageProxy& page)
         m_bidiProcessor->browsingContextDomainNotifier().contextDestroyed(contextHandle, url, originalOpenerHandle, parentContext, JSON::ArrayOf<Inspector::Protocol::BidiBrowsingContext::Info>::create(), clientWindow, userContext);
     });
 
-    m_handleWebPageMap.remove(contextHandle);
-    m_webPageHandleMap.remove(page.identifier());
+    WebKit::swiftRemovePageHandle(m_swiftStateID, page.identifier().toUInt64(), contextHandle);
 }
 
 void WebAutomationSession::contextDestroyedForFrame(const WebFrameProxy& frame)
@@ -2042,57 +1696,49 @@ void WebAutomationSession::willClosePage(const WebPageProxy& page)
     String handle = handleForWebPageProxy(page);
     m_domainNotifier->browsingContextCleared(handle);
 
-    for (auto& pending : m_pendingNormalNavigationInBrowsingContextCallbacksPerPage.take(page.identifier()))
-        pending.callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(WindowNotFound)));
-    for (auto& pending : m_pendingEagerNavigationInBrowsingContextCallbacksPerPage.take(page.identifier()))
-        pending.callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(WindowNotFound)));
-
-    // The web process does not report the frames of a closing page destroyed, so the waits on them end here.
-    auto failPendingFrameNavigationCallbacks = [&](auto& map) {
-        for (auto frameID : copyToVector(map.keys())) {
-            RefPtr frame = WebFrameProxy::webFrame(frameID);
-            if (frame && frame->page() != &page)
-                continue;
-            for (auto& callback : map.take(frameID))
-                callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(WindowNotFound)));
+    auto pendingFrameKeys = WebKit::swiftDrainAllPendingNavigationFrameKeys(m_swiftStateID);
+    auto ownedFrameKeys = WebKit::swiftCreateUInt64List();
+    for (swift::Int i = 0; i + 1 < pendingFrameKeys.getCount(); i += 2) {
+        FrameIdentifier frameID { pendingFrameKeys.valueAt(i + 1) };
+        RefPtr frame = WebFrameProxy::webFrame(frameID);
+        if (!frame || frame->page() == &page) {
+            ownedFrameKeys.append(pendingFrameKeys.valueAt(i));
+            ownedFrameKeys.append(pendingFrameKeys.valueAt(i + 1));
         }
-    };
-    failPendingFrameNavigationCallbacks(m_pendingNormalNavigationInBrowsingContextCallbacksPerFrame);
-    failPendingFrameNavigationCallbacks(m_pendingEagerNavigationInBrowsingContextCallbacksPerFrame);
+    }
+
+    WebKit::swiftDrainPageCloseNavigationCallbacks(this, page.identifier().toUInt64(), WTF::move(ownedFrameKeys));
 
 #if ENABLE(WEBDRIVER_BIDI)
-    completeBidiCommitWaits([&](auto& pending) {
-        if (pending.pageID)
-            return *pending.pageID == page.identifier();
-        RefPtr frame = WebFrameProxy::webFrame(pending.frameID);
-        return frame && frame->page() == &page;
-    }, makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(WindowNotFound)));
     contextDestroyedForPage(page);
     m_bidiProcessor->inputAgent().willClosePage(handle);
 #endif
 
-    // The web process does not report the frames of a closing page destroyed either, so their handles go here.
-    forgetFrameHandles([&](const WebFrameProxy* frame) {
-        return !frame || frame->page() == &page;
-    });
+    auto trackedFrameKeys = WebKit::swiftAllTrackedFrameKeys(m_swiftStateID);
+    for (swift::Int i = 0; i + 1 < trackedFrameKeys.getCount(); i += 2) {
+        FrameIdentifier frameID { trackedFrameKeys.valueAt(i + 1) };
+        RefPtr frame = WebFrameProxy::webFrame(frameID);
+        if (!frame || frame->page() == &page)
+            didDestroyFrame(frameID);
+    }
 
     // After the context is reported destroyed, so that browsingContext.close replies after its contextDestroyed event.
-    for (auto& callback : m_pendingCloseBrowsingContextCallbacksPerPage.take(page.identifier()))
-        callback({ });
+    WebKit::swiftCompletePendingCloseCallbacks(this, page.identifier().toUInt64());
 
     // Cancel pending interactions on this page. By providing an error, this will cause subsequent
     // actions to be aborted and the SimulatedInputDispatcher::run() call will unwind and fail.
+    auto windowNotFound = STRING_FOR_PREDEFINED_ERROR_NAME(WindowNotFound);
 #if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-    if (auto callback = m_pendingMouseEventsFlushedCallbacksPerPage.take(page.identifier()))
-        callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(WindowNotFound)));
+    if (uint64_t id = WebKit::swiftTakePendingFlushCallback(m_swiftStateID, 0, page.identifier().toUInt64()))
+        completeVoidCallback(id, windowNotFound);
 #endif
 #if ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
-    if (auto callback = m_pendingKeyboardEventsFlushedCallbacksPerPage.take(page.identifier()))
-        callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(WindowNotFound)));
+    if (uint64_t id = WebKit::swiftTakePendingFlushCallback(m_swiftStateID, 1, page.identifier().toUInt64()))
+        completeVoidCallback(id, windowNotFound);
 #endif
 #if ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
-    if (auto callback = m_pendingWheelEventsFlushedCallbacksPerPage.take(page.identifier()))
-        callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(WindowNotFound)));
+    if (uint64_t id = WebKit::swiftTakePendingFlushCallback(m_swiftStateID, 2, page.identifier().toUInt64()))
+        completeVoidCallback(id, windowNotFound);
 #endif
 
 #if ENABLE(WEBDRIVER_ACTIONS_API)
@@ -2106,90 +1752,37 @@ void WebAutomationSession::willClosePage(const WebPageProxy& page)
 #endif
 }
 
-static bool fileCanBeAcceptedForUpload(const String& filename, const HashSet<String>& allowedMIMETypes, const HashSet<String>& allowedFileExtensions)
-{
-    if (!FileSystem::fileExists(filename))
-        return false;
-
-    if (allowedMIMETypes.isEmpty() && allowedFileExtensions.isEmpty())
-        return true;
-
-    // We can't infer a MIME type from a file without an extension, just give up.
-    auto dotOffset = filename.reverseFind('.');
-    if (dotOffset == notFound)
-        return false;
-
-    String extension = filename.substring(dotOffset + 1).convertToASCIILowercase();
-    if (extension.isEmpty())
-        return false;
-
-    if (allowedFileExtensions.contains(extension))
-        return true;
-
-    String mappedMIMEType = WebCore::MIMETypeRegistry::mimeTypeForExtension(extension).convertToASCIILowercase();
-    if (mappedMIMEType.isEmpty())
-        return false;
-    
-    if (allowedMIMETypes.contains(mappedMIMEType))
-        return true;
-
-    // Fall back to checking for a MIME type wildcard if an exact match is not found.
-    Vector<String> components = mappedMIMEType.split('/');
-    if (components.size() != 2)
-        return false;
-
-    auto wildcardedMIMEType = makeString(components[0], "/*"_s);
-    if (allowedMIMETypes.contains(wildcardedMIMEType))
-        return true;
-
-    return false;
-}
-
 void WebAutomationSession::handleRunOpenPanel(const WebPageProxy& page, const WebFrameProxy&, const API::OpenPanelParameters& parameters, WebOpenPanelResultListenerProxy& resultListener)
 {
     String browsingContextHandle = handleForWebPageProxy(page);
-    if (!m_filesToSelectForFileUpload.size()) {
-        resultListener.cancel();
-        m_domainNotifier->fileChooserDismissed(browsingContextHandle, true, { });
-        return;
-    }
 
-    if (m_filesToSelectForFileUpload.size() > 1 && !parameters.allowMultipleFiles()) {
-        resultListener.cancel();
-        m_domainNotifier->fileChooserDismissed(browsingContextHandle, true, { });
-        return;
-    }
-
-    HashSet<String> allowedMIMETypes;
+    StringVector allowedMIMETypes;
     auto acceptMIMETypes = parameters.acceptMIMETypes();
     for (RefPtr type : acceptMIMETypes->elementsOfType<API::String>())
-        allowedMIMETypes.add(type->string());
+        allowedMIMETypes.append(type->string());
 
-    HashSet<String> allowedFileExtensions;
+    StringVector allowedFileExtensions;
     auto acceptFileExtensions = parameters.acceptFileExtensions();
-    for (RefPtr type : acceptFileExtensions->elementsOfType<API::String>()) {
-        // WebCore vends extensions with leading periods. Strip these to simplify matching later.
-        String extension = type->string();
-        ASSERT(extension.codeUnitAt(0) == '.');
-        allowedFileExtensions.add(extension.substring(1));
+    for (RefPtr type : acceptFileExtensions->elementsOfType<API::String>())
+        allowedFileExtensions.append(type->string());
+
+    auto selection = WebKit::swiftEvaluateOpenPanelSelection(m_swiftStateID, parameters.allowMultipleFiles(), WTF::move(allowedMIMETypes), WTF::move(allowedFileExtensions));
+    if (selection.getShouldCancel()) {
+        resultListener.cancel();
+        m_domainNotifier->fileChooserDismissed(browsingContextHandle, true, { });
+        return;
     }
 
-    // Per §14.3.10.5 in the W3C spec, if at least one file cannot be accepted, the command should fail.
-    Borrow borrowedFilesToSelect = m_filesToSelectForFileUpload;
-    for (const String& filename : borrowedFilesToSelect) {
-        if (!fileCanBeAcceptedForUpload(filename, allowedMIMETypes, allowedFileExtensions)) {
-            resultListener.cancel();
-            m_domainNotifier->fileChooserDismissed(browsingContextHandle, true, { });
-            return;
-        }
-    }
-
-    // Copy the file list we used before calling out to the open panel listener.
     Ref<JSON::ArrayOf<String>> selectedFiles = JSON::ArrayOf<String>::create();
-    for (const String& filename : borrowedFilesToSelect)
+    Vector<String> selectedPaths;
+    selectedPaths.reserveInitialCapacity(selection.getFileCount());
+    for (swift::Int i = 0; i < selection.getFileCount(); ++i) {
+        String filename = selection.fileAt(i);
         selectedFiles->addItem(filename);
+        selectedPaths.append(WTF::move(filename));
+    }
 
-    resultListener.chooseFiles(borrowedFilesToSelect);
+    resultListener.chooseFiles(selectedPaths);
 
     m_domainNotifier->fileChooserDismissed(browsingContextHandle, false, WTF::move(selectedFiles));
 }
@@ -2202,11 +1795,6 @@ void WebAutomationSession::evaluateJavaScriptFunction(const Inspector::Protocol:
 void WebAutomationSession::evaluateJavaScriptFunctionForBidi(const Inspector::Protocol::Automation::BrowsingContextHandle& browsingContextHandle, const Inspector::Protocol::Automation::FrameHandle& frameHandle, const String& function, Ref<JSON::Array>&& arguments, std::optional<bool>&& forceUserGesture, Inspector::CommandCallback<String>&& callback)
 {
     evaluateJavaScriptFunction(browsingContextHandle, frameHandle, function, WTF::move(arguments), false, WTF::move(forceUserGesture), std::nullopt, UserPromptEndsEvaluation::No, WTF::move(callback));
-}
-
-HashMap<uint64_t, Inspector::CommandCallback<String>>& WebAutomationSession::evaluateJavaScriptFunctionCallbacks(UserPromptEndsEvaluation userPromptEndsEvaluation)
-{
-    return userPromptEndsEvaluation == UserPromptEndsEvaluation::Yes ? m_evaluateJavaScriptFunctionCallbacks : m_evaluateBidiScriptCallbacks;
 }
 
 void WebAutomationSession::evaluateJavaScriptFunction(const Inspector::Protocol::Automation::BrowsingContextHandle& browsingContextHandle, const Inspector::Protocol::Automation::FrameHandle& frameHandle, const String& function, Ref<JSON::Array>&& arguments, std::optional<bool>&& expectsImplicitCallbackArgument, std::optional<bool>&& forceUserGesture, std::optional<double>&& callbackTimeout, UserPromptEndsEvaluation userPromptEndsEvaluation, Inspector::CommandCallback<String>&& callback)
@@ -2222,20 +1810,20 @@ void WebAutomationSession::evaluateJavaScriptFunction(const Inspector::Protocol:
         return argument->asString();
     });
 
-    uint64_t callbackID = m_nextEvaluateJavaScriptCallbackID++;
-    evaluateJavaScriptFunctionCallbacks(userPromptEndsEvaluation).set(callbackID, WTF::move(callback));
+    int32_t bucket = userPromptEndsEvaluation == UserPromptEndsEvaluation::Yes ? 0 : 1;
+    uint64_t callbackID = storeStringCallback(WTF::move(callback));
+    WebKit::swiftRegisterEvaluateCallback(m_swiftStateID, bucket, callbackID);
 
-    page->sendWithAsyncReplyToProcessContainingFrameWithoutDestinationIdentifier(frameID, Messages::WebAutomationSessionProxy::EvaluateJavaScriptFunction(page->webPageIDInProcessForFrame(frameID), frameID, function, argumentsVector, expectsImplicitCallbackArgument.value_or(false), forceUserGesture.value_or(false), WTF::move(callbackTimeout)), CompletionHandler<void(String&&, String&&)> { [protectedThis = Ref { *this }, callbackID, userPromptEndsEvaluation](String&& result, String&& errorType) {
-        auto callback = protectedThis->evaluateJavaScriptFunctionCallbacks(userPromptEndsEvaluation).take(callbackID);
-        if (!callback)
+    page->sendWithAsyncReplyToProcessContainingFrameWithoutDestinationIdentifier(frameID, Messages::WebAutomationSessionProxy::EvaluateJavaScriptFunction(page->webPageIDInProcessForFrame(frameID), frameID, function, argumentsVector, expectsImplicitCallbackArgument.value_or(false), forceUserGesture.value_or(false), WTF::move(callbackTimeout)), CompletionHandler<void(String&&, String&&)> { [protectedThis = Ref { *this }, callbackID, bucket](String&& result, String&& errorType) {
+        if (!WebKit::swiftTakeEvaluateCallback(protectedThis->m_swiftStateID, bucket, callbackID))
             return;
 
         if (!errorType.isEmpty()) {
-            callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_MESSAGE_AND_DETAILS(errorType, result)));
+            protectedThis->completeStringCallback(callbackID, String(), STRING_FOR_PREDEFINED_ERROR_MESSAGE_AND_DETAILS(errorType, result));
             return;
         }
 
-        callback(result);
+        protectedThis->completeStringCallback(callbackID, WTF::move(result), String());
     } });
 }
 
@@ -2609,7 +2197,7 @@ CommandResult<void> WebAutomationSession::setFilesToSelectForFileUpload(const In
         newFileList.append(localFilePath.value());
     }
 
-    m_filesToSelectForFileUpload.swap(newFileList);
+    WebKit::swiftSetFilesToSelectForFileUpload(m_swiftStateID, WTF::move(newFileList));
 
     return { };
 }
@@ -2796,67 +2384,26 @@ void WebAutomationSession::deleteSingleCookie(const Inspector::Protocol::Automat
     protect(page->legacyMainFrameProcess())->sendWithAsyncReply(Messages::WebAutomationSessionProxy::DeleteCookie(page->webPageIDInMainFrameProcess(), std::nullopt, cookieName), WTF::move(completionHandler));
 }
 
-static String domainByAddingDotPrefixIfNeeded(String domain)
-{
-    if (domain[0] != '.') {
-        // RFC 2965: If an explicitly specified value does not start with a dot, the user agent supplies a leading dot.
-        // Assume that any host that ends with a digit is trying to be an IP address.
-        if (!URL::hostIsIPAddress(domain))
-            return makeString('.', domain);
-    }
-    
-    return domain;
-}
-    
 void WebAutomationSession::addSingleCookie(const Inspector::Protocol::Automation::BrowsingContextHandle& browsingContextHandle, Ref<JSON::Object>&& cookieObject, CommandCallback<void>&& callback)
 {
     auto page = webPageProxyForHandle(browsingContextHandle);
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!page, WindowNotFound);
 
     auto& activeURL = activeOrInitialURL(*page);
+    auto parsed = WebKit::swiftParseAddSingleCookie(cookieObject.ptr(), activeURL.host().toString());
+    if (!parsed.getError().isEmpty())
+        return callback(makeUnexpected(parsed.getError()));
 
     WebCore::Cookie cookie;
-
-    cookie.name = cookieObject->getString("name"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!cookie.name, MissingParameter, "The parameter 'name' was not found."_s);
-    cookie.value = cookieObject->getString("value"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!cookie.value, MissingParameter, "The parameter 'value' was not found."_s);
-
-    auto domain = cookieObject->getString("domain"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!domain, MissingParameter, "The parameter 'domain' was not found."_s);
-
-    // Inherit the domain/host from the main frame's URL if it is not explicitly set.
-    if (domain.isEmpty())
-        cookie.domain = activeURL.host().toString();
-    else
-        cookie.domain = domainByAddingDotPrefixIfNeeded(domain);
-
-    cookie.path = cookieObject->getString("path"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!cookie.path, MissingParameter, "The parameter 'path' was not found."_s);
-
-    auto expires = cookieObject->getDouble("expires"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!expires, MissingParameter, "The parameter 'expires' was not found."_s);
-    cookie.expires = *expires * 1000.0;
-
-    auto secure = cookieObject->getBoolean("secure"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!secure, MissingParameter, "The parameter 'secure' was not found."_s);
-    cookie.secure = *secure;
-
-    auto session = cookieObject->getBoolean("session"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!session, MissingParameter, "The parameter 'session' was not found."_s);
-    cookie.session = *session;
-
-    auto httpOnly = cookieObject->getBoolean("httpOnly"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!httpOnly, MissingParameter, "The parameter 'httpOnly' was not found."_s);
-
-    cookie.httpOnly = *httpOnly;
-
-    auto sameSite = cookieObject->getString("sameSite"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!sameSite, MissingParameter, "The parameter 'sameSite' was not found."_s);
-
-    auto parsedSameSite = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<Inspector::Protocol::Automation::CookieSameSitePolicy>(sameSite);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!parsedSameSite, InvalidParameter, "The parameter 'sameSite' has an unknown value."_s);
-    cookie.sameSite = toWebCoreSameSitePolicy(*parsedSameSite);
+    cookie.name = parsed.getName();
+    cookie.value = parsed.getValue();
+    cookie.domain = parsed.getDomain();
+    cookie.path = parsed.getPath();
+    cookie.expires = parsed.getExpires();
+    cookie.secure = parsed.getSecure();
+    cookie.session = parsed.getSession();
+    cookie.httpOnly = parsed.getHttpOnly();
+    cookie.sameSite = toWebCoreSameSitePolicy(parsed.getSameSite());
 
     Ref cookieStore = protect(page->websiteDataStore())->cookieStore();
     cookieStore->setCookies({ cookie }, [callback = WTF::move(callback)]() {
@@ -2874,11 +2421,8 @@ void WebAutomationSession::deleteAllCookies(const Inspector::Protocol::Automatio
     String host = activeURL.host().toString();
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(host.isNull(), WindowNotFound);
 
-    // Wait for the cookies to actually be deleted before replying. Returning early
-    // lets a client proceed while the deletion is still in flight, so cookies can
-    // survive into whatever the client does next.
     Ref cookieStore = protect(page->websiteDataStore())->cookieStore();
-    cookieStore->deleteCookiesForHostnames({ host, domainByAddingDotPrefixIfNeeded(host) }, [callback = WTF::move(callback)]() {
+    cookieStore->deleteCookiesForHostnames({ host, WebKit::swiftDomainByAddingDotPrefixIfNeeded(host) }, [callback = WTF::move(callback)] {
         callback({ });
     });
 }
@@ -2888,7 +2432,7 @@ CommandResult<Ref<JSON::ArrayOf<Inspector::Protocol::Automation::SessionPermissi
     auto permissionsObjectArray = JSON::ArrayOf<Inspector::Protocol::Automation::SessionPermissionData>::create();
     auto getUserMediaPermissionObject = Inspector::Protocol::Automation::SessionPermissionData::create()
         .setPermission(Inspector::Protocol::Automation::SessionPermission::GetUserMedia)
-        .setValue(m_permissionForGetUserMedia)
+        .setValue(WebKit::swiftShouldAllowGetUserMedia(m_swiftStateID))
         .release();
 
     permissionsObjectArray->addItem(WTF::move(getUserMediaPermissionObject));
@@ -2897,26 +2441,9 @@ CommandResult<Ref<JSON::ArrayOf<Inspector::Protocol::Automation::SessionPermissi
 
 CommandResult<void> WebAutomationSession::setSessionPermissions(Ref<JSON::Array>&& permissions)
 {
-    for (auto& value : permissions.get()) {
-        auto permission = value->asObject();
-        SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!permission, InvalidParameter, "The parameter 'permissions' is invalid."_s);
-
-        auto permissionName = permission->getString("permission"_s);
-        SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!permissionName, InvalidParameter, "The parameter 'permission' is missing or invalid."_s);
-
-        auto parsedPermissionName = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<Inspector::Protocol::Automation::SessionPermission>(permissionName);
-        SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!parsedPermissionName, InvalidParameter, "The parameter 'permission' has an unknown value."_s);
-
-        auto permissionValue = permission->getBoolean("value"_s);
-        SYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!permissionValue, InvalidParameter, "The parameter 'value' is missing or invalid."_s);
-
-        switch (parsedPermissionName.value()) {
-        case Inspector::Protocol::Automation::SessionPermission::GetUserMedia:
-            m_permissionForGetUserMedia = *permissionValue;
-            break;
-        }
-    }
-
+    String error = WebKit::swiftSetSessionPermissions(m_swiftStateID, permissions.ptr());
+    if (!error.isEmpty())
+        return makeUnexpected(WTF::move(error));
     return { };
 }
 
@@ -3197,28 +2724,7 @@ void WebAutomationSession::performApplicationCommand(const Inspector::Protocol::
 
 bool WebAutomationSession::shouldAllowGetUserMediaForPage(const WebPageProxy&) const
 {
-    return m_permissionForGetUserMedia;
-}
-
-bool WebAutomationSession::isSimulatingUserInteraction() const
-{
-#if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-    if (!m_pendingMouseEventsFlushedCallbacksPerPage.isEmpty())
-        return true;
-#endif
-#if ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
-    if (!m_pendingKeyboardEventsFlushedCallbacksPerPage.isEmpty())
-        return true;
-#endif
-#if ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
-    if (!m_pendingWheelEventsFlushedCallbacksPerPage.isEmpty())
-        return true;
-#endif
-#if ENABLE(WEBDRIVER_TOUCH_INTERACTIONS)
-    if (m_simulatingTouchInteraction)
-        return true;
-#endif
-    return false;
+    return WebKit::swiftShouldAllowGetUserMedia(m_swiftStateID);
 }
 
 #if ENABLE(WEBDRIVER_ACTIONS_API)
@@ -3302,49 +2808,13 @@ void WebAutomationSession::viewportInViewCenterPointOfElement(WebPageProxy& page
 #if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
 void WebAutomationSession::updateClickCount(MouseButton button, const WebCore::IntPoint& position, Seconds maxTime, int maxDistance)
 {
-    if (button != MouseButton::Left) {
-        m_lastClickPosition.reset();
-        m_clickCount = 1;
-        return;
-    }
-
-    auto now = MonotonicTime::now();
-    if (!m_lastClickPosition || m_lastClickPosition->distanceSquaredToPoint(position) > maxDistance || now - m_lastClickTime > maxTime) {
-        m_lastClickPosition = position;
-        m_lastClickTime = now;
-        m_clickCount = 1;
-        return;
-    }
-
-    m_lastClickTime = now;
-    ++m_clickCount;
+    m_clickCount = WebKit::swiftUpdateClickCount(m_swiftStateID, button == MouseButton::Left, position.x(), position.y(), maxTime.seconds(), maxDistance);
 }
 
 void WebAutomationSession::updateLastPosition(const WebCore::IntPoint& position, int maxDistance)
 {
-    // Cancel multiple clicks if mouse strays too far:
-    if (m_lastClickPosition && m_lastClickPosition->distanceSquaredToPoint(position) > maxDistance)
-        m_lastClickPosition.reset();
-
+    WebKit::swiftUpdateLastPosition(m_swiftStateID, position.x(), position.y(), maxDistance);
     m_lastPosition = position;
-}
-
-void WebAutomationSession::resetMouseState()
-{
-    m_clickCount = 1;
-    m_lastPosition.reset();
-    m_lastClickPosition.reset();
-}
-
-void WebAutomationSession::clearDoubleClicks()
-{
-    m_clickCount = 1;
-    m_lastClickPosition.reset();
-}
-
-void WebAutomationSession::forgetPressedMouseButton(MouseButton button)
-{
-    m_mouseButtonsCurrentlyDown.set(button, false);
 }
 
 void WebAutomationSession::simulateMouseInteraction(WebPageProxy& page, MouseInteraction interaction, MouseButton mouseButton, const WebCore::IntPoint& locationInViewport, const String& pointerType, CompletionHandler<void(std::optional<AutomationCommandError>)>&& completionHandler)
@@ -3357,7 +2827,6 @@ void WebAutomationSession::simulateMouseInteraction(WebPageProxy& page, MouseInt
             return;
         }
 
-        // Bridge the flushed callback to our command's completion handler.
         auto mouseEventsFlushedCallback = [completionHandler = WTF::move(completionHandler)](CommandResult<void> result) mutable {
             if (result) {
                 completionHandler(std::nullopt);
@@ -3367,20 +2836,16 @@ void WebAutomationSession::simulateMouseInteraction(WebPageProxy& page, MouseInt
             completionHandler(AutomationCommandError(VALIDATED_ERROR_MESSAGE(result.error())));
         };
 
-        auto& callbackInMap = m_pendingMouseEventsFlushedCallbacksPerPage.add(page->identifier(), nullptr).iterator->value;
-        if (callbackInMap)
-            callbackInMap(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(Timeout)));
-        callbackInMap = WTF::move(mouseEventsFlushedCallback);
+        uint64_t newCallbackID = storeVoidCallback(WTF::move(mouseEventsFlushedCallback));
+        if (uint64_t previousID = WebKit::swiftReplacePendingFlushCallback(m_swiftStateID, 0, page->identifier().toUInt64(), newCallbackID))
+            completeVoidCallback(previousID, STRING_FOR_PREDEFINED_ERROR_NAME(Timeout));
 
         platformSimulateMouseInteraction(page, interaction, mouseButton, locationInViewport, platformWebModifiersFromRaw(page, m_currentModifiers), pointerType);
 
-        // If the event does not hit test anything in the window, then it may not have been delivered.
-        if (callbackInMap && !page->isProcessingMouseEvents()) {
-            auto callbackToCancel = m_pendingMouseEventsFlushedCallbacksPerPage.take(page->identifier());
-            callbackToCancel({ });
+        if (!page->isProcessingMouseEvents()) {
+            if (uint64_t cancelID = WebKit::swiftTakePendingFlushCallback(m_swiftStateID, 0, page->identifier().toUInt64()))
+                completeVoidCallback(cancelID, String());
         }
-
-        // Otherwise, wait for mouseEventsFlushedCallback to run when all events are handled.
     });
 }
 #endif // ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
@@ -3396,9 +2861,9 @@ void WebAutomationSession::simulateTouchInteraction(WebPageProxy& page, TouchInt
     }
 #endif
 
-    m_simulatingTouchInteraction = true;
+    WebKit::swiftSetSimulatingTouchInteraction(m_swiftStateID, true);
     platformSimulateTouchInteraction(page, interaction, locationInViewport, duration, [this, protectedThis = Ref { *this }, completionHandler = WTF::move(completionHandler)](std::optional<AutomationCommandError> error) mutable {
-        m_simulatingTouchInteraction = false;
+        WebKit::swiftSetSimulatingTouchInteraction(m_swiftStateID, false);
         completionHandler(error);
     });
 }
@@ -3407,7 +2872,6 @@ void WebAutomationSession::simulateTouchInteraction(WebPageProxy& page, TouchInt
 #if ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
 void WebAutomationSession::simulateKeyboardInteraction(WebPageProxy& page, KeyboardInteraction interaction, Variant<VirtualKey, CharKey>&& key, CompletionHandler<void(std::optional<AutomationCommandError>)>&& completionHandler)
 {
-    // Bridge the flushed callback to our command's completion handler.
     auto keyboardEventsFlushedCallback = [completionHandler = WTF::move(completionHandler)](CommandResult<void>&& result) mutable {
         if (result) {
             completionHandler(std::nullopt);
@@ -3417,21 +2881,16 @@ void WebAutomationSession::simulateKeyboardInteraction(WebPageProxy& page, Keybo
         completionHandler(AutomationCommandError(VALIDATED_ERROR_MESSAGE(result.error())));
     };
 
-    auto& callbackInMap = m_pendingKeyboardEventsFlushedCallbacksPerPage.add(page.identifier(), nullptr).iterator->value;
-    if (callbackInMap)
-        callbackInMap(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(Timeout)));
-    callbackInMap = WTF::move(keyboardEventsFlushedCallback);
+    uint64_t newCallbackID = storeVoidCallback(WTF::move(keyboardEventsFlushedCallback));
+    if (uint64_t previousID = WebKit::swiftReplacePendingFlushCallback(m_swiftStateID, 1, page.identifier().toUInt64(), newCallbackID))
+        completeVoidCallback(previousID, STRING_FOR_PREDEFINED_ERROR_NAME(Timeout));
 
     platformSimulateKeyboardInteraction(page, interaction, WTF::move(key));
 
-    // If the interaction does not generate any events, then do not wait for events to be flushed.
-    // This happens in some corner cases on macOS, such as releasing a key while Command is pressed.
-    if (callbackInMap && !page.isProcessingKeyboardEvents()) {
-        auto callbackToCancel = m_pendingKeyboardEventsFlushedCallbacksPerPage.take(page.identifier());
-        callbackToCancel({ });
+    if (!page.isProcessingKeyboardEvents()) {
+        if (uint64_t cancelID = WebKit::swiftTakePendingFlushCallback(m_swiftStateID, 1, page.identifier().toUInt64()))
+            completeVoidCallback(cancelID, String());
     }
-
-    // Otherwise, wait for keyboardEventsFlushedCallback to run when all events are handled.
 }
 #endif // ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
 
@@ -3439,10 +2898,6 @@ void WebAutomationSession::simulateKeyboardInteraction(WebPageProxy& page, Keybo
 void WebAutomationSession::simulateWheelInteraction(WebPageProxy& page, const WebCore::IntPoint& locationInViewport, const WebCore::IntSize& delta, AutomationCompletionHandler&& completionHandler)
 {
 #if PLATFORM(MAC)
-    // The UI process scrolling tree only sends a wheel event to the web process if the event region
-    // at its location has a wheel event listener. Event regions arrive with layer tree commits, so a
-    // listener added since the last rendering update would miss the event. Wait for a presentation
-    // update first, but only when the view is visible, as the update can be postponed otherwise.
     if (page.isViewVisible()) {
         page.callAfterNextPresentationUpdate([this, protectedThis = Ref { *this }, weakPage = WeakPtr { page }, locationInViewport, delta, completionHandler = WTF::move(completionHandler)] mutable {
             RefPtr page = weakPage;
@@ -3469,7 +2924,6 @@ void WebAutomationSession::dispatchWheelInteraction(WebPageProxy& page, const We
             return;
         }
 
-        // Bridge the flushed callback to our command's completion handler.
         auto wheelEventsFlushedCallback = [completionHandler = WTF::move(completionHandler)](CommandResult<void>&& result) mutable {
             if (result) {
                 completionHandler(std::nullopt);
@@ -3479,59 +2933,24 @@ void WebAutomationSession::dispatchWheelInteraction(WebPageProxy& page, const We
             completionHandler(AutomationCommandError(VALIDATED_ERROR_MESSAGE(result.error())));
         };
 
-        auto& callbackInMap = m_pendingWheelEventsFlushedCallbacksPerPage.add(page->identifier(), nullptr).iterator->value;
-        if (callbackInMap)
-            callbackInMap(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(Timeout)));
-        callbackInMap = WTF::move(wheelEventsFlushedCallback);
+        uint64_t newCallbackID = storeVoidCallback(WTF::move(wheelEventsFlushedCallback));
+        if (uint64_t previousID = WebKit::swiftReplacePendingFlushCallback(m_swiftStateID, 2, page->identifier().toUInt64(), newCallbackID))
+            completeVoidCallback(previousID, STRING_FOR_PREDEFINED_ERROR_NAME(Timeout));
 
         platformSimulateWheelInteraction(page, locationInViewport, { std::max(delta.width(), -std::numeric_limits<int>::max()), std::max(delta.height(), -std::numeric_limits<int>::max()) });
 
-        // If the event does not hit test anything in the window, then it may not have been delivered.
-        if (callbackInMap && !page->isProcessingWheelEvents()) {
-            auto callbackToCancel = m_pendingWheelEventsFlushedCallbacksPerPage.take(page->identifier());
-            callbackToCancel({ });
+        if (!page->isProcessingWheelEvents()) {
+            if (uint64_t cancelID = WebKit::swiftTakePendingFlushCallback(m_swiftStateID, 2, page->identifier().toUInt64()))
+                completeVoidCallback(cancelID, String());
         }
-
-        // Otherwise, wait for wheelEventsFlushedCallback to run when all events are handled.
     });
 }
 #endif
 #endif // ENABLE(WEBDRIVER_ACTIONS_API)
 
-#if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-NODELETE static WebEventModifier protocolModifierToWebEventModifier(Inspector::Protocol::Automation::KeyModifier modifier)
-{
-    switch (modifier) {
-    case Inspector::Protocol::Automation::KeyModifier::Alt:
-        return WebEventModifier::AltKey;
-    case Inspector::Protocol::Automation::KeyModifier::Meta:
-        return WebEventModifier::MetaKey;
-    case Inspector::Protocol::Automation::KeyModifier::Control:
-        return WebEventModifier::ControlKey;
-    case Inspector::Protocol::Automation::KeyModifier::Shift:
-        return WebEventModifier::ShiftKey;
-    case Inspector::Protocol::Automation::KeyModifier::CapsLock:
-        return WebEventModifier::CapsLockKey;
-    }
-
-    RELEASE_ASSERT_NOT_REACHED();
-}
-#endif // ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-
 static String normalizedBidiScriptEvaluationError(const String& errorType, const String& errorDetails)
 {
-    using ErrorMessage = Inspector::Protocol::Automation::ErrorMessage;
-
-    auto parsedError = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<ErrorMessage>(errorType);
-    bool isMissingBrowsingContext = parsedError && (*parsedError == ErrorMessage::WindowNotFound || *parsedError == ErrorMessage::FrameNotFound);
-
-    String details = errorDetails;
-    if (details.isEmpty())
-        details = isMissingBrowsingContext ? "The browsing context is no longer available."_s : "Script evaluation failed."_s;
-
-    if (isMissingBrowsingContext)
-        return STRING_FOR_PREDEFINED_ERROR_NAME_AND_DETAILS(FrameNotFound, details);
-    return STRING_FOR_PREDEFINED_ERROR_NAME_AND_DETAILS(InternalError, details);
+    return WebKit::swiftNormalizedBidiScriptEvaluationError(errorType, errorDetails);
 }
 
 void WebAutomationSession::evaluateBidiScript(const Inspector::Protocol::Automation::BrowsingContextHandle& browsingContextHandle, const Inspector::Protocol::Automation::FrameHandle& frameHandle, const String& expression, bool awaitPromise, std::optional<double> maxObjectDepth, std::optional<double> maxDomDepth, const String& includeShadowTree, std::optional<double>&& callbackTimeout, CommandCallback<String>&& callback)
@@ -3542,20 +2961,19 @@ void WebAutomationSession::evaluateBidiScript(const Inspector::Protocol::Automat
     auto frameID = webFrameIDForHandle(frameHandle, frameNotFound);
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(frameNotFound, FrameNotFound, "The browsing context is no longer available."_s);
 
-    uint64_t callbackID = m_nextEvaluateJavaScriptCallbackID++;
-    m_evaluateBidiScriptCallbacks.set(callbackID, WTF::move(callback));
+    uint64_t callbackID = storeStringCallback(WTF::move(callback));
+    WebKit::swiftRegisterEvaluateCallback(m_swiftStateID, 1, callbackID);
 
     page->sendWithAsyncReplyToProcessContainingFrameWithoutDestinationIdentifier(frameID, Messages::WebAutomationSessionProxy::EvaluateBidiScript(page->webPageIDInProcessForFrame(frameID), frameID, expression, awaitPromise, maxObjectDepth, maxDomDepth, includeShadowTree, WTF::move(callbackTimeout)), CompletionHandler<void(String&&, String&&)> { [protectedThis = Ref { *this }, callbackID](String&& result, String&& errorType) {
-        auto callback = protectedThis->m_evaluateBidiScriptCallbacks.take(callbackID);
-        if (!callback)
+        if (!WebKit::swiftTakeEvaluateCallback(protectedThis->m_swiftStateID, 1, callbackID))
             return;
 
         if (!errorType.isEmpty()) {
-            callback(makeUnexpected(normalizedBidiScriptEvaluationError(errorType, result)));
+            protectedThis->completeStringCallback(callbackID, String(), normalizedBidiScriptEvaluationError(errorType, result));
             return;
         }
 
-        callback(WTF::move(result));
+        protectedThis->completeStringCallback(callbackID, WTF::move(result), String());
     } });
 }
 
@@ -3607,24 +3025,11 @@ void WebAutomationSession::evaluateBidiCallFunction(const Inspector::Protocol::A
     });
     auto thisString = thisValue ? std::optional { thisValue->toJSONString() } : std::nullopt;
 
-    uint64_t callbackID = m_nextEvaluateJavaScriptCallbackID++;
-    m_evaluateBidiCallFunctionCallbacks.set(callbackID, WTF::move(callback));
-
-    page->sendWithAsyncReplyToProcessContainingFrameWithoutDestinationIdentifier(frameID, Messages::WebAutomationSessionProxy::EvaluateBidiCallFunction(page->webPageIDInProcessForFrame(frameID), frameID, expectedRealmIdentifier, functionDeclaration, argumentsVector, thisString, awaitPromise, maxObjectDepth, maxDomDepth, includeShadowTree, userActivation, WTF::move(callbackTimeout)), CompletionHandler<void(String&&, std::optional<RealmIdentifier>&&, String&&)> { [protectedThis = Ref { *this }, callbackID](String&& result, std::optional<RealmIdentifier>&& realmIdentifier, String&& errorType) {
-        auto callback = protectedThis->m_evaluateBidiCallFunctionCallbacks.take(callbackID);
-        if (!callback)
-            return;
-
-        if (!errorType.isEmpty()) {
-            callback(makeUnexpected(errorType));
-            return;
-        }
-
-        if (!realmIdentifier) {
-            callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(InternalError)));
-            return;
-        }
-
+    page->sendWithAsyncReplyToProcessContainingFrameWithoutDestinationIdentifier(frameID, Messages::WebAutomationSessionProxy::EvaluateBidiCallFunction(page->webPageIDInProcessForFrame(frameID), frameID, expectedRealmIdentifier, functionDeclaration, argumentsVector, thisString, awaitPromise, maxObjectDepth, maxDomDepth, includeShadowTree, userActivation, WTF::move(callbackTimeout)), CompletionHandler<void(String&&, std::optional<RealmIdentifier>&&, String&&)> { [callback = WTF::move(callback)](String&& result, std::optional<RealmIdentifier>&& realmIdentifier, String&& errorType) mutable {
+        if (!errorType.isEmpty())
+            return callback(makeUnexpected(WTF::move(errorType)));
+        if (!realmIdentifier)
+            return callback(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(InternalError)));
         callback({ { WTF::move(result), WTF::move(*realmIdentifier) } });
     } });
 }
@@ -3638,56 +3043,41 @@ void WebAutomationSession::performMouseInteraction(const Inspector::Protocol::Au
     auto page = webPageProxyForHandle(handle);
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!page, WindowNotFound);
 
-    auto x = requestedPosition->getDouble("x"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!x, MissingParameter, "The parameter 'x' was not found."_s);
-    auto floatX = static_cast<float>(*x);
+    auto parsed = WebKit::swiftParseMouseInteractionParams(requestedPosition.ptr(), keyModifierStrings.ptr());
+    if (!parsed.getError().isEmpty())
+        return callback(makeUnexpected(parsed.getError()));
 
-    auto y = requestedPosition->getDouble("y"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!y, MissingParameter, "The parameter 'y' was not found."_s);
-    auto floatY = static_cast<float>(*y);
-
-    OptionSet<WebEventModifier> keyModifiers;
-    for (auto& value : keyModifierStrings.get()) {
-        auto modifierString = value->asString();
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!modifierString, InvalidParameter, "The parameter 'modifiers' is invalid."_s);
-
-        auto parsedModifier = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<Inspector::Protocol::Automation::KeyModifier>(modifierString);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!parsedModifier, InvalidParameter, "A modifier in the 'modifiers' array is invalid."_s);
-
-        keyModifiers.add(protocolModifierToWebEventModifier(parsedModifier.value()));
-    }
+    float floatX = parsed.getX();
+    float floatY = parsed.getY();
+    auto keyModifiers = OptionSet<WebEventModifier>::fromRaw(parsed.getModifiers());
 
     page->getWindowFrameWithCallback([this, protectedThis = Ref { *this }, callback = WTF::move(callback), page = protect(*page), floatX, floatY, mouseInteraction, mouseButton, keyModifiers](WebCore::FloatRect windowFrame) mutable {
-        floatX = std::min(std::max(0.0f, floatX), windowFrame.size().width());
-        floatY = std::min(std::max(0.0f, floatY), windowFrame.size().height());
+        auto clamped = WebKit::swiftClampMouseCoordinates(floatX, floatY, windowFrame.size().width(), windowFrame.size().height());
+        float clampedFloatX = clamped.getClampedFloatX();
+        float clampedFloatY = clamped.getClampedFloatY();
+        WebCore::IntPoint locationInViewport = WebCore::IntPoint(clamped.getIntX(), clamped.getIntY());
 
-        WebCore::IntPoint locationInViewport = WebCore::IntPoint(static_cast<int>(floatX), static_cast<int>(floatY));
-
-        auto mouseEventsFlushedCallback = [protectedThis = WTF::move(protectedThis), callback = WTF::move(callback), page, floatX, floatY](CommandResult<void> result) {
+        auto mouseEventsFlushedCallback = [protectedThis = WTF::move(protectedThis), callback = WTF::move(callback), page, clampedFloatX, clampedFloatY](CommandResult<void> result) {
             if (!result) {
                 callback(makeUnexpected(result.error()));
                 return;
             }
             auto obscuredContentInsets = page->obscuredContentInsets();
             callback(Inspector::Protocol::Automation::Point::create()
-                .setX(floatX - obscuredContentInsets.left())
-                .setY(floatY - obscuredContentInsets.top())
+                .setX(clampedFloatX - obscuredContentInsets.left())
+                .setY(clampedFloatY - obscuredContentInsets.top())
                 .release());
         };
 
-        auto& callbackInMap = m_pendingMouseEventsFlushedCallbacksPerPage.add(page->identifier(), nullptr).iterator->value;
-        if (callbackInMap)
-            callbackInMap(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(Timeout)));
-        callbackInMap = WTF::move(mouseEventsFlushedCallback);
+        uint64_t newCallbackID = storeVoidCallback(WTF::move(mouseEventsFlushedCallback));
+        if (uint64_t previousID = WebKit::swiftReplacePendingFlushCallback(m_swiftStateID, 0, page->identifier().toUInt64(), newCallbackID))
+            completeVoidCallback(previousID, STRING_FOR_PREDEFINED_ERROR_NAME(Timeout));
 
         platformSimulateMouseInteraction(page, mouseInteraction, mouseButton, locationInViewport, keyModifiers, WebCore::mousePointerEventType());
 
-        // If the event location was previously clipped and does not hit test anything in the window, then it will not be processed.
-        // For compatibility with pre-W3C driver implementations, don't make this a hard error; just do nothing silently.
-        // In W3C-only code paths, we can reject any pointer actions whose coordinates are outside the viewport rect.
-        if (callbackInMap && !page->isProcessingMouseEvents()) {
-            auto callbackToCancel = m_pendingMouseEventsFlushedCallbacksPerPage.take(page->identifier());
-            callbackToCancel({ });
+        if (!page->isProcessingMouseEvents()) {
+            if (uint64_t cancelID = WebKit::swiftTakePendingFlushCallback(m_swiftStateID, 0, page->identifier().toUInt64()))
+                completeVoidCallback(cancelID, String());
         }
     });
 #endif // ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
@@ -3701,52 +3091,9 @@ void WebAutomationSession::performKeyboardInteractions(const Inspector::Protocol
     auto page = webPageProxyForHandle(handle);
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!page, WindowNotFound);
 
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!interactions->length(), InvalidParameter, "The parameter 'interactions' was not found or empty."_s);
-
-    // Validate all of the parameters before performing any interactions with the browsing context under test.
-    Vector<WTF::Function<void()>> actionsToPerform;
-    actionsToPerform.reserveCapacity(interactions->length());
-
-    for (const auto& interactionValue : interactions.get()) {
-        auto interactionObject = interactionValue->asObject();
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!interactionObject, InvalidParameter, "An interaction in the 'interactions' parameter was invalid."_s);
-
-        auto interactionTypeString = interactionObject->getString("type"_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!interactionTypeString, InvalidParameter, "An interaction in the 'interactions' parameter is missing the 'type' key."_s);
-        auto interactionType = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<Inspector::Protocol::Automation::KeyboardInteractionType>(interactionTypeString);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!interactionType, InvalidParameter, "An interaction in the 'interactions' parameter has an invalid 'type' key."_s);
-
-        auto virtualKeyString = interactionObject->getString("key"_s);
-        if (!!virtualKeyString) {
-            std::optional<VirtualKey> virtualKey = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<Inspector::Protocol::Automation::VirtualKey>(virtualKeyString);
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!virtualKey, InvalidParameter, "An interaction in the 'interactions' parameter has an invalid 'key' value."_s);
-
-            actionsToPerform.append([this, protectedThis = Ref { *this }, page, interactionType, virtualKey] {
-                platformSimulateKeyboardInteraction(*page, interactionType.value(), virtualKey.value());
-            });
-        }
-
-        auto keySequence = interactionObject->getString("text"_s);
-        if (!!keySequence) {
-            switch (interactionType.value()) {
-            case Inspector::Protocol::Automation::KeyboardInteractionType::KeyPress:
-            case Inspector::Protocol::Automation::KeyboardInteractionType::KeyRelease:
-                // 'KeyPress' and 'KeyRelease' are meant for a virtual key and are not supported for a string (sequence of codepoints).
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "An interaction in the 'interactions' parameter has an invalid 'key' value."_s);
-
-            case Inspector::Protocol::Automation::KeyboardInteractionType::InsertByKey:
-                actionsToPerform.append([this, protectedThis = Ref { *this }, page, keySequence] {
-                    platformSimulateKeySequence(*page, keySequence);
-                });
-                break;
-            }
-        }
-
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!virtualKeyString && !keySequence, MissingParameter, "An interaction in the 'interactions' parameter is missing both 'key' and 'text'. One must be provided."_s);
-    }
-
-    ASSERT(actionsToPerform.size());
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!actionsToPerform.size(), InternalError, "No actions to perform."_s);
+    auto parsed = WebKit::swiftParseKeyboardInteractions(interactions.ptr());
+    if (!parsed.getError().isEmpty())
+        return callback(makeUnexpected(parsed.getError()));
 
     auto keyboardEventsFlushedCallback = [protectedThis = Ref { *this }, callback = WTF::move(callback), page = protect(*page)](Inspector::CommandResult<void> result) {
         if (!result) {
@@ -3757,38 +3104,19 @@ void WebAutomationSession::performKeyboardInteractions(const Inspector::Protocol
         callback({ });
     };
 
-    auto& callbackInMap = m_pendingKeyboardEventsFlushedCallbacksPerPage.add(page->identifier(), nullptr).iterator->value;
-    if (callbackInMap)
-        callbackInMap(makeUnexpected(STRING_FOR_PREDEFINED_ERROR_NAME(Timeout)));
+    uint64_t newCallbackID = storeVoidCallback(WTF::move(keyboardEventsFlushedCallback));
+    if (uint64_t previousID = WebKit::swiftReplacePendingFlushCallback(m_swiftStateID, 1, page->identifier().toUInt64(), newCallbackID))
+        completeVoidCallback(previousID, STRING_FOR_PREDEFINED_ERROR_NAME(Timeout));
 
-    callbackInMap = WTF::move(keyboardEventsFlushedCallback);
-
-    for (auto& action : borrow(actionsToPerform))
-        action();
+    for (swift::Int i = 0; i < parsed.getActionCount(); ++i) {
+        auto action = parsed.actionAt(i);
+        if (action.isVirtualKey())
+            platformSimulateKeyboardInteraction(*page, action.getType(), action.getVirtualKey());
+        else
+            platformSimulateKeySequence(*page, action.getText());
+    }
 #endif // ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
 }
-
-#if ENABLE(WEBDRIVER_ACTIONS_API)
-NODELETE static SimulatedInputSourceType simulatedInputSourceTypeFromProtocolSourceType(Inspector::Protocol::Automation::InputSourceType protocolType)
-{
-    switch (protocolType) {
-    case Inspector::Protocol::Automation::InputSourceType::Null:
-        return SimulatedInputSourceType::Null;
-    case Inspector::Protocol::Automation::InputSourceType::Keyboard:
-        return SimulatedInputSourceType::Keyboard;
-    case Inspector::Protocol::Automation::InputSourceType::Mouse:
-        return SimulatedInputSourceType::Mouse;
-    case Inspector::Protocol::Automation::InputSourceType::Touch:
-        return SimulatedInputSourceType::Touch;
-    case Inspector::Protocol::Automation::InputSourceType::Wheel:
-        return SimulatedInputSourceType::Wheel;
-    case Inspector::Protocol::Automation::InputSourceType::Pen:
-        return SimulatedInputSourceType::Pen;
-    }
-
-    RELEASE_ASSERT_NOT_REACHED();
-}
-#endif // ENABLE(WEBDRIVER_ACTIONS_API)
 
 void WebAutomationSession::performInteractionSequence(const Inspector::Protocol::Automation::BrowsingContextHandle& handle, const Inspector::Protocol::Automation::FrameHandle& frameHandle, Ref<JSON::Array>&& inputSources, Ref<JSON::Array>&& steps, CommandCallback<void>&& callback)
 {
@@ -3804,166 +3132,68 @@ void WebAutomationSession::performInteractionSequence(const Inspector::Protocol:
     auto frameID = webFrameIDForHandle(frameHandle, frameNotFound);
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(frameNotFound, WindowNotFound);
 
-    // Parse and validate Automation protocol arguments. By this point, the driver has
-    // already performed the steps in §17.3 Processing Actions Requests.
-    if (!inputSources->length())
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(InvalidParameter, "The parameter 'inputSources' was not found or empty."_s);
+    StringVector existingSourceIDs;
+    for (const auto& key : m_inputSources.keys())
+        existingSourceIDs.append(key);
 
-    HashSet<String> sourceIdSet;
-    for (const auto& inputSourceValue : inputSources.get()) {
-        auto inputSourceObject = inputSourceValue->asObject();
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!inputSourceObject, InvalidParameter, "An input source in the 'inputSources' parameter was invalid."_s);
+    auto parsed = WebKit::swiftParseInteractionSequence(inputSources.ptr(), steps.ptr(), WTF::move(existingSourceIDs));
+    if (!parsed.getError().isEmpty())
+        return callback(makeUnexpected(parsed.getError()));
 
-        auto sourceId = inputSourceObject->getString("sourceId"_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!sourceId, InvalidParameter, "An input source in the 'inputSources' parameter is missing a 'sourceId'."_s);
-
-        auto sourceType = inputSourceObject->getString("sourceType"_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!sourceType, InvalidParameter, "An input source in the 'inputSources' parameter is missing a 'sourceType'."_s);
-
-        auto parsedInputSourceType = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<Inspector::Protocol::Automation::InputSourceType>(sourceType);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!parsedInputSourceType, InvalidParameter, "An input source in the 'inputSources' parameter has an invalid 'sourceType'."_s);
-
-        SimulatedInputSourceType inputSourceType = simulatedInputSourceTypeFromProtocolSourceType(*parsedInputSourceType);
-
-        // Note: iOS does not support mouse input sources, and other platforms do not support touch input sources.
-        // If a mismatch happens, alias to the supported input source. This works because both Mouse and Touch input sources
-        // use a MouseButton to indicate the result of interacting (down/up/move), which can be interpreted for touch or mouse.
-#if !ENABLE(WEBDRIVER_MOUSE_INTERACTIONS) && ENABLE(WEBDRIVER_TOUCH_INTERACTIONS)
-        if (inputSourceType == SimulatedInputSourceType::Mouse || inputSourceType == SimulatedInputSourceType::Pen)
-            inputSourceType = SimulatedInputSourceType::Touch;
-#elif ENABLE(WEBDRIVER_MOUSE_INTERACTIONS) && !ENABLE(WEBDRIVER_TOUCH_INTERACTIONS)
-        if (inputSourceType == SimulatedInputSourceType::Touch)
-            inputSourceType = SimulatedInputSourceType::Mouse;
-#endif
-#if !ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(inputSourceType == SimulatedInputSourceType::Mouse, NotImplemented, "Mouse input sources are not yet supported."_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(inputSourceType == SimulatedInputSourceType::Pen, NotImplemented, "Pen input sources are not yet supported."_s);
-#endif
-#if !ENABLE(WEBDRIVER_TOUCH_INTERACTIONS)
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(inputSourceType == SimulatedInputSourceType::Touch, NotImplemented, "Touch input sources are not yet supported."_s);
-#endif
-#if !ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(inputSourceType == SimulatedInputSourceType::Keyboard, NotImplemented, "Keyboard input sources are not yet supported."_s);
-#endif
-#if !ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(inputSourceType == SimulatedInputSourceType::Wheel, NotImplemented, "Wheel input sources are not yet supported."_s);
-#endif
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(sourceIdSet.contains(sourceId), InvalidParameter, "Two input sources with the same sourceId were specified."_s);
-
-        sourceIdSet.add(sourceId);
-        m_inputSources.ensure(sourceId, [inputSourceType] {
-            return SimulatedInputSource::create(inputSourceType);
+    for (swift::Int i = 0; i < parsed.getSourceCount(); ++i) {
+        auto source = parsed.sourceAt(i);
+        m_inputSources.ensure(source.getSourceId(), [sourceType = source.getType()] {
+            return SimulatedInputSource::create(sourceType);
         });
     }
 
     Vector<SimulatedInputKeyFrame> keyFrames;
-
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!steps->length(), InvalidParameter, "The parameter 'steps' was not found or empty."_s);
-
-    for (const auto& stepValue : steps.get()) {
-        auto stepObject = stepValue->asObject();
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!stepObject, InvalidParameter, "A step in the 'steps' parameter was not an object."_s);
-
-        auto stepStates = stepObject->getArray("states"_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!stepStates, InvalidParameter, "A step is missing the 'states' property."_s);
-
+    keyFrames.reserveInitialCapacity(parsed.getStepCount());
+    for (swift::Int stepIndex = 0; stepIndex < parsed.getStepCount(); ++stepIndex) {
+        auto step = parsed.stepAt(stepIndex);
         Vector<SimulatedInputKeyFrame::StateEntry> entries;
-        entries.reserveCapacity(stepStates->length());
-
-        for (const auto& stateValue : *stepStates) {
-            auto stateObject = stateValue->asObject();
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!stateObject, InvalidParameter, "Encountered a non-object step state."_s);
-
-            auto sourceId = stateObject->getString("sourceId"_s);
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!sourceId, InvalidParameter, "Step state lacks required 'sourceId' property."_s);
-
-            ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!m_inputSources.contains(sourceId), InvalidParameter, "Unknown 'sourceId' specified."_s);
-
-            Ref inputSource = *m_inputSources.get(sourceId);
+        entries.reserveInitialCapacity(step.getStateCount());
+        for (swift::Int stateIndex = 0; stateIndex < step.getStateCount(); ++stateIndex) {
+            auto parsedState = step.stateAt(stateIndex);
+            Ref inputSource = *m_inputSources.get(parsedState.getSourceId());
             SimulatedInputSourceState sourceState { };
 
-            // 'pressedCharKey' is the deprecated singular form of 'pressedCharKeys'; prefer the plural
-            // form when a client sends both.
-            if (auto pressedCharKeysArray = stateObject->getArray("pressedCharKeys"_s)) {
-                for (auto& value : *pressedCharKeysArray) {
-                    auto pressedCharKeyString = value->asString();
-                    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!pressedCharKeyString, InvalidParameter, "Encountered a non-string character key value."_s);
+            for (swift::Int j = 0; j < parsedState.getPressedCharKeyCount(); ++j) {
+                auto charKeyString = parsedState.pressedCharKeyAt(j);
 #if ENABLE(WEBDRIVER_KEYBOARD_GRAPHEME_CLUSTERS)
-                    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(WTF::numGraphemeClusters(pressedCharKeyString) != 1, InvalidParameter, "Invalid 'pressedCharKeys'."_s);
-                    sourceState.pressedCharKeys.add(pressedCharKeyString);
+                sourceState.pressedCharKeys.add(charKeyString);
 #else
-                    auto charKey = pressedCharKey(pressedCharKeyString);
-                    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!charKey, InvalidParameter, "Invalid 'pressedCharKeys'."_s);
+                if (auto charKey = pressedCharKey(charKeyString))
                     sourceState.pressedCharKeys.add(*charKey);
-#endif
-                }
-            } else if (auto pressedCharKeyString = stateObject->getString("pressedCharKey"_s); !!pressedCharKeyString) {
-#if ENABLE(WEBDRIVER_KEYBOARD_GRAPHEME_CLUSTERS)
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(WTF::numGraphemeClusters(pressedCharKeyString) != 1, InvalidParameter, "Invalid 'pressedCharKey'."_s);
-                sourceState.pressedCharKeys.add(pressedCharKeyString);
-#else
-                auto charKey = pressedCharKey(pressedCharKeyString);
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!charKey, InvalidParameter, "Invalid 'pressedCharKey'."_s);
-                sourceState.pressedCharKeys.add(*charKey);
 #endif
             }
 
-            if (auto pressedVirtualKeysArray = stateObject->getArray("pressedVirtualKeys"_s)) {
+            if (parsedState.getPressedVirtualKeyCount() > 0) {
                 VirtualKeyMap pressedVirtualKeys;
-
-                for (auto& value : *pressedVirtualKeysArray) {
-                    auto pressedVirtualKeyString = value->asString();
-                    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!pressedVirtualKeyString, InvalidParameter, "Encountered a non-string virtual key value."_s);
-
-                    std::optional<VirtualKey> parsedVirtualKey = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<Inspector::Protocol::Automation::VirtualKey>(pressedVirtualKeyString);
-                    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!parsedVirtualKey, InvalidParameter, "Encountered an unknown virtual key value."_s);
-
-                    pressedVirtualKeys.add(normalizedVirtualKey(parsedVirtualKey.value()), parsedVirtualKey.value());
+                for (swift::Int j = 0; j < parsedState.getPressedVirtualKeyCount(); ++j) {
+                    auto virtualKey = parsedState.pressedVirtualKeyAt(j);
+                    pressedVirtualKeys.add(normalizedVirtualKey(virtualKey), virtualKey);
                 }
-
                 sourceState.pressedVirtualKeys = pressedVirtualKeys;
             }
 
-            auto pressedButtonString = stateObject->getString("pressedButton"_s);
-            if (!!pressedButtonString) {
-                auto protocolButton = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<Inspector::Protocol::Automation::MouseButton>(pressedButtonString);
-                sourceState.pressedMouseButton = protocolButton.value_or(MouseButton::None);
-            }
-
-            auto mouseInteractionString = stateObject->getString("mouseInteraction"_s);
-            if (!!mouseInteractionString)
-                sourceState.mouseInteraction = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<Inspector::Protocol::Automation::MouseInteraction>(mouseInteractionString);
-
-            auto originString = stateObject->getString("origin"_s);
-            if (!!originString)
-                sourceState.origin = Inspector::Protocol::AutomationHelpers::parseEnumValueFromString<Inspector::Protocol::Automation::MouseMoveOrigin>(originString);
-
-            if (sourceState.origin && sourceState.origin.value() == Inspector::Protocol::Automation::MouseMoveOrigin::Element) {
-                auto nodeHandleString = stateObject->getString("nodeHandle"_s);
-                ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!nodeHandleString, InvalidParameter, "Node handle not provided for 'Element' origin"_s);
-                sourceState.nodeHandle = nodeHandleString;
-            }
-
-            if (auto locationObject = stateObject->getObject("location"_s)) {
-                auto x = locationObject->getInteger("x"_s);
-                auto y = locationObject->getInteger("y"_s);
-                if (x && y)
-                    sourceState.location = WebCore::IntPoint(*x, *y);
-            }
-
-            if (auto deltaObject = stateObject->getObject("delta"_s)) {
-                auto deltaX = deltaObject->getInteger("width"_s);
-                auto deltaY = deltaObject->getInteger("height"_s);
-                if (deltaX && deltaY)
-                    sourceState.scrollDelta = WebCore::IntSize(*deltaX, *deltaY);
-            }
-
-            if (auto duration = stateObject->getInteger("duration"_s))
-                sourceState.duration = Seconds::fromMilliseconds(*duration);
+            if (parsedState.hasPressedButton())
+                sourceState.pressedMouseButton = parsedState.getPressedButton();
+            if (parsedState.hasMouseInteraction())
+                sourceState.mouseInteraction = parsedState.getMouseInteraction();
+            if (parsedState.hasOrigin())
+                sourceState.origin = parsedState.getOrigin();
+            if (!parsedState.getNodeHandle().isNull())
+                sourceState.nodeHandle = parsedState.getNodeHandle();
+            if (parsedState.hasLocation())
+                sourceState.location = WebCore::IntPoint(parsedState.getLocationX(), parsedState.getLocationY());
+            if (parsedState.hasScrollDelta())
+                sourceState.scrollDelta = WebCore::IntSize(parsedState.getScrollDeltaWidth(), parsedState.getScrollDeltaHeight());
+            if (parsedState.hasDuration())
+                sourceState.duration = Seconds::fromMilliseconds(parsedState.getDurationMilliseconds());
 
             entries.append(std::pair<SimulatedInputSource&, SimulatedInputSourceState> { inputSource, sourceState });
         }
-
         keyFrames.append(SimulatedInputKeyFrame(WTF::move(entries)));
     }
 
@@ -4105,73 +3335,19 @@ void WebAutomationSession::takeScreenshot(const Inspector::Protocol::Automation:
 #endif
 }
 
-#if ENABLE(WEBDRIVER_BIDI)
-static String logEntryLevelForMessage(const JSC::MessageType& messageType, const MessageLevel& messageLevel)
-{
-    if (messageType == JSC::MessageType::Assert || messageLevel == JSC::MessageLevel::Error)
-        return "error"_s;
-    if (messageType == JSC::MessageType::Trace || messageLevel == JSC::MessageLevel::Debug)
-        return "debug"_s;
-    if (messageLevel == MessageLevel::Warning)
-        return "warn"_s;
-    return "info"_s;
-}
-
-static String logEntryMethodNameForMessage(const JSC::MessageType& messageType, const MessageLevel& messageLevel)
-{
-    if (messageType == JSC::MessageType::Assert)
-        return "assert"_s;
-    if (messageType == JSC::MessageType::Trace)
-        return "trace"_s;
-    if (messageLevel == JSC::MessageLevel::Warning)
-        return "warn"_s;
-    if (messageLevel == JSC::MessageLevel::Error)
-        return "error"_s;
-    if (messageLevel == JSC::MessageLevel::Debug)
-        return "debug"_s;
-    return "log"_s;
-}
-
-static String logEntryTypeForMessage(const JSC::MessageSource& messageSource)
-{
-    if (messageSource == JSC::MessageSource::JS)
-        return "javascript"_s;
-    return "console"_s;
-}
-#endif // ENABLE(WEBDRIVER_BIDI)
-
 // A reference this session never issued must report "no such element", so the record
 // cannot be probabilistic and cannot be dropped wholesale. It can be bounded: a client
 // holding a handle older than this many issued since, in the same frame, is beyond what
 // any real automation script does, and the cost of being wrong is the pre-fix error
 // rather than a crash. Roughly 1 MB per frame at this size.
-static constexpr unsigned maxKnownNodeReferencesPerFrame = 10000;
-
-void WebAutomationSession::transferKnownNodeReferences(WebCore::FrameIdentifier oldFrameID, WebCore::FrameIdentifier newFrameID)
-{
-    auto references = m_knownNodeReferences.take(oldFrameID);
-    if (references.isEmpty())
-        return;
-
-    auto& destination = m_knownNodeReferences.add(newFrameID, ListHashSet<String>()).iterator->value;
-    for (auto& reference : references)
-        destination.add(reference);
-    while (destination.size() > maxKnownNodeReferencesPerFrame)
-        destination.removeFirst();
-}
-
 void WebAutomationSession::addKnownNodeReference(WebCore::FrameIdentifier frameID, const String& nodeHandle)
 {
-    auto& references = m_knownNodeReferences.add(frameID, ListHashSet<String>()).iterator->value;
-    references.add(nodeHandle);
-    if (references.size() > maxKnownNodeReferencesPerFrame)
-        references.removeFirst();
+    WebKit::swiftAddKnownNodeReference(m_swiftStateID, 0, frameID.toUInt64(), nodeHandle);
 }
 
 void WebAutomationSession::isKnownNodeReference(WebCore::FrameIdentifier frameID, const String& nodeHandle, CompletionHandler<void(bool)>&& completionHandler)
 {
-    auto findResult = m_knownNodeReferences.find(frameID);
-    completionHandler(findResult != m_knownNodeReferences.end() && findResult->value.contains(nodeHandle));
+    completionHandler(WebKit::swiftIsKnownNodeReference(m_swiftStateID, 0, frameID.toUInt64(), nodeHandle));
 }
 
 #if ENABLE(WEBDRIVER_BIDI)
@@ -4210,9 +3386,9 @@ void WebAutomationSession::logEntryAdded(IPC::Connection& connection, WebCore::F
         // https://bugs.webkit.org/show_bug.cgi?id=282978
         String sourceString;
 
-        auto level = logEntryLevelForMessage(messageType, messageLevel);
-        auto method = logEntryMethodNameForMessage(messageType, messageLevel);
-        auto type = logEntryTypeForMessage(messageSource);
+        auto level = WebKit::swiftLogEntryLevel(static_cast<int32_t>(messageType), static_cast<int32_t>(messageLevel));
+        auto method = WebKit::swiftLogEntryMethodName(static_cast<int32_t>(messageType), static_cast<int32_t>(messageLevel));
+        auto type = WebKit::swiftLogEntryType(messageSource == JSC::MessageSource::JS);
         auto milliseconds = timestamp.secondsSinceEpoch().milliseconds();
 
         // FIXME Get browsing context handle and source info
@@ -4293,8 +3469,8 @@ void WebAutomationSession::scriptDedicatedWorkerRealmCreated(IPC::Connection& co
     if (!page)
         return;
 
-    auto ownerBrowsingContextIterator = m_webPageHandleMap.find(page->identifier());
-    if (ownerBrowsingContextIterator == m_webPageHandleMap.end())
+    String ownerBrowsingContext = WebKit::swiftExistingHandleForPageID(m_swiftStateID, page->identifier().toUInt64());
+    if (ownerBrowsingContext.isEmpty())
         return;
 
     auto& scriptAgent = m_bidiProcessor->scriptAgent();
@@ -4305,7 +3481,7 @@ void WebAutomationSession::scriptDedicatedWorkerRealmCreated(IPC::Connection& co
     MESSAGE_CHECK_BASE(ownerRealmIterator->value.type == Inspector::Protocol::BidiScript::RealmType::Window, connection);
     MESSAGE_CHECK_BASE(ownerRealmIterator->value.frameIdentifier == ownerFrameIdentifier, connection);
     MESSAGE_CHECK_BASE(ownerRealmIterator->value.context.has_value(), connection);
-    MESSAGE_CHECK_BASE(*ownerRealmIterator->value.context == ownerBrowsingContextIterator->value, connection);
+    MESSAGE_CHECK_BASE(*ownerRealmIterator->value.context == ownerBrowsingContext, connection);
 
     if (auto existingWorkerMatches = scriptAgent.dedicatedWorkerRealmMatches(realmIdentifier, workerIdentifier, ownerFrameIdentifier, ownerRealmIdentifier))
         MESSAGE_CHECK_BASE(*existingWorkerMatches, connection);
@@ -4314,7 +3490,7 @@ void WebAutomationSession::scriptDedicatedWorkerRealmCreated(IPC::Connection& co
 
     // Not security sensitive because it labels a realm for the automation client which already has full control of the browser.
     auto origin = WTF::move(untrustedOrigin).unsafeExtractWithoutValidation(IPC::UnvalidatedReason::NotSecuritySensitive);
-    scriptAgent.notifyRealmCreatedFromWorker(workerIdentifier, ownerFrameIdentifier, realmIdentifier, ownerRealmIdentifier, ownerBrowsingContextIterator->value, origin);
+    scriptAgent.notifyRealmCreatedFromWorker(workerIdentifier, ownerFrameIdentifier, realmIdentifier, ownerRealmIdentifier, ownerBrowsingContext, origin);
 }
 
 void WebAutomationSession::scriptDedicatedWorkerRealmDestroyed(IPC::Connection& connection, const String& workerIdentifier, WebCore::FrameIdentifier ownerFrameIdentifier, RealmIdentifier realmIdentifier, RealmIdentifier ownerRealmIdentifier)

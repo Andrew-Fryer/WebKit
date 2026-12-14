@@ -30,8 +30,11 @@
 #include "WebDriverBidiBackendDispatchers.h"
 #include "WebDriverBidiProtocolObjects.h"
 #include <WebCore/DigitalCredentialPresentationProtocol.h>
+#include <memory>
 #include <wtf/CompletionHandler.h>
 #include <wtf/HashMap.h>
+#include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
@@ -43,6 +46,7 @@ struct ExceptionData;
 
 namespace WebKit {
 
+class BidiDigitalCredentialsAgentSwiftState;
 class WebAutomationSession;
 
 struct VirtualWalletBehavior {
@@ -55,8 +59,9 @@ using DigitalCredentialsPickerCompletionHandler = CompletionHandler<void(std::ex
 
 class BidiDigitalCredentialsAgent final : public Inspector::BidiDigitalCredentialsBackendDispatcherHandler {
     WTF_MAKE_TZONE_ALLOCATED(BidiDigitalCredentialsAgent);
+    WTF_MAKE_NONCOPYABLE(BidiDigitalCredentialsAgent);
 public:
-    BidiDigitalCredentialsAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
+    SWIFT_UNSAFE BidiDigitalCredentialsAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
     ~BidiDigitalCredentialsAgent() override;
 
     void setVirtualWalletBehavior(Inspector::Protocol::BidiDigitalCredentials::VirtualWalletAction, const String& optionalContext, std::optional<Inspector::Protocol::BidiDigitalCredentials::DigitalCredentialProtocol>&& optionalProtocol, RefPtr<JSON::Object>&& optionalResponse, Inspector::CommandCallback<void>&&) override;
@@ -72,10 +77,11 @@ private:
 
     WeakPtr<WebAutomationSession> m_session;
     const Ref<Inspector::BidiDigitalCredentialsBackendDispatcher> m_digitalCredentialsDomainDispatcher;
-    HashMap<String, VirtualWalletBehavior> m_browsingContextToWalletBehaviors;
-    std::optional<VirtualWalletBehavior> m_defaultBehavior;
+    const std::unique_ptr<BidiDigitalCredentialsAgentSwiftState> m_swiftState;
     HashMap<String, DigitalCredentialsPickerCompletionHandler> m_browsingContextToPendingWaitHandlers;
 };
+
+static_assert(!std::is_trivially_destructible_v<BidiDigitalCredentialsAgent>);
 
 } // namespace WebKit
 

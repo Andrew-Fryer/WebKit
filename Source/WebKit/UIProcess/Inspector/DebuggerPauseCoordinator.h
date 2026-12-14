@@ -25,22 +25,45 @@
 
 #pragma once
 
+#include "WebProcessProxy.h"
 #include <WebCore/DebuggerPauseSessionIdentifier.h>
 #include <WebCore/FrameIdentifier.h>
 #include <WebCore/PageIdentifier.h>
 #include <WebCore/ProcessIdentifier.h>
+#include <memory>
 #include <wtf/CheckedPtr.h>
-#include <wtf/HashSet.h>
 #include <wtf/Noncopyable.h>
+#include <wtf/RefPtr.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
-#include <wtf/WeakRef.h>
+#include <wtf/text/WTFString.h>
 
 namespace WebKit {
 
+class DebuggerPauseCoordinatorSwiftState;
 class WebPageProxy;
 class WebProcessProxy;
+
+namespace DebuggerPauseCoordinatorSupport {
+
+using WeakPtrWebProcessProxy = WeakPtr<WebProcessProxy>;
+using StringVector = Vector<String>;
+
+struct PauseTargetPage {
+    RefPtr<WebProcessProxy> process;
+    WebCore::PageIdentifier pageID;
+};
+
+using PauseTargetPages = Vector<PauseTargetPage>;
+
+WeakPtrWebProcessProxy makeWeakPtr(WebProcessProxy&);
+bool isMainFrameNavigating(WebPageProxy&);
+void notifySessionDidChange(WebPageProxy&, WebCore::DebuggerPauseSessionIdentifier, bool isPaused, const StringVector& stoppingTargetIDs);
+void sendDebuggerSuspension(WebProcessProxy&, WebCore::PageIdentifier, WebCore::DebuggerPauseSessionIdentifier, bool suspend);
+PauseTargetPages collectBrowsingContextGroupPages(WebPageProxy&);
+
+} // namespace DebuggerPauseCoordinatorSupport
 
 class DebuggerPauseCoordinator final : public CanMakeCheckedPtr<DebuggerPauseCoordinator> {
     WTF_MAKE_TZONE_ALLOCATED(DebuggerPauseCoordinator);
@@ -62,19 +85,9 @@ public:
     void closeSession();
 
 private:
-    void openSession();
-    void endSession();
-    void notifySessionChanged(bool isPaused);
-    void stoppingFramesDidShrink();
-    void suspendPage(WebProcessProxy&, WebCore::PageIdentifier);
-    template<typename Predicate> void removeStoppingFramesIf(NOESCAPE const Predicate&);
-
-    WeakRef<WebPageProxy> m_page;
-    std::optional<WebCore::DebuggerPauseSessionIdentifier> m_sessionID;
-    bool m_isDestroying { false };
-    // A frame can be stopping in two processes at once: its old document has not reported continuing yet when its new document pauses.
-    HashSet<std::pair<WebCore::ProcessIdentifier, WebCore::FrameIdentifier>> m_stoppingFrames;
-    Vector<std::pair<WeakPtr<WebProcessProxy>, WebCore::PageIdentifier>> m_suspendedPages;
+    const std::unique_ptr<DebuggerPauseCoordinatorSwiftState> m_swiftState;
 };
+
+static_assert(!std::is_trivially_destructible_v<DebuggerPauseCoordinator>);
 
 } // namespace WebKit

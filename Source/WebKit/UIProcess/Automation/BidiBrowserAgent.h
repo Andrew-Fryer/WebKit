@@ -28,9 +28,16 @@
 #if ENABLE(WEBDRIVER_BIDI)
 
 #include "WebDriverBidiBackendDispatchers.h"
+#include "WebPageProxy.h"
 #include <JavaScriptCore/InspectorBackendDispatcher.h>
+#include <memory>
 #include <wtf/Forward.h>
+#include <wtf/HashMap.h>
+#include <wtf/Noncopyable.h>
+#include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 
 #if PLATFORM(GTK)
@@ -40,16 +47,23 @@ typedef struct _WebKitWebContext WebKitWebContext;
 
 namespace WebKit {
 
+class BidiBrowserAgentSwiftState;
 class BidiUserContext;
 class WebAutomationSession;
-class WebPageProxy;
 class WebProcessPool;
 class WebsiteDataStore;
 
+namespace BidiBrowserAgentSupport {
+using StringVector = Vector<String>;
+} // namespace BidiBrowserAgentSupport
+
 class BidiBrowserAgent final : public Inspector::BidiBrowserBackendDispatcherHandler {
     WTF_MAKE_TZONE_ALLOCATED(BidiBrowserAgent);
+    WTF_MAKE_NONCOPYABLE(BidiBrowserAgent);
 public:
-    BidiBrowserAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
+    using StringVector = BidiBrowserAgentSupport::StringVector;
+
+    SWIFT_UNSAFE BidiBrowserAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
     ~BidiBrowserAgent() override;
 
     void didCreatePage(WebPageProxy&);
@@ -60,8 +74,6 @@ public:
     RefPtr<WebsiteDataStore> dataStoreForUserContext(const String& userContextID);
 
 private:
-    struct BidiUserContextDeletionRecord;
-
     // Inspector::BidiBrowserBackendDispatcherHandler methods.
     Inspector::CommandResult<void> close() override;
     Inspector::CommandResult<String> createUserContext() override;
@@ -72,10 +84,14 @@ private:
 
     WeakPtr<WebAutomationSession> m_session;
     const Ref<Inspector::BidiBrowserBackendDispatcher> m_browserDomainDispatcher;
+    const std::unique_ptr<BidiBrowserAgentSwiftState> m_swiftState;
     HashMap<String, std::unique_ptr<BidiUserContext>> m_userContexts;
-    HashMap<String, std::unique_ptr<BidiUserContextDeletionRecord>> m_userContextsPendingDeletion;
+    HashMap<String, std::unique_ptr<BidiUserContext>> m_userContextsPendingDeletion;
+    HashMap<uint64_t, Inspector::CommandCallback<void>> m_pendingDeletionCallbacks;
     RefPtr<WebsiteDataStore> m_defaultUserContextDataStore;
 };
+
+static_assert(!std::is_trivially_destructible_v<BidiBrowserAgent>);
 
 } // namespace WebKit
 

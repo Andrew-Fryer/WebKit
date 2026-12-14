@@ -26,54 +26,47 @@
 #include "config.h"
 #include "InspectorCookieStoreHelpers.h"
 
+#include "WebKit-Swift.h"
 #include <WebCore/Cookie.h>
 #include <wtf/JSONValues.h>
-#include <wtf/text/WTFString.h>
 
 namespace WebKit {
 
+namespace InspectorCookieFilterKeys {
+
+String protocolKey(uint8_t index)
+{
+    switch (index) {
+    case 0:
+        return MAKE_STATIC_STRING_IMPL("name");
+    case 1:
+        return MAKE_STATIC_STRING_IMPL("httpOnly");
+    case 2:
+        return MAKE_STATIC_STRING_IMPL("secure");
+    case 3:
+        return MAKE_STATIC_STRING_IMPL("domain");
+    case 4:
+        return MAKE_STATIC_STRING_IMPL("path");
+    case 5:
+        return MAKE_STATIC_STRING_IMPL("partitionKey");
+    case 6:
+        return MAKE_STATIC_STRING_IMPL("value");
+    default:
+        return emptyString();
+    }
+}
+
+} // namespace InspectorCookieFilterKeys
+
+// FIXME: Move CookieFilter methods to Swift when @cxx @implementation supports C++ value types.
 CookieFilter CookieFilter::fromProtocol(const RefPtr<JSON::Object>& filter)
 {
-    CookieFilter parsed;
-    if (!filter)
-        return parsed;
-
-    parsed.name = filter->getString("name"_s);
-    parsed.value = filter->getString("value"_s);
-    parsed.domain = filter->getString("domain"_s);
-    parsed.path = filter->getString("path"_s);
-    parsed.httpOnly = filter->getBoolean("httpOnly"_s);
-    parsed.secure = filter->getBoolean("secure"_s);
-    if (auto partitionKey = filter->getValue("partitionKey"_s); partitionKey && partitionKey->type() == JSON::Value::Type::String)
-        parsed.partitionKey = partitionKey->asString();
-    return parsed;
+    return WebKit::cookieFilterFromProtocol(filter.get());
 }
 
 bool CookieFilter::matches(const WebCore::Cookie& cookie) const
 {
-    if (!name.isEmpty() && cookie.name != name)
-        return false;
-
-    if (!value.isEmpty() && cookie.value != value)
-        return false;
-
-    if (!domain.isEmpty() && cookie.domain != domain)
-        return false;
-
-    if (!path.isEmpty() && cookie.path != path)
-        return false;
-
-    if (httpOnly && cookie.httpOnly != *httpOnly)
-        return false;
-
-    if (secure && cookie.secure != *secure)
-        return false;
-
-    // Compare by emptiness first: an unpartitioned cookie's key may be a null String, which != "".
-    if (partitionKey && (partitionKey->isEmpty() ? !cookie.partitionKey.isEmpty() : cookie.partitionKey != *partitionKey))
-        return false;
-
-    return true;
+    return WebKit::cookieFilterMatches(*this, cookie);
 }
 
 } // namespace WebKit

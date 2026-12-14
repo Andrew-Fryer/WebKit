@@ -103,6 +103,7 @@ list(APPEND TestWebKit_PRIVATE_INCLUDE_DIRECTORIES
 
 list(APPEND TestWebKit_LIBRARIES
     GTK::GTK
+    Soup3::Soup3
 )
 
 # TestWebKitAPIBase

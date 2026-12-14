@@ -507,6 +507,8 @@ if (ENABLE_WEBKIT)
 
         Tests/TestRunnerShared/TestFeaturesTests.cpp
 
+        Tests/WebKit/InspectorAutomationBench.cpp
+
         Tests/WebKit/WKPage/AboutBlankLoad.cpp
         Tests/WebKit/WKPage/CanHandleRequest.cpp
         Tests/WebKit/WKPage/CloseFromWithinCreatePage.cpp
@@ -588,6 +590,7 @@ if (ENABLE_WEBKIT)
         ${WebCore_PRIVATE_FRAMEWORK_HEADERS_DIR}
         ${WebKit_FRAMEWORK_HEADERS_DIR}
         ${WebKit_PRIVATE_FRAMEWORK_HEADERS_DIR}
+        $<TARGET_PROPERTY:WebKit,INCLUDE_DIRECTORIES>
     )
 
     set(TestWebKit_LIBRARIES

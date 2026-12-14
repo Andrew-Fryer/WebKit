@@ -33,61 +33,16 @@ namespace WebKit {
 
 WebInspectorBackendProxy::~WebInspectorBackendProxy() = default;
 
-void WebInspectorBackendProxy::requestOpenLocalInspectorFrontend()
-{
-    protect(m_proxy)->requestOpenLocalInspectorFrontend();
-}
-
-void WebInspectorBackendProxy::didClose()
-{
-    protect(m_proxy)->didClose();
-}
-
-void WebInspectorBackendProxy::bringToFront()
-{
-    protect(m_proxy)->bringToFront();
-}
-
-void WebInspectorBackendProxy::elementSelectionChanged(bool active)
-{
-    protect(m_proxy)->elementSelectionChanged(active);
-}
-
-void WebInspectorBackendProxy::timelineRecordingChanged(bool active)
-{
-    protect(m_proxy)->timelineRecordingChanged(active);
-}
-
+// FIXME: (rdar://192229333) Implement in Swift when @cxx @implementation supports rvalue references and move-only CompletionHandler&&.
 void WebInspectorBackendProxy::takeTimelineScreenshot(const WebCore::IntRect& rect, double timestamp, CompletionHandler<void()>&& completionHandler)
 {
     protect(m_proxy)->takeTimelineScreenshot(rect, timestamp, WTF::move(completionHandler));
 }
 
-void WebInspectorBackendProxy::showPaintRectsChanged(bool show)
-{
-    protect(m_proxy)->showPaintRectsChanged(show);
-}
-
+// FIXME: Move to Swift when @cxx @implementation supports C++ reference parameters safely.
 void WebInspectorBackendProxy::pageTargetEmulatedMediaChanged(IPC::Connection& connection, const String& media)
 {
     protect(m_proxy)->pageTargetEmulatedMediaChanged(connection, media);
-}
-
-void WebInspectorBackendProxy::setDeveloperPreferenceOverride(WebCore::InspectorBackendClient::DeveloperPreference developerPreference, std::optional<bool> overrideValue)
-{
-    protect(m_proxy)->setDeveloperPreferenceOverride(developerPreference, overrideValue);
-}
-
-#if ENABLE(INSPECTOR_NETWORK_THROTTLING)
-void WebInspectorBackendProxy::setEmulatedConditions(std::optional<uint64_t> bandwidthBytesPerSecond, Seconds latency)
-{
-    protect(m_proxy)->setEmulatedConditions(bandwidthBytesPerSecond, latency);
-}
-#endif
-
-void WebInspectorBackendProxy::attachAvailabilityChanged(bool available)
-{
-    protect(m_proxy)->attachAvailabilityChanged(available);
 }
 
 } // namespace WebKit

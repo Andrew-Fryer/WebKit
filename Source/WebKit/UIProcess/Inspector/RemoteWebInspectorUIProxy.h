@@ -33,6 +33,7 @@
 #include <wtf/Forward.h>
 #include <wtf/HashMap.h>
 #include <wtf/RetainPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
@@ -75,9 +76,10 @@ public:
     virtual Ref<API::InspectorConfiguration> configurationForRemoteInspector(RemoteWebInspectorUIProxy&) = 0;
 };
 
-class RemoteWebInspectorUIProxy : public RefCounted<RemoteWebInspectorUIProxy>, public IPC::MessageReceiver {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteWebInspectorUIProxy.swift") RemoteWebInspectorUIProxy : public RefCounted<RemoteWebInspectorUIProxy>, public IPC::MessageReceiver {
     WTF_MAKE_TZONE_ALLOCATED(RemoteWebInspectorUIProxy);
 public:
+    using InspectorAppearance = WebCore::InspectorFrontendClient::Appearance;
     static Ref<RemoteWebInspectorUIProxy> create()
     {
         return adoptRef(*new RemoteWebInspectorUIProxy());
@@ -85,8 +87,14 @@ public:
 
     ~RemoteWebInspectorUIProxy();
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final
+    {
+        RefCounted::ref();
+    }
+    SWIFT_UNSAFE void deref() const final
+    {
+        RefCounted::deref();
+    }
 
     void setClient(RemoteWebInspectorUIProxyClient* client) { m_client = client; }
 
@@ -96,7 +104,7 @@ public:
 
     void invalidate();
 
-    void initialize(Ref<API::DebuggableInfo>&&, const String& backendCommandsURL);
+    SWIFT_UNSAFE void initialize(Ref<API::DebuggableInfo>&&, const String& backendCommandsURL);
     void closeFromBackend();
     void show();
     void showConsole();
@@ -146,7 +154,7 @@ private:
     void load(const String& path, CompletionHandler<void(const String&)>&&);
     void pickColorFromScreen(CompletionHandler<void(const std::optional<WebCore::Color>&)>&&);
     NODELETE void setSheetRect(const WebCore::FloatRect&);
-    void setForcedAppearance(WebCore::InspectorFrontendClient::Appearance);
+    void setForcedAppearance(InspectorAppearance);
     void startWindowDrag();
     void openURLExternally(const String& url);
     void revealFileExternally(const String& path);
@@ -157,6 +165,29 @@ private:
 
     void createFrontendPageAndWindow();
     void closeFrontendPageAndWindow();
+
+    enum class RemoteFrontendMessage : uint8_t {
+        ShowConsole,
+        ShowResources,
+        SetDiagnosticLoggingAvailableTrue,
+        SetDiagnosticLoggingAvailableFalse,
+    };
+
+    void swiftFinishInitialize();
+
+    WebPageProxy* inspectorPage() const
+    {
+        return m_inspectorPage.get();
+    }
+    void sendRemoteFrontendMessage(RemoteFrontendMessage);
+    void sendRemoteInitializeAndLoad();
+    void registerFrontendMessageReceiver();
+    void unregisterFrontendMessageReceiver();
+    void notifyExtensionControllerFrontendLoaded();
+    void notifyClientCloseFromFrontend();
+    void reopenWithStoredDebuggableInfo();
+    void setInspectorPageDeveloperExtrasEnabledOnPage(bool);
+    bool createPlatformFrontendPageAndAssign();
 
     // Platform implementations.
     WebPageProxy* platformCreateFrontendPageAndWindow();
@@ -198,6 +229,6 @@ private:
     HWND m_frontendHandle;
     RefPtr<WebView> m_webView;
 #endif
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebKit

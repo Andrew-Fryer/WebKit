@@ -51,12 +51,11 @@ WebInspectorUIExtensionControllerProxy::WebInspectorUIExtensionControllerProxy(W
 
 WebInspectorUIExtensionControllerProxy::~WebInspectorUIExtensionControllerProxy()
 {
-    const Vector callbacks = std::exchange(m_frontendLoadedCallbackQueue, { });
-    for (auto& callback : callbacks)
-        callback();
+    drainFrontendLoadedCallbacks();
 
     // At this point, we should have already been notified that the frontend has closed.
     ASSERT(!m_inspectorPage);
+    unregisterMessageReceiverAndClearExtensions();
 }
 
 Ref<WebInspectorUIExtensionControllerProxy> WebInspectorUIExtensionControllerProxy::create(WebPageProxy& inspectorPage)
@@ -64,9 +63,10 @@ Ref<WebInspectorUIExtensionControllerProxy> WebInspectorUIExtensionControllerPro
     return adoptRef(*new WebInspectorUIExtensionControllerProxy(inspectorPage));
 }
 
+// FIXME: (rdar://192229333) Move callback queue helpers to Swift when move-only Function<void()> can be stored safely in Swift.
 void WebInspectorUIExtensionControllerProxy::whenFrontendHasLoaded(Function<void()>&& callback)
 {
-    if (m_frontendLoaded && m_inspectorPage) {
+    if (isFrontendReady()) {
         callback();
         return;
     }
@@ -74,25 +74,20 @@ void WebInspectorUIExtensionControllerProxy::whenFrontendHasLoaded(Function<void
     m_frontendLoadedCallbackQueue.append(WTF::move(callback));
 }
 
-void WebInspectorUIExtensionControllerProxy::inspectorFrontendLoaded()
+void WebInspectorUIExtensionControllerProxy::drainFrontendLoadedCallbacks()
 {
-    ASSERT(m_inspectorPage);
-
-    m_frontendLoaded = true;
-
     const Vector callbacks = std::exchange(m_frontendLoadedCallbackQueue, { });
     for (auto& callback : callbacks)
         callback();
 }
 
-void WebInspectorUIExtensionControllerProxy::inspectorFrontendWillClose()
+void WebInspectorUIExtensionControllerProxy::unregisterMessageReceiverAndClearExtensions()
 {
     if (!m_inspectorPage)
         return;
 
     protect(protect(m_inspectorPage)->legacyMainFrameProcess())->removeMessageReceiver(Messages::WebInspectorUIExtensionControllerProxy::messageReceiverName(), m_inspectorPage->webPageIDInMainFrameProcess());
     m_inspectorPage = nullptr;
-
     m_extensionAPIObjectMap.clear();
 }
 
@@ -249,11 +244,8 @@ void WebInspectorUIExtensionControllerProxy::didShowExtensionTab(const Inspector
     if (!extension)
         return;
 
-    auto extensionClient = extension->client();
-    if (!extensionClient)
-        return;
-
-    extensionClient->didShowExtensionTab(extensionTabID, frameID);
+    if (auto extensionClient = extension->client())
+        extensionClient->didShowExtensionTab(extensionTabID, frameID);
 }
 
 void WebInspectorUIExtensionControllerProxy::didHideExtensionTab(const Inspector::ExtensionID& extensionID, const Inspector::ExtensionTabID& extensionTabID)
@@ -262,11 +254,8 @@ void WebInspectorUIExtensionControllerProxy::didHideExtensionTab(const Inspector
     if (!extension)
         return;
 
-    auto extensionClient = extension->client();
-    if (!extensionClient)
-        return;
-
-    extensionClient->didHideExtensionTab(extensionTabID);
+    if (auto extensionClient = extension->client())
+        extensionClient->didHideExtensionTab(extensionTabID);
 }
 
 void WebInspectorUIExtensionControllerProxy::didNavigateExtensionTab(const Inspector::ExtensionID& extensionID, const Inspector::ExtensionTabID& extensionTabID, const WTF::URL& newURL)
@@ -275,32 +264,23 @@ void WebInspectorUIExtensionControllerProxy::didNavigateExtensionTab(const Inspe
     if (!extension)
         return;
 
-    auto extensionClient = extension->client();
-    if (!extensionClient)
-        return;
-
-    extensionClient->didNavigateExtensionTab(extensionTabID, newURL);
+    if (auto extensionClient = extension->client())
+        extensionClient->didNavigateExtensionTab(extensionTabID, newURL);
 }
 
 void WebInspectorUIExtensionControllerProxy::inspectedPageDidNavigate(const URL& newURL)
 {
     for (auto& extension : copyToVector(m_extensionAPIObjectMap.values())) {
-        auto extensionClient = extension->client();
-        if (!extensionClient)
-            continue;
-
-        extensionClient->inspectedPageDidNavigate(newURL);
+        if (auto extensionClient = extension->client())
+            extensionClient->inspectedPageDidNavigate(newURL);
     }
 }
 
 void WebInspectorUIExtensionControllerProxy::effectiveAppearanceDidChange(Inspector::ExtensionAppearance appearance)
 {
     for (auto& extension : copyToVector(m_extensionAPIObjectMap.values())) {
-        auto extensionClient = extension->client();
-        if (!extensionClient)
-            continue;
-
-        extensionClient->effectiveAppearanceDidChange(appearance);
+        if (auto extensionClient = extension->client())
+            extensionClient->effectiveAppearanceDidChange(appearance);
     }
 }
 

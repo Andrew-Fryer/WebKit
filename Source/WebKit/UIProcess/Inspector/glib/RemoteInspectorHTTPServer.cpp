@@ -29,17 +29,23 @@
 #if ENABLE(REMOTE_INSPECTOR)
 
 #include "RemoteInspectorClient.h"
+#include "WebKit-Swift.h"
 #include <wtf/FileSystem.h>
 #include <wtf/URL.h>
 #include <wtf/glib/GLibExtras.h>
 #include <wtf/glib/GMallocString.h>
 #include <wtf/glib/GSpanExtras.h>
 #include <wtf/glib/GUniquePtr.h>
-#include <wtf/text/MakeString.h>
 #include <wtf/text/StringBuilder.h>
-#include <wtf/text/UTF8CStringView.h>
 
 namespace WebKit {
+
+RemoteInspectorHTTPServer::RemoteInspectorHTTPServer()
+    : m_swiftState(makeUniqueWithoutFastMallocCheck<RemoteInspectorHTTPServerSwiftState>(RemoteInspectorHTTPServerSwiftState::init()))
+{
+}
+
+RemoteInspectorHTTPServer::~RemoteInspectorHTTPServer() = default;
 
 RemoteInspectorHTTPServer& RemoteInspectorHTTPServer::singleton()
 {
@@ -49,17 +55,14 @@ RemoteInspectorHTTPServer& RemoteInspectorHTTPServer::singleton()
 
 static bool isTrustedRequest(SoupServerMessage* message)
 {
-    // Requiring an IP or localhost Host prevents DNS rebinding.
     auto* requestURI = soup_server_message_get_uri(message);
     const char* host = g_uri_get_host(requestURI);
-    if (!host || (!URL::hostIsIPAddress(StringView::fromLatin1(host)) && !equalLettersIgnoringASCIICase(StringView::fromLatin1(host), "localhost"_s)))
-        return false;
-
     const char* origin = soup_message_headers_get_one(soup_server_message_get_request_headers(message), "Origin");
-    if (!origin)
-        return true;
-
-    return protocolHostAndPortAreEqual(URL { String::fromLatin1(origin) }, URL { requestURI });
+    return remoteInspectorIsTrustedRequest(
+        host ? String::fromLatin1(host) : String(),
+        origin != nullptr,
+        origin ? URL { String::fromLatin1(origin) } : URL(),
+        URL { requestURI });
 }
 
 bool RemoteInspectorHTTPServer::start(GRefPtr<GSocketAddress>&& socketAddress, unsigned inspectorPort)
@@ -93,7 +96,7 @@ bool RemoteInspectorHTTPServer::start(GRefPtr<GSocketAddress>&& socketAddress, u
 
     auto* inetAddress = g_inet_socket_address_get_address(G_INET_SOCKET_ADDRESS(socketAddress.get()));
     auto host = GMallocString::unsafeAdoptFromUTF8(g_inet_address_to_string(inetAddress));
-    auto inspectorServerAddress = g_inet_address_get_family(inetAddress) == G_SOCKET_FAMILY_IPV6 ? makeString('[', host.span(), "]:"_s, inspectorPort) : makeString(host.span(), ':', inspectorPort);
+    auto inspectorServerAddress = remoteInspectorFormatServerAddress(String::fromUTF8(host.span()), inspectorPort, g_inet_address_get_family(inetAddress) == G_SOCKET_FAMILY_IPV6);
     lazyInitialize(m_client, makeUnique<RemoteInspectorClient>(WTF::move(inspectorServerAddress), *this));
 
     return true;
@@ -106,7 +109,7 @@ const String& RemoteInspectorHTTPServer::inspectorServerAddress() const
 
 unsigned RemoteInspectorHTTPServer::handleRequest(const char* path, SoupMessageHeaders* responseHeaders, SoupMessageBody* responseBody) const
 {
-    if (UTF8CStringView::unsafeFromUTF8(path) == "/"_s) {
+    if (remoteInspectorIsRootRequest(String::fromUTF8(path))) {
         auto html = makeUTF8CString(m_client->buildTargetListPage(RemoteInspectorClient::InspectorType::HTTP).toString());
         soup_message_headers_append(responseHeaders, "Content-Type", "text/html");
         auto htmlBytes = html.span();
@@ -135,15 +138,16 @@ unsigned RemoteInspectorHTTPServer::handleRequest(const char* path, SoupMessageH
 
 void RemoteInspectorHTTPServer::handleWebSocket(const char* path, SoupWebsocketConnection* connection)
 {
-    auto items = String::fromUTF8(path).split('/');
-    if (items.size() != 4)
+    uint64_t socketHandle = 0;
+    uint64_t connectionID = 0;
+    uint64_t targetID = 0;
+    String targetType;
+    if (!m_swiftState->parseAndRegisterWebSocket(String::fromUTF8(path), socketHandle, connectionID, targetID, targetType))
         return;
 
-    uint64_t connectionID = items[1].toDouble();
-    uint64_t targetID = items[2].toDouble();
-    m_webSocketConnectionMap.set(std::make_pair(connectionID, targetID), connection);
-    m_webSocketConnectionToTargetMap.set(connection, std::make_pair(connectionID, targetID));
-    g_signal_connect(connection, "message", G_CALLBACK(+[](SoupWebsocketConnection* connection, SoupWebsocketDataType messageType, GBytes* message, gpointer userData) {
+    m_socketsByHandle.set(socketHandle, connection);
+    m_handleBySocket.set(connection, socketHandle);
+    g_signal_connect(connection, "message", G_CALLBACK(+[](SoupWebsocketConnection* connection, SoupWebsocketDataType, GBytes* message, gpointer userData) {
         auto& httpServer = *static_cast<RemoteInspectorHTTPServer*>(userData);
         httpServer.sendMessageToBackend(connection, String::fromUTF8(span(message)));
     }), this);
@@ -152,12 +156,15 @@ void RemoteInspectorHTTPServer::handleWebSocket(const char* path, SoupWebsocketC
         httpServer.didCloseWebSocket(connection);
     }), this);
 
-    m_client->inspect(connectionID, targetID, items[3], RemoteInspectorClient::InspectorType::HTTP);
+    m_client->inspect(connectionID, targetID, targetType, RemoteInspectorClient::InspectorType::HTTP);
 }
 
 void RemoteInspectorHTTPServer::sendMessageToFrontend(uint64_t connectionID, uint64_t targetID, const String& message) const
 {
-    auto* webSocketConnection = m_webSocketConnectionMap.get(std::make_pair(connectionID, targetID));
+    uint64_t socketHandle = m_swiftState->socketHandleForTarget(connectionID, targetID);
+    if (!socketHandle)
+        return;
+    auto* webSocketConnection = m_socketsByHandle.get(socketHandle);
     if (!webSocketConnection || soup_websocket_connection_get_state(webSocketConnection) != SOUP_WEBSOCKET_STATE_OPEN)
         return;
 
@@ -169,7 +176,10 @@ void RemoteInspectorHTTPServer::sendMessageToFrontend(uint64_t connectionID, uin
 
 void RemoteInspectorHTTPServer::targetDidClose(uint64_t connectionID, uint64_t targetID)
 {
-    auto* webSocketConnection = m_webSocketConnectionMap.get(std::make_pair(connectionID, targetID));
+    uint64_t socketHandle = m_swiftState->socketHandleForTarget(connectionID, targetID);
+    if (!socketHandle)
+        return;
+    auto* webSocketConnection = m_socketsByHandle.get(socketHandle);
     if (!webSocketConnection || soup_websocket_connection_get_state(webSocketConnection) != SOUP_WEBSOCKET_STATE_OPEN)
         return;
 
@@ -178,20 +188,29 @@ void RemoteInspectorHTTPServer::targetDidClose(uint64_t connectionID, uint64_t t
 
 void RemoteInspectorHTTPServer::sendMessageToBackend(SoupWebsocketConnection* connection, const String& message) const
 {
-    auto [connectionID, targetID] = m_webSocketConnectionToTargetMap.get(connection);
-    if (connectionID && targetID)
+    uint64_t socketHandle = m_handleBySocket.get(connection);
+    if (!socketHandle)
+        return;
+    uint64_t connectionID = 0;
+    uint64_t targetID = 0;
+    if (m_swiftState->targetForSocketHandle(socketHandle, connectionID, targetID) && connectionID && targetID)
         m_client->sendMessageToBackend(connectionID, targetID, message);
 }
 
 void RemoteInspectorHTTPServer::didCloseWebSocket(SoupWebsocketConnection* connection)
 {
-    auto connectionAndTarget = m_webSocketConnectionToTargetMap.take(connection);
-    if (!connectionAndTarget.first || !connectionAndTarget.second)
+    uint64_t socketHandle = m_handleBySocket.take(connection);
+    if (!socketHandle)
+        return;
+    m_socketsByHandle.remove(socketHandle);
+
+    uint64_t connectionID = 0;
+    uint64_t targetID = 0;
+    if (!m_swiftState->unregisterSocketHandle(socketHandle, connectionID, targetID) || !connectionID || !targetID)
         return;
 
     g_signal_handlers_disconnect_by_data(connection, this);
-    m_webSocketConnectionMap.remove(connectionAndTarget);
-    m_client->closeFromFrontend(connectionAndTarget.first, connectionAndTarget.second);
+    m_client->closeFromFrontend(connectionID, targetID);
 }
 
 } // namespace WebKit

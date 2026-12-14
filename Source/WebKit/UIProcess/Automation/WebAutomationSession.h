@@ -42,6 +42,7 @@
 #include <WebCore/NavigationIdentifier.h>
 #include <WebCore/SecurityOriginData.h>
 #include <WebCore/ShareableBitmap.h>
+#include <WebKit/WKDeclarationSpecifiers.h>
 #include <wtf/CheckedPtr.h>
 #include <wtf/CompletionHandler.h>
 #include <wtf/Forward.h>
@@ -49,6 +50,7 @@
 #include <wtf/ListHashSet.h>
 #include <wtf/RefCounted.h>
 #include <wtf/RunLoop.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/WallTime.h>
 #include <wtf/WeakPtr.h>
@@ -114,32 +116,17 @@ enum class SameDocumentNavigationType : uint8_t;
 
 enum class NodeHandleKind : bool { WebElementReference, SharedReference };
 
-class AutomationCommandError {
-public:
-    Inspector::Protocol::Automation::ErrorMessage type;
-    std::optional<String> message { std::nullopt };
-    
-    AutomationCommandError(Inspector::Protocol::Automation::ErrorMessage type)
-        : type(type) { }
-
-    AutomationCommandError(Inspector::Protocol::Automation::ErrorMessage type, const String& message)
-        : type(type)
-        , message(message) { }
-    
-    String toProtocolString();
-};
-
-using AutomationCompletionHandler = WTF::CompletionHandler<void(std::optional<AutomationCommandError>)>;
-
 using PageAndFrameHandle = std::pair<Inspector::Protocol::Automation::BrowsingContextHandle, Inspector::Protocol::Automation::FrameHandle>;
 
-class WebAutomationSession final : public API::ObjectImpl<API::Object::Type::AutomationSession>
+class SWIFT_PRIVATE_FILEID("WebKit/WebAutomationSession.swift") WebAutomationSession final : public API::ObjectImpl<API::Object::Type::AutomationSession>
     , public IPC::MessageReceiver
     , public Inspector::AutomationBackendDispatcherHandler
 #if ENABLE(WEBDRIVER_ACTIONS_API)
     , public SimulatedInputDispatcher::Client
 #endif
 {
+
+friend class API::Object;
 
 #if ENABLE(WEBDRIVER_BIDI)
 friend class WebDriverBidiProcessor;
@@ -150,11 +137,20 @@ friend class InspectorPassthroughChannel;
 #endif
 
 public:
-    WebAutomationSession(bool siteIsolationEnabled = false);
-    ~WebAutomationSession() override;
+    static Ref<WebAutomationSession> create(bool siteIsolationEnabled = false)
+    {
+        return adoptRef(*new WebAutomationSession(siteIsolationEnabled));
+    }
+    WK_EXPORT ~WebAutomationSession() override;
 
-    void ref() const final { API::Object::ref(); }
-    void deref() const final { API::Object::deref(); }
+    SWIFT_UNSAFE void ref() const final
+    {
+        API::ObjectImpl<API::Object::Type::AutomationSession>::ref();
+    }
+    SWIFT_UNSAFE void deref() const final
+    {
+        API::ObjectImpl<API::Object::Type::AutomationSession>::deref();
+    }
 
 
 #if ENABLE(REMOTE_INSPECTOR)
@@ -167,7 +163,7 @@ public:
     // Inspector::RemoteAutomationTarget API
     String name() const;
     void dispatchMessageFromRemote(String&& message);
-    void connect(Inspector::FrontendChannel&, bool isAutomaticConnection = false, bool immediatelyPause = false);
+    SWIFT_UNSAFE void connect(Inspector::FrontendChannel&, bool isAutomaticConnection = false, bool immediatelyPause = false);
     void disconnect(Inspector::FrontendChannel&);
 
     private:
@@ -177,7 +173,7 @@ public:
     };
 #endif // ENABLE(REMOTE_INSPECTOR)
 
-    void setClient(std::unique_ptr<API::AutomationSessionClient>&&);
+    WK_EXPORT void setClient(std::unique_ptr<API::AutomationSessionClient>&&);
 
     void setSessionIdentifier(const String& sessionIdentifier) { m_sessionIdentifier = sessionIdentifier; }
     String sessionIdentifier() const { return m_sessionIdentifier; }
@@ -185,7 +181,7 @@ public:
     bool siteIsolationEnabled() const { return m_siteIsolationEnabled; }
 
     NODELETE WebProcessPool* processPool() const;
-    void setProcessPool(WebProcessPool*);
+    SWIFT_UNSAFE void setProcessPool(WebProcessPool*);
 
     // A same-document navigation is reported as such: it does not end a wait whose navigation was destroyed.
     enum class NavigationNotification : bool { LoadEnded, SameDocumentNavigation };
@@ -234,8 +230,8 @@ public:
 #if ENABLE(REMOTE_INSPECTOR)
     String name() const { return m_sessionIdentifier; }
     void dispatchMessageFromRemote(String&& message);
-    void connect(Inspector::FrontendChannel&, bool isAutomaticConnection = false, bool immediatelyPause = false);
-    void disconnect(Inspector::FrontendChannel&);
+    SWIFT_UNSAFE WK_EXPORT void connect(Inspector::FrontendChannel&, bool isAutomaticConnection = false, bool immediatelyPause = false);
+    WK_EXPORT void disconnect(Inspector::FrontendChannel&);
 
     void init();
     NODELETE bool isPaired() const;
@@ -395,47 +391,58 @@ public:
 
 #if ENABLE(WEBDRIVER_BIDI)
     bool isValidUserContext(const String& userContextID) const;
-    std::expected<String, AutomationCommandError> nodeHandleForSharedReference(const JSON::Object& sharedReference) const;
+    std::expected<String, AutomationCommandError> nodeHandleForSharedReference(JSON::Object& sharedReference) const;
     void setFilesForBidi(const String& pageHandle, const String& frameHandle, const String& nodeHandle, Vector<String>&& paths, AutomationCompletionHandler&&);
 #endif
 
+    using StringVector = Vector<String>;
+
+    void stopLoadTimer();
+    void startLoadTimerOneShot(double seconds);
+    void completeVoidCallback(uint64_t callbackID, String error);
+    void completeStringCallback(uint64_t callbackID, String value, String error);
+#if ENABLE(WEBDRIVER_BIDI)
+    void notifyRealmsDestroyedForProcess(WebCore::ProcessIdentifier);
+#endif
+    bool isShowingJavaScriptDialogForPageID(uint64_t pageID);
+    bool isShowingJavaScriptDialogForFrameID(uint64_t processID, uint64_t objectID);
+    bool frameExists(uint64_t processID, uint64_t objectID) const;
+    void finishTerminate();
+#if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
+    void syncLastPosition(bool hasPosition, int x, int y);
+    void syncMouseButtonDown(MouseButton, bool isDown);
+#endif
+    static String createUppercaseUUIDString();
+    static double currentMonotonicSeconds();
+    static bool hostIsIPAddress(const String& host);
+    static bool fileExistsAtPath(String path);
+    static String mimeTypeForFileExtension(String extension);
+
+    uint64_t m_swiftStateID { 0 };
+#if ENABLE(WEBDRIVER_KEYBOARD_GRAPHEME_CLUSTERS)
+    static bool numGraphemeClustersIsOne(String text);
+#endif
+
 private:
+    WK_EXPORT explicit WebAutomationSession(bool siteIsolationEnabled = false);
+
     void clearNetworkInterceptionForAllPages();
 
     Ref<Inspector::Protocol::Automation::BrowsingContext> buildBrowsingContextForPage(WebPageProxy&, WebCore::FloatRect windowFrame);
     void getNextContext(Vector<Ref<WebPageProxy>>&&, Ref<JSON::ArrayOf<Inspector::Protocol::Automation::BrowsingContext>>, Inspector::CommandCallback<Ref<JSON::ArrayOf<Inspector::Protocol::Automation::BrowsingContext>>>&&);
 
-    // A wait registered by a command that started a navigation completes for that navigation, or for one the
-    // UI process learned of later, which replaced it; a load that was already in flight (e.g. the initial
-    // about:blank of a new tab) cannot end it early. Once that navigation is destroyed without having reported
-    // its end, any load that is not an earlier one completes the wait. A wait without a navigation completes
-    // with the first navigation notification when it is for a same-document target, and otherwise with the
-    // notification its load strategy specifies.
-    struct PendingPageNavigationCallback {
-        RefPtr<API::Navigation> navigation;
-        bool isForSameDocumentNavigation { false };
-        bool navigationWasDestroyed { false };
-        Inspector::CommandCallback<void> callback;
-    };
-    enum class UnboundWaits : bool { Keep, Complete };
-    void forgetFrameHandles(NOESCAPE const Function<bool(const WebFrameProxy*)>&);
+    uint64_t storeVoidCallback(Inspector::CommandCallback<void>&&);
+    uint64_t storeStringCallback(Inspector::CommandCallback<String>&&);
+
     void forgetDestroyedFrames();
-    Vector<Inspector::CommandCallback<void>> takePendingPageNavigationCallbacks(HashMap<WebPageProxyIdentifier, Vector<PendingPageNavigationCallback>>&, const WebPageProxy&, API::Navigation* finishedNavigation, UnboundWaits, NavigationNotification = NavigationNotification::LoadEnded);
     enum class SameDocumentNavigation : bool { No, Yes };
     enum class UserPromptEndsEvaluation : bool { No, Yes };
-    // The callbacks a user prompt ends early (Yes) are kept apart from those it leaves running (No).
-    HashMap<uint64_t, Inspector::CommandCallback<String>>& evaluateJavaScriptFunctionCallbacks(UserPromptEndsEvaluation);
     void evaluateJavaScriptFunction(const Inspector::Protocol::Automation::BrowsingContextHandle&, const Inspector::Protocol::Automation::FrameHandle&, const String& function, Ref<JSON::Array>&& arguments, std::optional<bool>&& expectsImplicitCallbackArgument, std::optional<bool>&& forceUserGesture, std::optional<double>&& callbackTimeout, UserPromptEndsEvaluation, Inspector::CommandCallback<String>&&);
     void waitForNavigationToCompleteOnPage(WebPageProxy&, Inspector::Protocol::Automation::PageLoadStrategy, Seconds, Inspector::CommandCallback<void>&&, RefPtr<API::Navigation>&& = nullptr, SameDocumentNavigation = SameDocumentNavigation::No);
     void waitForHistoryTraversalToComplete(WebPageProxy&, Inspector::Protocol::Automation::PageLoadStrategy, Seconds, Inspector::CommandCallback<void>&&, RefPtr<API::Navigation>&&);
     bool hasPendingNavigationCallbacks() const;
-    // A caller that has just started a load in the frame passes LoadStarted::Yes: the frame's load state does not
-    // change until the web process reports the load, so without it the wait would complete at once.
     enum class LoadStarted : bool { No, Yes };
     void waitForNavigationToCompleteOnFrame(WebFrameProxy&, Inspector::Protocol::Automation::PageLoadStrategy, Seconds, Inspector::CommandCallback<void>&&, LoadStarted = LoadStarted::No);
-    void respondToPendingPageNavigationCallbacksWithTimeout(HashMap<WebPageProxyIdentifier, Vector<PendingPageNavigationCallback>>&);
-    void respondToPendingFrameNavigationCallbacksWithTimeout(HashMap<WebCore::FrameIdentifier, Vector<Inspector::CommandCallback<void>>>&);
-    void respondToPendingNavigationCallbacksWithSuccess(Vector<Inspector::CommandCallback<void>>&&);
     void startLoadTimer(Seconds);
     void loadTimerFired();
 
@@ -529,92 +536,14 @@ private:
 
 #if ENABLE(WEBDRIVER_BIDI)
     const UniqueRef<WebDriverBidiProcessor> m_bidiProcessor;
-
-    // A browsingContext.navigate or reload in flight: the id to report, filled in from the API::Navigation for a main frame or
-    // from WebCore's first navigationStarted/fragmentNavigated report for a child frame, and whether WebCore reported
-    // the navigation failed before the classic wait completed it. A main frame's command is matched by page, since a
-    // cross-site navigation can replace the main frame with one that has another identifier.
-    struct BidiPendingNavigation : public RefCounted<BidiPendingNavigation> {
-    public:
-        static Ref<BidiPendingNavigation> create(std::optional<WebPageProxyIdentifier> pageID, WebCore::FrameIdentifier frameID)
-        {
-            return adoptRef(*new BidiPendingNavigation(pageID, frameID));
-        }
-
-        bool matches(const WebFrameProxy&) const;
-
-        std::optional<WebPageProxyIdentifier> pageID;
-        WebCore::FrameIdentifier frameID;
-        std::optional<WebCore::NavigationIdentifier> navigationID;
-        bool failed { false };
-        // A main frame command whose URL differs from the current one only by its fragment, which WebCore reports
-        // with the current document's navigation id rather than this command's.
-        bool isFragmentNavigation { false };
-        // Set while the command waits for its navigation to commit, which is what wait "none" means.
-        Inspector::CommandCallback<void> commitCallback;
-
-    private:
-        BidiPendingNavigation(std::optional<WebPageProxyIdentifier> pageID, WebCore::FrameIdentifier frameID)
-            : pageID(pageID)
-            , frameID(frameID)
-        { }
-    };
-    Vector<Ref<BidiPendingNavigation>> m_bidiPendingNavigations;
-    void recordNavigationIDForPendingBidiNavigation(const WebFrameProxy&, std::optional<WebCore::NavigationIdentifier>);
-
-    // https://w3c.github.io/webdriver-bidi/#await-a-navigation with wait condition "committed": the command completes
-    // when its navigation commits, navigates to a fragment, fails, or is aborted, or when the page load timeout fires.
-    void waitForBidiNavigationToCommit(BidiPendingNavigation&, Seconds timeout, Inspector::CommandCallback<void>&&);
-    void completeBidiCommitWaits(NOESCAPE const Function<bool(const BidiPendingNavigation&)>&, const Inspector::CommandResult<void>&);
-    bool reportSameDocumentNavigationForFrame(const WebFrameProxy&, SameDocumentNavigationType, std::optional<WebCore::NavigationIdentifier>, const URL& previousURL);
-    bool hasBidiCommitWaits() const;
-
-    // Shared by navigate and reload once the load has been started: records the command's pending navigation and
-    // completes `callback` with `requestedURL` and the navigation id when the classic wait for the frame finishes.
-    void awaitNavigationForBidi(WebPageProxy&, WebFrameProxy&, Ref<BidiPendingNavigation>&&, RefPtr<API::Navigation>&& awaitedNavigation, SameDocumentNavigation, const String& requestedURL, Inspector::Protocol::Automation::PageLoadStrategy, Seconds pageLoadTimeout, Inspector::CommandCallbackOf<String, String>&&);
+    void awaitNavigationForBidi(WebPageProxy&, WebFrameProxy&, uint64_t pendingNavigationID, RefPtr<API::Navigation>&& awaitedNavigation, SameDocumentNavigation, const String& requestedURL, Inspector::Protocol::Automation::PageLoadStrategy, Seconds pageLoadTimeout, Inspector::CommandCallbackOf<String, String>&&);
     RefPtr<WebFrameProxy> frameForBidiHandles(const Inspector::Protocol::Automation::BrowsingContextHandle&, const Inspector::Protocol::Automation::FrameHandle&);
 #endif
 
-    HashMap<WebPageProxyIdentifier, String> m_webPageHandleMap;
-    HashMap<String, WebPageProxyIdentifier> m_handleWebPageMap;
-
-    HashMap<WebCore::FrameIdentifier, String> m_webFrameHandleMap;
-    HashMap<String, WebCore::FrameIdentifier> m_handleWebFrameMap;
-
-    // The authoritative record of every node reference this session has issued, per
-    // navigable. It lives here rather than in the web process because a
-    // browsing-context-group swap replaces the web process, and a reference minted
-    // before the swap must still be reported stale after it.
-    //
-    // Insertion-ordered so the oldest entries can be dropped once a frame passes
-    // maxKnownNodeReferencesPerFrame. Evicting one costs accuracy, not safety: that
-    // reference reports "no such element" again instead of "stale element reference".
-    HashMap<WebCore::FrameIdentifier, ListHashSet<String>> m_knownNodeReferences;
-
-    HashMap<WebPageProxyIdentifier, Vector<Inspector::CommandCallback<void>>> m_pendingCloseBrowsingContextCallbacksPerPage;
-    HashMap<WebPageProxyIdentifier, Vector<PendingPageNavigationCallback>> m_pendingNormalNavigationInBrowsingContextCallbacksPerPage;
-    HashMap<WebPageProxyIdentifier, Vector<PendingPageNavigationCallback>> m_pendingEagerNavigationInBrowsingContextCallbacksPerPage;
-    HashMap<WebCore::FrameIdentifier, Vector<Inspector::CommandCallback<void>>> m_pendingNormalNavigationInBrowsingContextCallbacksPerFrame;
-    HashMap<WebCore::FrameIdentifier, Vector<Inspector::CommandCallback<void>>> m_pendingEagerNavigationInBrowsingContextCallbacksPerFrame;
+    uint64_t m_nextCallbackID { 1 };
+    HashMap<uint64_t, Inspector::CommandCallback<void>> m_voidCallbacks;
+    HashMap<uint64_t, Inspector::CommandCallback<String>> m_stringCallbacks;
     HashMap<WebPageProxyIdentifier, Inspector::CommandCallback<void>> m_pendingInspectorCallbacksPerPage;
-#if ENABLE(WEBDRIVER_KEYBOARD_INTERACTIONS)
-    HashMap<WebPageProxyIdentifier, Inspector::CommandCallback<void>> m_pendingKeyboardEventsFlushedCallbacksPerPage;
-#endif
-#if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-    HashMap<WebPageProxyIdentifier, Inspector::CommandCallback<void>> m_pendingMouseEventsFlushedCallbacksPerPage;
-#endif
-#if ENABLE(WEBDRIVER_WHEEL_INTERACTIONS)
-    HashMap<WebPageProxyIdentifier, Inspector::CommandCallback<void>> m_pendingWheelEventsFlushedCallbacksPerPage;
-#endif
-
-    uint64_t m_nextEvaluateJavaScriptCallbackID { 1 };
-    HashMap<uint64_t, Inspector::CommandCallback<String>> m_evaluateJavaScriptFunctionCallbacks;
-    // BiDi script callbacks are kept apart from m_evaluateJavaScriptFunctionCallbacks because a user prompt must not end a BiDi command early;
-    // script execution continues until the prompt is handled and the script finishes.
-    HashMap<uint64_t, Inspector::CommandCallback<String>> m_evaluateBidiScriptCallbacks;
-#if ENABLE(WEBDRIVER_BIDI)
-    HashMap<uint64_t, Inspector::CommandCallbackOf<String, RealmIdentifier>> m_evaluateBidiCallFunctionCallbacks;
-#endif
 
     enum class WindowTransitionedToState {
         Fullscreen,
@@ -623,9 +552,6 @@ private:
     Function<void(WindowTransitionedToState)> m_windowStateTransitionCallback { };
 
     RunLoop::Timer m_loadTimer;
-    Vector<String> m_filesToSelectForFileUpload;
-
-    bool m_permissionForGetUserMedia { true };
 
 #if ENABLE(WEBDRIVER_ACTIONS_API)
     // SimulatedInputDispatcher APIs take a set of input sources. We also intern these
@@ -638,14 +564,9 @@ private:
     // Most platforms do not track current modifiers from synthesized events.
     unsigned m_currentModifiers { 0 };
 #endif
-#if ENABLE(WEBDRIVER_TOUCH_INTERACTIONS)
-    bool m_simulatingTouchInteraction { false };
-#endif
 #if ENABLE(WEBDRIVER_MOUSE_INTERACTIONS)
-    MonotonicTime m_lastClickTime;
     HashMap<MouseButton, bool, WTF::IntHash<MouseButton>> m_mouseButtonsCurrentlyDown;
     std::optional<WebCore::IntPoint> m_lastPosition;
-    std::optional<WebCore::IntPoint> m_lastClickPosition;
     unsigned m_clickCount { 1 };
 #endif
 
@@ -669,7 +590,7 @@ private:
     HashMap<WebPageProxyIdentifier, std::unique_ptr<InspectorPassthroughChannel>> m_inspectorPassthroughChannels;
 #endif
 
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebKit
 

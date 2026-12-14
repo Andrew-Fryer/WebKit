@@ -27,10 +27,18 @@
 #include "InspectorBackendSyncState.h"
 
 #include "WebInspectorBackendMessages.h"
+#include "WebKit-Swift.h"
 #include "WebProcessProxy.h"
 
 namespace Inspector {
 
+// FIXME: Move InspectorBackendSyncState methods to Swift when @cxx @implementation supports C++ value types.
+void InspectorBackendSyncState::setEmulatedMedia(const String& media)
+{
+    m_overrides = WebKit::inspectorBackendSyncStateSetEmulatedMedia(WTF::move(m_overrides), media);
+}
+
+// FIXME: Move sendTo to Swift when WebInspectorBackend.messages.in generates Swift senders.
 void InspectorBackendSyncState::sendTo(WebKit::WebProcessProxy& process, WebCore::PageIdentifier pageID) const
 {
     process.send(Messages::WebInspectorBackend::SetEmulationOverrides(m_overrides), pageID);

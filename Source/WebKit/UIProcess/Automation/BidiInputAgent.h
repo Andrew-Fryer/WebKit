@@ -31,129 +31,70 @@
 #include "SimulatedInputDispatcher.h"
 #endif
 #include "WebDriverBidiBackendDispatchers.h"
+#include <memory>
 #include <wtf/CompletionHandler.h>
-#include <wtf/Deque.h>
-#include <wtf/Function.h>
 #include <wtf/HashMap.h>
 #include <wtf/JSONValues.h>
-#include <wtf/RefCounted.h>
-#include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/Noncopyable.h>
+#include <wtf/Ref.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
 
-namespace WebKit::Automation {
-
-enum class SourceType : uint8_t { None, Key, Pointer, Wheel };
-enum class PointerType : uint8_t { Mouse, Pen, Touch };
-enum class ActionType : uint8_t { Pause, KeyDown, KeyUp, PointerDown, PointerUp, PointerMove, PointerCancel, Scroll };
-enum class OriginType : uint8_t { Viewport, Pointer, Element };
-
-struct PointerProperties {
-    std::optional<uint64_t> width;
-    std::optional<uint64_t> height;
-    std::optional<double> pressure;
-    std::optional<double> tangentialPressure;
-    std::optional<int> tiltX;
-    std::optional<int> tiltY;
-    std::optional<int> twist;
-    std::optional<double> altitudeAngle;
-    std::optional<double> azimuthAngle;
-};
-
-// One action object from the spec (https://w3c.github.io/webdriver/#dfn-action-object).
-struct Action {
-    String id;
-    SourceType sourceType { SourceType::None };
-    PointerType pointerType { PointerType::Mouse };
-    ActionType type { ActionType::Pause };
-    std::optional<uint64_t> duration;
-    String value; // keyDown / keyUp: a single grapheme cluster.
-    uint64_t button { 0 };
-    double x { 0 };
-    double y { 0 };
-    int64_t deltaX { 0 };
-    int64_t deltaY { 0 };
-    OriginType origin { OriginType::Viewport };
-    String originSharedId; // Only for OriginType::Element.
-    PointerProperties properties;
-};
-
-using ActionsByTick = Vector<Vector<Action>>;
-
-struct Source {
-    SourceType type;
-    PointerType pointerType { PointerType::Mouse };
-};
-
-// https://w3c.github.io/webdriver/#dfn-actions-queue
-class BidiInputActionsQueue : public RefCountedAndCanMakeWeakPtr<BidiInputActionsQueue> {
-    WTF_MAKE_TZONE_ALLOCATED(BidiInputActionsQueue);
-public:
-    static Ref<BidiInputActionsQueue> create() { return adoptRef(*new BidiInputActionsQueue); }
-
-    struct Command {
-        ASCIILiteral name;
-        Function<void(CompletionHandler<void()>&&)> function;
-    };
-
-    void enqueue(Command&&);
-
-private:
-    BidiInputActionsQueue() = default;
-
-    void runNextCommand();
-
-    Deque<Command> m_commands;
-    ASCIILiteral m_runningCommandName;
-    bool m_isRunningCommand { false };
-    bool m_isPumpingCommands { false };
-    bool m_shouldPumpAgain { false };
-};
-
-// https://w3c.github.io/webdriver/#dfn-input-state — one per (session, top-level traversable).
-class BidiInputState : public RefCounted<BidiInputState> {
-    WTF_MAKE_TZONE_ALLOCATED(BidiInputState);
-public:
-    static Ref<BidiInputState> create() { return adoptRef(*new BidiInputState); }
-
-    const Source* find(const String& id) const;
-    void add(const String& id, Source);
-
-#if ENABLE(WEBDRIVER_ACTIONS_API)
-    SimulatedInputSource& simulatedSource(const Action&) LIFETIME_BOUND;
-    const HashMap<String, Ref<SimulatedInputSource>>& simulatedSources() const LIFETIME_BOUND { return m_simulatedSources; }
-#endif
-
-    // https://w3c.github.io/webdriver/#dfn-input-cancel-list
-    Vector<Action>& inputCancelList() LIFETIME_BOUND { return m_inputCancelList; }
-
-    BidiInputActionsQueue& actionsQueue() LIFETIME_BOUND { return m_actionsQueue.get(); }
-
-    void reset();
-
-private:
-    BidiInputState() = default;
-
-    HashMap<String, Source> m_inputStateMap;
-#if ENABLE(WEBDRIVER_ACTIONS_API)
-    HashMap<String, Ref<SimulatedInputSource>> m_simulatedSources;
-#endif
-    Vector<Action> m_inputCancelList;
-    const Ref<BidiInputActionsQueue> m_actionsQueue { BidiInputActionsQueue::create() };
-};
-
-} // namespace WebKit::Automation
-
 namespace WebKit {
 
+class BidiInputAgentSwiftState;
 class WebAutomationSession;
+
+namespace BidiInputAgentSupport {
+
+using StringVector = Vector<String>;
+using WeakSessionPtr = WeakPtr<WebAutomationSession>;
+
+#if ENABLE(WEBDRIVER_ACTIONS_API)
+using InputSourceRefPtr = RefPtr<SimulatedInputSource>;
+
+struct SwiftKeyFrameEntry {
+    RefPtr<SimulatedInputSource> inputSource;
+    SwiftSimulatedInputSourceState state;
+};
+
+struct SwiftKeyFrame {
+    Vector<SwiftKeyFrameEntry> entries;
+    bool isResetKeyFrame { false };
+};
+
+struct SwiftSourceEntry {
+    String id;
+    RefPtr<SimulatedInputSource> inputSource;
+};
+
+using SwiftKeyFrameVector = Vector<SwiftKeyFrame>;
+using SwiftSourceEntryVector = Vector<SwiftSourceEntry>;
+#endif
+
+WeakSessionPtr makeWeakSession(WebAutomationSession&);
+bool extractBrowsingContextHandles(WebAutomationSession&, const String& context, String& pageHandle, String& frameHandle, String& errorProtocolString);
+bool nodeHandleForSharedReference(WebAutomationSession&, JSON::Object& element, String& nodeHandle, String& errorProtocolString);
+void setFilesForBidi(WebAutomationSession&, const String& pageHandle, const String& frameHandle, const String& nodeHandle, const StringVector& paths, AutomationCompletionHandler&&);
+unsigned numGraphemeClusters(const String&);
+void completeCallbackForSession(WebAutomationSession&, uint64_t callbackID, const String& errorProtocolString);
+#if ENABLE(WEBDRIVER_ACTIONS_API)
+RefPtr<SimulatedInputSource> createSimulatedInputSource(SimulatedInputSourceType);
+bool isPageOpen(WebAutomationSession&, const String& pageHandle);
+std::optional<MouseButton> activePressedMouseButton(const SimulatedInputSource&);
+void runBidiInteractionSequence(WebAutomationSession&, const String& pageHandle, const String& frameHandle, const SwiftKeyFrameVector&, const SwiftSourceEntryVector&, AutomationCompletionHandler&&);
+#endif
+
+} // namespace BidiInputAgentSupport
 
 class BidiInputAgent final : public Inspector::BidiInputBackendDispatcherHandler {
     WTF_MAKE_TZONE_ALLOCATED(BidiInputAgent);
+    WTF_MAKE_NONCOPYABLE(BidiInputAgent);
 public:
-    BidiInputAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
+    SWIFT_UNSAFE BidiInputAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
     ~BidiInputAgent() override;
 
     void performActions(const String& context, Ref<JSON::Array>&& actions, Inspector::CommandCallback<void>&&) override;
@@ -161,16 +102,19 @@ public:
     void setFiles(const String& context, Ref<JSON::Object>&& element, Ref<JSON::Array>&& files, Inspector::CommandCallback<void>&&) override;
 
     void willClosePage(const String& pageHandle);
+    void completeCallback(uint64_t callbackID, const String& errorProtocolString);
 
 private:
-    // https://w3c.github.io/webdriver/#dfn-get-the-input-state — keyed by top-level context handle.
-    Automation::BidiInputState& inputStateForTopLevelContext(const String& pageHandle) LIFETIME_BOUND;
+    uint64_t storeCallback(Inspector::CommandCallback<void>&&);
 
     WeakPtr<WebAutomationSession> m_session;
     const Ref<Inspector::BidiInputBackendDispatcher> m_inputDomainDispatcher;
-    // Queued commands and in-flight dispatches also hold a Ref, so a state can outlive its entry here after willClosePage().
-    HashMap<String, Ref<Automation::BidiInputState>> m_inputStates;
+    const std::unique_ptr<BidiInputAgentSwiftState> m_swiftState;
+    HashMap<uint64_t, Inspector::CommandCallback<void>> m_pendingCallbacks;
+    uint64_t m_nextCallbackID { 1 };
 };
+
+static_assert(!std::is_trivially_destructible_v<BidiInputAgent>);
 
 } // namespace WebKit
 

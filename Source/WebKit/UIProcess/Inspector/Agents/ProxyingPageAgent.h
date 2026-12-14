@@ -39,6 +39,7 @@
 #include <wtf/CheckedPtr.h>
 #include <wtf/HashMap.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/URL.h>
 #include <wtf/text/WTFString.h>
@@ -57,18 +58,27 @@ class ProxyingPageAgent final : public RefCounted<ProxyingPageAgent>, public Web
 public:
     OVERRIDE_ABSTRACT_CAN_MAKE_CHECKEDPTR(CanMakeCheckedPtr);
 
-    ProxyingPageAgent(WebKit::WebPageAgentContext&);
+    SWIFT_UNSAFE static Ref<ProxyingPageAgent> create(WebKit::WebPageAgentContext& context)
+    {
+        return adoptRef(*new ProxyingPageAgent(context));
+    }
     ~ProxyingPageAgent();
 
     // RefCounted
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final
+    {
+        RefCounted::ref();
+    }
+    SWIFT_UNSAFE void deref() const final
+    {
+        RefCounted::deref();
+    }
 
     // InspectorAgentBase
     void didCreateFrontendAndBackend() override;
     void willDestroyFrontendAndBackend(DisconnectReason) override;
 
-    bool isEnabled() const { return m_enabled; }
+    bool isEnabled() const;
     const Inspector::EmulationOverrides& emulationOverrides() const { return m_syncState.overrides(); }
     // Page-target writers: a page-target Page.setEmulatedMedia, relayed from the main-frame process, which already
     // applied it, so it is sent to every other instrumented process. Web Inspector sets emulated media with this agent's
@@ -89,6 +99,65 @@ public:
     // The document request of a discarded provisional load may have made the frontend create a frame under the protocol ID
     // the frame has in that process, and nothing will commit under it now. Sent only while the Page agent is enabled, like any Page event.
     void provisionalFrameDiscarded(WebCore::FrameIdentifier, WebCore::ProcessIdentifier);
+
+    struct SwiftProcessPageEntry {
+        uint64_t processID { 0 };
+        uint64_t pageID { 0 };
+    };
+    using SwiftProcessPageEntryVector = Vector<SwiftProcessPageEntry>;
+
+    struct SwiftParsedProcessObject {
+        bool valid { false };
+        uint64_t processID { 0 };
+        uint64_t objectID { 0 };
+        String errorString;
+    };
+
+    struct SwiftResolvedFrameDocumentInfo {
+        String url;
+        String mimeType;
+        String securityOrigin;
+        String loaderId;
+    };
+
+    // Thin C++ IPC and frontend adapters called by ProxyingPageAgent.swift.
+    uint64_t swiftStateID() const
+    {
+        return m_swiftStateID;
+    }
+    bool isSiteIsolationEnabled() const;
+    bool hasConnectedFrontends() const;
+    uint64_t currentMainFrameProcessID() const;
+    uint64_t hostingProcessIDForFrame(WebCore::FrameIdentifier) const;
+    String frameNameForFrame(WebCore::FrameIdentifier) const;
+    WebKit::WebProcessProxy* pinnedProcess(uint64_t processID) const;
+    void clearPinnedProcesses();
+    void registerProcessAndEnableInstrumentation(WebKit::WebProcessProxy&, uint64_t pageID);
+    void sendShowPaintRectsToProcess(WebKit::WebProcessProxy&, uint64_t pageID, bool);
+    void sendSettingOverrideToProcess(WebKit::WebProcessProxy&, uint64_t pageID, const String&, bool hasValue, bool value);
+    void sendBootstrapScriptToProcess(WebKit::WebProcessProxy&, uint64_t pageID, const String&);
+    void sendSyncStateToProcess(WebKit::WebProcessProxy&, uint64_t pageID);
+    void unregisterProcessAndDisableInstrumentation(WebKit::WebProcessProxy&, uint64_t pageID, WebKit::ShouldNotifyWebProcess, bool shouldUnpinProcess);
+    void enableInstrumentationForAllFramesAndProcesses();
+    void sendEmulationOverridesToMainFrameProcess();
+    void clearSyncState();
+    bool currentEmulatedMediaMatches(const String&) const;
+    void setSyncStateEmulatedMedia(const String&);
+    void sendFrameNavigatedToFrontend(const String& id, const String& loaderId, const String& url, const String& mimeType, const String& securityOrigin, const String& parentId, const String& name);
+    void sendFrameDetachedToFrontend(const String& frameId);
+
+    // Non-virtual methods implemented via @cxx @implementation in ProxyingPageAgent.swift.
+    void enableImpl();
+    void disableImpl();
+    void domContentEventFired(double timestamp);
+    void loadEventFired(double timestamp);
+    void frameDetached(WebCore::FrameIdentifier);
+    void overrideSettingImpl(String settingName, bool hasValue, bool value);
+    void setBootstrapScriptImpl(String source);
+    void setShowPaintRectsImpl(bool);
+    String setEmulatedMediaImpl(String);
+    void pageTargetEmulatedMediaChangedImpl(String media, WebCore::ProcessIdentifier relayingProcess);
+    void handleFrameNavigated(WebCore::FrameIdentifier, String url, String mimeType, String securityOrigin, bool hasParentFrameID, WebCore::FrameIdentifier parentFrameID, String name, String loaderId);
 
     // PageBackendDispatcherHandler
     CommandResult<void> enable() final;
@@ -120,46 +189,23 @@ public:
 #endif
 
 private:
+    explicit ProxyingPageAgent(WebKit::WebPageAgentContext&);
+
     // IPC::MessageReceiver
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) override;
 
     // IPC message handlers from WebProcess PageAgentProxy
     void frameNavigated(IPC::Connection&, WebCore::FrameIdentifier, const URL&, const String& mimeType, IPC::Untrusted<WebCore::SecurityOriginData>&&, std::optional<WebCore::FrameIdentifier> parentFrameID, const String& name, const String& loaderId);
-    void domContentEventFired(double timestamp);
-    void loadEventFired(double timestamp);
-    void frameDetached(WebCore::FrameIdentifier);
-
-    void removeAllRegisteredReceivers();
-
-    // Store the override, then send it to every instrumented process except skippedProcess.
-    void applyEmulatedMedia(const String&, std::optional<WebCore::ProcessIdentifier> skippedProcess);
-
-    // Use this, not WebPageProxy::forEachWebContentProcess(): that misses registered processes the page has swapped out of, and
-    // includes processes holding only a remote page that were never registered, so state sent there outlives disable().
-    void forEachInstrumentedProcess(NOESCAPE const Function<void(WebKit::WebProcessProxy&, WebCore::PageIdentifier)>&);
 
     Ref<Protocol::Page::FrameResourceTree> buildFrameTree(const WebKit::WebFrameProxy&, const String* parentProtocolId, const HashMap<WebCore::FrameIdentifier, FrameResourceData>& resourcesByFrame) const;
 
     const UniqueRef<PageFrontendDispatcher> m_frontendDispatcher;
     const Ref<PageBackendDispatcher> m_backendDispatcher;
     WeakRef<WebKit::WebPageProxy> m_inspectedPage;
-
-    bool m_enabled { false };
-    HashMap<std::pair<WebCore::ProcessIdentifier, WebCore::PageIdentifier>, unsigned> m_instrumentedProcessPageCounts;
-
-    // Latest paint-rects toggle, bootstrap script and setting overrides, sent to every instrumented process and replayed
-    // to any process that registers later (e.g. a cross-origin navigation spawns a new one).
-    bool m_showPaintRects { false };
-    String m_bootstrapScript;
-    HashMap<String, bool> m_settingOverrides;
+    uint64_t m_swiftStateID { 0 };
 
     // The page's emulation overrides: sent to every instrumented process, and to each process that registers later.
     InspectorBackendSyncState m_syncState;
-
-    // The main-frame process that relayed a page-target override since the last disable(). It can hold a value this
-    // replica does not (a relayed media type other than "", "screen" or "print" is stored as a clear), so
-    // setEmulatedMedia() sends it the stored overrides even when they did not change, if it still hosts the main frame.
-    std::optional<WebCore::ProcessIdentifier> m_mainFrameProcessWithEmulatedMedia;
 
     // Pin each instrumented WebProcessProxy alive while we hold an IPC message
     // receiver registration on it. Without this, the process can be destructed
@@ -167,18 +213,6 @@ private:
     // map that has already gone away. The receiver's m_messageReceiverMapCount
     // then stays nonzero and ~MessageReceiver fires its debug ASSERT.
     HashMap<WebCore::ProcessIdentifier, Ref<WebKit::WebProcessProxy>> m_pinnedInstrumentedProcesses;
-
-    // Per-frame committed document info, cached from the cross-process frameNavigated
-    // events. buildFrameTree() prefers this over the inspectedPage's WebFrameProxy state,
-    // which is stale for cross-origin children whose commit the UIProcess never observes.
-    // See webkit.org/b/308896.
-    struct CachedFrameDocumentInfo {
-        URL url;
-        String mimeType;
-        WebCore::SecurityOriginData securityOrigin;
-        String loaderId;
-    };
-    HashMap<WebCore::FrameIdentifier, CachedFrameDocumentInfo> m_cachedFrameDocumentInfo;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace Inspector

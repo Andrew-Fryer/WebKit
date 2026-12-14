@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <WebKit/WKDeclarationSpecifiers.h>
 #include <wtf/Forward.h>
 #include <wtf/text/WTFString.h>
 
@@ -34,13 +35,17 @@ struct Cookie;
 
 namespace WebKit {
 
+namespace InspectorCookieFilterKeys {
+String protocolKey(uint8_t index);
+}
+
 // A parsed cookie filter for the Storage inspector domain (BiDi storage uses BidiCookieFilter): parse the
 // protocol object once via fromProtocol(), then apply it with matches(). An empty filter matches every cookie.
 struct CookieFilter {
     // Parses the protocol CookieFilter object. A null object yields an empty (match-everything) filter.
-    static CookieFilter fromProtocol(const RefPtr<JSON::Object>&);
+    WK_EXPORT static CookieFilter fromProtocol(const RefPtr<JSON::Object>&);
 
-    bool matches(const WebCore::Cookie&) const;
+    WK_EXPORT bool matches(const WebCore::Cookie&) const;
 
     String name;
     String value;

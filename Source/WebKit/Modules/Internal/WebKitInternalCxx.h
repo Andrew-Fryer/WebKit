@@ -396,3 +396,67 @@
 
 // The C API's content rule list store, whose type ID is Swift.
 #include "WKUserContentExtensionStoreRef.h"
+
+// UIProcess Automation & Inspector Swift headers.
+#include <WebCore/Cookie.h>
+#include <wtf/JSONValues.h>
+
+#if ENABLE(WEBDRIVER_BIDI)
+#include "BidiSessionAgent.h"
+#include "BidiUserContext.h"
+#include "WebDriverBidiProcessor.h"
+#endif
+
+#if ENABLE(REMOTE_INSPECTOR)
+#include "InspectorPassthroughChannel.h"
+#endif
+
+#include "BrowsingContextGroup.h"
+#include "DebuggerPauseCoordinator.h"
+#include "FrameInspectorTarget.h"
+#include "InspectorBackendSyncState.h"
+#include "InspectorBrowserAgent.h"
+#include "InspectorCookieStoreHelpers.h"
+#include "ProvisionalPageProxy.h"
+#include "WebAutomationSession.h"
+#include "WebInspectorBackendMessages.h"
+#include "WebInspectorBackendProxy.h"
+#include "WebInspectorUIProxy.h"
+#include "WebInspectorUtilities.h"
+#include "WebPageInspectorController.h"
+
+#if ENABLE(WEBDRIVER_ACTIONS_API)
+#include "SimulatedInputDispatcher.h"
+#endif
+
+#if ENABLE(WEBDRIVER_BIDI)
+#include "BidiBrowserAgent.h"
+#include "BidiBrowsingContextAgent.h"
+#include "BidiDigitalCredentialsAgent.h"
+#include "BidiEmulationAgent.h"
+#include "BidiInputAgent.h"
+#include "BidiPermissionsAgent.h"
+#include "BidiScriptAgent.h"
+#include "BidiStorageAgent.h"
+#endif
+
+#include "FrameInspectorTargetProxy.h"
+#include "InspectorStorageAgent.h"
+#include "InspectorTargetProxy.h"
+#include "PageInspectorTarget.h"
+#include "PageInspectorTargetProxy.h"
+#include "ProxyingNetworkAgent.h"
+#include "ProxyingPageAgent.h"
+#include "RemoteWebInspectorUIProxy.h"
+
+#if ENABLE(INSPECTOR_EXTENSIONS)
+#include "WebInspectorUIExtensionControllerProxy.h"
+#endif
+
+#if ENABLE(REMOTE_INSPECTOR)
+#include "WebPageDebuggable.h"
+#endif
+
+#if ENABLE(WEBASSEMBLY_DEBUGGER) && ENABLE(REMOTE_INSPECTOR)
+#include "WasmDebuggerDebuggable.h"
+#endif

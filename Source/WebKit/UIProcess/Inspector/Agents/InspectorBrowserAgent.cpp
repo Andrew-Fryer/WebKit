@@ -28,6 +28,7 @@
 
 #include "APIUIClient.h"
 #include "WebInspectorUIProxy.h"
+#include "WebKit-Swift.h"
 #include "WebPageInspectorController.h"
 #include "WebPageProxy.h"
 #include "WebsiteDataStore.h"
@@ -68,10 +69,11 @@ void InspectorBrowserAgent::willDestroyFrontendAndBackend(Inspector::DisconnectR
     std::ignore = disable();
 }
 
+// FIXME: Move InspectorBrowserAgent handlers to Swift when Swift can implement C++ virtual overrides.
 Inspector::Protocol::ErrorStringOr<void> InspectorBrowserAgent::enable()
 {
-    if (enabled())
-        return makeUnexpected("Browser domain already enabled"_s);
+    if (auto error = WebKit::inspectorBrowserAgentEnable(enabled()); !error.isEmpty())
+        return makeUnexpected(WTF::move(error));
 
     m_inspectedPage->inspectorController().setEnabledBrowserAgent(this);
 
@@ -80,8 +82,8 @@ Inspector::Protocol::ErrorStringOr<void> InspectorBrowserAgent::enable()
 
 Inspector::Protocol::ErrorStringOr<void> InspectorBrowserAgent::disable()
 {
-    if (!enabled())
-        return makeUnexpected("Browser domain already disabled"_s);
+    if (auto error = WebKit::inspectorBrowserAgentDisable(enabled()); !error.isEmpty())
+        return makeUnexpected(WTF::move(error));
 
     m_inspectedPage->inspectorController().setEnabledBrowserAgent(nullptr);
 
@@ -92,26 +94,26 @@ void InspectorBrowserAgent::extensionsEnabled(HashMap<String, String>&& extensio
 {
     ASSERT(enabled());
 
-    auto extensionsPayload = JSON::ArrayOf<Inspector::Protocol::Browser::Extension>::create();
-    for (auto& [id, name] : extensionIDToName) {
-        auto extensionPayload = Inspector::Protocol::Browser::Extension::create()
-            .setExtensionId(id)
-            .setName(name)
-            .release();
-        extensionsPayload->addItem(WTF::move(extensionPayload));
-    }
-    m_frontendDispatcher->extensionsEnabled(WTF::move(extensionsPayload));
+    InspectorBrowserAgentSupport::ExtensionEntries entries;
+    entries.reserveInitialCapacity(extensionIDToName.size());
+    for (auto& [id, name] : extensionIDToName)
+        entries.append({ id, name });
+
+    auto payload = WebKit::inspectorBrowserAgentBuildExtensionsEnabledPayload(WTF::move(entries));
+    m_frontendDispatcher->extensionsEnabled(Protocol::BindingTraits<JSON::ArrayOf<Inspector::Protocol::Browser::Extension>>::runtimeCast(payload.releaseNonNull()));
 }
 
 void InspectorBrowserAgent::extensionsDisabled(HashSet<String>&& extensionIDs)
 {
     ASSERT(enabled());
 
-    auto extensionIdsPayload = JSON::ArrayOf<String>::create();
-    for (auto& extensionId : extensionIDs)
-        extensionIdsPayload->addItem(extensionId);
-    m_frontendDispatcher->extensionsDisabled(WTF::move(extensionIdsPayload));
+    InspectorBrowserAgentSupport::ExtensionIDs ids;
+    ids.reserveInitialCapacity(extensionIDs.size());
+    for (auto& extensionID : extensionIDs)
+        ids.append(extensionID);
+
+    auto payload = WebKit::inspectorBrowserAgentBuildExtensionsDisabledPayload(WTF::move(ids));
+    m_frontendDispatcher->extensionsDisabled(Protocol::BindingTraits<JSON::ArrayOf<String>>::runtimeCast(payload.releaseNonNull()));
 }
 
-
-} // namespace WebCore
+} // namespace WebKit

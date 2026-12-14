@@ -3,8 +3,8 @@
  * Copyright (C) 2015-2026 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions are
- * met:
+ * modification, are permitted provided that the following conditions
+ * are met:
  *
  *     * Redistributions of source code must retain the above copyright
  * notice, this list of conditions and the following disclaimer.
@@ -37,12 +37,12 @@
 #include "ProxyingNetworkAgentMessages.h"
 #include "WebFrameProxy.h"
 #include "WebInspectorBackendMessages.h"
+#include "WebKit-Swift.h"
 #include "WebPageProxy.h"
 #include "WebProcessProxy.h"
 #include "WebsiteDataStore.h"
 #include <JavaScriptCore/InspectorProtocolObjects.h>
 #include <WebCore/HTTPHeaderMap.h>
-#include <WebCore/InspectorIdentifierRegistry.h>
 #include <WebCore/InspectorResourceUtilities.h>
 #include <WebCore/NetworkInterception.h>
 #include <WebCore/NetworkLoadMetrics.h>
@@ -62,72 +62,30 @@ using WebKit::ShouldNotifyWebProcess;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(ProxyingNetworkAgent);
 
-static Protocol::Page::ResourceType toProtocolResourceType(ResourceType type)
+static HTTPHeaderMap toHTTPHeaderMap(const ProxyingNetworkAgent::SwiftHeaderPairVector& pairs)
 {
-    switch (type) {
-    case ResourceType::Document:
-        return Protocol::Page::ResourceType::Document;
-    case ResourceType::StyleSheet:
-        return Protocol::Page::ResourceType::StyleSheet;
-    case ResourceType::Image:
-        return Protocol::Page::ResourceType::Image;
-    case ResourceType::Font:
-        return Protocol::Page::ResourceType::Font;
-    case ResourceType::Script:
-        return Protocol::Page::ResourceType::Script;
-    case ResourceType::XHR:
-        return Protocol::Page::ResourceType::XHR;
-    case ResourceType::Fetch:
-        return Protocol::Page::ResourceType::Fetch;
-    case ResourceType::Ping:
-        return Protocol::Page::ResourceType::Ping;
-    case ResourceType::Beacon:
-        return Protocol::Page::ResourceType::Beacon;
-    case ResourceType::WebSocket:
-        return Protocol::Page::ResourceType::WebSocket;
-#if ENABLE(APPLICATION_MANIFEST)
-    case ResourceType::ApplicationManifest:
-        return Protocol::Page::ResourceType::Other;
-#endif
-    case ResourceType::EventSource:
-        return Protocol::Page::ResourceType::EventSource;
-    case ResourceType::Other:
-        return Protocol::Page::ResourceType::Other;
-    }
-    ASSERT_NOT_REACHED();
-    return Protocol::Page::ResourceType::Other;
+    HTTPHeaderMap headerMap;
+    for (auto& pair : pairs)
+        headerMap.set(pair.name, pair.value);
+    return headerMap;
 }
 
-static Protocol::Network::Response::Source toProtocolResponseSource(ResourceResponse::Source source)
+static ProxyingNetworkAgent::SwiftHeaderPairVector extractHeaderPairs(const JSON::Object& headers)
 {
-    switch (source) {
-    case ResourceResponse::Source::DOMCache:
-    case ResourceResponse::Source::LegacyApplicationCachePlaceholder:
-    case ResourceResponse::Source::Unknown:
-        return Protocol::Network::Response::Source::Unknown;
-    case ResourceResponse::Source::Network:
-        return Protocol::Network::Response::Source::Network;
-    case ResourceResponse::Source::MemoryCache:
-    case ResourceResponse::Source::MemoryCacheAfterValidation:
-        return Protocol::Network::Response::Source::MemoryCache;
-    case ResourceResponse::Source::DiskCache:
-    case ResourceResponse::Source::DiskCacheAfterValidation:
-        return Protocol::Network::Response::Source::DiskCache;
-    case ResourceResponse::Source::ServiceWorker:
-        return Protocol::Network::Response::Source::ServiceWorker;
-    case ResourceResponse::Source::InspectorOverride:
-        return Protocol::Network::Response::Source::InspectorOverride;
+    ProxyingNetworkAgent::SwiftHeaderPairVector pairs;
+    for (auto& [name, value] : headers) {
+        if (auto headerValue = protect(value)->asString(); !!headerValue)
+            pairs.append({ name, headerValue });
     }
-    ASSERT_NOT_REACHED();
-    return Protocol::Network::Response::Source::Unknown;
+    return pairs;
 }
 
-// Raw monotonic seconds, not seconds elapsed on an InspectorEnvironment stopwatch: timestamps here
-// come from several WebContent processes and have to share an epoch to land on one waterfall. See
-// ResourceUtilities::buildObjectForTiming.
-static double monotonicTimeToProtocolSeconds(MonotonicTime time)
+static std::optional<Vector<uint8_t>> decodeContent(const String& content, bool base64Encoded)
 {
-    return time.secondsSinceEpoch().value();
+    if (base64Encoded)
+        return base64Decode(content);
+    auto utf8 = makeUTF8CString(content);
+    return Vector<uint8_t> { byteCast<uint8_t>(utf8.span()) };
 }
 
 static RefPtr<Protocol::Network::Response> buildObjectForResourceResponse(const ResourceResponse& response, std::optional<MonotonicTime> resourceLoadStartTime)
@@ -141,14 +99,12 @@ static RefPtr<Protocol::Network::Response> buildObjectForResourceResponse(const 
         .setStatusText(response.httpStatusText())
         .setHeaders(ResourceUtilities::buildObjectForHeaders(response.httpHeaderFields()))
         .setMimeType(response.mimeType())
-        .setSource(toProtocolResponseSource(response.source()))
+        .setSource(WebKit::proxyingNetworkAgentToProtocolResponseSource(response.source()))
         .release();
 
-    // Redirects and memory-cache hits have no start time, because they have no ResourceLoader and
-    // that is what keeps the timings, so there is no phase breakdown to report for them.
     if (resourceLoadStartTime) {
         auto* metrics = response.deprecatedNetworkLoadMetricsOrNull();
-        responseObject->setTiming(ResourceUtilities::buildObjectForTiming(metrics ? *metrics : NetworkLoadMetrics::emptyMetrics(), *resourceLoadStartTime, monotonicTimeToProtocolSeconds));
+        responseObject->setTiming(ResourceUtilities::buildObjectForTiming(metrics ? *metrics : NetworkLoadMetrics::emptyMetrics(), *resourceLoadStartTime, WebKit::proxyingNetworkAgentMonotonicTimeToProtocolSeconds));
     }
 
     if (auto& certificateInfo = response.certificateInfo())
@@ -157,38 +113,173 @@ static RefPtr<Protocol::Network::Response> buildObjectForResourceResponse(const 
     return responseObject;
 }
 
+static Ref<Protocol::Network::WebSocketFrame> buildObjectForWebSocketFrame(int opcode, bool mask, const String& payloadData, uint64_t payloadLength)
+{
+    return Protocol::Network::WebSocketFrame::create()
+        .setOpcode(opcode)
+        .setMask(mask)
+        .setPayloadData(payloadData)
+        .setPayloadLength(payloadLength)
+        .release();
+}
+
+static std::pair<RefPtr<WebKit::WebProcessProxy>, std::optional<PageIdentifier>> findProcessAndPage(WebKit::WebPageProxy& inspectedPage, ProcessIdentifier processIdentifier)
+{
+    RefPtr<WebKit::WebProcessProxy> targetProcess;
+    std::optional<PageIdentifier> targetPageID;
+    inspectedPage.forEachWebContentProcess([&](auto& webProcess, auto pageID) {
+        if (webProcess.coreProcessIdentifier() == processIdentifier) {
+            targetProcess = &webProcess;
+            targetPageID = pageID;
+        }
+    });
+    return { WTF::move(targetProcess), targetPageID };
+}
+
 ProxyingNetworkAgent::ProxyingNetworkAgent(WebKit::WebPageAgentContext& context)
     : InspectorAgentBase("Network"_s, context)
     , m_frontendDispatcher(makeUniqueRef<NetworkFrontendDispatcher>(context.frontendRouter))
     , m_backendDispatcher(NetworkBackendDispatcher::create(protect(context.backendDispatcher), this))
     , m_inspectedPage(context.inspectedPage)
+    , m_swiftStateID(WebKit::createProxyingNetworkAgentState())
 {
 }
 
 ProxyingNetworkAgent::~ProxyingNetworkAgent()
 {
-    // Backstop in case Inspector teardown bypasses willDestroyFrontendAndBackend().
-    removeAllRegisteredReceivers();
-}
-
-void ProxyingNetworkAgent::removeAllRegisteredReceivers()
-{
-    // Use the pinned WebProcessProxy refs rather than WebProcessProxy::processForIdentifier(),
-    // which can return null when the process has been destructed but its receiver map entry
-    // has not yet been torn down. The pin guarantees the process (and its receiver map) is
-    // still alive here so removeMessageReceiver() can decrement m_messageReceiverMapCount.
-    for (auto& [key, _] : std::exchange(m_instrumentedProcessPageCounts, { })) {
-        auto [processID, pageID] = key;
-        auto it = m_pinnedInstrumentedProcesses.find(processID);
-        ASSERT(it != m_pinnedInstrumentedProcesses.end());
-        if (it == m_pinnedInstrumentedProcesses.end())
-            continue;
-        Ref webProcess = it->value;
-        webProcess->removeMessageReceiver(Messages::ProxyingNetworkAgent::messageReceiverName(), pageID);
+    for (auto& entry : WebKit::destroyProxyingNetworkAgentState(m_swiftStateID)) {
+        if (RefPtr process = pinnedProcess(entry.processID))
+            unregisterProcessAndDisableInstrumentation(*process, entry.pageID, ShouldNotifyWebProcess::No, false);
     }
     m_pinnedInstrumentedProcesses.clear();
 }
 
+// FIXME: Move IPC/frontend adapters to Swift when Swift can construct IPC::Messages and UniqueRef<FrontendDispatcher> directly.
+WebKit::WebProcessProxy* ProxyingNetworkAgent::pinnedProcess(uint64_t processID) const
+{
+    auto it = m_pinnedInstrumentedProcesses.find(ObjectIdentifier<ProcessIdentifierType>(processID));
+    ASSERT(it != m_pinnedInstrumentedProcesses.end());
+    return it != m_pinnedInstrumentedProcesses.end() ? it->value.ptr() : nullptr;
+}
+
+void ProxyingNetworkAgent::clearPinnedProcesses()
+{
+    m_pinnedInstrumentedProcesses.clear();
+}
+
+bool ProxyingNetworkAgent::isSiteIsolationEnabled() const
+{
+    return protect(protect(m_inspectedPage)->preferences())->siteIsolationEnabled();
+}
+
+void ProxyingNetworkAgent::registerProcessAndEnableInstrumentation(WebKit::WebProcessProxy& webProcess, uint64_t rawPageID)
+{
+    auto pageID = ObjectIdentifier<PageIdentifierType>(rawPageID);
+    m_pinnedInstrumentedProcesses.ensure(webProcess.coreProcessIdentifier(), [&] {
+        return Ref { webProcess };
+    });
+    webProcess.addMessageReceiver(Messages::ProxyingNetworkAgent::messageReceiverName(), pageID, *this);
+    webProcess.send(Messages::WebInspectorBackend::EnableNetworkInstrumentation { }, pageID);
+}
+
+void ProxyingNetworkAgent::sendExtraHTTPHeadersToProcess(WebKit::WebProcessProxy& webProcess, uint64_t rawPageID, const SwiftHeaderPairVector& pairs)
+{
+    webProcess.send(Messages::WebInspectorBackend::SetExtraHTTPHeaders { toHTTPHeaderMap(pairs) }, ObjectIdentifier<PageIdentifierType>(rawPageID));
+}
+
+void ProxyingNetworkAgent::sendResourceCachingDisabledToProcess(WebKit::WebProcessProxy& webProcess, uint64_t rawPageID, bool disabled)
+{
+    webProcess.send(Messages::WebInspectorBackend::SetResourceCachingDisabled { disabled }, ObjectIdentifier<PageIdentifierType>(rawPageID));
+}
+
+void ProxyingNetworkAgent::unregisterProcessAndDisableInstrumentation(WebKit::WebProcessProxy& webProcess, uint64_t rawPageID, ShouldNotifyWebProcess shouldNotifyWebProcess, bool shouldUnpinProcess)
+{
+    auto pageID = ObjectIdentifier<PageIdentifierType>(rawPageID);
+    if (shouldNotifyWebProcess == ShouldNotifyWebProcess::Yes)
+        webProcess.send(Messages::WebInspectorBackend::DisableNetworkInstrumentation { }, pageID);
+    webProcess.removeMessageReceiver(Messages::ProxyingNetworkAgent::messageReceiverName(), pageID);
+    if (shouldUnpinProcess)
+        m_pinnedInstrumentedProcesses.remove(webProcess.coreProcessIdentifier());
+}
+
+void ProxyingNetworkAgent::enableInstrumentationForAllFramesAndProcesses()
+{
+    Ref inspectedPage = m_inspectedPage;
+    for (RefPtr frame = inspectedPage->mainFrame(); frame; frame = frame->traverseNext().frame) {
+        if (auto pageID = frame->webPageIDInCurrentProcess()) {
+            Ref process = frame->process();
+            enableInstrumentationForProcess(process, *pageID);
+        }
+        if (RefPtr provisionalFrame = frame->provisionalFrame()) {
+            Ref process = provisionalFrame->process();
+            enableInstrumentationForProcess(process, inspectedPage->webPageIDInProcess(process));
+        }
+    }
+
+    inspectedPage->forEachWebContentProcess([&](auto& webProcess, auto pageID) {
+        if (WebKit::proxyingNetworkAgentIsProcessPageInstrumented(m_swiftStateID, webProcess.coreProcessIdentifier().toUInt64(), pageID.toUInt64()))
+            return;
+        Ref protectedWebProcess { webProcess };
+        enableInstrumentationForProcess(protectedWebProcess, pageID);
+    });
+}
+
+void ProxyingNetworkAgent::broadcastExtraHTTPHeaders(const SwiftHeaderPairVector& pairs)
+{
+    auto headerMap = toHTTPHeaderMap(pairs);
+    protect(m_inspectedPage)->forEachWebContentProcess([&](auto& webProcess, auto pageID) {
+        webProcess.send(Messages::WebInspectorBackend::SetExtraHTTPHeaders { headerMap }, pageID);
+    });
+}
+
+void ProxyingNetworkAgent::broadcastResourceCachingDisabled(bool disabled)
+{
+    protect(m_inspectedPage)->forEachWebContentProcess([&](auto& webProcess, auto pageID) {
+        webProcess.send(Messages::WebInspectorBackend::SetResourceCachingDisabled { disabled }, pageID);
+    });
+}
+
+void ProxyingNetworkAgent::resetEmulatedConditions()
+{
+#if ENABLE(INSPECTOR_NETWORK_THROTTLING)
+    protect(protect(m_inspectedPage)->websiteDataStore())->setEmulatedConditions(std::nullopt, 0_s);
+#endif
+}
+
+void ProxyingNetworkAgent::applyEmulatedConditions(bool hasBandwidth, uint64_t bandwidthBytesPerSecond, int latencyMilliseconds)
+{
+#if ENABLE(INSPECTOR_NETWORK_THROTTLING)
+    std::optional<uint64_t> bandwidth = hasBandwidth ? std::optional<uint64_t>(bandwidthBytesPerSecond) : std::nullopt;
+    protect(protect(m_inspectedPage)->websiteDataStore())->setEmulatedConditions(bandwidth, Seconds::fromMilliseconds(latencyMilliseconds));
+#else
+    UNUSED_PARAM(hasBandwidth);
+    UNUSED_PARAM(bandwidthBytesPerSecond);
+    UNUSED_PARAM(latencyMilliseconds);
+#endif
+}
+
+void ProxyingNetworkAgent::resolveNetworkInterceptionOnPage(uint64_t processID, uint64_t objectID, NetworkInterceptionPhase phase)
+{
+    ResourceID resourceID { WebCore::ResourceLoaderIdentifier(objectID), ObjectIdentifier<ProcessIdentifierType>(processID) };
+    protect(m_inspectedPage)->resolveNetworkInterception(resourceID, NetworkInterceptOwner::Inspector, phase, { });
+}
+
+void ProxyingNetworkAgent::updateInterceptPatternsNow()
+{
+    updateInterceptPatterns();
+}
+
+void ProxyingNetworkAgent::sendDataReceivedToFrontend(const String& requestId, double timestamp, int dataLength, int encodedDataLength)
+{
+    m_frontendDispatcher->dataReceived(requestId, timestamp, dataLength, encodedDataLength);
+}
+
+void ProxyingNetworkAgent::sendLoadingFailedToFrontend(const String& requestId, double timestamp, const String& errorText, bool canceled)
+{
+    m_frontendDispatcher->loadingFailed(requestId, timestamp, errorText, canceled);
+}
+
+// FIXME: Move virtual overrides to Swift when Swift can implement C++ virtual methods.
 void ProxyingNetworkAgent::didCreateFrontendAndBackend()
 {
     std::ignore = enable();
@@ -199,258 +290,80 @@ void ProxyingNetworkAgent::willDestroyFrontendAndBackend(DisconnectReason)
     std::ignore = disable();
 }
 
-void ProxyingNetworkAgent::enableInstrumentationForProcess(WebKit::WebProcessProxy& webProcess, WebCore::PageIdentifier pageID)
-{
-    auto key = std::make_pair(webProcess.coreProcessIdentifier(), pageID);
-    auto result = m_instrumentedProcessPageCounts.add(key, 0);
-    if (++result.iterator->value > 1)
-        return;
-
-    m_pinnedInstrumentedProcesses.ensure(webProcess.coreProcessIdentifier(), [&] {
-        return Ref { webProcess };
-    });
-    webProcess.addMessageReceiver(Messages::ProxyingNetworkAgent::messageReceiverName(), pageID, *this);
-    webProcess.send(Messages::WebInspectorBackend::EnableNetworkInstrumentation { }, pageID);
-
-    // Catch a newly-instrumented process up to the latched network overrides.
-    if (!m_extraRequestHeaders.isEmpty())
-        webProcess.send(Messages::WebInspectorBackend::SetExtraHTTPHeaders { m_extraRequestHeaders }, pageID);
-    if (m_resourceCachingDisabled)
-        webProcess.send(Messages::WebInspectorBackend::SetResourceCachingDisabled { m_resourceCachingDisabled }, pageID);
-}
-
-void ProxyingNetworkAgent::disableInstrumentationForProcess(WebKit::WebProcessProxy& webProcess, WebCore::PageIdentifier pageID, WebKit::ShouldNotifyWebProcess shouldNotifyWebProcess)
-{
-    auto processID = webProcess.coreProcessIdentifier();
-    auto key = std::make_pair(processID, pageID);
-    auto it = m_instrumentedProcessPageCounts.find(key);
-    if (it == m_instrumentedProcessPageCounts.end())
-        return;
-
-    if (--it->value > 0)
-        return;
-
-    m_instrumentedProcessPageCounts.remove(it);
-    if (shouldNotifyWebProcess == ShouldNotifyWebProcess::Yes)
-        webProcess.send(Messages::WebInspectorBackend::DisableNetworkInstrumentation { }, pageID);
-    webProcess.removeMessageReceiver(Messages::ProxyingNetworkAgent::messageReceiverName(), pageID);
-
-    // Drop the pin once this process has no remaining page registrations.
-    bool processStillHasRegistrations = false;
-    for (auto& entry : m_instrumentedProcessPageCounts) {
-        if (entry.key.first == processID) {
-            processStillHasRegistrations = true;
-            break;
-        }
-    }
-    if (!processStillHasRegistrations) {
-        m_pinnedInstrumentedProcesses.remove(processID);
-
-        // Its loads no longer report to us, so a paused one can't be resolved through this agent.
-        auto isInProcess = [processID](auto& entry) {
-            return entry.value.processIdentifier() == processID;
-        };
-        m_pendingInterceptRequests.removeIf(isInProcess);
-        m_pendingInterceptResponses.removeIf(isInProcess);
-    }
-}
-
 CommandResult<void> ProxyingNetworkAgent::enable()
 {
-    // FIXME: <https://webkit.org/b/308890> Only needed under Site Isolation; without it,
-    // InspectorNetworkAgent in the single WebContent process handles network events.
-    Ref inspectedPage = m_inspectedPage;
-    Ref prefs = inspectedPage->preferences();
-    if (!prefs->siteIsolationEnabled())
-        return { };
-
-    if (m_enabled)
-        return { };
-
-    m_enabled = true;
-
-    // Register once per frame, not once per process: WebPageInspectorController releases one registration per
-    // frame, so a process registered once would be released while it still hosts other frames.
-    for (RefPtr frame = inspectedPage->mainFrame(); frame; frame = frame->traverseNext().frame) {
-        if (auto pageID = frame->webPageIDInCurrentProcess()) {
-            Ref process = frame->process();
-            enableInstrumentationForProcess(process, *pageID);
-        }
-
-        // Released by willDestroyProvisionalFrame, or carried to the new process by didCommitProvisionalFrame.
-        if (RefPtr provisionalFrame = frame->provisionalFrame()) {
-            Ref process = provisionalFrame->process();
-            enableInstrumentationForProcess(process, inspectedPage->webPageIDInProcess(process));
-        }
-    }
-
-    // Processes that host this page's WebPage but no frame (e.g. the process of a popup in the same browsing context group,
-    // which holds only a remote page). They were instrumented when enable() registered every process once, so keep doing that.
-    // Nothing releases these per frame, so they are held on purpose until disable(): a process that later hosts a frame and
-    // loses it goes 1->2->1 and stays registered.
-    inspectedPage->forEachWebContentProcess([&](auto& webProcess, auto pageID) {
-        if (m_instrumentedProcessPageCounts.contains(std::make_pair(webProcess.coreProcessIdentifier(), pageID)))
-            return;
-        Ref protectedWebProcess { webProcess };
-        enableInstrumentationForProcess(protectedWebProcess, pageID);
-    });
-
+    enableImpl();
     return { };
 }
 
 CommandResult<void> ProxyingNetworkAgent::disable()
 {
-    // Web Inspector's interception patterns go away with the domain, and the loads it paused go on
-    // unchanged. Other consumers keep theirs. Mirrors InspectorNetworkAgent::disable(). This comes
-    // before the early return because the interception commands do not require Network.enable, so
-    // patterns can be in place while the domain is not enabled.
-    continuePendingInterceptions();
-    m_interceptionEnabled = false;
-    m_interceptPatterns.clear();
-    updateInterceptPatterns();
-
-    if (!m_enabled)
-        return { };
-
-    m_enabled = false;
-
-    // Force-teardown: disable all processes unconditionally, bypassing the
-    // refcount discipline in disableInstrumentationForProcess(). This is
-    // correct because disable() is called when the Network domain is torn
-    // down entirely -- no per-frame refcount preservation is needed.
-    //
-    // Iterate the registration map, not forEachWebContentProcess(): under
-    // Site Isolation a process may have swapped out while still holding our
-    // message receiver, in which case forEachWebContentProcess() would no
-    // longer enumerate it. The pinned process refs (see m_pinnedInstrumentedProcesses)
-    // keep the WebProcessProxy alive long enough for the send + remove below.
-    for (auto& [key, _] : m_instrumentedProcessPageCounts) {
-        auto [processID, pageID] = key;
-        auto it = m_pinnedInstrumentedProcesses.find(processID);
-        ASSERT(it != m_pinnedInstrumentedProcesses.end());
-        if (it == m_pinnedInstrumentedProcesses.end())
-            continue;
-        Ref webProcess = it->value;
-        webProcess->send(Messages::WebInspectorBackend::DisableNetworkInstrumentation { }, pageID);
-    }
-    removeAllRegisteredReceivers();
-
-    // Reset latched Network overrides. This agent outlives frontend disconnect/reconnect, so a
-    // future frontend must not inherit stale state; the WebProcess side is undone by the
-    // DisableNetworkInstrumentation messages above. Mirrors InspectorNetworkAgent::disable().
-    m_extraRequestHeaders = { };
-    m_resourceCachingDisabled = false;
-#if ENABLE(INSPECTOR_NETWORK_THROTTLING)
-    protect(protect(m_inspectedPage)->websiteDataStore())->setEmulatedConditions(std::nullopt, 0_s);
-#endif
-
+    disableImpl();
     return { };
 }
 
 CommandResult<void> ProxyingNetworkAgent::setExtraHTTPHeaders(Ref<JSON::Object>&& headers)
 {
-    HTTPHeaderMap headerMap;
-    for (auto& entry : headers.get()) {
-        Ref value = entry.value;
-        if (auto stringValue = value->asString(); !!stringValue)
-            headerMap.set(entry.key, stringValue);
-    }
-    m_extraRequestHeaders = WTF::move(headerMap);
-
-    protect(m_inspectedPage)->forEachWebContentProcess([&](auto& webProcess, auto pageID) {
-        webProcess.send(Messages::WebInspectorBackend::SetExtraHTTPHeaders { m_extraRequestHeaders }, pageID);
-    });
-
+    auto pairs = extractHeaderPairs(headers.get());
+    WebKit::proxyingNetworkAgentSetExtraHTTPHeaders(m_swiftStateID, pairs);
+    broadcastExtraHTTPHeaders(pairs);
     return { };
-}
-
-// An empty error string on a reply is the AsyncReplyError synthesized on connection loss (the
-// target WebProcess is gone); report that explicitly instead of surfacing it to the frontend as a
-// spurious success. A non-empty error is a genuine backend failure and is forwarded verbatim.
-static String replyFailureString(const String& replyError)
-{
-    if (!replyError.isEmpty())
-        return replyError;
-    return "Target WebProcess for requestId is no longer available"_s;
-}
-
-// Resolve a requestId-routed command to the WebContent process that performed the load. The
-// requestId encodes the owning process identifier (see IdentifierRegistry::protocolRequestId); on
-// failure the returned string is the frontend-facing error. Shared by the requestId-routed
-// commands (getResponseBody, getSerializedCertificate), which then issue their own async IPC to the
-// resolved process.
-static CommandResultOf<Ref<WebKit::WebProcessProxy>, PageIdentifier, ResourceLoaderIdentifier> resolveRequestProcess(WebKit::WebPageProxy& inspectedPage, const Protocol::Network::RequestId& requestId)
-{
-    auto parsed = IdentifierRegistry::parseProtocolRequestId(requestId);
-    if (!parsed)
-        return makeUnexpected("Invalid requestId format"_s);
-
-    auto [processIdentifier, resourceID] = *parsed;
-
-    RefPtr<WebKit::WebProcessProxy> targetProcess;
-    std::optional<PageIdentifier> targetPageID;
-    inspectedPage.forEachWebContentProcess([&](auto& webProcess, auto pageID) {
-        if (webProcess.coreProcessIdentifier() == processIdentifier) {
-            targetProcess = &webProcess;
-            targetPageID = pageID;
-        }
-    });
-
-    if (!targetProcess || !targetPageID)
-        return makeUnexpected("WebProcess not found for requestId"_s);
-
-    return { { targetProcess.releaseNonNull(), *targetPageID, resourceID } };
 }
 
 void ProxyingNetworkAgent::getResponseBody(const Protocol::Network::RequestId& requestId, Ref<GetResponseBodyCallback>&& callback)
 {
-    auto resolved = resolveRequestProcess(protect(m_inspectedPage), requestId);
-    if (!resolved) {
-        callback->sendFailure(resolved.error());
+    auto parsed = WebKit::proxyingNetworkAgentParseRequestID(requestId);
+    if (!parsed.valid) {
+        callback->sendFailure(parsed.errorString);
         return;
     }
 
-    auto [targetProcess, targetPageID, resourceID] = WTF::move(resolved.value());
+    auto [targetProcess, targetPageID] = findProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
+    if (!targetProcess || !targetPageID) {
+        callback->sendFailure("WebProcess not found for requestId"_s);
+        return;
+    }
+
     targetProcess->sendWithAsyncReply(
-        Messages::WebInspectorBackend::GetResponseBody { resourceID },
+        Messages::WebInspectorBackend::GetResponseBody { WebCore::ResourceLoaderIdentifier(parsed.objectID) },
         [callback = WTF::move(callback)](std::expected<std::pair<String, bool>, String>&& result) mutable {
             if (result) {
                 auto& [content, base64Encoded] = result.value();
                 callback->sendSuccess(content, base64Encoded);
             } else
-                callback->sendFailure(replyFailureString(result.error()));
+                callback->sendFailure(WebKit::proxyingNetworkAgentReplyFailureString(result.error()));
         },
-        targetPageID);
+        *targetPageID);
 }
 
 void ProxyingNetworkAgent::getSerializedCertificate(const Protocol::Network::RequestId& requestId, Ref<GetSerializedCertificateCallback>&& callback)
 {
-    auto resolved = resolveRequestProcess(protect(m_inspectedPage), requestId);
-    if (!resolved) {
-        callback->sendFailure(resolved.error());
+    auto parsed = WebKit::proxyingNetworkAgentParseRequestID(requestId);
+    if (!parsed.valid) {
+        callback->sendFailure(parsed.errorString);
         return;
     }
 
-    auto [targetProcess, targetPageID, resourceID] = WTF::move(resolved.value());
+    auto [targetProcess, targetPageID] = findProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
+    if (!targetProcess || !targetPageID) {
+        callback->sendFailure("WebProcess not found for requestId"_s);
+        return;
+    }
+
     targetProcess->sendWithAsyncReply(
-        Messages::WebInspectorBackend::GetSerializedCertificate { resourceID },
+        Messages::WebInspectorBackend::GetSerializedCertificate { WebCore::ResourceLoaderIdentifier(parsed.objectID) },
         [callback = WTF::move(callback)](std::expected<String, String>&& result) mutable {
             if (result)
                 callback->sendSuccess(result.value());
             else
-                callback->sendFailure(replyFailureString(result.error()));
+                callback->sendFailure(WebKit::proxyingNetworkAgentReplyFailureString(result.error()));
         },
-        targetPageID);
+        *targetPageID);
 }
 
 CommandResult<void> ProxyingNetworkAgent::setResourceCachingDisabled(bool disabled)
 {
-    m_resourceCachingDisabled = disabled;
-
-    protect(m_inspectedPage)->forEachWebContentProcess([&](auto& webProcess, auto pageID) {
-        webProcess.send(Messages::WebInspectorBackend::SetResourceCachingDisabled { disabled }, pageID);
-    });
-
+    setResourceCachingDisabledImpl(disabled);
     return { };
 }
 
@@ -462,82 +375,49 @@ CommandResult<void> ProxyingNetworkAgent::setClearResourceDataOnNavigate(bool)
 
 void ProxyingNetworkAgent::loadResource(const Protocol::Network::FrameId& frameId, const String& url, Ref<LoadResourceCallback>&& callback)
 {
-    // Routed by frame (frameId + URL), unlike getResponseBody which is routed by requestId: decode the
-    // frame's hosting process from the frameId and forward the load to that process's WebInspectorBackend.
-    auto parsed = IdentifierRegistry::parseProtocolFrameId(frameId);
-    if (!parsed) {
-        callback->sendFailure("Invalid frameId format"_s);
+    auto parsed = WebKit::proxyingNetworkAgentParseFrameID(frameId);
+    if (!parsed.valid) {
+        callback->sendFailure(parsed.errorString);
         return;
     }
 
-    auto [processIdentifier, frameID] = *parsed;
-
-    RefPtr<WebKit::WebProcessProxy> targetProcess;
-    std::optional<PageIdentifier> targetPageID;
-
-    protect(m_inspectedPage)->forEachWebContentProcess([&](auto& webProcess, auto pageID) {
-        if (webProcess.coreProcessIdentifier() == processIdentifier) {
-            targetProcess = &webProcess;
-            targetPageID = pageID;
-        }
-    });
-
+    auto [targetProcess, targetPageID] = findProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
     if (!targetProcess || !targetPageID) {
         callback->sendFailure("WebProcess not found for frameId"_s);
         return;
     }
 
     targetProcess->sendWithAsyncReply(
-        Messages::WebInspectorBackend::LoadResource { frameID, url },
+        Messages::WebInspectorBackend::LoadResource { FrameIdentifier(parsed.objectID), url },
         [callback = WTF::move(callback)](std::expected<std::tuple<String, String, int>, String>&& result) mutable {
             if (result) {
                 auto& [content, mimeType, status] = result.value();
                 callback->sendSuccess(content, mimeType, status);
-            } else if (!result.error().isEmpty())
-                callback->sendFailure(result.error());
-            else {
-                // Empty error string == AsyncReplyError synthesized on connection loss (target
-                // WebProcess is gone), matching getResponseBody.
-                callback->sendFailure("Target WebProcess for frameId is no longer available"_s);
-            }
+            } else
+                callback->sendFailure(WebKit::proxyingNetworkAgentFrameReplyFailureString(result.error()));
         },
         *targetPageID);
 }
 
 void ProxyingNetworkAgent::resolveWebSocket(const Protocol::Network::RequestId& requestId, const String& objectGroup, Ref<ResolveWebSocketCallback>&& callback)
 {
-    // Routed by the process encoded in the requestId. The owning process wraps the socket with its frame's
-    // injected script, so the returned object id is only meaningful on that frame's target; the frontend
-    // pairs it with the frame target, as it does for DOM node ids.
-    auto parsed = IdentifierRegistry::parseProtocolWebSocketRequestId(requestId);
-    if (!parsed) {
-        callback->sendFailure("Missing web socket for given requestId"_s);
+    auto parsed = WebKit::proxyingNetworkAgentParseWebSocketRequestID(requestId);
+    if (!parsed.valid) {
+        callback->sendFailure(parsed.errorString);
         return;
     }
 
-    auto [processIdentifier, channelID] = *parsed;
-
-    Ref inspectedPage = m_inspectedPage;
-
-    RefPtr<WebKit::WebProcessProxy> targetProcess;
-    std::optional<PageIdentifier> targetPageID;
-    inspectedPage->forEachWebContentProcess([&](auto& webProcess, auto pageID) {
-        if (webProcess.coreProcessIdentifier() == processIdentifier) {
-            targetProcess = &webProcess;
-            targetPageID = pageID;
-        }
-    });
-
+    auto [targetProcess, targetPageID] = findProcessAndPage(protect(m_inspectedPage), ObjectIdentifier<ProcessIdentifierType>(parsed.processID));
     if (!targetProcess || !targetPageID) {
         callback->sendFailure("WebProcess not found for requestId"_s);
         return;
     }
 
     targetProcess->sendWithAsyncReply(
-        Messages::WebInspectorBackend::ResolveWebSocket { channelID, objectGroup },
+        Messages::WebInspectorBackend::ResolveWebSocket { parsed.objectID, objectGroup },
         [callback = WTF::move(callback)](std::expected<String, String>&& result) mutable {
             if (!result) {
-                callback->sendFailure(replyFailureString(result.error()));
+                callback->sendFailure(WebKit::proxyingNetworkAgentReplyFailureString(result.error()));
                 return;
             }
 
@@ -552,93 +432,41 @@ void ProxyingNetworkAgent::resolveWebSocket(const Protocol::Network::RequestId& 
         *targetPageID);
 }
 
-// Network interception under Site Isolation. Web Inspector is one consumer of the page's
-// interception authority (WebPageProxy::setNetworkInterceptPatterns, owner Inspector); WebDriver
-// BiDi is the other. A matching load pauses in the NetworkInterceptionSink of the WebContent
-// process that started it, FrameNetworkAgentProxy reports the pause here, and the Network.intercept*
-// commands resolve it in that process through WebPageProxy::resolveNetworkInterception. The
-// requestId of a paused load names the process (see IdentifierRegistry::protocolRequestId), so
-// the commands work for loads of every frame of the page, whichever process hosts it.
-
-static NetworkInterceptionPhase toInterceptionPhase(Protocol::Network::NetworkStage stage)
-{
-    switch (stage) {
-    case Protocol::Network::NetworkStage::Request:
-        return NetworkInterceptionPhase::BeforeRequestSent;
-    case Protocol::Network::NetworkStage::Response:
-        return NetworkInterceptionPhase::ResponseStarted;
-    }
-    ASSERT_NOT_REACHED();
-    return NetworkInterceptionPhase::ResponseStarted;
-}
-
-static InterceptPattern toInterceptPattern(const String& url, Protocol::Network::NetworkStage stage, const std::optional<bool>& caseSensitive, const std::optional<bool>& isRegex)
-{
-    return InterceptPattern {
-        NetworkInterceptOwner::Inspector,
-        toInterceptionPhase(stage),
-        InspectorURLPattern { url, caseSensitive.value_or(true), isRegex.value_or(false) },
-    };
-}
-
-static bool isSiteIsolationEnabled(WebKit::WebPageProxy& page)
-{
-    return protect(page.preferences())->siteIsolationEnabled();
-}
-
 void ProxyingNetworkAgent::updateInterceptPatterns(CompletionHandler<void()>&& completionHandler)
 {
     Ref inspectedPage = m_inspectedPage;
-
-    // Without Site Isolation the WebContent process's own Network agent intercepts; the authority
-    // must not hold Web Inspector's patterns twice.
+    auto swiftPatterns = WebKit::proxyingNetworkAgentActiveInterceptPatterns(m_swiftStateID, isSiteIsolationEnabled());
     Vector<InterceptPattern> patterns;
-    if (m_interceptionEnabled && isSiteIsolationEnabled(inspectedPage))
-        patterns = m_interceptPatterns;
-    // The authority calls back once every process hosting a frame of the page has the patterns.
+    patterns.reserveInitialCapacity(swiftPatterns.size());
+    for (auto& pattern : swiftPatterns) {
+        patterns.append(InterceptPattern {
+            NetworkInterceptOwner::Inspector,
+            pattern.phase,
+            InspectorURLPattern { pattern.url, pattern.caseSensitive, pattern.isRegex },
+        });
+    }
     inspectedPage->setNetworkInterceptPatterns(NetworkInterceptOwner::Inspector, WTF::move(patterns), WTF::move(completionHandler));
 }
 
-void ProxyingNetworkAgent::continuePendingInterceptions()
-{
-    Ref inspectedPage = m_inspectedPage;
-    auto pendingRequests = std::exchange(m_pendingInterceptRequests, { });
-    auto pendingResponses = std::exchange(m_pendingInterceptResponses, { });
-
-    for (auto& resourceID : pendingRequests.values())
-        inspectedPage->resolveNetworkInterception(resourceID, NetworkInterceptOwner::Inspector, NetworkInterceptionPhase::BeforeRequestSent, { });
-    for (auto& resourceID : pendingResponses.values())
-        inspectedPage->resolveNetworkInterception(resourceID, NetworkInterceptOwner::Inspector, NetworkInterceptionPhase::ResponseStarted, { });
-}
-
-// The configuration commands fail with InspectorNetworkAgent's errors, so the frontend and the
-// tests see one behavior, with one intended difference: setting the interception state it already
-// has succeeds (see setInterceptionEnabled). They reply only once every WebContent process hosting
-// a frame of the page has the new patterns, so a load that starts after the reply sees them.
-
 void ProxyingNetworkAgent::setInterceptionEnabled(bool enabled, Ref<SetInterceptionEnabledCallback>&& callback)
 {
-    // Unlike InspectorNetworkAgent, setting the current state again is not an error: under Site
-    // Isolation the frontend enables interception on this target only once the first frame target
-    // appears (NetworkManager.initializeTarget), possibly after a client already enabled it.
-    if (m_interceptionEnabled == enabled) {
+    if (!WebKit::proxyingNetworkAgentSetInterceptionEnabled(m_swiftStateID, enabled)) {
         callback->sendSuccess();
         return;
     }
 
-    m_interceptionEnabled = enabled;
     updateInterceptPatterns([callback = WTF::move(callback)] {
         callback->sendSuccess();
     });
 
-    if (!m_interceptionEnabled)
+    if (!enabled)
         continuePendingInterceptions();
 }
 
 void ProxyingNetworkAgent::addInterception(const String& url, Protocol::Network::NetworkStage stage, std::optional<bool>&& caseSensitive, std::optional<bool>&& isRegex, Ref<AddInterceptionCallback>&& callback)
 {
-    if (!m_interceptPatterns.appendIfNotContains(toInterceptPattern(url, stage, caseSensitive, isRegex))) {
-        callback->sendFailure("Intercept for given url, given isRegex, and given stage already exists"_s);
+    if (auto error = WebKit::proxyingNetworkAgentAddInterception(m_swiftStateID, url, stage, caseSensitive.has_value(), caseSensitive.value_or(true), isRegex.has_value(), isRegex.value_or(false)); !error.isEmpty()) {
+        callback->sendFailure(error);
         return;
     }
 
@@ -649,8 +477,8 @@ void ProxyingNetworkAgent::addInterception(const String& url, Protocol::Network:
 
 void ProxyingNetworkAgent::removeInterception(const String& url, Protocol::Network::NetworkStage stage, std::optional<bool>&& caseSensitive, std::optional<bool>&& isRegex, Ref<RemoveInterceptionCallback>&& callback)
 {
-    if (!m_interceptPatterns.removeAll(toInterceptPattern(url, stage, caseSensitive, isRegex))) {
-        callback->sendFailure("Missing intercept for given url, given isRegex, and given stage"_s);
+    if (auto error = WebKit::proxyingNetworkAgentRemoveInterception(m_swiftStateID, url, stage, caseSensitive.has_value(), caseSensitive.value_or(true), isRegex.has_value(), isRegex.value_or(false)); !error.isEmpty()) {
+        callback->sendFailure(error);
         return;
     }
 
@@ -659,295 +487,182 @@ void ProxyingNetworkAgent::removeInterception(const String& url, Protocol::Netwo
     });
 }
 
-static ASCIILiteral missingPendingInterceptError(NetworkInterceptionPhase phase)
+CommandResult<void> ProxyingNetworkAgent::applyInterceptionResolution(const SwiftInterceptionResolutionSpec& spec)
 {
-    return phase == NetworkInterceptionPhase::BeforeRequestSent ? "Missing pending intercept request for given requestId"_s : "Missing pending intercept response for given requestId"_s;
-}
+    if (!spec.valid)
+        return makeUnexpected(spec.errorString);
 
-CommandResult<void> ProxyingNetworkAgent::resolveInterception(const Protocol::Network::RequestId& requestId, NetworkInterceptionPhase phase, NetworkInterceptionResolution&& resolution)
-{
-    // Like InspectorNetworkAgent, a paused response can only go on or be replaced, never failed.
-    if (phase == NetworkInterceptionPhase::ResponseStarted && resolution.action == NetworkInterceptionAction::Fail)
-        return makeUnexpected("Unable to fail an intercepted response"_s);
-
-    auto& pendingInterceptions = phase == NetworkInterceptionPhase::BeforeRequestSent ? m_pendingInterceptRequests : m_pendingInterceptResponses;
-    auto iterator = pendingInterceptions.find(requestId);
-    if (iterator == pendingInterceptions.end())
-        return makeUnexpected(missingPendingInterceptError(phase));
-    auto resourceID = iterator->value;
-    pendingInterceptions.remove(iterator);
-
-    // The process that paused the load applies the resolution. A load that went away in the
-    // meantime ignores it, like the single-process agent ignores a load in a terminal state.
-    protect(m_inspectedPage)->resolveNetworkInterception(resourceID, NetworkInterceptOwner::Inspector, phase, WTF::move(resolution));
-    return { };
-}
-
-static Vector<std::pair<String, String>> headerPairs(const JSON::Object& headers)
-{
-    Vector<std::pair<String, String>> pairs;
-    for (auto& [name, value] : headers) {
-        auto headerValue = protect(value)->asString();
-        if (!!headerValue)
-            pairs.append({ name, headerValue });
+    NetworkInterceptionResolution resolution;
+    resolution.action = spec.action;
+    if (spec.hasURL)
+        resolution.url = URL({ }, spec.url);
+    if (!spec.method.isEmpty())
+        resolution.method = spec.method;
+    if (spec.hasHeaders) {
+        Vector<std::pair<String, String>> pairs;
+        pairs.reserveInitialCapacity(spec.headers.size());
+        for (auto& pair : spec.headers)
+            pairs.append({ pair.name, pair.value });
+        resolution.headers = WTF::move(pairs);
     }
-    return pairs;
-}
+    if (spec.hasBody) {
+        auto body = decodeContent(spec.bodyContent, spec.bodyBase64Encoded);
+        if (!body)
+            return makeUnexpected("Unable to decode given content"_s);
+        resolution.body = SharedBuffer::create(WTF::move(*body));
+    }
+    if (spec.hasStatusCode)
+        resolution.statusCode = spec.statusCode;
+    if (!spec.reasonPhrase.isEmpty())
+        resolution.reasonPhrase = spec.reasonPhrase;
+    if (!spec.mimeType.isEmpty())
+        resolution.mimeType = spec.mimeType;
+    resolution.errorType = spec.errorType;
 
-static std::optional<Vector<uint8_t>> decodeContent(const String& content, bool base64Encoded)
-{
-    if (base64Encoded)
-        return base64Decode(content);
-    auto utf8 = makeUTF8CString(content);
-    return Vector<uint8_t> { byteCast<uint8_t>(utf8.span()) };
+    ResourceID resourceID { WebCore::ResourceLoaderIdentifier(spec.objectID), ObjectIdentifier<ProcessIdentifierType>(spec.processID) };
+    protect(m_inspectedPage)->resolveNetworkInterception(resourceID, NetworkInterceptOwner::Inspector, spec.phase, WTF::move(resolution));
+    return { };
 }
 
 CommandResult<void> ProxyingNetworkAgent::interceptContinue(const Protocol::Network::RequestId& requestId, Protocol::Network::NetworkStage networkStage)
 {
-    return resolveInterception(requestId, toInterceptionPhase(networkStage), { });
+    return applyInterceptionResolution(WebKit::proxyingNetworkAgentInterceptContinue(m_swiftStateID, requestId, networkStage));
 }
 
 CommandResult<void> ProxyingNetworkAgent::interceptWithRequest(const Protocol::Network::RequestId& requestId, const String& url, const String& method, RefPtr<JSON::Object>&& headers, const String& postData)
 {
-    if (!m_pendingInterceptRequests.contains(requestId))
-        return makeUnexpected(missingPendingInterceptError(NetworkInterceptionPhase::BeforeRequestSent));
+    if (auto error = WebKit::proxyingNetworkAgentCheckPendingIntercept(m_swiftStateID, requestId, NetworkInterceptionPhase::BeforeRequestSent); !error.isEmpty())
+        return makeUnexpected(error);
+    if (!!postData && !base64Decode(postData))
+        return makeUnexpected("Unable to decode given postData"_s);
 
-    NetworkInterceptionResolution resolution;
-    if (!!url)
-        resolution.url = URL({ }, url);
-    if (!!method)
-        resolution.method = method;
-    if (headers)
-        resolution.headers = headerPairs(*headers);
-    if (!!postData) {
-        auto body = base64Decode(postData);
-        if (!body)
-            return makeUnexpected("Unable to decode given postData"_s);
-        resolution.body = SharedBuffer::create(WTF::move(*body));
-    }
-
-    return resolveInterception(requestId, NetworkInterceptionPhase::BeforeRequestSent, WTF::move(resolution));
+    SwiftHeaderPairVector headerPairs = headers ? extractHeaderPairs(*headers) : SwiftHeaderPairVector { };
+    return applyInterceptionResolution(WebKit::proxyingNetworkAgentInterceptWithRequest(m_swiftStateID, requestId, url, method, !!headers, headerPairs, postData));
 }
 
 CommandResult<void> ProxyingNetworkAgent::interceptWithResponse(const Protocol::Network::RequestId& requestId, const String& content, bool base64Encoded, const String& mimeType, std::optional<int>&& status, const String& statusText, RefPtr<JSON::Object>&& headers)
 {
-    if (!m_pendingInterceptResponses.contains(requestId))
-        return makeUnexpected(missingPendingInterceptError(NetworkInterceptionPhase::ResponseStarted));
-
-    auto body = decodeContent(content, base64Encoded);
-    if (!body)
+    if (auto error = WebKit::proxyingNetworkAgentCheckPendingIntercept(m_swiftStateID, requestId, NetworkInterceptionPhase::ResponseStarted); !error.isEmpty())
+        return makeUnexpected(error);
+    if (!decodeContent(content, base64Encoded))
         return makeUnexpected("Unable to decode given content"_s);
 
-    NetworkInterceptionResolution resolution;
-    resolution.action = NetworkInterceptionAction::Fulfill;
-    resolution.body = SharedBuffer::create(WTF::move(*body));
-    resolution.statusCode = status;
-    if (!!statusText)
-        resolution.reasonPhrase = statusText;
-    if (!!mimeType)
-        resolution.mimeType = mimeType;
-    if (headers)
-        resolution.headers = headerPairs(*headers);
-
-    return resolveInterception(requestId, NetworkInterceptionPhase::ResponseStarted, WTF::move(resolution));
+    SwiftHeaderPairVector headerPairs = headers ? extractHeaderPairs(*headers) : SwiftHeaderPairVector { };
+    return applyInterceptionResolution(WebKit::proxyingNetworkAgentInterceptWithResponse(m_swiftStateID, requestId, content, base64Encoded, mimeType, status.has_value(), status.value_or(0), statusText, !!headers, headerPairs));
 }
 
 CommandResult<void> ProxyingNetworkAgent::interceptRequestWithResponse(const Protocol::Network::RequestId& requestId, const String& content, bool base64Encoded, const String& mimeType, int status, const String& statusText, Ref<JSON::Object>&& headers)
 {
-    if (!m_pendingInterceptRequests.contains(requestId))
-        return makeUnexpected(missingPendingInterceptError(NetworkInterceptionPhase::BeforeRequestSent));
-
-    auto body = decodeContent(content, base64Encoded);
-    if (!body)
+    if (auto error = WebKit::proxyingNetworkAgentCheckPendingIntercept(m_swiftStateID, requestId, NetworkInterceptionPhase::BeforeRequestSent); !error.isEmpty())
+        return makeUnexpected(error);
+    if (!decodeContent(content, base64Encoded))
         return makeUnexpected("Unable to decode given content"_s);
 
-    NetworkInterceptionResolution resolution;
-    resolution.action = NetworkInterceptionAction::Fulfill;
-    resolution.body = SharedBuffer::create(WTF::move(*body));
-    resolution.statusCode = status;
-    resolution.reasonPhrase = statusText;
-    resolution.mimeType = mimeType;
-    resolution.headers = headerPairs(headers);
-
-    return resolveInterception(requestId, NetworkInterceptionPhase::BeforeRequestSent, WTF::move(resolution));
-}
-
-static NetworkInterceptionErrorType toInterceptionErrorType(Protocol::Network::ResourceErrorType errorType)
-{
-    switch (errorType) {
-    case Protocol::Network::ResourceErrorType::General:
-        return NetworkInterceptionErrorType::General;
-    case Protocol::Network::ResourceErrorType::AccessControl:
-        return NetworkInterceptionErrorType::AccessControl;
-    case Protocol::Network::ResourceErrorType::Cancellation:
-        return NetworkInterceptionErrorType::Cancellation;
-    case Protocol::Network::ResourceErrorType::Timeout:
-        return NetworkInterceptionErrorType::Timeout;
-    }
-    ASSERT_NOT_REACHED();
-    return NetworkInterceptionErrorType::General;
+    return applyInterceptionResolution(WebKit::proxyingNetworkAgentInterceptRequestWithResponse(m_swiftStateID, requestId, content, base64Encoded, mimeType, status, statusText, extractHeaderPairs(headers.get())));
 }
 
 CommandResult<void> ProxyingNetworkAgent::interceptRequestWithError(const Protocol::Network::RequestId& requestId, Protocol::Network::ResourceErrorType errorType)
 {
-    NetworkInterceptionResolution resolution;
-    resolution.action = NetworkInterceptionAction::Fail;
-    resolution.errorType = toInterceptionErrorType(errorType);
-    return resolveInterception(requestId, NetworkInterceptionPhase::BeforeRequestSent, WTF::move(resolution));
+    return applyInterceptionResolution(WebKit::proxyingNetworkAgentInterceptRequestWithError(m_swiftStateID, requestId, errorType));
 }
 
 #if ENABLE(INSPECTOR_NETWORK_THROTTLING)
-
 CommandResult<void> ProxyingNetworkAgent::setEmulatedConditions(std::optional<int>&& bandwidth, std::optional<int>&& latency)
 {
-    if (bandwidth && *bandwidth < 0)
-        return makeUnexpected("bandwidth cannot be negative"_s);
-
-    if (latency && *latency < 0)
-        return makeUnexpected("latency cannot be negative"_s);
-
-    std::optional<uint64_t> bandwidthBytesPerSecond;
-    if (bandwidth)
-        bandwidthBytesPerSecond = *bandwidth;
-
-    protect(protect(m_inspectedPage)->websiteDataStore())->setEmulatedConditions(bandwidthBytesPerSecond, Seconds::fromMilliseconds(latency.value_or(0)));
+    if (auto error = setEmulatedConditionsImpl(bandwidth.has_value(), bandwidth.value_or(0), latency.has_value(), latency.value_or(0)); !error.isEmpty())
+        return makeUnexpected(error);
     return { };
 }
-
-#endif // ENABLE(INSPECTOR_NETWORK_THROTTLING)
+#endif
 
 // IPC message handlers from WebProcess FrameNetworkAgentProxy.
 
 void ProxyingNetworkAgent::requestWillBeSent(ResourceID resourceID, FrameID frameID, const String& loaderId, const String& targetID, const String& documentURL, const ResourceRequest& request, const RequestExtras& requestExtras, std::optional<ResourceResponse>&& redirectResponse, ResourceType resourceType, double timestamp, double walltime, InitiatorData&& initiator)
 {
-    if (!m_enabled)
+    if (!isEnabled())
         return;
 
-    auto requestId = IdentifierRegistry::protocolRequestId(resourceID.processIdentifier(), resourceID.object());
-    auto frameIdString = IdentifierRegistry::protocolFrameId(frameID, resourceID.processIdentifier());
+    auto requestId = WebKit::proxyingNetworkAgentProtocolRequestID(resourceID.processIdentifier().toUInt64(), resourceID.object().toUInt64());
+    auto frameIdString = WebKit::proxyingNetworkAgentProtocolFrameID(frameID.toUInt64(), resourceID.processIdentifier().toUInt64());
     auto requestObject = ResourceUtilities::buildObjectForResourceRequest(request, requestExtras);
     auto initiatorObject = ResourceUtilities::buildInitiatorObject(initiator);
+    RefPtr<Protocol::Network::Response> redirectResponseObject = redirectResponse ? buildObjectForResourceResponse(*redirectResponse, std::nullopt) : nullptr;
 
-    RefPtr<Protocol::Network::Response> redirectResponseObject;
-    if (redirectResponse)
-        redirectResponseObject = buildObjectForResourceResponse(*redirectResponse, std::nullopt);
-
-    m_frontendDispatcher->requestWillBeSent(requestId, frameIdString, loaderId, documentURL, WTF::move(requestObject), timestamp, walltime, WTF::move(initiatorObject), WTF::move(redirectResponseObject), toProtocolResourceType(resourceType), targetID);
+    m_frontendDispatcher->requestWillBeSent(requestId, frameIdString, loaderId, documentURL, WTF::move(requestObject), timestamp, walltime, WTF::move(initiatorObject), WTF::move(redirectResponseObject), WebKit::proxyingNetworkAgentToProtocolResourceType(resourceType), targetID);
 }
 
 void ProxyingNetworkAgent::responseReceived(ResourceID resourceID, FrameID frameID, const String& loaderId, const ResourceResponse& response, ResourceType resourceType, double timestamp, std::optional<MonotonicTime> resourceLoadStartTime)
 {
-    if (!m_enabled)
+    if (!isEnabled())
         return;
 
-    auto requestId = IdentifierRegistry::protocolRequestId(resourceID.processIdentifier(), resourceID.object());
-    auto frameIdString = IdentifierRegistry::protocolFrameId(frameID, resourceID.processIdentifier());
-    auto responseObject = buildObjectForResourceResponse(response, resourceLoadStartTime);
-
-    if (responseObject)
-        m_frontendDispatcher->responseReceived(requestId, frameIdString, loaderId, timestamp, toProtocolResourceType(resourceType), responseObject.releaseNonNull());
-}
-
-void ProxyingNetworkAgent::dataReceived(ResourceID resourceID, int dataLength, int encodedDataLength, double timestamp)
-{
-    if (!m_enabled)
-        return;
-
-    auto requestId = IdentifierRegistry::protocolRequestId(resourceID.processIdentifier(), resourceID.object());
-    m_frontendDispatcher->dataReceived(requestId, timestamp, dataLength, encodedDataLength);
+    auto requestId = WebKit::proxyingNetworkAgentProtocolRequestID(resourceID.processIdentifier().toUInt64(), resourceID.object().toUInt64());
+    auto frameIdString = WebKit::proxyingNetworkAgentProtocolFrameID(frameID.toUInt64(), resourceID.processIdentifier().toUInt64());
+    if (auto responseObject = buildObjectForResourceResponse(response, resourceLoadStartTime))
+        m_frontendDispatcher->responseReceived(requestId, frameIdString, loaderId, timestamp, WebKit::proxyingNetworkAgentToProtocolResourceType(resourceType), responseObject.releaseNonNull());
 }
 
 void ProxyingNetworkAgent::loadingFinished(ResourceID resourceID, double timestamp, const String& sourceMapURL, NetworkLoadMetrics&& metrics)
 {
-    if (!m_enabled)
+    if (!isEnabled())
         return;
 
-    auto requestId = IdentifierRegistry::protocolRequestId(resourceID.processIdentifier(), resourceID.object());
+    auto requestId = WebKit::proxyingNetworkAgentProtocolRequestID(resourceID.processIdentifier().toUInt64(), resourceID.object().toUInt64());
     m_frontendDispatcher->loadingFinished(requestId, timestamp, sourceMapURL, ResourceUtilities::buildObjectForMetrics(metrics));
 }
 
 void ProxyingNetworkAgent::loadingFailed(IPC::Connection& connection, ResourceID resourceID, double timestamp, const String& errorText, bool canceled)
 {
-    // A failed load forgets the pause named by the resource id, so only the process that paused the load may name it.
     MESSAGE_CHECK_BASE(resourceID.processIdentifier() == WebKit::WebProcessProxy::fromConnection(connection)->coreProcessIdentifier(), connection);
-
-    if (!m_enabled)
-        return;
-
-    auto requestId = IdentifierRegistry::protocolRequestId(resourceID.processIdentifier(), resourceID.object());
-    // A paused load that fails (for example, its frame went away) has nothing left to resolve.
-    m_pendingInterceptRequests.remove(requestId);
-    m_pendingInterceptResponses.remove(requestId);
-    m_frontendDispatcher->loadingFailed(requestId, timestamp, errorText, canceled);
+    handleLoadingFailed(resourceID, timestamp, errorText, canceled);
 }
 
 void ProxyingNetworkAgent::requestServedFromMemoryCache(ResourceID resourceID, FrameID frameID, const String& loaderId, const String& documentURL, const URL& url, const ResourceResponse& response, ResourceType resourceType, const String& sourceMapURL, uint64_t bodySize, double timestamp, InitiatorData&& initiator)
 {
-    if (!m_enabled)
+    if (!isEnabled())
         return;
 
-    auto requestId = IdentifierRegistry::protocolRequestId(resourceID.processIdentifier(), resourceID.object());
-    auto frameIdString = IdentifierRegistry::protocolFrameId(frameID, resourceID.processIdentifier());
+    auto requestId = WebKit::proxyingNetworkAgentProtocolRequestID(resourceID.processIdentifier().toUInt64(), resourceID.object().toUInt64());
+    auto frameIdString = WebKit::proxyingNetworkAgentProtocolFrameID(frameID.toUInt64(), resourceID.processIdentifier().toUInt64());
     auto cachedResourceObject = Protocol::Network::CachedResource::create()
         .setUrl(url.string())
-        .setType(toProtocolResourceType(resourceType))
+        .setType(WebKit::proxyingNetworkAgentToProtocolResourceType(resourceType))
         .setBodySize(bodySize)
         .release();
 
-    // A memory-cached resource never went to the network, so there is no load timing to report.
     if (auto responseObject = buildObjectForResourceResponse(response, std::nullopt))
         cachedResourceObject->setResponse(responseObject.releaseNonNull());
-
     if (!sourceMapURL.isEmpty())
         cachedResourceObject->setSourceMapURL(sourceMapURL);
 
     m_frontendDispatcher->requestServedFromMemoryCache(requestId, frameIdString, loaderId, documentURL, timestamp, ResourceUtilities::buildInitiatorObject(initiator), WTF::move(cachedResourceObject));
 }
 
-// WebSocket events. Only FrameNetworkAgentProxy sends these, so each socket is reported once, by the process
-// whose document opened it; the frame and loader on webSocketCreated attribute it to that frame.
-
-static Ref<Protocol::Network::WebSocketFrame> buildObjectForWebSocketFrame(int opcode, bool mask, const String& payloadData, uint64_t payloadLength)
+void ProxyingNetworkAgent::webSocketCreated(IPC::Connection& connection, ProcessIdentifier processID, uint64_t channelID, FrameID frameID, const String& loaderId, const String& requestURL)
 {
-    return Protocol::Network::WebSocketFrame::create()
-        .setOpcode(opcode)
-        .setMask(mask)
-        .setPayloadData(payloadData)
-        .setPayloadLength(payloadLength)
-        .release();
-}
-
-void ProxyingNetworkAgent::webSocketCreated(IPC::Connection& connection, WebCore::ProcessIdentifier processID, uint64_t channelID, FrameID frameID, const String& loaderId, const String& requestURL)
-{
-    // The requestId names the reporting process, so only that process may report the socket.
     MESSAGE_CHECK_BASE(processID == WebKit::WebProcessProxy::fromConnection(connection)->coreProcessIdentifier(), connection);
-
-    if (!m_enabled)
+    if (!isEnabled())
         return;
 
-    auto requestId = IdentifierRegistry::protocolWebSocketRequestId(processID, channelID);
-    auto frameIdString = IdentifierRegistry::protocolFrameId(frameID, processID);
-    m_frontendDispatcher->webSocketCreated(requestId, requestURL, frameIdString, loaderId);
+    m_frontendDispatcher->webSocketCreated(WebKit::proxyingNetworkAgentProtocolWebSocketRequestID(processID.toUInt64(), channelID), requestURL, WebKit::proxyingNetworkAgentProtocolFrameID(frameID.toUInt64(), processID.toUInt64()), loaderId);
 }
 
-void ProxyingNetworkAgent::webSocketWillSendHandshakeRequest(IPC::Connection& connection, WebCore::ProcessIdentifier processID, uint64_t channelID, double timestamp, double walltime, const HTTPHeaderMap& headers)
+void ProxyingNetworkAgent::webSocketWillSendHandshakeRequest(IPC::Connection& connection, ProcessIdentifier processID, uint64_t channelID, double timestamp, double walltime, const HTTPHeaderMap& headers)
 {
     MESSAGE_CHECK_BASE(processID == WebKit::WebProcessProxy::fromConnection(connection)->coreProcessIdentifier(), connection);
-
-    if (!m_enabled)
+    if (!isEnabled())
         return;
 
     auto requestObject = Protocol::Network::WebSocketRequest::create()
         .setHeaders(ResourceUtilities::buildObjectForHeaders(headers))
         .release();
-    m_frontendDispatcher->webSocketWillSendHandshakeRequest(IdentifierRegistry::protocolWebSocketRequestId(processID, channelID), timestamp, walltime, WTF::move(requestObject));
+    m_frontendDispatcher->webSocketWillSendHandshakeRequest(WebKit::proxyingNetworkAgentProtocolWebSocketRequestID(processID.toUInt64(), channelID), timestamp, walltime, WTF::move(requestObject));
 }
 
-void ProxyingNetworkAgent::webSocketHandshakeResponseReceived(IPC::Connection& connection, WebCore::ProcessIdentifier processID, uint64_t channelID, double timestamp, int statusCode, const String& statusText, const HTTPHeaderMap& headers)
+void ProxyingNetworkAgent::webSocketHandshakeResponseReceived(IPC::Connection& connection, ProcessIdentifier processID, uint64_t channelID, double timestamp, int statusCode, const String& statusText, const HTTPHeaderMap& headers)
 {
     MESSAGE_CHECK_BASE(processID == WebKit::WebProcessProxy::fromConnection(connection)->coreProcessIdentifier(), connection);
-
-    if (!m_enabled)
+    if (!isEnabled())
         return;
 
     auto responseObject = Protocol::Network::WebSocketResponse::create()
@@ -955,63 +670,55 @@ void ProxyingNetworkAgent::webSocketHandshakeResponseReceived(IPC::Connection& c
         .setStatusText(statusText)
         .setHeaders(ResourceUtilities::buildObjectForHeaders(headers))
         .release();
-    m_frontendDispatcher->webSocketHandshakeResponseReceived(IdentifierRegistry::protocolWebSocketRequestId(processID, channelID), timestamp, WTF::move(responseObject));
+    m_frontendDispatcher->webSocketHandshakeResponseReceived(WebKit::proxyingNetworkAgentProtocolWebSocketRequestID(processID.toUInt64(), channelID), timestamp, WTF::move(responseObject));
 }
 
-void ProxyingNetworkAgent::webSocketFrameReceived(IPC::Connection& connection, WebCore::ProcessIdentifier processID, uint64_t channelID, double timestamp, int opcode, bool mask, const String& payloadData, uint64_t payloadLength)
+void ProxyingNetworkAgent::webSocketFrameReceived(IPC::Connection& connection, ProcessIdentifier processID, uint64_t channelID, double timestamp, int opcode, bool mask, const String& payloadData, uint64_t payloadLength)
 {
     MESSAGE_CHECK_BASE(processID == WebKit::WebProcessProxy::fromConnection(connection)->coreProcessIdentifier(), connection);
-
-    if (!m_enabled)
+    if (!isEnabled())
         return;
 
-    m_frontendDispatcher->webSocketFrameReceived(IdentifierRegistry::protocolWebSocketRequestId(processID, channelID), timestamp, buildObjectForWebSocketFrame(opcode, mask, payloadData, payloadLength));
+    m_frontendDispatcher->webSocketFrameReceived(WebKit::proxyingNetworkAgentProtocolWebSocketRequestID(processID.toUInt64(), channelID), timestamp, buildObjectForWebSocketFrame(opcode, mask, payloadData, payloadLength));
 }
 
-void ProxyingNetworkAgent::webSocketFrameSent(IPC::Connection& connection, WebCore::ProcessIdentifier processID, uint64_t channelID, double timestamp, int opcode, bool mask, const String& payloadData, uint64_t payloadLength)
+void ProxyingNetworkAgent::webSocketFrameSent(IPC::Connection& connection, ProcessIdentifier processID, uint64_t channelID, double timestamp, int opcode, bool mask, const String& payloadData, uint64_t payloadLength)
 {
     MESSAGE_CHECK_BASE(processID == WebKit::WebProcessProxy::fromConnection(connection)->coreProcessIdentifier(), connection);
-
-    if (!m_enabled)
+    if (!isEnabled())
         return;
 
-    m_frontendDispatcher->webSocketFrameSent(IdentifierRegistry::protocolWebSocketRequestId(processID, channelID), timestamp, buildObjectForWebSocketFrame(opcode, mask, payloadData, payloadLength));
+    m_frontendDispatcher->webSocketFrameSent(WebKit::proxyingNetworkAgentProtocolWebSocketRequestID(processID.toUInt64(), channelID), timestamp, buildObjectForWebSocketFrame(opcode, mask, payloadData, payloadLength));
 }
 
-void ProxyingNetworkAgent::webSocketFrameError(IPC::Connection& connection, WebCore::ProcessIdentifier processID, uint64_t channelID, double timestamp, const String& errorMessage)
+void ProxyingNetworkAgent::webSocketFrameError(IPC::Connection& connection, ProcessIdentifier processID, uint64_t channelID, double timestamp, const String& errorMessage)
 {
     MESSAGE_CHECK_BASE(processID == WebKit::WebProcessProxy::fromConnection(connection)->coreProcessIdentifier(), connection);
-
-    if (!m_enabled)
+    if (!isEnabled())
         return;
 
-    m_frontendDispatcher->webSocketFrameError(IdentifierRegistry::protocolWebSocketRequestId(processID, channelID), timestamp, errorMessage);
+    m_frontendDispatcher->webSocketFrameError(WebKit::proxyingNetworkAgentProtocolWebSocketRequestID(processID.toUInt64(), channelID), timestamp, errorMessage);
 }
 
-void ProxyingNetworkAgent::webSocketClosed(IPC::Connection& connection, WebCore::ProcessIdentifier processID, uint64_t channelID, double timestamp)
+void ProxyingNetworkAgent::webSocketClosed(IPC::Connection& connection, ProcessIdentifier processID, uint64_t channelID, double timestamp)
 {
     MESSAGE_CHECK_BASE(processID == WebKit::WebProcessProxy::fromConnection(connection)->coreProcessIdentifier(), connection);
-
-    if (!m_enabled)
+    if (!isEnabled())
         return;
 
-    m_frontendDispatcher->webSocketClosed(IdentifierRegistry::protocolWebSocketRequestId(processID, channelID), timestamp);
+    m_frontendDispatcher->webSocketClosed(WebKit::proxyingNetworkAgentProtocolWebSocketRequestID(processID.toUInt64(), channelID), timestamp);
 }
 
 void ProxyingNetworkAgent::requestIntercepted(IPC::Connection& connection, ResourceID resourceID, const ResourceRequest& request)
 {
-    // The resolution is routed to the process named by the resource id, so only the process that paused the load may name it.
     MESSAGE_CHECK_BASE(resourceID.processIdentifier() == WebKit::WebProcessProxy::fromConnection(connection)->coreProcessIdentifier(), connection);
 
-    auto requestId = IdentifierRegistry::protocolRequestId(resourceID.processIdentifier(), resourceID.object());
-
-    // Nobody can resolve the pause once Web Inspector stopped intercepting; let the load go on.
-    if (!m_enabled || !m_interceptionEnabled) {
+    auto requestId = WebKit::proxyingNetworkAgentRecordInterceptedRequest(m_swiftStateID, resourceID.processIdentifier().toUInt64(), resourceID.object().toUInt64());
+    if (requestId.isEmpty()) {
         protect(m_inspectedPage)->resolveNetworkInterception(resourceID, NetworkInterceptOwner::Inspector, NetworkInterceptionPhase::BeforeRequestSent, { });
         return;
     }
 
-    m_pendingInterceptRequests.set(requestId, resourceID);
     m_frontendDispatcher->requestIntercepted(requestId, ResourceUtilities::buildObjectForResourceRequest(request, { }));
 }
 
@@ -1019,15 +726,18 @@ void ProxyingNetworkAgent::responseIntercepted(IPC::Connection& connection, Reso
 {
     MESSAGE_CHECK_BASE(resourceID.processIdentifier() == WebKit::WebProcessProxy::fromConnection(connection)->coreProcessIdentifier(), connection);
 
-    auto requestId = IdentifierRegistry::protocolRequestId(resourceID.processIdentifier(), resourceID.object());
-
     auto responseObject = buildObjectForResourceResponse(response, std::nullopt);
-    if (!m_enabled || !m_interceptionEnabled || !responseObject) {
+    if (!responseObject) {
         protect(m_inspectedPage)->resolveNetworkInterception(resourceID, NetworkInterceptOwner::Inspector, NetworkInterceptionPhase::ResponseStarted, { });
         return;
     }
 
-    m_pendingInterceptResponses.set(requestId, resourceID);
+    auto requestId = WebKit::proxyingNetworkAgentRecordInterceptedResponse(m_swiftStateID, resourceID.processIdentifier().toUInt64(), resourceID.object().toUInt64());
+    if (requestId.isEmpty()) {
+        protect(m_inspectedPage)->resolveNetworkInterception(resourceID, NetworkInterceptOwner::Inspector, NetworkInterceptionPhase::ResponseStarted, { });
+        return;
+    }
+
     m_frontendDispatcher->responseIntercepted(requestId, responseObject.releaseNonNull());
 }
 

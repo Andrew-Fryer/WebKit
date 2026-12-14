@@ -26,29 +26,36 @@
 
 #pragma once
 
-
 #if ENABLE(WEBDRIVER_BIDI)
 
+#include "AutomationProtocolObjects.h"
 #include "WebDriverBidiBackendDispatchers.h"
+#include "WebPageProxy.h"
 #include <JavaScriptCore/InspectorBackendDispatcher.h>
 #include <WebCore/FrameIdentifier.h>
 #include <cstdint>
 #include <optional>
 #include <wtf/Forward.h>
+#include <wtf/JSONValues.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
+#include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebKit {
 
 struct FrameTreeNodeData;
 class WebAutomationSession;
-class WebPageProxy;
 
 class BidiBrowsingContextAgent final : public Inspector::BidiBrowsingContextBackendDispatcherHandler, public RefCountedAndCanMakeWeakPtr<BidiBrowsingContextAgent> {
     WTF_MAKE_TZONE_ALLOCATED(BidiBrowsingContextAgent);
 public:
-    static Ref<BidiBrowsingContextAgent> create(WebAutomationSession&, Inspector::BackendDispatcher&);
+    using PageRefPtrVector = Vector<RefPtr<WebPageProxy>>;
+    using StringVector = Vector<String>;
+
+    SWIFT_UNSAFE static Ref<BidiBrowsingContextAgent> create(WebAutomationSession&, Inspector::BackendDispatcher&);
     ~BidiBrowsingContextAgent() override;
 
     // Inspector::BidiBrowsingContextDispatcherHandler methods.
@@ -63,6 +70,9 @@ public:
     void reload(const Inspector::Protocol::BidiBrowsingContext::BrowsingContext&, std::optional<bool>&& optionalIgnoreCache, const String& optionalWait, Inspector::CommandCallbackOf<String, Inspector::Protocol::BidiBrowsingContext::NavigationID>&&) override;
     void traverseHistory(const Inspector::Protocol::BidiBrowsingContext::BrowsingContext&, double delta, Inspector::CommandCallback<void>&&) override;
     void setViewport(const Inspector::Protocol::BidiBrowsingContext::BrowsingContext&, RefPtr<JSON::Object>&&, std::optional<double>&&, RefPtr<JSON::Array>&&, Inspector::CommandCallback<void>&&) override;
+
+    static bool extractBrowsingContextHandles(WebAutomationSession&, const String& browsingContext, String& pageHandle, String& frameHandle, String& errorProtocolString);
+    static PageRefPtrVector automationControlledPages(WebAutomationSession&);
 
 private:
     BidiBrowsingContextAgent(WebAutomationSession&, Inspector::BackendDispatcher&);

@@ -25,25 +25,67 @@
 
 #pragma once
 
+#include "APIHTTPCookieStore.h"
+#include "WebFrameProxy.h"
 #include "WebPageInspectorAgentBase.h"
+#include "WebPageProxy.h"
+#include "WebProcessProxy.h"
 #include <JavaScriptCore/InspectorBackendDispatchers.h>
+#include <WebCore/Cookie.h>
+#include <WebCore/FrameIdentifier.h>
 #include <wtf/CheckedPtr.h>
 #include <wtf/CompletionHandler.h>
 #include <wtf/Forward.h>
+#include <wtf/JSONValues.h>
+#include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/Variant.h>
+#include <wtf/Vector.h>
 #include <wtf/WeakRef.h>
-
-namespace API {
-class HTTPCookieStore;
-}
-
-namespace WebCore {
-struct Cookie;
-}
+#include <wtf/text/WTFString.h>
 
 namespace WebKit {
 
-class WebPageProxy;
+class InspectorStorageAgentCallback final : public RefCounted<InspectorStorageAgentCallback> {
+public:
+    using CallbackVariant = Variant<Ref<Inspector::StorageBackendDispatcherHandler::GetCookiesCallback>, Ref<Inspector::StorageBackendDispatcherHandler::SetCookieCallback>, Ref<Inspector::StorageBackendDispatcherHandler::DeleteCookiesCallback>>;
+    static Ref<InspectorStorageAgentCallback> create(CallbackVariant&&);
+    void sendSuccess(JSON::Array*, JSON::Object& partitionKey);
+    void sendFailure(const String& error);
+
+private:
+    explicit InspectorStorageAgentCallback(CallbackVariant&&);
+    CallbackVariant m_callback;
+};
+
+namespace InspectorStorageAgentSupport {
+
+using CookieVector = Vector<WebCore::Cookie>;
+using FrameIDVector = Vector<WebCore::FrameIdentifier>;
+using CookiesCompletionHandler = CompletionHandler<void(Vector<WebCore::Cookie>&&)>;
+using RefPtrJSONObject = RefPtr<JSON::Object>;
+
+// FIXME: Remove when Swift can upcast Ref<JSON::Object> to Ref<JSON::ObjectBase>&& and wrap RefPtr<JSON::Object> directly.
+inline void appendJSONObject(JSON::Array& array, JSON::Object& object)
+{
+    array.pushObject(Ref<JSON::ObjectBase>(object));
+}
+
+inline RefPtrJSONObject makeRefPtrJSONObject(JSON::Object& object)
+{
+    return &object;
+}
+
+RefPtr<API::HTTPCookieStore> cookieStoreForPage(WebPageProxy&);
+Ref<WebProcessProxy> frameProcess(WebFrameProxy&);
+String frameRegistrableDomain(WebFrameProxy&);
+String registrableDomainForHost(const String&);
+RefPtr<WebFrameProxy> nextFrame(WebFrameProxy&);
+String pageSourceOrigin(WebPageProxy&);
+void sendGetFrameCookies(WebPageProxy&, WebProcessProxy&, FrameIDVector&&, CookiesCompletionHandler&&);
+
+} // namespace InspectorStorageAgentSupport
 
 class InspectorStorageAgent final : public InspectorAgentBase, public Inspector::StorageBackendDispatcherHandler, public CanMakeCheckedPtr<InspectorStorageAgent> {
     WTF_MAKE_NONCOPYABLE(InspectorStorageAgent);
@@ -52,7 +94,7 @@ class InspectorStorageAgent final : public InspectorAgentBase, public Inspector:
 public:
     OVERRIDE_ABSTRACT_CAN_MAKE_CHECKEDPTR(CanMakeCheckedPtr);
 
-    InspectorStorageAgent(WebPageAgentContext&);
+    SWIFT_UNSAFE explicit InspectorStorageAgent(WebPageAgentContext&);
     ~InspectorStorageAgent();
 
     // InspectorAgentBase
@@ -67,12 +109,10 @@ public:
     void deleteCookies(RefPtr<JSON::Object>&& filter, RefPtr<JSON::Object>&& partition, Ref<DeleteCookiesCallback>&&);
 
 private:
-    Inspector::Protocol::ErrorStringOr<Ref<API::HTTPCookieStore>> cookieStoreForPartition(const RefPtr<JSON::Object>& partition);
-    Inspector::Protocol::ErrorStringOr<Ref<Inspector::Protocol::Storage::PartitionKey>> makePartitionKey(const RefPtr<JSON::Object>& partition);
-    void fetchCookiesAccessibleToInspectedPage(CompletionHandler<void(Vector<WebCore::Cookie>&&)>&&);
-
     const Ref<Inspector::StorageBackendDispatcher> m_backendDispatcher;
     WeakRef<WebPageProxy> m_inspectedPage;
 };
+
+static_assert(!std::is_trivially_destructible_v<InspectorStorageAgent>);
 
 } // namespace WebKit

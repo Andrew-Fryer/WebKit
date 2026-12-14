@@ -28,6 +28,9 @@
 #if ENABLE(WEBDRIVER_BIDI)
 
 #include "WebDriverBidiBackendDispatchers.h"
+#include "WebPageProxy.h"
+#include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebKit {
@@ -36,8 +39,9 @@ class WebAutomationSession;
 
 class BidiPermissionsAgent final : public Inspector::BidiPermissionsBackendDispatcherHandler {
     WTF_MAKE_TZONE_ALLOCATED(BidiPermissionsAgent);
+    WTF_MAKE_NONCOPYABLE(BidiPermissionsAgent);
 public:
-    BidiPermissionsAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
+    SWIFT_UNSAFE BidiPermissionsAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
     ~BidiPermissionsAgent() override;
 
     void setPermission(Ref<JSON::Object>&& descriptor, const String& origin, Inspector::Protocol::BidiPermissions::PermissionState, const String& opt_userContext, Inspector::CommandCallback<void>&&) override;
@@ -45,6 +49,13 @@ public:
 private:
     WeakPtr<WebAutomationSession> m_session;
 };
+
+static_assert(!std::is_trivially_destructible_v<BidiPermissionsAgent>);
+
+namespace BidiPermissionsAgentSupport {
+String registrableDomainForURLString(const String&);
+String registrableDomainForPage(WebPageProxy&);
+} // namespace BidiPermissionsAgentSupport
 
 } // namespace WebKit
 

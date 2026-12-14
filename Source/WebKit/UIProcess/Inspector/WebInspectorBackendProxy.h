@@ -29,24 +29,39 @@
 #include "WebInspectorUIProxy.h"
 #include <WebCore/InspectorBackendClient.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakRef.h>
 
 namespace WebKit {
 
 class WebInspectorUIProxy;
 
-class WebInspectorBackendProxy
+class SWIFT_PRIVATE_FILEID("WebKit/WebInspectorBackendProxy.swift") WebInspectorBackendProxy
 : public RefCounted<WebInspectorBackendProxy>
 , public IPC::MessageReceiver {
+    friend class WebInspectorUIProxy;
 public:
-    explicit WebInspectorBackendProxy(WebInspectorUIProxy& proxy)
-    : m_proxy(proxy) { }
+    using OptionalBool = std::optional<bool>;
+#if ENABLE(INSPECTOR_NETWORK_THROTTLING)
+    using OptionalUInt64 = std::optional<uint64_t>;
+#endif
+
+    SWIFT_UNSAFE static Ref<WebInspectorBackendProxy> create(WebInspectorUIProxy& proxy)
+    {
+        return adoptRef(*new WebInspectorBackendProxy(proxy));
+    }
 
     virtual ~WebInspectorBackendProxy();
 
     // RefCounted
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final
+    {
+        RefCounted::ref();
+    }
+    SWIFT_UNSAFE void deref() const final
+    {
+        RefCounted::deref();
+    }
 
     // IPC::MessageReceiver
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) override;
@@ -60,15 +75,25 @@ public:
     void takeTimelineScreenshot(const WebCore::IntRect&, double timestamp, CompletionHandler<void()>&&);
     void showPaintRectsChanged(bool);
     void pageTargetEmulatedMediaChanged(IPC::Connection&, const String&);
-    void setDeveloperPreferenceOverride(WebCore::InspectorBackendClient::DeveloperPreference, std::optional<bool>);
+    using InspectorDeveloperPreference = WebCore::InspectorBackendClient::DeveloperPreference;
+    void setDeveloperPreferenceOverride(InspectorDeveloperPreference, OptionalBool);
 
 #if ENABLE(INSPECTOR_NETWORK_THROTTLING)
-    void setEmulatedConditions(std::optional<uint64_t> bandwidthBytesPerSecond, Seconds latency);
+    void setEmulatedConditions(OptionalUInt64 bandwidthBytesPerSecond, Seconds latency);
 #endif
 
     void attachAvailabilityChanged(bool);
 
 private:
+    explicit WebInspectorBackendProxy(WebInspectorUIProxy& proxy)
+        : m_proxy(proxy)
+    {
+    }
+
+    WebInspectorUIProxy* proxy() const
+    {
+        return m_proxy.ptr();
+    }
 
     const WeakRef<WebInspectorUIProxy> m_proxy;
 };

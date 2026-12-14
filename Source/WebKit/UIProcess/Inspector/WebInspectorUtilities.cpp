@@ -27,15 +27,11 @@
 #include "WebInspectorUtilities.h"
 
 #include "APIProcessPoolConfiguration.h"
-#include "WebPageGroup.h"
+#include "WebKit-Swift.h"
 #include "WebPageProxy.h"
 #include "WebProcessPool.h"
-#include "WebProcessProxy.h"
-#include <wtf/HashMap.h>
 #include <wtf/NeverDestroyed.h>
-#include <wtf/WeakHashMap.h>
 #include <wtf/WeakHashSet.h>
-#include <wtf/text/MakeString.h>
 
 #if PLATFORM(COCOA)
 #include <wtf/cocoa/RuntimeApplicationChecksCocoa.h>
@@ -43,38 +39,25 @@
 
 namespace WebKit {
 
-using PageLevelMap = WeakHashMap<WebPageProxy, unsigned>;
-
-NODELETE static PageLevelMap& pageLevelMap()
-{
-    static NeverDestroyed<PageLevelMap> map;
-    return map;
-}
-
+// FIXME: Move free-function definitions to Swift when @cxx @implementation supports namespace-level exported functions.
 NODELETE unsigned inspectorLevelForPage(WebPageProxy* page)
 {
-    if (page) {
-        auto findResult = pageLevelMap().find(*page);
-        if (findResult != pageLevelMap().end())
-            return findResult->value + 1;
-    }
-
-    return 1;
+    return WebKit::swiftInspectorLevelForPage(page);
 }
 
 String defaultInspectorPageGroupIdentifierForPage(WebPageProxy* page)
 {
-    return makeString("__WebInspectorPageGroupLevel"_s, inspectorLevelForPage(page), "__"_s);
+    return WebKit::swiftDefaultInspectorPageGroupIdentifierForPage(page);
 }
 
 void trackInspectorPage(WebPageProxy& inspectorPage, WebPageProxy* inspectedPage)
 {
-    pageLevelMap().set(inspectorPage, inspectorLevelForPage(inspectedPage));
+    WebKit::swiftTrackInspectorPage(&inspectorPage, inspectedPage);
 }
 
 void untrackInspectorPage(WebPageProxy& inspectorPage)
 {
-    pageLevelMap().remove(inspectorPage);
+    WebKit::swiftUntrackInspectorPage(&inspectorPage);
 }
 
 static WebProcessPool* s_mainInspectorProcessPool;
@@ -111,7 +94,7 @@ NODELETE bool isInspectorProcessPool(WebProcessPool& processPool)
 
 NODELETE bool isInspectorPage(WebPageProxy& webPage)
 {
-    return pageLevelMap().contains(webPage);
+    return WebKit::swiftIsInspectorPage(&webPage);
 }
 
 #if PLATFORM(COCOA)

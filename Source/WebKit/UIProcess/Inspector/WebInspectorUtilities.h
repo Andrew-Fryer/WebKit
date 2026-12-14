@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <WebKit/WKDeclarationSpecifiers.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebKit {
@@ -34,8 +35,8 @@ class WebProcessPool;
 
 // The inspector page groups are used to give different preferences to each
 // inspector level by setting a per-level page group identifier.
-NODELETE unsigned inspectorLevelForPage(WebPageProxy*);
-String defaultInspectorPageGroupIdentifierForPage(WebPageProxy*);
+NODELETE WK_EXPORT unsigned inspectorLevelForPage(WebPageProxy*);
+WK_EXPORT String defaultInspectorPageGroupIdentifierForPage(WebPageProxy*);
 void trackInspectorPage(WebPageProxy& inspectorPage, WebPageProxy* inspectedPage);
 void untrackInspectorPage(WebPageProxy& inspectorPage);
 

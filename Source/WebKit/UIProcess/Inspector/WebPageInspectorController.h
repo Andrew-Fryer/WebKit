@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018 Apple Inc. All rights reserved.
+ * Copyright (C) 2018-2026 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -25,9 +25,12 @@
 
 #pragma once
 
+#include "FrameInspectorTarget.h"
 #include "InspectorTargetProxy.h"
+#include "PageInspectorTarget.h"
 #include "ProvisionalPageProxy.h"
 #include "UIProcess/WebFrameProxy.h"
+#include "WebProcessProxy.h"
 #include <JavaScriptCore/InspectorAgentRegistry.h>
 #include <JavaScriptCore/InspectorTargetAgent.h>
 #include <WebCore/DebuggerPauseSessionIdentifier.h>
@@ -35,11 +38,15 @@
 #include <WebCore/FrameIdentifier.h>
 #include <WebCore/PageIdentifier.h>
 #include <WebCore/ProcessIdentifier.h>
+#include <memory>
 #include <wtf/CheckedRef.h>
 #include <wtf/CompletionHandler.h>
 #include <wtf/Forward.h>
+#include <wtf/JSONValues.h>
 #include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/Vector.h>
 #include <wtf/text/WTFString.h>
 
 namespace Inspector {
@@ -53,16 +60,41 @@ class ProxyingPageAgent;
 namespace WebKit {
 
 class BrowsingContextGroup;
-class DebuggerPauseCoordinator;
 class InspectorBrowserAgent;
 class ProvisionalPageProxy;
+class WebPageInspectorControllerSwiftState;
 enum class ProvisionalLoadIsReplaced : bool;
 enum class ShouldNotifyWebProcess : bool;
 struct WebPageAgentContext;
 
+struct WebPageInspectorControllerSupport {
+    using StringVector = Vector<String>;
+
+    // FIXME: Remove when Swift can upcast Ref<JSON::Object> to Ref<JSON::ObjectBase>&&.
+    static inline void setJSONObject(JSON::Object& parent, const String& key, JSON::Object& child)
+    {
+        parent.setObject(key, Ref<JSON::ObjectBase>(child));
+    }
+
+    static unsigned query(WebPageProxy&, uint8_t kind);
+    static void runAction(WebPageProxy&, uint8_t kind, bool flag);
+    static bool targetOp(WebPageProxy&, uint8_t kind, const String& targetID);
+    static void notifyTargetAgentDebuggerPauseSessionChanged(WebPageProxy&, const String& sessionID, bool isPaused, const StringVector& stoppingTargetIDs);
+    static void sendTargetMessageToFrontend(WebPageProxy&, const String& targetID, const String& message);
+    static void addProvisionalPageTarget(WebPageProxy&, ProvisionalPageProxy&, const String& targetID);
+    static Ref<WebProcessProxy> frameProcess(WebFrameProxy&);
+    static void addFrameTarget(WebPageProxy&, WebCore::FrameIdentifier, WebProcessProxy&, bool isProvisional);
+    static bool commitTarget(WebPageProxy&, const String& oldTargetID, const String& newTargetID, bool requireProvisional);
+    static StringVector targetIDs(WebPageProxy&, bool filterByProcess, WebCore::ProcessIdentifier);
+    static void disconnectAndNotifyTargetDestroyed(WebPageProxy&, const String& targetID, bool hasFrontends, bool isOldPageTarget, WebProcessProxy* oldProcess, WebCore::PageIdentifier oldWebPageID, bool shouldNotifyWebProcess);
+    static void setProcessInstrumentation(WebPageProxy&, WebProcessProxy&, WebCore::PageIdentifier, bool enable, bool shouldNotifyWebProcess);
+    static void notifyPageAgentFrame(WebPageProxy&, uint8_t kind, WebCore::FrameIdentifier, WebCore::ProcessIdentifier);
+};
+
 class WebPageInspectorController {
     WTF_MAKE_TZONE_ALLOCATED(WebPageInspectorController);
     WTF_MAKE_NONCOPYABLE(WebPageInspectorController);
+    friend struct WebPageInspectorControllerSupport;
 public:
     WebPageInspectorController(WebPageProxy&);
     ~WebPageInspectorController();
@@ -80,11 +112,11 @@ public:
     void mainFrameDidStartProvisionalLoad();
     void mainFrameDidCommitLoad();
     void mainFrameProvisionalLoadDidEnd(ProvisionalLoadIsReplaced);
-    bool isMainFrameNavigating() const { return m_isMainFrameNavigating; }
+    bool isMainFrameNavigating() const;
     void processDidTerminate(WebProcessProxy&);
 
-    void connectFrontend(Inspector::FrontendChannel&, bool isAutomaticInspection = false, bool immediatelyPause = false);
-    void disconnectFrontend(Inspector::FrontendChannel&);
+    SWIFT_UNSAFE void connectFrontend(Inspector::FrontendChannel&, bool isAutomaticInspection = false, bool immediatelyPause = false);
+    SWIFT_UNSAFE void disconnectFrontend(Inspector::FrontendChannel&);
     void disconnectAllFrontends();
 
     void dispatchMessageFromFrontend(const String& message);
@@ -133,12 +165,9 @@ private:
     void browsingContextGroupPageWasAddedToProcess(WebProcessProxy&, WebCore::PageIdentifier);
 
     NODELETE WebPageAgentContext webPageAgentContext();
-    void createLazyAgents();
 
     void addTarget(std::unique_ptr<InspectorTargetProxy>&&);
     void removeTarget(const String& targetId);
-
-    bool shouldManageFrameTargets() const;
 
     void finishTimelineScreenshot();
     void sendTimelineScreenshotRecord(double timestamp, const String& imageData);
@@ -156,15 +185,13 @@ private:
     const RefPtr<Inspector::ProxyingNetworkAgent> m_networkAgent;
     const RefPtr<Inspector::ProxyingPageAgent> m_pageAgent;
 
-    bool m_didCreateLazyAgents { false };
-    std::unique_ptr<DebuggerPauseCoordinator> m_debuggerPauseCoordinator;
-    bool m_isMainFrameNavigating { false };
-
-    bool m_isTimelineRecording { false };
 #if PLATFORM(COCOA)
     uint64_t m_timelineScreenshotID { 0 };
 #endif
     CompletionHandler<void()> m_timelineScreenshotCompletionHandler;
+    const std::unique_ptr<WebPageInspectorControllerSwiftState> m_swiftState;
 };
+
+static_assert(!std::is_trivially_destructible_v<WebPageInspectorController>);
 
 } // namespace WebKit

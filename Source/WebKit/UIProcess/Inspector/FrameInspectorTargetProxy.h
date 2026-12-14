@@ -30,6 +30,7 @@
 #include <WebCore/FrameIdentifier.h>
 #include <WebCore/ProcessIdentifier.h>
 #include <memory>
+#include <type_traits>
 #include <wtf/Noncopyable.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/TypeCasts.h>
@@ -38,6 +39,14 @@
 namespace WebKit {
 
 class WebProcessProxy;
+
+namespace FrameInspectorTargetProxySupport {
+
+void sendConnectInspector(WebProcessProxy&, WebCore::FrameIdentifier, Inspector::FrontendChannel::ConnectionType);
+void sendDisconnectInspector(WebProcessProxy&, WebCore::FrameIdentifier);
+void sendMessageToInspectorTarget(WebProcessProxy&, WebCore::FrameIdentifier, const String&);
+
+} // namespace FrameInspectorTargetProxySupport
 
 class FrameInspectorTargetProxy final : public InspectorTargetProxy {
     WTF_MAKE_TZONE_ALLOCATED(FrameInspectorTargetProxy);
@@ -63,6 +72,8 @@ private:
     WebCore::ProcessIdentifier m_processID;
     bool m_isProvisional { false };
 };
+
+static_assert(!std::is_trivially_destructible_v<FrameInspectorTargetProxy>);
 
 } // namespace WebKit
 

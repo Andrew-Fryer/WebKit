@@ -42,6 +42,7 @@
 #include <wtf/CheckedPtr.h>
 #include <wtf/Forward.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
 
@@ -95,7 +96,7 @@ enum class AttachmentSide : uint8_t {
     Left,
 };
 
-class WebInspectorUIProxy
+class SWIFT_PRIVATE_FILEID("WebKit/WebInspectorUIProxy.swift") WebInspectorUIProxy
     : public API::ObjectImpl<API::Object::Type::Inspector>
     , public IPC::MessageReceiver
     , public Inspector::FrontendChannel
@@ -103,20 +104,32 @@ class WebInspectorUIProxy
     , public WebCore::WindowMessageListener
 #endif
 {
+    friend class API::Object;
     friend class WebInspectorBackendProxy;
 public:
-    static Ref<WebInspectorUIProxy> create(WebPageProxy& inspectedPage)
+    using OptionalBool = std::optional<bool>;
+#if ENABLE(INSPECTOR_NETWORK_THROTTLING)
+    using OptionalUInt64 = std::optional<uint64_t>;
+#endif
+
+    SWIFT_UNSAFE static Ref<WebInspectorUIProxy> create(WebPageProxy& inspectedPage)
     {
         return adoptRef(*new WebInspectorUIProxy(inspectedPage));
     }
 
-    explicit WebInspectorUIProxy(WebPageProxy&);
     virtual ~WebInspectorUIProxy();
 
-    void ref() const final { API::ObjectImpl<API::Object::Type::Inspector>::ref(); }
-    void deref() const final { API::ObjectImpl<API::Object::Type::Inspector>::deref(); }
+    SWIFT_UNSAFE void ref() const final
+    {
+        API::ObjectImpl<API::Object::Type::Inspector>::ref();
+    }
+    SWIFT_UNSAFE void deref() const final
+    {
+        API::ObjectImpl<API::Object::Type::Inspector>::deref();
+    }
 
     void invalidate();
+    using InspectorAppearance = WebCore::InspectorFrontendClient::Appearance;
 
     API::InspectorClient& inspectorClient() LIFETIME_BOUND { return *m_inspectorClient; }
     void setInspectorClient(std::unique_ptr<API::InspectorClient>&&);
@@ -226,15 +239,130 @@ public:
     // Testing methods.
     void evaluateInFrontendForTesting(const String&);
 
+    // Called by WebInspectorBackendProxy and WebInspectorUIProxy messages.
+    void requestOpenLocalInspectorFrontend();
+    void didClose();
+    void bringToFront();
+    void attachAvailabilityChanged(bool);
+    void elementSelectionChanged(bool);
+    void timelineRecordingChanged(bool);
+    void showPaintRectsChanged(bool);
+    using InspectorDeveloperPreference = WebCore::InspectorBackendClient::DeveloperPreference;
+    void setDeveloperPreferenceOverride(InspectorDeveloperPreference, OptionalBool);
+#if ENABLE(INSPECTOR_NETWORK_THROTTLING)
+    void setEmulatedConditions(OptionalUInt64 bandwidthBytesPerSecond, Seconds latency);
+#endif
+
 private:
     const Ref<WebInspectorBackendProxy> m_backend;
+
+    enum class BackendMessage : uint8_t {
+        Close,
+        ShowConsole,
+        ShowResources,
+        StartPageProfiling,
+        StopPageProfiling,
+        StartElementSelection,
+        StopElementSelection,
+        SetAttachedTrue,
+        SetAttachedFalse,
+    };
+
+    enum class FrontendMessage : uint8_t {
+        UpdateConnection,
+        AttachedBottom,
+        AttachedRight,
+        AttachedLeft,
+        Detached,
+        SetIsVisibleTrue,
+        SetIsVisibleFalse,
+        SetDockingUnavailableTrue,
+        SetDockingUnavailableFalse,
+        SystemAppearanceDidChange,
+    };
+
+    enum class BoolQuery : uint8_t {
+        DeveloperExtrasEnabled,
+        SiteIsolationEnabled,
+        StartsAttachedPreference,
+        HasLocalFrontend,
+        HasFrontends,
+        ClientSupportsDisablingSiteIsolation,
+    };
+
+    enum class PreferenceAction : uint8_t {
+        DeleteAll,
+        SetStartsAttachedTrue,
+        SetStartsAttachedFalse,
+        SetSide,
+        SetAttachedHeight,
+        SetAttachedWidth,
+        SetInspectorPageDeveloperExtrasTrue,
+        SetInspectorPageDeveloperExtrasFalse,
+    };
+
+    enum class ControllerAction : uint8_t {
+        ConnectFrontend,
+        DisconnectFrontend,
+        TimelineRecordingTrue,
+        TimelineRecordingFalse,
+        ShowPaintRectsTrue,
+        ShowPaintRectsFalse,
+    };
+
+    enum class ClientEvent : uint8_t {
+        WillOpen,
+        WillClose,
+        FrontendLoaded,
+        RequestDisableSiteIsolation,
+        DidChangeLocalInspectorAttachment,
+    };
 
     void createFrontendPage();
     void closeFrontendPageAndWindow();
 
     void updateSiteIsolationDisablingAvailable();
 
+    explicit WebInspectorUIProxy(WebPageProxy&);
+
     void dispatchDidChangeLocalInspectorAttachment();
+
+    void swiftPageTargetEmulatedMediaChanged(WebCore::ProcessIdentifier, String);
+    static bool swiftIsMainOrTestInspectorPage(String urlProtocol, String decodedURLPath);
+
+    void setInspectedPage(WebPageProxy& page)
+    {
+        m_inspectedPage = page;
+        m_inspectedPageIdentifier = page.identifier();
+    }
+    void clearInspectedPage()
+    {
+        m_inspectedPage = nullptr;
+    }
+    void clearInspectorPage()
+    {
+        m_inspectorPage = nullptr;
+    }
+    bool createPlatformFrontendPageAndAssign();
+    bool queryFlag(BoolQuery) const;
+    uint32_t inspectorAttachmentSidePreference() const;
+    void updatePreference(PreferenceAction, uint32_t value = 0);
+    void performControllerAction(ControllerAction);
+    void notifyClientEvent(ClientEvent);
+    void sendBackendMessage(BackendMessage);
+    void sendFrontendMessage(FrontendMessage);
+    void sendConnectMessages();
+    void sendEstablishConnection(unsigned level);
+    void sendShowMainResourceForFrameIPC(WebCore::FrameIdentifier);
+    void sendSiteIsolationDisablingAvailableIPC(bool);
+    void registerBackendMessageReceiver(WebPageProxy&);
+    void unregisterBackendMessageReceiver();
+    void registerFrontendMessageReceiver();
+    void unregisterFrontendMessageReceiver();
+    void finishExtensionControllerFrontendClose();
+    void notifyControllerPageTargetEmulatedMediaChanged(String, WebCore::ProcessIdentifier);
+    void loadInspectorPage(bool underTest);
+    static bool urlMatchesCandidate(String urlProtocol, String decodedURLPath, String candidateURLString);
 
     // IPC::MessageReceiver
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) override;
@@ -279,32 +407,20 @@ private:
 #endif
 
     // Called by WebInspectorBackendProxy and WebInspectorUIProxy messages
-    void requestOpenLocalInspectorFrontend();
     void setFrontendConnection(IPC::Connection::Handle&&);
 
     void openLocalInspectorFrontend();
     void sendMessageToBackend(const String&);
     void frontendLoaded();
-    void didClose();
-    void bringToFront();
     void bringInspectedPageToFront();
-    void attachAvailabilityChanged(bool);
-    void setForcedAppearance(WebCore::InspectorFrontendClient::Appearance);
+    void setForcedAppearance(InspectorAppearance);
     void effectiveAppearanceDidChange(WebCore::InspectorFrontendClient::Appearance);
     void inspectedURLChanged(const String&);
     void showCertificate(const WebCore::CertificateInfo&);
     void setInspectorPageDeveloperExtrasEnabled(bool);
     void setPageAndTextZoomFactors(double pageZoomFactor, double textZoomFactor);
-    void elementSelectionChanged(bool);
-    void timelineRecordingChanged(bool);
     void takeTimelineScreenshot(const WebCore::IntRect&, double timestamp, CompletionHandler<void()>&&);
-    void showPaintRectsChanged(bool);
     void pageTargetEmulatedMediaChanged(IPC::Connection&, const String&);
-
-    void setDeveloperPreferenceOverride(WebCore::InspectorBackendClient::DeveloperPreference, std::optional<bool>);
-#if ENABLE(INSPECTOR_NETWORK_THROTTLING)
-    void setEmulatedConditions(std::optional<uint64_t> bandwidthBytesPerSecond, Seconds latency);
-#endif
 
     void save(Vector<WebCore::InspectorFrontendClient::SaveData>&&, bool forceSaveAs);
     void load(const String& path, CompletionHandler<void(const String&)>&&);
@@ -385,7 +501,7 @@ private:
     HWND m_inspectorDetachWindow { nullptr };
     RefPtr<WebView> m_inspectorView;
 #endif
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebKit
 

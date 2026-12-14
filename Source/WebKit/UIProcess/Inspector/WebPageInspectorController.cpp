@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2020 Apple Inc. All rights reserved.
+ * Copyright (C) 2018-2026 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -28,19 +28,17 @@
 
 #include "APIUIClient.h"
 #include "BrowsingContextGroup.h"
-#include "DebuggerPauseCoordinator.h"
-#include "FrameInspectorTarget.h"
 #include "FrameInspectorTargetProxy.h"
 #include "ImageOptions.h"
 #include "InspectorBrowserAgent.h"
 #include "InspectorStorageAgent.h"
-#include "PageInspectorTarget.h"
 #include "PageInspectorTargetProxy.h"
 #include "ProvisionalFrameProxy.h"
 #include "ProvisionalPageProxy.h"
 #include "ProxyingNetworkAgent.h"
 #include "ProxyingPageAgent.h"
 #include "WebFrameProxy.h"
+#include "WebKit-Swift.h"
 #include "WebPageInspectorAgentBase.h"
 #include "WebPageMessages.h"
 #include "WebPageProxy.h"
@@ -54,7 +52,6 @@
 #include <JavaScriptCore/InspectorTargetAgent.h>
 #include <WebCore/ImageUtilities.h>
 #include <wtf/Assertions.h>
-#include <wtf/Borrow.h>
 #include <wtf/CheckedPtr.h>
 #include <wtf/HashMap.h>
 #include <wtf/RefPtr.h>
@@ -67,33 +64,189 @@ namespace WebKit {
 
 using namespace Inspector;
 
-static String getTargetID(const ProvisionalPageProxy& provisionalPage)
+// FIXME: Move WebPageInspectorControllerSupport helpers to Swift when @cxx @implementation supports C++ value types and unique_ptr target maps.
+unsigned WebPageInspectorControllerSupport::query(WebPageProxy& page, uint8_t kind)
 {
-    return PageInspectorTarget::toTargetID(provisionalPage.webPageID());
+    auto& controller = page.inspectorController();
+    switch (kind) {
+    case 0: return controller.m_frontendRouter->hasLocalFrontend();
+    case 1: return controller.m_frontendRouter->hasFrontends();
+    case 2: return controller.m_frontendRouter->frontendCount();
+    case 3: return static_cast<bool>(controller.m_targetAgent);
+    case 4: return protect(page.preferences())->siteIsolationEnabled();
+    default: return static_cast<bool>(controller.m_timelineScreenshotCompletionHandler);
+    }
 }
 
-// For an uncommitted provisional page, which is delegated through its main frame target under SI.
-static String getMainFrameTargetID(const ProvisionalPageProxy& provisionalPage)
+void WebPageInspectorControllerSupport::runAction(WebPageProxy& page, uint8_t kind, bool flag)
 {
-    return FrameInspectorTarget::toTargetID(protect(provisionalPage.mainFrame())->frameID(), provisionalPage.process().coreProcessIdentifier());
+    auto& controller = page.inspectorController();
+    if (!kind) {
+        auto webPageContext = controller.webPageAgentContext();
+        controller.m_agents.append(makeUniqueRef<InspectorBrowserAgent>(webPageContext));
+        controller.m_agents.append(makeUniqueRef<InspectorStorageAgent>(webPageContext));
+        if (flag) {
+            lazyInitialize(controller.m_networkAgent, Inspector::ProxyingNetworkAgent::create(webPageContext));
+            lazyInitialize(controller.m_pageAgent, Inspector::ProxyingPageAgent::create(webPageContext));
+        }
+        return;
+    }
+    if (kind == 1) {
+        controller.m_agents.didCreateFrontendAndBackend();
+        if (controller.m_networkAgent)
+            controller.m_networkAgent->didCreateFrontendAndBackend();
+        if (controller.m_pageAgent)
+            controller.m_pageAgent->didCreateFrontendAndBackend();
+        return;
+    }
+    if (kind == 2) {
+        auto reason = flag ? DisconnectReason::InspectorDestroyed : DisconnectReason::InspectedTargetDestroyed;
+        controller.m_agents.willDestroyFrontendAndBackend(reason);
+        if (controller.m_networkAgent)
+            controller.m_networkAgent->willDestroyFrontendAndBackend(reason);
+        if (controller.m_pageAgent)
+            controller.m_pageAgent->willDestroyFrontendAndBackend(reason);
+        return;
+    }
+    if (kind == 3)
+        return controller.m_frontendRouter->disconnectAllFrontends();
+    if (kind == 4)
+        return controller.m_agents.discardValues();
+    if (kind == 5) {
+#if ENABLE(REMOTE_INSPECTOR)
+        page.remoteInspectorInformationDidChange();
+#endif
+        return;
+    }
+    controller.finishTimelineScreenshot();
 }
 
-static String getTargetID(const WebFrameProxy& frame)
+bool WebPageInspectorControllerSupport::targetOp(WebPageProxy& page, uint8_t kind, const String& targetID)
 {
-    return FrameInspectorTarget::toTargetID(frame.frameID(), frame.process().coreProcessIdentifier());
+    auto& controller = page.inspectorController();
+    auto& targets = controller.m_targets;
+    if (!kind)
+        return std::remove_reference_t<decltype(targets)>::isValidKey(targetID) && targets.contains(targetID);
+    if (kind == 1) {
+        CheckedPtr target = targets.get(targetID);
+        ASSERT(target);
+        return target->isPaused();
+    }
+    if (kind == 2) {
+        if (CheckedPtr target = targets.get(targetID); target && target->isPaused())
+            target->resume();
+    } else if (kind == 3) {
+        if (CheckedPtr target = targets.get(targetID))
+            target->disconnect();
+    } else if (kind == 4)
+        controller.addTarget(PageInspectorTargetProxy::create(page, targetID, Inspector::InspectorTargetType::Page));
+    else if (kind == 5)
+        controller.removeTarget(targetID);
+    else if (kind == 6) {
+        if (auto oldTarget = targets.take(targetID))
+            protect(controller.m_targetAgent)->targetDestroyed(protect(*oldTarget));
+    } else
+        targets.remove(targetID);
+    return false;
 }
 
-static String getTargetID(const ProvisionalFrameProxy& provisionalFrame)
+void WebPageInspectorControllerSupport::notifyTargetAgentDebuggerPauseSessionChanged(WebPageProxy& page, const String& sessionID, bool isPaused, const StringVector& stoppingTargetIDs)
 {
-    return FrameInspectorTarget::toTargetID(provisionalFrame.frame().frameID(), provisionalFrame.process().coreProcessIdentifier());
+    if (CheckedPtr targetAgent = page.inspectorController().m_targetAgent)
+        targetAgent->debuggerPauseSessionChanged(sessionID, isPaused, stoppingTargetIDs);
+}
+
+void WebPageInspectorControllerSupport::sendTargetMessageToFrontend(WebPageProxy& page, const String& targetID, const String& message)
+{
+    protect(page.inspectorController().m_targetAgent)->sendMessageFromTargetToFrontend(targetID, message);
+}
+
+void WebPageInspectorControllerSupport::addProvisionalPageTarget(WebPageProxy& page, ProvisionalPageProxy& provisionalPage, const String& targetID)
+{
+    page.inspectorController().addTarget(PageInspectorTargetProxy::create(provisionalPage, targetID, Inspector::InspectorTargetType::Page));
+}
+
+Ref<WebProcessProxy> WebPageInspectorControllerSupport::frameProcess(WebFrameProxy& frame)
+{
+    return frame.process();
+}
+
+void WebPageInspectorControllerSupport::addFrameTarget(WebPageProxy& page, WebCore::FrameIdentifier frameID, WebProcessProxy& process, bool isProvisional)
+{
+    page.inspectorController().addTarget(makeUnique<FrameInspectorTargetProxy>(frameID, process, isProvisional));
+}
+
+bool WebPageInspectorControllerSupport::commitTarget(WebPageProxy& page, const String& oldTargetID, const String& newTargetID, bool requireProvisional)
+{
+    auto& controller = page.inspectorController();
+    CheckedPtr target = controller.m_targets.get(newTargetID);
+    if (!target)
+        return false;
+    if (requireProvisional)
+        ASSERT(target->isProvisional());
+    target->didCommitProvisionalTarget();
+    protect(controller.m_targetAgent)->didCommitProvisionalTarget(oldTargetID, newTargetID);
+    return true;
+}
+
+WebPageInspectorControllerSupport::StringVector WebPageInspectorControllerSupport::targetIDs(WebPageProxy& page, bool filterByProcess, WebCore::ProcessIdentifier processID)
+{
+    StringVector result;
+    for (auto& [targetID, target] : page.inspectorController().m_targets) {
+        if (!filterByProcess) {
+            result.append(targetID);
+            continue;
+        }
+        if (CheckedPtr frameTarget = dynamicDowncast<FrameInspectorTargetProxy>(*target); frameTarget && frameTarget->processID() == processID)
+            result.append(targetID);
+    }
+    return result;
+}
+
+void WebPageInspectorControllerSupport::disconnectAndNotifyTargetDestroyed(WebPageProxy& page, const String& targetID, bool hasFrontends, bool isOldPageTarget, WebProcessProxy* oldProcess, WebCore::PageIdentifier oldWebPageID, bool shouldNotifyWebProcess)
+{
+    auto& controller = page.inspectorController();
+    CheckedPtr target = controller.m_targets.get(targetID);
+    if (!target)
+        return;
+    if (hasFrontends) {
+        if (isOldPageTarget) {
+            if (oldProcess && shouldNotifyWebProcess)
+                oldProcess->send(Messages::WebPage::DisconnectInspector(), oldWebPageID);
+        } else
+            target->disconnect();
+    }
+    protect(controller.m_targetAgent)->targetDestroyed(*target);
+}
+
+void WebPageInspectorControllerSupport::setProcessInstrumentation(WebPageProxy& page, WebProcessProxy& process, WebCore::PageIdentifier pageID, bool enable, bool shouldNotifyWebProcess)
+{
+    auto& controller = page.inspectorController();
+    auto notify = shouldNotifyWebProcess ? ShouldNotifyWebProcess::Yes : ShouldNotifyWebProcess::No;
+    if (auto& agent = controller.m_networkAgent; agent && agent->isEnabled())
+        enable ? agent->enableInstrumentationForProcess(process, pageID) : agent->disableInstrumentationForProcess(process, pageID, notify);
+    if (auto& agent = controller.m_pageAgent; agent && agent->isEnabled())
+        enable ? agent->enableInstrumentationForProcess(process, pageID) : agent->disableInstrumentationForProcess(process, pageID, notify);
+}
+
+void WebPageInspectorControllerSupport::notifyPageAgentFrame(WebPageProxy& page, uint8_t kind, WebCore::FrameIdentifier frameID, WebCore::ProcessIdentifier processID)
+{
+    auto& pageAgent = page.inspectorController().m_pageAgent;
+    if (!pageAgent || !pageAgent->isEnabled())
+        return;
+    if (!kind)
+        return pageAgent->frameDestroyed(frameID);
+    kind == 1 ? pageAgent->provisionalFrameDiscarded(frameID, processID) : pageAgent->frameSwappedOutOfProcess(frameID, processID);
 }
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(WebPageInspectorController);
 
+// FIXME: Move WebPageInspectorController methods to Swift when @cxx @implementation supports C++ value types.
 WebPageInspectorController::WebPageInspectorController(WebPageProxy& inspectedPage)
     : m_frontendRouter(FrontendRouter::create())
     , m_backendDispatcher(BackendDispatcher::create(m_frontendRouter.copyRef()))
     , m_inspectedPage(inspectedPage)
+    , m_swiftState(WTF::makeUniqueWithoutFastMallocCheck<WebPageInspectorControllerSwiftState>(WebPageInspectorControllerSwiftState::init(&inspectedPage)))
 {
     auto targetAgent = makeUniqueRef<InspectorTargetAgent>(m_frontendRouter, m_backendDispatcher);
     m_targetAgent = targetAgent.ptr();
@@ -107,17 +260,12 @@ WebPageInspectorController::~WebPageInspectorController()
 
 void WebPageInspectorController::init()
 {
-    String pageTargetId = PageInspectorTarget::toTargetID(m_inspectedPage->webPageIDInMainFrameProcess());
-    addTarget(PageInspectorTargetProxy::create(protect(m_inspectedPage), pageTargetId, Inspector::InspectorTargetType::Page));
+    m_swiftState->initController();
 }
 
 void WebPageInspectorController::pageClosed()
 {
-    m_debuggerPauseCoordinator = nullptr;
-    finishTimelineScreenshot();
-    disconnectAllFrontends();
-
-    m_agents.discardValues();
+    m_swiftState->pageClosed();
 }
 
 bool WebPageInspectorController::hasLocalFrontend() const
@@ -130,86 +278,97 @@ bool WebPageInspectorController::hasFrontends() const
     return m_frontendRouter->hasFrontends();
 }
 
-void WebPageInspectorController::connectFrontend(Inspector::FrontendChannel& frontendChannel, bool, bool)
-{
-    createLazyAgents();
-
-    bool connectingFirstFrontend = !m_frontendRouter->hasFrontends();
-
-    m_frontendRouter->connectFrontend(frontendChannel);
-
-    if (connectingFirstFrontend) {
-        m_agents.didCreateFrontendAndBackend();
-        if (m_networkAgent)
-            m_networkAgent->didCreateFrontendAndBackend();
-        if (m_pageAgent)
-            m_pageAgent->didCreateFrontendAndBackend();
-    }
-
-    // FIXME: A frontend that connects while a debugger pause session is open does not learn about it until the session changes.
-    Ref inspectedPage = m_inspectedPage.get();
-    inspectedPage->didChangeInspectorFrontendCount(m_frontendRouter->frontendCount());
-
-#if ENABLE(REMOTE_INSPECTOR)
-    if (hasLocalFrontend())
-        inspectedPage->remoteInspectorInformationDidChange();
-#endif
-}
-
-void WebPageInspectorController::disconnectFrontend(FrontendChannel& frontendChannel)
-{
-    m_frontendRouter->disconnectFrontend(frontendChannel);
-
-    bool disconnectingLastFrontend = !m_frontendRouter->hasFrontends();
-    if (disconnectingLastFrontend) {
-        m_agents.willDestroyFrontendAndBackend(DisconnectReason::InspectorDestroyed);
-        if (m_networkAgent)
-            m_networkAgent->willDestroyFrontendAndBackend(DisconnectReason::InspectorDestroyed);
-        if (m_pageAgent)
-            m_pageAgent->willDestroyFrontendAndBackend(DisconnectReason::InspectorDestroyed);
-    }
-
-    Ref inspectedPage = m_inspectedPage.get();
-    inspectedPage->didChangeInspectorFrontendCount(m_frontendRouter->frontendCount());
-    if (disconnectingLastFrontend && m_debuggerPauseCoordinator)
-        CheckedPtr { m_debuggerPauseCoordinator }->closeSession();
-
-#if ENABLE(REMOTE_INSPECTOR)
-    if (disconnectingLastFrontend)
-        inspectedPage->remoteInspectorInformationDidChange();
-#endif
-}
-
 void WebPageInspectorController::disconnectAllFrontends()
 {
-    // FIXME: Handle a local inspector client.
-
-    if (!m_frontendRouter->hasFrontends())
-        return;
-
-    // Notify agents first, since they may need to use InspectorBackendClient.
-    m_agents.willDestroyFrontendAndBackend(DisconnectReason::InspectedTargetDestroyed);
-    if (m_networkAgent)
-        m_networkAgent->willDestroyFrontendAndBackend(DisconnectReason::InspectedTargetDestroyed);
-    if (m_pageAgent)
-        m_pageAgent->willDestroyFrontendAndBackend(DisconnectReason::InspectedTargetDestroyed);
-
-    // Disconnect any remaining remote frontends.
-    m_frontendRouter->disconnectAllFrontends();
-
-    Ref inspectedPage = m_inspectedPage.get();
-    inspectedPage->didChangeInspectorFrontendCount(m_frontendRouter->frontendCount());
-    if (m_debuggerPauseCoordinator)
-        CheckedPtr { m_debuggerPauseCoordinator }->closeSession();
-
-#if ENABLE(REMOTE_INSPECTOR)
-    inspectedPage->remoteInspectorInformationDidChange();
-#endif
+    m_swiftState->disconnectAllFrontends();
 }
 
 void WebPageInspectorController::dispatchMessageFromFrontend(const String& message)
 {
     m_backendDispatcher->dispatch(message);
+}
+
+void WebPageInspectorController::sendMessageToInspectorFrontend(const String& targetId, const String& message)
+{
+    m_swiftState->sendMessageToInspectorFrontend(targetId, message);
+}
+
+void WebPageInspectorController::frameDidPauseForDebugger(WebProcessProxy& process, WebCore::FrameIdentifier frameID)
+{
+    m_swiftState->frameDidPauseForDebugger(&process, frameID);
+}
+
+void WebPageInspectorController::frameDidContinueForDebugger(WebProcessProxy& process, WebCore::FrameIdentifier frameID)
+{
+    m_swiftState->frameDidContinueForDebugger(&process, frameID);
+}
+
+void WebPageInspectorController::browsingContextGroupPageWasAddedToProcess(WebProcessProxy& process, WebCore::PageIdentifier pageID)
+{
+    m_swiftState->browsingContextGroupPageWasAddedToProcess(&process, pageID);
+}
+
+void WebPageInspectorController::frameDidChangeProcess(WebCore::FrameIdentifier frameID, WebCore::ProcessIdentifier newProcessID)
+{
+    m_swiftState->frameDidChangeProcess(frameID, newProcessID);
+}
+
+void WebPageInspectorController::mainFrameDidStartProvisionalLoad()
+{
+    m_swiftState->mainFrameDidStartProvisionalLoad();
+}
+
+void WebPageInspectorController::mainFrameDidCommitLoad()
+{
+    m_swiftState->mainFrameDidCommitLoad();
+}
+
+void WebPageInspectorController::mainFrameProvisionalLoadDidEnd(ProvisionalLoadIsReplaced isReplaced)
+{
+    m_swiftState->mainFrameProvisionalLoadDidEnd(isReplaced == ProvisionalLoadIsReplaced::Yes);
+}
+
+bool WebPageInspectorController::isMainFrameNavigating() const
+{
+    return m_swiftState->isMainFrameNavigating();
+}
+
+void WebPageInspectorController::processDidTerminate(WebProcessProxy& process)
+{
+    m_swiftState->processDidTerminate(&process);
+}
+
+void WebPageInspectorController::didCreateFrame(WebFrameProxy& frame)
+{
+    m_swiftState->didCreateFrame(&frame);
+}
+
+void WebPageInspectorController::timelineRecordingChanged(bool active)
+{
+    m_swiftState->timelineRecordingChanged(active);
+}
+
+void WebPageInspectorController::sendTimelineScreenshotRecord(double timestamp, const String& imageData)
+{
+    m_swiftState->sendTimelineScreenshotRecord(timestamp, imageData);
+}
+
+void WebPageInspectorController::disconnectFrameTargetForTesting(WebCore::FrameIdentifier frameID)
+{
+    m_swiftState->disconnectFrameTargetForTesting(frameID);
+}
+
+void WebPageInspectorController::connectFrontend(Inspector::FrontendChannel& frontendChannel, bool, bool)
+{
+    bool connectingFirstFrontend = m_swiftState->willConnectFrontend();
+    m_frontendRouter->connectFrontend(frontendChannel);
+    m_swiftState->didConnectFrontend(connectingFirstFrontend);
+}
+
+void WebPageInspectorController::disconnectFrontend(FrontendChannel& frontendChannel)
+{
+    m_frontendRouter->disconnectFrontend(frontendChannel);
+    m_swiftState->didDisconnectFrontend();
 }
 
 #if ENABLE(REMOTE_INSPECTOR)
@@ -229,195 +388,50 @@ void WebPageInspectorController::setIndicating(bool indicating)
 
 void WebPageInspectorController::debuggerPauseSessionDidChange(WebCore::DebuggerPauseSessionIdentifier sessionID, bool isPaused, const Vector<String>& stoppingTargetIDs)
 {
-    if (CheckedPtr targetAgent = m_targetAgent)
-        targetAgent->debuggerPauseSessionChanged(String::number(sessionID.toUInt64()), isPaused, stoppingTargetIDs);
-}
-
-void WebPageInspectorController::sendMessageToInspectorFrontend(const String& targetId, const String& message)
-{
-    if (!decltype(m_targets)::isValidKey(targetId))
-        return;
-
-    if (!m_targets.contains(targetId)) {
-        // FIXME <https://webkit.org/b/308182>: This assertion is currently relaxed under site isolation.
-        // More fine-tuning is needed around reporting provisional frame targets' destruction.
-        if (shouldManageFrameTargets())
-            return;
-
-        ASSERT_NOT_REACHED_WITH_MESSAGE("Sending a message from an untracked target to the frontend.");
-    }
-
-    protect(m_targetAgent)->sendMessageFromTargetToFrontend(targetId, message);
+    m_swiftState->debuggerPauseSessionDidChange(sessionID, isPaused, stoppingTargetIDs);
 }
 
 bool WebPageInspectorController::shouldPauseLoadingForPage(const ProvisionalPageProxy& provisionalPage) const
 {
-    if (!m_frontendRouter->hasFrontends())
-        return false;
-
-    if (!shouldManageFrameTargets()) {
-        CheckedPtr target = m_targets.get(getTargetID(provisionalPage));
-        ASSERT(target);
-        return target->isPaused();
-    }
-
-    CheckedPtr target = m_targets.get(getMainFrameTargetID(provisionalPage));
-    ASSERT(target);
-    return target->isPaused();
+    return m_swiftState->shouldPauseLoadingForPage(provisionalPage.webPageID(), protect(provisionalPage.mainFrame())->frameID(), provisionalPage.process().coreProcessIdentifier());
 }
 
 void WebPageInspectorController::setContinueLoadingCallbackForPage(const ProvisionalPageProxy& provisionalPage, WTF::Function<void()>&& callback)
 {
-    if (!shouldManageFrameTargets()) {
-        CheckedPtr target = m_targets.get(getTargetID(provisionalPage));
-        ASSERT(target);
-        target->setResumeCallback(WTF::move(callback));
-        return;
-    }
-
-    CheckedPtr target = m_targets.get(getMainFrameTargetID(provisionalPage));
+    auto targetID = m_swiftState->targetIDForProvisionalPage(provisionalPage.webPageID(), protect(provisionalPage.mainFrame())->frameID(), provisionalPage.process().coreProcessIdentifier());
+    CheckedPtr target = m_targets.get(targetID);
     ASSERT(target);
     target->setResumeCallback(WTF::move(callback));
 }
 
 bool WebPageInspectorController::shouldPauseLoadingForFrame(const ProvisionalFrameProxy& provisionalFrame) const
 {
-    if (!shouldManageFrameTargets())
-        return false;
-
-    if (!m_frontendRouter->hasFrontends())
-        return false;
-
-    CheckedPtr target = m_targets.get(getTargetID(provisionalFrame));
-    ASSERT(target);
-    return target->isPaused();
+    return m_swiftState->shouldPauseLoadingForFrame(provisionalFrame.frame().frameID(), provisionalFrame.process().coreProcessIdentifier());
 }
 
 void WebPageInspectorController::setContinueLoadingCallbackForFrame(const ProvisionalFrameProxy& provisionalFrame, WTF::Function<void()>&& callback)
 {
-    ASSERT(shouldManageFrameTargets());
-
-    CheckedPtr target = m_targets.get(getTargetID(provisionalFrame));
+    auto targetID = m_swiftState->targetIDForProvisionalFrame(provisionalFrame.frame().frameID(), provisionalFrame.process().coreProcessIdentifier());
+    CheckedPtr target = m_targets.get(targetID);
     ASSERT(target);
     target->setResumeCallback(WTF::move(callback));
 }
 
 void WebPageInspectorController::didCreateProvisionalPage(ProvisionalPageProxy& provisionalPage, WebCore::FrameIdentifier mainFrameID, WebProcessProxy& mainFrameProcess)
 {
-    addTarget(PageInspectorTargetProxy::create(provisionalPage, getTargetID(provisionalPage), Inspector::InspectorTargetType::Page));
-
-    if (shouldManageFrameTargets()) {
-        constexpr bool isProvisional = true;
-        addTarget(makeUnique<FrameInspectorTargetProxy>(mainFrameID, mainFrameProcess, isProvisional));
-    }
+    m_swiftState->didCreateProvisionalPage(&provisionalPage, mainFrameID, &mainFrameProcess);
 }
 
 void WebPageInspectorController::willDestroyProvisionalPage(const ProvisionalPageProxy& provisionalPage, WebCore::FrameIdentifier mainFrameID, WebCore::ProcessIdentifier mainFrameProcessID)
 {
-    removeTarget(getTargetID(provisionalPage));
-
-    if (shouldManageFrameTargets())
-        removeTarget(FrameInspectorTarget::toTargetID(mainFrameID, mainFrameProcessID));
+    m_swiftState->willDestroyProvisionalPage(provisionalPage.webPageID(), mainFrameID, mainFrameProcessID);
 }
 
 void WebPageInspectorController::didCommitProvisionalPage(std::optional<WebCore::FrameIdentifier> oldMainFrameID, WebCore::ProcessIdentifier oldProcessID, WebCore::PageIdentifier oldWebPageID, WebCore::PageIdentifier newWebPageID, ShouldNotifyWebProcess shouldNotifyWebProcess)
 {
-    String oldPageTargetID = PageInspectorTarget::toTargetID(oldWebPageID);
-    String newPageTargetID = PageInspectorTarget::toTargetID(newWebPageID);
-    CheckedPtr targetAgent = m_targetAgent;
-
-    // Commit the provisional page target.
-    CheckedPtr newPageTarget = m_targets.get(newPageTargetID);
-    ASSERT(newPageTarget);
-    newPageTarget->didCommitProvisionalTarget();
-    targetAgent->didCommitProvisionalTarget(oldPageTargetID, newPageTargetID);
-
-    // Commit the provisional main frame target.
-    bool shouldManageFrameTargets = this->shouldManageFrameTargets();
-    String mainFrameTargetID;
-    if (shouldManageFrameTargets) {
-        RefPtr mainFrame = protect(m_inspectedPage)->mainFrame();
-        mainFrameTargetID = FrameInspectorTarget::toTargetID(mainFrame->frameID(), protect(mainFrame->process())->coreProcessIdentifier());
-
-        CheckedPtr mainFrameTarget = m_targets.get(mainFrameTargetID);
-        ASSERT(mainFrameTarget && mainFrameTarget->isProvisional());
-        mainFrameTarget->didCommitProvisionalTarget();
-
-        ASSERT(oldMainFrameID);
-        String oldMainFrameTargetID = FrameInspectorTarget::toTargetID(*oldMainFrameID, oldProcessID);
-        targetAgent->didCommitProvisionalTarget(oldMainFrameTargetID, mainFrameTargetID);
-    }
-
-    // Update target list to only include targets belonging to the committed page.
-    const Vector targetIDsToRemove = [&] {
-        Vector<String> targetIDsToRemove;
-        for (auto& [targetID, target] : m_targets) {
-            if (targetID == newPageTargetID)
-                continue;
-            if (shouldManageFrameTargets && targetID == mainFrameTargetID)
-                continue;
-            targetIDsToRemove.append(targetID);
-        }
-        return targetIDsToRemove;
-    }();
-
-    RefPtr oldProcess = WebProcessProxy::processForIdentifier(oldProcessID);
-    bool hasFrontends = m_frontendRouter->hasFrontends();
-
-    for (auto& targetID : targetIDsToRemove) {
-        CheckedPtr target = m_targets.get(targetID);
-        if (!target)
-            continue;
-
-        if (hasFrontends) {
-            // PageInspectorTargetProxy would route through the WebPageProxy, which already points at the new process.
-            if (targetID == oldPageTargetID) {
-                if (oldProcess && shouldNotifyWebProcess == ShouldNotifyWebProcess::Yes)
-                    oldProcess->send(Messages::WebPage::DisconnectInspector(), oldWebPageID);
-            } else
-                target->disconnect();
-        }
-
-        targetAgent->targetDestroyed(*target);
-    }
-
-    for (auto& targetID : targetIDsToRemove)
-        m_targets.remove(targetID);
-
-    // Migrate per-process inspector instrumentation: the old process no
-    // longer hosts the page, so unregister there to keep our message-receiver
-    // count balanced, and register on the new process. Unlike a provisional
-    // frame, a provisional page does not register its process when it is created.
-    // FIXME <https://webkit.org/b/328737>: Register it then, so the main document's Network and Page messages are not dropped before commit.
-    Ref newProcess = protect(m_inspectedPage)->mainFrame()->process();
-
-    if (m_pageAgent && m_pageAgent->isEnabled()) {
-        if (oldProcess)
-            m_pageAgent->disableInstrumentationForProcess(*oldProcess, oldWebPageID, shouldNotifyWebProcess);
-        m_pageAgent->enableInstrumentationForProcess(newProcess, newWebPageID);
-    }
-
-    if (m_networkAgent && m_networkAgent->isEnabled()) {
-        if (oldProcess)
-            m_networkAgent->disableInstrumentationForProcess(*oldProcess, oldWebPageID, shouldNotifyWebProcess);
-        m_networkAgent->enableInstrumentationForProcess(newProcess, newWebPageID);
-    }
+    m_swiftState->didCommitProvisionalPage(oldMainFrameID.has_value(), oldMainFrameID.value_or(HashTraits<WebCore::FrameIdentifier>::emptyValue()), oldProcessID, oldWebPageID, newWebPageID, shouldNotifyWebProcess == ShouldNotifyWebProcess::Yes);
 }
 
-void WebPageInspectorController::frameDidPauseForDebugger(WebProcessProxy& process, WebCore::FrameIdentifier frameID)
-{
-    if (!m_debuggerPauseCoordinator)
-        m_debuggerPauseCoordinator = makeUnique<DebuggerPauseCoordinator>(protect(m_inspectedPage));
-    CheckedPtr { m_debuggerPauseCoordinator }->frameDidPause(process, frameID);
-}
-
-void WebPageInspectorController::frameDidContinueForDebugger(WebProcessProxy& process, WebCore::FrameIdentifier frameID)
-{
-    if (m_debuggerPauseCoordinator)
-        CheckedPtr { m_debuggerPauseCoordinator }->frameDidContinue(process, frameID);
-}
-
-// The session of any page in the browsing context group may hold the added page.
 void WebPageInspectorController::pageWasAddedToProcess(BrowsingContextGroup& group, WebProcessProxy& process, WebCore::PageIdentifier pageID)
 {
     group.forEachPage([&](WebPageProxy& page) {
@@ -425,258 +439,30 @@ void WebPageInspectorController::pageWasAddedToProcess(BrowsingContextGroup& gro
     });
 }
 
-void WebPageInspectorController::browsingContextGroupPageWasAddedToProcess(WebProcessProxy& process, WebCore::PageIdentifier pageID)
-{
-    if (m_debuggerPauseCoordinator)
-        CheckedPtr { m_debuggerPauseCoordinator }->pageWasAdded(process, pageID);
-}
-
-void WebPageInspectorController::frameDidChangeProcess(WebCore::FrameIdentifier frameID, WebCore::ProcessIdentifier newProcessID)
-{
-    if (m_debuggerPauseCoordinator)
-        CheckedPtr { m_debuggerPauseCoordinator }->frameDidChangeProcess(frameID, newProcessID);
-}
-
-void WebPageInspectorController::mainFrameDidStartProvisionalLoad()
-{
-    m_isMainFrameNavigating = true;
-    if (m_debuggerPauseCoordinator)
-        CheckedPtr { m_debuggerPauseCoordinator }->mainFrameDidStartProvisionalLoad();
-}
-
-void WebPageInspectorController::mainFrameDidCommitLoad()
-{
-    m_isMainFrameNavigating = false;
-    if (m_debuggerPauseCoordinator)
-        CheckedPtr { m_debuggerPauseCoordinator }->closeSession();
-}
-
-void WebPageInspectorController::mainFrameProvisionalLoadDidEnd(ProvisionalLoadIsReplaced isReplaced)
-{
-    if (isReplaced == ProvisionalLoadIsReplaced::Yes)
-        return;
-
-    m_isMainFrameNavigating = false;
-    if (m_debuggerPauseCoordinator)
-        CheckedPtr { m_debuggerPauseCoordinator }->openSessionIfFramesAreStopping();
-}
-
-void WebPageInspectorController::processDidTerminate(WebProcessProxy& process)
-{
-    if (m_debuggerPauseCoordinator)
-        CheckedPtr { m_debuggerPauseCoordinator }->processDidTerminate(process);
-
-    if (!shouldManageFrameTargets())
-        return;
-
-    // A frame can outlive its process, but its target in that process can never answer again. Compare process
-    // identifiers, because the process of a stale target may already be destroyed.
-    // When a remote process exits, its paused provisional frame targets are already gone: the provisional frame is
-    // canceled before this runs, and willDestroyProvisionalFrame resumes its target before removing it.
-    // FIXME <https://webkit.org/b/331366>: When the main frame's process exits, frames are detached from the page
-    // before their provisional frames are destroyed, so willDestroyProvisionalFrame never resumes their paused targets.
-    Vector<String> targetIDs;
-    for (auto& [targetID, target] : m_targets) {
-        if (CheckedPtr frameTarget = dynamicDowncast<FrameInspectorTargetProxy>(*target); frameTarget && frameTarget->processID() == process.coreProcessIdentifier())
-            targetIDs.append(targetID);
-    }
-    for (auto& targetID : borrow(targetIDs))
-        removeTarget(targetID);
-}
-
-void WebPageInspectorController::didCreateFrame(WebFrameProxy& frame)
-{
-    if (!shouldManageFrameTargets())
-        return;
-
-    constexpr bool isProvisional = false;
-    Ref process = frame.process();
-    addTarget(makeUnique<FrameInspectorTargetProxy>(frame.frameID(), process, isProvisional));
-
-    if (m_networkAgent && m_networkAgent->isEnabled()) {
-        if (auto pageID = frame.webPageIDInCurrentProcess())
-            m_networkAgent->enableInstrumentationForProcess(process, *pageID);
-    }
-
-    if (m_pageAgent && m_pageAgent->isEnabled()) {
-        if (auto pageID = frame.webPageIDInCurrentProcess())
-            m_pageAgent->enableInstrumentationForProcess(process, *pageID);
-    }
-}
-
 void WebPageInspectorController::willDestroyFrame(const WebFrameProxy& frame)
 {
-    if (m_debuggerPauseCoordinator)
-        CheckedPtr { m_debuggerPauseCoordinator }->frameWillBeDestroyed(frame.frameID());
-
-    if (!shouldManageFrameTargets())
-        return;
-
-    Ref process = frame.process();
-
-    if (m_networkAgent && m_networkAgent->isEnabled()) {
-        if (auto pageID = frame.webPageIDInCurrentProcess())
-            m_networkAgent->disableInstrumentationForProcess(process, *pageID);
-    }
-
-    if (m_pageAgent && m_pageAgent->isEnabled()) {
-        if (auto pageID = frame.webPageIDInCurrentProcess())
-            m_pageAgent->disableInstrumentationForProcess(process, *pageID);
-
-        // A WebFrameProxy is destroyed only when the frame is genuinely removed (never on a
-        // process swap, where it persists), so this is the authoritative point to report the
-        // frame's removal to the frontend. See webkit.org/b/308896.
-        m_pageAgent->frameDestroyed(frame.frameID());
-    }
-
-    removeTarget(getTargetID(frame));
+    auto pageID = frame.webPageIDInCurrentProcess();
+    m_swiftState->willDestroyFrame(frame.frameID(), protect(frame.process()).ptr(), pageID.has_value(), pageID.value_or(HashTraits<WebCore::PageIdentifier>::emptyValue()));
 }
 
 void WebPageInspectorController::didCreateProvisionalFrame(ProvisionalFrameProxy& provisionalFrame)
 {
-    if (!shouldManageFrameTargets())
-        return;
-
-    constexpr bool isProvisional = true;
-    addTarget(makeUnique<FrameInspectorTargetProxy>(protect(provisionalFrame.frame())->frameID(), protect(provisionalFrame.process()), isProvisional));
-
-    // Register instrumentation for the provisional frame's (possibly brand-new, cross-origin) process
-    // *before* it commits, so the UIProcess agents have a message receiver ready when the child loads
-    // its document and fires its initial frameNavigated. didCommitProvisionalFrame is too late: both
-    // happen in the child's own process before then. See webkit.org/b/308896 and webkit.org/b/328708.
-    Ref process = provisionalFrame.process();
-    auto pageID = protect(m_inspectedPage)->webPageIDInProcess(process);
-    if (m_networkAgent && m_networkAgent->isEnabled())
-        m_networkAgent->enableInstrumentationForProcess(process, pageID);
-    if (m_pageAgent && m_pageAgent->isEnabled())
-        m_pageAgent->enableInstrumentationForProcess(process, pageID);
+    m_swiftState->didCreateProvisionalFrame(protect(provisionalFrame.frame())->frameID(), protect(provisionalFrame.process()).ptr());
 }
 
 void WebPageInspectorController::willDestroyProvisionalFrame(const ProvisionalFrameProxy& provisionalFrame)
 {
-    if (!shouldManageFrameTargets())
-        return;
-
-    String targetId = getTargetID(provisionalFrame);
-    if (CheckedPtr target = m_targets.get(targetId)) {
-        // The resume callback is required because it wraps a CompletionHandler from
-        // prepareForProvisionalLoadInProcess. CompletionHandlers must be called before destruction.
-        if (target->isPaused())
-            target->resume();
-    }
-    removeTarget(targetId);
-
-    // Balance the enableInstrumentationForProcess() done in didCreateProvisionalFrame for a
-    // provisional frame that is being discarded WITHOUT committing. (On commit, this destructor
-    // early-returns because takeFrameProcess() already nulled m_frameProcess, and the registration
-    // is instead carried forward by didCommitProvisionalFrame.) See webkit.org/b/308896.
-    Ref process = provisionalFrame.process();
-    auto pageID = protect(m_inspectedPage)->webPageIDInProcess(process);
-    if (m_networkAgent && m_networkAgent->isEnabled())
-        m_networkAgent->disableInstrumentationForProcess(process, pageID);
-    if (m_pageAgent && m_pageAgent->isEnabled()) {
-        m_pageAgent->disableInstrumentationForProcess(process, pageID);
-        m_pageAgent->provisionalFrameDiscarded(protect(provisionalFrame.frame())->frameID(), process->coreProcessIdentifier());
-    }
+    m_swiftState->willDestroyProvisionalFrame(protect(provisionalFrame.frame())->frameID(), protect(provisionalFrame.process()).ptr());
 }
 
 void WebPageInspectorController::didCommitProvisionalFrame(WebFrameProxy& frame, WebCore::ProcessIdentifier oldProcessID, std::optional<WebCore::PageIdentifier> oldPageID, WebCore::ProcessIdentifier newProcessID)
 {
-    if (!shouldManageFrameTargets())
-        return;
-
-    WebCore::FrameIdentifier frameID = frame.frameID();
-    String oldTargetID = FrameInspectorTarget::toTargetID(frameID, oldProcessID);
-    String newTargetID = FrameInspectorTarget::toTargetID(frameID, newProcessID);
-
-    CheckedPtr targetAgent = m_targetAgent;
-
-    // Under site isolation the frame's target may already be gone (for example a cross-site main-frame
-    // commit wiped this page's frame targets before this late subframe commit arrived). Skip the target
-    // notifications in that case, but still run the instrumentation migration below.
-    if (CheckedPtr newTarget = m_targets.get(newTargetID)) {
-        newTarget->didCommitProvisionalTarget();
-        targetAgent->didCommitProvisionalTarget(oldTargetID, newTargetID);
-    }
-
-    // A same-process commit has oldTargetID == newTargetID; taking it would destroy what we just committed.
-    if (oldTargetID != newTargetID) {
-        if (auto oldTarget = m_targets.take(oldTargetID))
-            targetAgent->targetDestroyed(protect(*oldTarget));
-    }
-
-    // The new process was registered in didCreateProvisionalFrame, and that registration now belongs to the
-    // committed frame. Re-registering here would double-count it, so only release the old process; the frame
-    // no longer lives there. See webkit.org/b/308896 and webkit.org/b/328708.
-    RefPtr oldProcess = WebProcessProxy::processForIdentifier(oldProcessID);
-
-    if (m_networkAgent && m_networkAgent->isEnabled()) {
-        if (oldProcess && oldPageID)
-            m_networkAgent->disableInstrumentationForProcess(*oldProcess, *oldPageID);
-    }
-
-    if (m_pageAgent && m_pageAgent->isEnabled()) {
-        if (oldProcess && oldPageID)
-            m_pageAgent->disableInstrumentationForProcess(*oldProcess, *oldPageID);
-        if (oldProcessID != newProcessID)
-            m_pageAgent->frameSwappedOutOfProcess(frameID, oldProcessID);
-    }
+    m_swiftState->didCommitProvisionalFrame(frame.frameID(), oldProcessID, oldPageID.has_value(), oldPageID.value_or(HashTraits<WebCore::PageIdentifier>::emptyValue()), newProcessID);
 }
 
 InspectorBrowserAgent* WebPageInspectorController::enabledBrowserAgent() const
 {
     return m_enabledBrowserAgent.get();
-}
-
-WebPageAgentContext WebPageInspectorController::webPageAgentContext()
-{
-    return {
-        m_frontendRouter,
-        m_backendDispatcher,
-        m_inspectedPage,
-    };
-}
-
-void WebPageInspectorController::createLazyAgents()
-{
-    if (m_didCreateLazyAgents)
-        return;
-
-    m_didCreateLazyAgents = true;
-
-    auto webPageContext = webPageAgentContext();
-
-    m_agents.append(makeUniqueRef<InspectorBrowserAgent>(webPageContext));
-    m_agents.append(makeUniqueRef<InspectorStorageAgent>(webPageContext));
-
-    if (protect(protect(m_inspectedPage)->preferences())->siteIsolationEnabled()) {
-        // ProxyingNetworkAgent and ProxyingPageAgent are RefCounted (for IPC MessageReceiver)
-        // so they can't be stored in AgentRegistry which expects UniqueRef ownership.
-        // Their lifecycle (didCreateFrontendAndBackend / willDestroyFrontendAndBackend) is
-        // managed explicitly in connectFrontend / disconnectFrontend / disconnectAllFrontends.
-        lazyInitialize(m_networkAgent, adoptRef(*new Inspector::ProxyingNetworkAgent(webPageContext)));
-        lazyInitialize(m_pageAgent, adoptRef(*new Inspector::ProxyingPageAgent(webPageContext)));
-    }
-}
-
-void WebPageInspectorController::addTarget(std::unique_ptr<InspectorTargetProxy>&& target)
-{
-    protect(m_targetAgent)->targetCreated(*target);
-    m_targets.set(target->identifier(), WTF::move(target));
-}
-
-void WebPageInspectorController::removeTarget(const String& targetId)
-{
-    auto it = m_targets.find(targetId);
-    if (it == m_targets.end())
-        return;
-    protect(m_targetAgent)->targetDestroyed(CheckedRef { *it->value });
-    m_targets.remove(it);
-}
-
-bool WebPageInspectorController::shouldManageFrameTargets() const
-{
-    return protect(protect(m_inspectedPage)->preferences())->siteIsolationEnabled();
 }
 
 bool WebPageInspectorController::isNetworkInstrumentationEnabled() const
@@ -694,37 +480,41 @@ Inspector::EmulationOverrides WebPageInspectorController::emulationOverrides() c
     return m_pageAgent ? m_pageAgent->emulationOverrides() : Inspector::EmulationOverrides { };
 }
 
+WebPageAgentContext WebPageInspectorController::webPageAgentContext()
+{
+    return { m_frontendRouter, m_backendDispatcher, m_inspectedPage };
+}
+
+void WebPageInspectorController::addTarget(std::unique_ptr<InspectorTargetProxy>&& target)
+{
+    protect(m_targetAgent)->targetCreated(*target);
+    m_targets.set(target->identifier(), WTF::move(target));
+}
+
+void WebPageInspectorController::removeTarget(const String& targetId)
+{
+    auto it = m_targets.find(targetId);
+    if (it == m_targets.end())
+        return;
+    protect(m_targetAgent)->targetDestroyed(CheckedRef { *it->value });
+    m_targets.remove(it);
+}
+
 void WebPageInspectorController::setShowPaintRects(bool show)
 {
     if (m_pageAgent)
         std::ignore = m_pageAgent->setShowPaintRects(show);
 }
 
-void WebPageInspectorController::timelineRecordingChanged(bool active)
-{
-    m_isTimelineRecording = active;
-
-    // A screenshot that is still being taken belongs to a recording that has ended.
-    finishTimelineScreenshot();
-}
-
-// The page target asks for this when it cannot paint every frame itself. WebPageProxy::takeSnapshot() draws the
-// frames of every process (remote snapshotting), and only the UI process receives the image. So the record goes
-// to the frontend from here, on behalf of the page target, with the time that the page target sent.
 void WebPageInspectorController::takeTimelineScreenshot(const WebCore::IntRect& requestedRect, double timestamp, CompletionHandler<void()>&& completionHandler)
 {
-    // The page target asks only while it records, and waits for each screenshot before it asks for the next one.
-    // Do not let a WebContent process start more.
-    if (m_timelineScreenshotCompletionHandler || !m_isTimelineRecording || !hasFrontends()) {
+    if (!m_swiftState->canStartTimelineScreenshot()) {
         completionHandler();
         return;
     }
 
 #if PLATFORM(COCOA)
     Ref inspectedPage = m_inspectedPage;
-
-    // The rect is in the main frame's content coordinates. Do not let it be larger than what the view can show,
-    // which is more than the view's size only when the page or the view is scaled down.
     double contentScale = inspectedPage->pageScaleFactor() * inspectedPage->viewScaleFactor();
     contentScale = contentScale > 0 ? std::clamp(contentScale, 0.1, 1.0) : 1;
     auto rect = requestedRect;
@@ -733,7 +523,6 @@ void WebPageInspectorController::takeTimelineScreenshot(const WebCore::IntRect& 
     m_timelineScreenshotCompletionHandler = WTF::move(completionHandler);
     auto screenshotID = ++m_timelineScreenshotID;
 
-    // A process that hosts a frame may never finish its part. Give up after a while, so that later screenshots still happen.
     RunLoop::mainSingleton().dispatchAfter(3_s, [weakPage = WeakPtr { inspectedPage }, screenshotID] {
         if (RefPtr page = weakPage; page && page->inspectorController().m_timelineScreenshotID == screenshotID)
             page->inspectorController().finishTimelineScreenshot();
@@ -743,18 +532,14 @@ void WebPageInspectorController::takeTimelineScreenshot(const WebCore::IntRect& 
         RefPtr page = weakPage;
         if (!page)
             return;
-
-        // Ignore a screenshot that timed out, or whose recording has ended.
         auto& controller = page->inspectorController();
         if (controller.m_timelineScreenshotID != screenshotID || !controller.m_timelineScreenshotCompletionHandler)
             return;
-
         if (image)
             controller.sendTimelineScreenshotRecord(timestamp, WebCore::encodeDataURL(image, "image/png"_s));
         controller.finishTimelineScreenshot();
     });
 #else
-    // The page target asks for screenshots only on Cocoa platforms.
     ASSERT_NOT_REACHED();
     UNUSED_PARAM(requestedRect);
     UNUSED_PARAM(timestamp);
@@ -768,48 +553,17 @@ void WebPageInspectorController::finishTimelineScreenshot()
         completionHandler();
 }
 
-void WebPageInspectorController::sendTimelineScreenshotRecord(double timestamp, const String& imageData)
-{
-    // pageClosed() discards the target agent.
-    if (!m_targetAgent || !hasFrontends())
-        return;
-
-    // The same record as the page target sends for its own screenshots (see TimelineRecordFactory::createScreenshotData()).
-    auto data = JSON::Object::create();
-    data->setString("imageData"_s, imageData);
-
-    auto record = JSON::Object::create();
-    record->setString("type"_s, Inspector::Protocol::Helpers::getEnumConstantValue(Inspector::Protocol::Timeline::EventType::Screenshot));
-    record->setDouble("startTime"_s, timestamp);
-    record->setObject("data"_s, WTF::move(data));
-
-    auto params = JSON::Object::create();
-    params->setObject("record"_s, WTF::move(record));
-
-    auto message = JSON::Object::create();
-    message->setString("method"_s, "Timeline.eventRecorded"_s);
-    message->setObject("params"_s, WTF::move(params));
-
-    // Resolve the page target now: the main frame may have moved to another process since the page target asked.
-    // Under Site Isolation all page and frame targets share one clock, so the time still fits.
-    sendMessageToInspectorFrontend(PageInspectorTarget::toTargetID(protect(m_inspectedPage)->webPageIDInMainFrameProcess()), message->toJSONString());
-}
-
 void WebPageInspectorController::pageTargetEmulatedMediaChanged(const String& media, WebCore::ProcessIdentifier relayingProcess)
 {
-    if (!m_pageAgent)
-        return;
-
-    m_pageAgent->pageTargetEmulatedMediaChanged(media, relayingProcess);
+    if (m_pageAgent)
+        m_pageAgent->pageTargetEmulatedMediaChanged(media, relayingProcess);
 }
 
 void WebPageInspectorController::setEnabledBrowserAgent(InspectorBrowserAgent* agent)
 {
     if (m_enabledBrowserAgent == agent)
         return;
-
     m_enabledBrowserAgent = agent;
-
     Ref inspectedPage = m_inspectedPage.get();
     if (m_enabledBrowserAgent)
         inspectedPage->uiClient().didEnableInspectorBrowserDomain(inspectedPage);
@@ -827,17 +581,6 @@ void WebPageInspectorController::browserExtensionsDisabled(HashSet<String>&& ext
 {
     if (CheckedPtr enabledBrowserAgent = m_enabledBrowserAgent)
         enabledBrowserAgent->extensionsDisabled(WTF::move(extensionIDs));
-}
-
-// Unlike closing the inspector, this leaves the page target and other frame targets connected.
-void WebPageInspectorController::disconnectFrameTargetForTesting(WebCore::FrameIdentifier frameID)
-{
-    RefPtr frame = WebFrameProxy::webFrame(frameID);
-    if (!frame)
-        return;
-
-    if (CheckedPtr target = m_targets.get(getTargetID(*frame)))
-        target->disconnect();
 }
 
 } // namespace WebKit

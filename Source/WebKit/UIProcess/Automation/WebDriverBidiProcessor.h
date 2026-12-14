@@ -30,8 +30,10 @@
 #include "WebDriverBidiBackendDispatchers.h"
 #include "WebDriverBidiFrontendDispatchers.h"
 #include <JavaScriptCore/InspectorFrontendChannel.h>
+#include <WebKit/WKDeclarationSpecifiers.h>
 #include <optional>
 #include <wtf/Forward.h>
+#include <wtf/Noncopyable.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
@@ -50,19 +52,26 @@ class BidiStorageAgent;
 class WebAutomationSession;
 class WebPageProxy;
 
+namespace WebDriverBidiStrings {
+String protocolString(uint8_t index);
+}
+
+struct BidiProcessorRemoteReference {
+    String sharedId;
+    String handle;
+};
+
 class WebDriverBidiProcessor final : public Inspector::FrontendChannel {
     WTF_MAKE_TZONE_ALLOCATED(WebDriverBidiProcessor);
+    WTF_MAKE_NONCOPYABLE(WebDriverBidiProcessor);
 public:
-    struct RemoteReference {
-        String sharedId;
-        String handle;
-    };
+    using RemoteReference = BidiProcessorRemoteReference;
 
     explicit WebDriverBidiProcessor(WebAutomationSession&);
     ~WebDriverBidiProcessor() override;
 
-    void processBidiMessage(const String&);
-    void sendBidiMessage(const String&);
+    WK_EXPORT void processBidiMessage(const String&);
+    WK_EXPORT void sendBidiMessage(const String&);
 
     BidiBrowserAgent& browserAgent() const LIFETIME_BOUND { return m_browserAgent; }
     BidiDigitalCredentialsAgent& digitalCredentialsAgent() const LIFETIME_BOUND { return m_digitalCredentialsAgent; }
@@ -81,13 +90,13 @@ public:
     Inspector::BidiLogFrontendDispatcher& logDomainNotifier() const LIFETIME_BOUND { return m_logDomainNotifier; }
     Inspector::BidiScriptFrontendDispatcher& scriptDomainNotifier() const LIFETIME_BOUND { return m_scriptDomainNotifier; }
 
-    bool eventIsEnabled(const String& eventName, const HashSet<String>& contexts);
+    WK_EXPORT bool eventIsEnabled(const String& eventName, const HashSet<String>& contexts);
     void emitEventIfEnabled(const String& eventName, const HashSet<String>& browsingContexts, NOESCAPE const Function<void()>&);
 
     // Shared parsing and validation helpers for the BiDi protocol.
-    static std::optional<double> integerValue(const JSON::Value&, double minimum, double maximum);
-    static std::optional<RemoteReference> parseRemoteReference(const JSON::Object&);
-    static Inspector::CommandResult<void> validateSerializationOptions(const JSON::Object&);
+    WK_EXPORT static std::optional<double> integerValue(const JSON::Value&, double minimum, double maximum);
+    WK_EXPORT static std::optional<RemoteReference> parseRemoteReference(const JSON::Object&);
+    WK_EXPORT static Inspector::CommandResult<void> validateSerializationOptions(const JSON::Object&);
 
 private:
     WeakPtr<WebAutomationSession> m_session;
@@ -109,6 +118,8 @@ private:
     const UniqueRef<Inspector::BidiLogFrontendDispatcher> m_logDomainNotifier;
     const UniqueRef<Inspector::BidiScriptFrontendDispatcher> m_scriptDomainNotifier;
 };
+
+static_assert(!std::is_trivially_destructible_v<WebDriverBidiProcessor>);
 
 } // namespace WebKit
 

@@ -31,6 +31,7 @@
 #include "WebAutomationSession.h"
 #include "WebAutomationSessionMacros.h"
 #include "WebDriverBidiProtocolObjects.h"
+#include "WebKit-Swift.h"
 #include <WebCore/DigitalCredentialsResponseData.h>
 #include <WebCore/ExceptionData.h>
 #include <wtf/TZoneMallocInlines.h>
@@ -41,24 +42,10 @@ using namespace Inspector;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(BidiDigitalCredentialsAgent);
 
-static WebCore::DigitalCredentialPresentationProtocol toPresentationProtocol(Inspector::Protocol::BidiDigitalCredentials::DigitalCredentialProtocol protocol)
-{
-    switch (protocol) {
-    case Inspector::Protocol::BidiDigitalCredentials::DigitalCredentialProtocol::OrgIsoMdoc:
-        return WebCore::DigitalCredentialPresentationProtocol::OrgIsoMdoc;
-    case Inspector::Protocol::BidiDigitalCredentials::DigitalCredentialProtocol::Openid4vpV1Unsigned:
-        return WebCore::DigitalCredentialPresentationProtocol::Openid4vpV1Unsigned;
-    case Inspector::Protocol::BidiDigitalCredentials::DigitalCredentialProtocol::Openid4vpV1Signed:
-        return WebCore::DigitalCredentialPresentationProtocol::Openid4vpV1Signed;
-    case Inspector::Protocol::BidiDigitalCredentials::DigitalCredentialProtocol::Openid4vpV1Multisigned:
-        return WebCore::DigitalCredentialPresentationProtocol::Openid4vpV1Multisigned;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
 BidiDigitalCredentialsAgent::BidiDigitalCredentialsAgent(WebAutomationSession& session, BackendDispatcher& backendDispatcher)
     : m_session(session)
     , m_digitalCredentialsDomainDispatcher(BidiDigitalCredentialsBackendDispatcher::create(backendDispatcher, this))
+    , m_swiftState(makeUniqueWithoutFastMallocCheck<BidiDigitalCredentialsAgentSwiftState>(BidiDigitalCredentialsAgentSwiftState::init()))
 {
 }
 
@@ -72,38 +59,10 @@ void BidiDigitalCredentialsAgent::setVirtualWalletBehavior(Inspector::Protocol::
     RefPtr session = m_session.get();
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
 
-    using VirtualWalletAction = Inspector::Protocol::BidiDigitalCredentials::VirtualWalletAction;
-
-    auto applyBehavior = [&](VirtualWalletBehavior&& behavior) {
-        if (!optionalContext.isEmpty())
-            m_browsingContextToWalletBehaviors.set(optionalContext, WTF::move(behavior));
-        else
-            m_defaultBehavior = WTF::move(behavior);
-    };
-
-    switch (action) {
-    case VirtualWalletAction::Respond: {
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!optionalProtocol, InvalidParameter, "Action 'respond' requires a 'protocol' parameter."_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!optionalResponse, InvalidParameter, "Action 'respond' requires a 'response' parameter."_s);
-
-        VirtualWalletBehavior behavior { action, toPresentationProtocol(*optionalProtocol), optionalResponse->toJSONString() };
-        applyBehavior(WTF::move(behavior));
-        break;
-    }
-    case VirtualWalletAction::Decline:
-    case VirtualWalletAction::Wait:
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(optionalProtocol, InvalidParameter, "Only action 'respond' accepts a 'protocol' parameter."_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(optionalResponse, InvalidParameter, "Only action 'respond' accepts a 'response' parameter."_s);
-        applyBehavior(VirtualWalletBehavior { action, WebCore::DigitalCredentialPresentationProtocol::OrgIsoMdoc, String() });
-        break;
-    case VirtualWalletAction::Clear:
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(optionalProtocol, InvalidParameter, "Only action 'respond' accepts a 'protocol' parameter."_s);
-        ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(optionalResponse, InvalidParameter, "Only action 'respond' accepts a 'response' parameter."_s);
-        if (!optionalContext.isEmpty())
-            m_browsingContextToWalletBehaviors.remove(optionalContext);
-        else
-            m_defaultBehavior = std::nullopt;
-        break;
+    auto error = m_swiftState->setVirtualWalletBehavior(action, optionalContext, optionalProtocol.has_value(), optionalProtocol.value_or(Inspector::Protocol::BidiDigitalCredentials::DigitalCredentialProtocol::OrgIsoMdoc), optionalResponse.get());
+    if (!error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
+        return;
     }
 
     callback({ });
@@ -111,10 +70,11 @@ void BidiDigitalCredentialsAgent::setVirtualWalletBehavior(Inspector::Protocol::
 
 std::optional<VirtualWalletBehavior> BidiDigitalCredentialsAgent::behaviorForContext(const String& browsingContextID) const
 {
-    auto it = m_browsingContextToWalletBehaviors.find(browsingContextID);
-    if (it != m_browsingContextToWalletBehaviors.end())
-        return it->value;
-    return m_defaultBehavior;
+    auto result = m_swiftState->behaviorForContext(browsingContextID);
+    if (!result.hasBehavior())
+        return std::nullopt;
+
+    return VirtualWalletBehavior { result.action(), result.presentationProtocol(), result.responseJSON() };
 }
 
 void BidiDigitalCredentialsAgent::abortPendingHandler(const String& contextID, ASCIILiteral message)

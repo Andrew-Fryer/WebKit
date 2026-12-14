@@ -28,22 +28,25 @@
 #if ENABLE(WEBDRIVER_BIDI)
 
 #include "WebDriverBidiBackendDispatchers.h"
+#include "WebPageProxy.h"
 #include <WebCore/ScrollTypes.h>
-#include <wtf/HashMap.h>
+#include <memory>
+#include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
-#include <wtf/WeakHashMap.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebKit {
 
+class BidiEmulationAgentSwiftState;
 class WebAutomationSession;
-class WebPageProxy;
 
 class BidiEmulationAgent final : public Inspector::BidiEmulationBackendDispatcherHandler {
     WTF_MAKE_TZONE_ALLOCATED(BidiEmulationAgent);
+    WTF_MAKE_NONCOPYABLE(BidiEmulationAgent);
 public:
-    BidiEmulationAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
+    SWIFT_UNSAFE BidiEmulationAgent(WebAutomationSession&, Inspector::BackendDispatcher&);
     ~BidiEmulationAgent() override;
 
     void didCreatePage(WebPageProxy&);
@@ -52,15 +55,17 @@ public:
     Inspector::CommandResult<void> setScrollbarTypeOverride(Ref<JSON::Value>&& scrollbarType, RefPtr<JSON::Array>&& optionalContexts, RefPtr<JSON::Array>&& optionalUserContexts) override;
 
 private:
-    std::optional<WebCore::ScrollbarStyle> scrollbarTypeOverrideForPage(const WebPageProxy&) const;
-
     WeakPtr<WebAutomationSession> m_session;
     const Ref<Inspector::BidiEmulationBackendDispatcher> m_emulationDomainDispatcher;
-
-    WeakHashMap<WebPageProxy, WebCore::ScrollbarStyle> m_scrollbarTypeOverridesForBrowsingContexts;
-    HashMap<String, WebCore::ScrollbarStyle> m_scrollbarTypeOverridesForUserContexts;
-    std::optional<WebCore::ScrollbarStyle> m_scrollbarTypeOverride;
+    const std::unique_ptr<BidiEmulationAgentSwiftState> m_swiftState;
 };
+
+static_assert(!std::is_trivially_destructible_v<BidiEmulationAgent>);
+
+namespace BidiEmulationAgentSupport {
+String userContextForPage(WebAutomationSession&, WebPageProxy&);
+void applyScrollbarStyleOverride(WebPageProxy&, bool hasOverride, WebCore::ScrollbarStyle);
+} // namespace BidiEmulationAgentSupport
 
 } // namespace WebKit
 

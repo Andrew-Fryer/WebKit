@@ -1034,7 +1034,37 @@ set(WebKit_SWIFT_INTEROP_SOURCES
     UIProcess/WebBackForwardList.cpp
     UIProcess/WebPageProxy.cpp
 
+    UIProcess/Automation/BidiBrowserAgent.cpp
+    UIProcess/Automation/BidiBrowsingContextAgent.cpp
+    UIProcess/Automation/BidiDigitalCredentialsAgent.cpp
+    UIProcess/Automation/BidiEmulationAgent.cpp
+    UIProcess/Automation/BidiInputAgent.cpp
+    UIProcess/Automation/BidiPermissionsAgent.cpp
+    UIProcess/Automation/BidiScriptAgent.cpp
+    UIProcess/Automation/BidiSessionAgent.cpp
+    UIProcess/Automation/BidiStorageAgent.cpp
+    UIProcess/Automation/BidiUserContext.cpp
+    UIProcess/Automation/InspectorPassthroughChannel.cpp
+    UIProcess/Automation/SimulatedInputDispatcher.cpp
     UIProcess/Automation/WebAutomationSession.cpp
+    UIProcess/Automation/WebDriverBidiProcessor.cpp
+
+    UIProcess/Inspector/DebuggerPauseCoordinator.cpp
+    UIProcess/Inspector/FrameInspectorTargetProxy.cpp
+    UIProcess/Inspector/InspectorCookieStoreHelpers.cpp
+    UIProcess/Inspector/InspectorTargetProxy.cpp
+    UIProcess/Inspector/PageInspectorTargetProxy.cpp
+    UIProcess/Inspector/WasmDebuggerDebuggable.cpp
+    UIProcess/Inspector/WebInspectorBackendProxy.cpp
+    UIProcess/Inspector/WebInspectorUtilities.cpp
+    UIProcess/Inspector/WebPageDebuggable.cpp
+    UIProcess/Inspector/WebPageInspectorController.cpp
+
+    UIProcess/Inspector/Agents/InspectorBackendSyncState.cpp
+    UIProcess/Inspector/Agents/InspectorBrowserAgent.cpp
+    UIProcess/Inspector/Agents/InspectorStorageAgent.cpp
+    UIProcess/Inspector/Agents/ProxyingNetworkAgent.cpp
+    UIProcess/Inspector/Agents/ProxyingPageAgent.cpp
 
     WebProcess/WebPage/IPCTestingAPI.cpp
 
@@ -1055,6 +1085,25 @@ if (PORT STREQUAL "GTK" OR PORT STREQUAL "WPE")
     list(APPEND WebKit_SWIFT_INTEROP_SOURCES
         NetworkProcess/soup/NetworkDataTaskSoup.cpp
         NetworkProcess/soup/NetworkProcessSoup.cpp
+
+        UIProcess/Automation/glib/BidiBrowserAgentGlib.cpp
+
+        UIProcess/Inspector/glib/RemoteInspectorClient.cpp
+        UIProcess/Inspector/glib/RemoteInspectorHTTPServer.cpp
+        UIProcess/Inspector/glib/WebInspectorUIProxyGLib.cpp
+    )
+endif ()
+if (PORT STREQUAL "GTK")
+    list(APPEND WebKit_SWIFT_INTEROP_SOURCES
+        UIProcess/Automation/gtk/WebAutomationSessionGtk.cpp
+
+        UIProcess/Inspector/gtk/RemoteWebInspectorUIProxyGtk.cpp
+        UIProcess/Inspector/gtk/WebInspectorUIProxyGtk.cpp
+    )
+endif ()
+if (USE_CAIRO)
+    list(APPEND WebKit_SWIFT_INTEROP_SOURCES
+        UIProcess/Automation/cairo/WebAutomationSessionCairo.cpp
     )
 endif ()
 if (USE_CURL)
@@ -1924,9 +1973,62 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/API/ContentRuleListStoreIdentifiersCallbackHolder.swift
     ${WEBKIT_DIR}/UIProcess/API/ContentRuleListStoreRuleListCallbackHolder.swift
     ${WEBKIT_DIR}/UIProcess/API/ContentRuleListStoreSourceCallbackHolder.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/BidiBrowserAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/BidiBrowsingContextAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/BidiDigitalCredentialsAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/BidiEmulationAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/BidiInputAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/BidiPermissionsAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/BidiScriptAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/BidiSessionAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/BidiStorageAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/BidiUserContext.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/InspectorPassthroughChannel.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/SimulatedInputDispatcher.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/WebAutomationSession.swift
+    ${WEBKIT_DIR}/UIProcess/Automation/WebDriverBidiProcessor.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/Agents/InspectorBackendSyncState.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/Agents/InspectorBrowserAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/Agents/InspectorStorageAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/Agents/ProxyingNetworkAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/Agents/ProxyingPageAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/DebuggerPauseCoordinator.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/FrameInspectorTargetProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/InspectorCookieStoreHelpers.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/InspectorTargetProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/PageInspectorTargetProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/RemoteWebInspectorUIProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/WasmDebuggerDebuggable.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/WebInspectorBackendProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/WebInspectorUIExtensionControllerProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/WebInspectorUIProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/WebInspectorUtilities.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/WebPageDebuggable.swift
+    ${WEBKIT_DIR}/UIProcess/Inspector/WebPageInspectorController.swift
     ${WEBKIT_DIR}/UIProcess/StdlibExtras.swift
     ${WEBKIT_DIR}/UIProcess/WebBackForwardList.swift
 )
+
+if (PORT STREQUAL "GTK" OR PORT STREQUAL "WPE")
+    list(APPEND WebKit_SOURCES
+        ${WEBKIT_DIR}/UIProcess/Automation/glib/BidiBrowserAgentGlib.swift
+        ${WEBKIT_DIR}/UIProcess/Inspector/glib/RemoteInspectorClient.swift
+        ${WEBKIT_DIR}/UIProcess/Inspector/glib/RemoteInspectorHTTPServer.swift
+        ${WEBKIT_DIR}/UIProcess/Inspector/glib/WebInspectorUIProxyGLib.swift
+    )
+endif ()
+if (PORT STREQUAL "GTK")
+    list(APPEND WebKit_SOURCES
+        ${WEBKIT_DIR}/UIProcess/Automation/gtk/WebAutomationSessionGtk.swift
+        ${WEBKIT_DIR}/UIProcess/Inspector/gtk/RemoteWebInspectorUIProxyGtk.swift
+        ${WEBKIT_DIR}/UIProcess/Inspector/gtk/WebInspectorUIProxyGtk.swift
+    )
+endif ()
+if (USE_CAIRO)
+    list(APPEND WebKit_SOURCES
+        ${WEBKIT_DIR}/UIProcess/Automation/cairo/WebAutomationSessionCairo.swift
+    )
+endif ()
 
 # The Web Extensions stores' Swift, which only their ENABLE(WK_WEB_EXTENSIONS) C++ calls.
 if (ENABLE_WK_WEB_EXTENSIONS)

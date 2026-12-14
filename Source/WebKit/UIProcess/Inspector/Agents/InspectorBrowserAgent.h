@@ -30,12 +30,41 @@
 #include <JavaScriptCore/InspectorFrontendDispatchers.h>
 #include <wtf/CheckedPtr.h>
 #include <wtf/Forward.h>
+#include <wtf/JSONValues.h>
+#include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/Vector.h>
 #include <wtf/WeakRef.h>
+#include <wtf/text/WTFString.h>
 
 namespace WebKit {
 
 class WebPageProxy;
+
+namespace InspectorBrowserAgentSupport {
+
+struct ExtensionEntry {
+    String id;
+    String name;
+};
+
+using ExtensionEntries = Vector<ExtensionEntry>;
+using ExtensionIDs = Vector<String>;
+using RefPtrJSONArray = RefPtr<JSON::Array>;
+
+// FIXME: Remove when Swift can upcast Ref<JSON::Object> to Ref<JSON::ObjectBase>&& and wrap RefPtr<JSON::Array> directly.
+inline void appendJSONObject(JSON::Array& array, JSON::Object& object)
+{
+    array.pushObject(Ref<JSON::ObjectBase>(object));
+}
+
+inline RefPtrJSONArray makeRefPtrJSONArray(JSON::Array& array)
+{
+    return &array;
+}
+
+} // namespace InspectorBrowserAgentSupport
 
 class InspectorBrowserAgent final : public InspectorAgentBase, public Inspector::BrowserBackendDispatcherHandler, public CanMakeCheckedPtr<InspectorBrowserAgent> {
     WTF_MAKE_NONCOPYABLE(InspectorBrowserAgent);
@@ -44,7 +73,7 @@ class InspectorBrowserAgent final : public InspectorAgentBase, public Inspector:
 public:
     OVERRIDE_ABSTRACT_CAN_MAKE_CHECKEDPTR(CanMakeCheckedPtr);
 
-    InspectorBrowserAgent(WebPageAgentContext&);
+    SWIFT_UNSAFE explicit InspectorBrowserAgent(WebPageAgentContext&);
     ~InspectorBrowserAgent();
     NODELETE bool enabled() const;
 
@@ -64,5 +93,7 @@ private:
     const Ref<Inspector::BrowserBackendDispatcher> m_backendDispatcher;
     WeakRef<WebPageProxy> m_inspectedPage;
 };
+
+static_assert(!std::is_trivially_destructible_v<InspectorBrowserAgent>);
 
 } // namespace WebKit

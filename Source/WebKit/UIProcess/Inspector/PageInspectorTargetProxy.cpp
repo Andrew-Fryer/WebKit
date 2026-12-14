@@ -28,8 +28,8 @@
 
 #include "InspectorTargetProxy.h"
 #include "MessageSenderInlines.h"
-#include "PageInspectorTarget.h"
 #include "ProvisionalPageProxy.h"
+#include "WebKit-Swift.h"
 #include "WebPageMessages.h"
 #include "WebPageProxy.h"
 #include "WebProcessProxy.h"
@@ -39,7 +39,31 @@
 
 namespace WebKit {
 
-using namespace Inspector;
+namespace PageInspectorTargetProxySupport {
+
+// FIXME: Move to Swift when ProvisionalPageProxy::process() returns a Swift-importable pointer.
+WebProcessProxy* provisionalPageProcess(ProvisionalPageProxy& provisionalPage)
+{
+    return &provisionalPage.process();
+}
+
+// FIXME: Move to Swift when WebPage.messages.in generates Swift senders.
+void sendConnectInspector(WebProcessProxy& process, WebCore::PageIdentifier pageID, Inspector::FrontendChannel::ConnectionType connectionType)
+{
+    protect(process)->send(Messages::WebPage::ConnectInspector(connectionType), pageID);
+}
+
+void sendDisconnectInspector(WebProcessProxy& process, WebCore::PageIdentifier pageID)
+{
+    protect(process)->send(Messages::WebPage::DisconnectInspector(), pageID);
+}
+
+void sendMessageToTargetBackend(WebProcessProxy& process, WebCore::PageIdentifier pageID, const String& message)
+{
+    protect(process)->send(Messages::WebPage::SendMessageToTargetBackend(message), pageID);
+}
+
+} // namespace PageInspectorTargetProxySupport
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(PageInspectorTargetProxy);
 
@@ -65,43 +89,24 @@ PageInspectorTargetProxy::PageInspectorTargetProxy(WebPageProxy& page, const Str
 {
 }
 
+PageInspectorTargetProxy::~PageInspectorTargetProxy() = default;
+
+// FIXME: Move PageInspectorTargetProxy overrides to Swift when Swift can implement C++ virtual overrides.
 void PageInspectorTargetProxy::connect(Inspector::FrontendChannel::ConnectionType connectionType)
 {
-    if (RefPtr provisionalPage = m_provisionalPage.get()) {
-        provisionalPage->send(Messages::WebPage::ConnectInspector(connectionType));
-        return;
-    }
-
-    Ref page = m_page.get();
-    if (page->hasRunningProcess())
-        protect(page->legacyMainFrameProcess())->send(Messages::WebPage::ConnectInspector(connectionType), page->webPageIDInMainFrameProcess());
+    WebKit::pageInspectorTargetConnect(Ref { m_page }.ptr(), RefPtr { m_provisionalPage }.get(), connectionType);
 }
 
 void PageInspectorTargetProxy::disconnect()
 {
     if (isPaused())
         resume();
-
-    if (RefPtr provisionalPage = m_provisionalPage.get()) {
-        provisionalPage->send(Messages::WebPage::DisconnectInspector());
-        return;
-    }
-
-    Ref page = m_page.get();
-    if (page->hasRunningProcess())
-        protect(page->legacyMainFrameProcess())->send(Messages::WebPage::DisconnectInspector(), page->webPageIDInMainFrameProcess());
+    WebKit::pageInspectorTargetDisconnect(Ref { m_page }.ptr(), RefPtr { m_provisionalPage }.get());
 }
 
 void PageInspectorTargetProxy::sendMessageToTargetBackend(const String& message)
 {
-    if (RefPtr provisionalPage = m_provisionalPage.get()) {
-        provisionalPage->send(Messages::WebPage::SendMessageToTargetBackend(message));
-        return;
-    }
-
-    Ref page = m_page.get();
-    if (page->hasRunningProcess())
-        protect(page->legacyMainFrameProcess())->send(Messages::WebPage::SendMessageToTargetBackend(message), page->webPageIDInMainFrameProcess());
+    WebKit::pageInspectorTargetSendMessage(Ref { m_page }.ptr(), RefPtr { m_provisionalPage }.get(), message);
 }
 
 void PageInspectorTargetProxy::didCommitProvisionalTarget()
@@ -111,20 +116,12 @@ void PageInspectorTargetProxy::didCommitProvisionalTarget()
 
 bool PageInspectorTargetProxy::isProvisional() const
 {
-    return !!m_provisionalPage;
+    return WebKit::pageInspectorTargetIsProvisional(RefPtr { m_provisionalPage }.get());
 }
 
-// Not stored like a frame target's: the page can change process without a new target, as on its first launch.
-// Read it the way connect() picks the process.
 String PageInspectorTargetProxy::processIdentifier() const
 {
-    if (RefPtr provisionalPage = m_provisionalPage)
-        return String::number(provisionalPage->process().coreProcessIdentifier().toUInt64());
-
-    Ref page = m_page;
-    if (!page->hasRunningProcess())
-        return { };
-    return String::number(page->legacyMainFrameProcess().coreProcessIdentifier().toUInt64());
+    return WebKit::pageInspectorTargetProcessIdentifier(Ref { m_page }.ptr(), RefPtr { m_provisionalPage }.get());
 }
 
 } // namespace WebKit

@@ -29,15 +29,13 @@
 #if ENABLE(WEBDRIVER_BIDI)
 
 #include "AutomationProtocolObjects.h"
-#include "Logging.h"
 #include "PageLoadState.h"
 #include "WebAutomationSession.h"
 #include "WebAutomationSessionMacros.h"
 #include "WebDriverBidiProtocolObjects.h"
+#include "WebKit-Swift.h"
 #include "WebPageProxy.h"
-#include "WebProcessPool.h"
 #include <WebCore/RegistrableDomain.h>
-#include <wtf/Borrow.h>
 #include <wtf/CallbackAggregator.h>
 
 namespace WebKit {
@@ -54,54 +52,44 @@ BidiPermissionsAgent::BidiPermissionsAgent(WebAutomationSession& session, Backen
 
 BidiPermissionsAgent::~BidiPermissionsAgent() = default;
 
-static Vector<Ref<WebPageProxy>> allPageProxiesFor(const WebAutomationSession& session)
-{
-    Vector<Ref<WebPageProxy>> pages;
-    RefPtr processPool = session.processPool();
-    for (Ref process : borrow(processPool->processes()).get()) {
-        for (Ref page : process->mainPages()) {
-            if (!page->isControlledByAutomation())
-                continue;
-            pages.append(WTF::move(page));
-        }
-    }
+namespace BidiPermissionsAgentSupport {
 
-    return pages;
+String registrableDomainForURLString(const String& urlString)
+{
+    return RegistrableDomain { URL { urlString } }.string();
 }
+
+String registrableDomainForPage(WebPageProxy& page)
+{
+    return RegistrableDomain { page.pageLoadState().origin() }.string();
+}
+
+} // namespace BidiPermissionsAgentSupport
 
 void BidiPermissionsAgent::setPermission(Ref<JSON::Object>&& descriptor, const String& origin, Inspector::Protocol::BidiPermissions::PermissionState state, const String& optionalUserContext, CommandCallback<void>&& callback)
 {
     RefPtr session = m_session.get();
     ASYNC_FAIL_WITH_PREDEFINED_ERROR_IF(!session, InternalError);
 
-    auto permissionName = descriptor->getString("name"_s);
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS_IF(!permissionName, MissingParameter, "The parameter 'name' was not found."_s);
-
-    if (permissionName == "storage-access"_s) {
-        auto topFrameOrigin = RegistrableDomain { URL { origin } };
-        auto subFrameURLString = descriptor->getString("subFrameURL"_s);
-        bool embeddedOriginIsWildcard = subFrameURLString == "*"_s;
-        auto embeddedOrigin = RegistrableDomain { URL { subFrameURLString } };
-
-        Ref callbackAggregator = CallbackAggregator::create([callback = WTF::move(callback)]() {
-            callback({ });
-        });
-
-        for (auto page : allPageProxiesFor(*session)) {
-            auto pageOrigin = RegistrableDomain { page->pageLoadState().origin() };
-            if (pageOrigin != topFrameOrigin)
-                continue;
-
-            Ref store = page->websiteDataStore();
-            bool granted = state == Inspector::Protocol::BidiPermissions::PermissionState::Granted;
-            if (!granted)
-                store->clearResourceLoadStatisticsInWebProcesses([callbackAggregator] { });
-            store->setStorageAccessPermissionForTesting(granted, page->identifier(), topFrameOrigin.string(), (embeddedOriginIsWildcard ? topFrameOrigin : embeddedOrigin).string(), [callbackAggregator] () { });
-        }
+    auto plan = bidiPermissionsPlanStorageAccess(descriptor.ptr(), origin, state, session.get());
+    if (auto error = plan.error(); !error.isEmpty()) {
+        callback(makeUnexpected(WTF::move(error)));
         return;
     }
 
-    ASYNC_FAIL_WITH_PREDEFINED_ERROR_AND_DETAILS(NotImplemented, makeString("Permission '"_s, permissionName, "' not supported yet."_s));
+    Ref callbackAggregator = CallbackAggregator::create([callback = WTF::move(callback)] {
+        callback({ });
+    });
+
+    bool granted = plan.granted();
+    auto topFrameDomain = plan.topFrameDomain();
+    auto embeddedDomain = plan.embeddedDomain();
+    for (RefPtr page : plan.matchingPages()) {
+        Ref store = page->websiteDataStore();
+        if (!granted)
+            store->clearResourceLoadStatisticsInWebProcesses([callbackAggregator] { });
+        store->setStorageAccessPermissionForTesting(granted, page->identifier(), topFrameDomain, embeddedDomain, [callbackAggregator] { });
+    }
 }
 
 } // namespace WebKit

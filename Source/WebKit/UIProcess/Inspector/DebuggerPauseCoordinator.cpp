@@ -27,10 +27,10 @@
 #include "DebuggerPauseCoordinator.h"
 
 #include "BrowsingContextGroup.h"
-#include "FrameInspectorTarget.h"
 #include "MessageSenderInlines.h"
 #include "ProvisionalPageProxy.h"
 #include "WebInspectorBackendMessages.h"
+#include "WebKit-Swift.h"
 #include "WebPageInspectorController.h"
 #include "WebPageProxy.h"
 #include "WebProcessProxy.h"
@@ -38,164 +38,109 @@
 
 namespace WebKit {
 
+namespace DebuggerPauseCoordinatorSupport {
+
+// FIXME: Remove when Swift finds WeakPtr<WebProcessProxy> constructors directly.
+WeakPtrWebProcessProxy makeWeakPtr(WebProcessProxy& process)
+{
+    return process;
+}
+
+// FIXME: Move to Swift when WebPageProxy::inspectorController() is directly accessible from Swift.
+bool isMainFrameNavigating(WebPageProxy& page)
+{
+    return page.inspectorController().isMainFrameNavigating();
+}
+
+void notifySessionDidChange(WebPageProxy& page, WebCore::DebuggerPauseSessionIdentifier sessionID, bool isPaused, const StringVector& stoppingTargetIDs)
+{
+    page.inspectorController().debuggerPauseSessionDidChange(sessionID, isPaused, stoppingTargetIDs);
+}
+
+// FIXME: Move to Swift when WebInspectorBackend.messages.in generates Swift senders.
+void sendDebuggerSuspension(WebProcessProxy& process, WebCore::PageIdentifier pageID, WebCore::DebuggerPauseSessionIdentifier sessionID, bool suspend)
+{
+    if (suspend)
+        process.send(Messages::WebInspectorBackend::SuspendForDebugger(sessionID), pageID);
+    else
+        process.send(Messages::WebInspectorBackend::ResumeFromDebugger(sessionID), pageID);
+}
+
+// FIXME: Move to Swift when WTF::Function closures bridge on non-Cocoa platforms.
+PauseTargetPages collectBrowsingContextGroupPages(WebPageProxy& inspectedPage)
+{
+    PauseTargetPages targets;
+    Ref group = inspectedPage.browsingContextGroup();
+    group->forEachPage([&](WebPageProxy& page) {
+        page.forEachWebContentProcess([&](WebProcessProxy& process, WebCore::PageIdentifier pageID) {
+            targets.append({ &process, pageID });
+        });
+
+        // forEachWebContentProcess() skips the provisional page, which can commit during the session, unless its navigation leaves the group.
+        if (RefPtr provisionalPage = page.provisionalPageProxy(); provisionalPage && &provisionalPage->browsingContextGroup() == group.ptr())
+            targets.append({ &provisionalPage->process(), provisionalPage->webPageID() });
+    });
+    return targets;
+}
+
+} // namespace DebuggerPauseCoordinatorSupport
+
 WTF_MAKE_TZONE_ALLOCATED_IMPL(DebuggerPauseCoordinator);
 
+// FIXME: Move DebuggerPauseCoordinator methods to Swift when @cxx @implementation supports C++ value types.
 DebuggerPauseCoordinator::DebuggerPauseCoordinator(WebPageProxy& page)
-    : m_page(page)
+    : m_swiftState(WTF::makeUniqueWithoutFastMallocCheck<DebuggerPauseCoordinatorSwiftState>(DebuggerPauseCoordinatorSwiftState::init(&page)))
 {
 }
 
 DebuggerPauseCoordinator::~DebuggerPauseCoordinator()
 {
-    m_isDestroying = true;
-    closeSession();
+    m_swiftState->destroy();
 }
 
 void DebuggerPauseCoordinator::frameDidPause(WebProcessProxy& process, WebCore::FrameIdentifier frameID)
 {
-    bool isNewStoppingFrame = m_stoppingFrames.add({ process.coreProcessIdentifier(), frameID }).isNewEntry;
-    if (!m_sessionID) {
-        if (!protect(m_page.get())->inspectorController().isMainFrameNavigating())
-            openSession();
-    } else if (isNewStoppingFrame)
-        notifySessionChanged(true);
+    m_swiftState->frameDidPause(&process, frameID);
 }
 
 void DebuggerPauseCoordinator::frameDidContinue(WebProcessProxy& process, WebCore::FrameIdentifier frameID)
 {
-    if (!m_stoppingFrames.remove({ process.coreProcessIdentifier(), frameID }))
-        return;
-    stoppingFramesDidShrink();
+    m_swiftState->frameDidContinue(&process, frameID);
 }
 
-// A frame that leaves its process, or is removed, may never report that it continued: the process can lose the
-// page that would send the report, and stay alive.
 void DebuggerPauseCoordinator::frameDidChangeProcess(WebCore::FrameIdentifier frameID, WebCore::ProcessIdentifier newProcessID)
 {
-    removeStoppingFramesIf([&](auto& entry) {
-        return entry.second == frameID && entry.first != newProcessID;
-    });
+    m_swiftState->frameDidChangeProcess(frameID, newProcessID);
 }
 
 void DebuggerPauseCoordinator::frameWillBeDestroyed(WebCore::FrameIdentifier frameID)
 {
-    removeStoppingFramesIf([&](auto& entry) {
-        return entry.second == frameID;
-    });
+    m_swiftState->frameWillBeDestroyed(frameID);
 }
 
 void DebuggerPauseCoordinator::processDidTerminate(WebProcessProxy& process)
 {
-    m_suspendedPages.removeAllMatching([&](auto& entry) {
-        return !entry.first || entry.first.get() == &process;
-    });
-
-    // A process that dies while one of its frames is paused never reports that the frame continued.
-    removeStoppingFramesIf([&](auto& entry) {
-        return entry.first == process.coreProcessIdentifier();
-    });
-}
-
-template<typename Predicate>
-void DebuggerPauseCoordinator::removeStoppingFramesIf(NOESCAPE const Predicate& predicate)
-{
-    if (!m_stoppingFrames.removeIf(predicate))
-        return;
-    stoppingFramesDidShrink();
-}
-
-void DebuggerPauseCoordinator::stoppingFramesDidShrink()
-{
-    if (!m_sessionID)
-        return;
-    if (m_stoppingFrames.isEmpty())
-        closeSession();
-    else
-        notifySessionChanged(true);
-}
-
-void DebuggerPauseCoordinator::openSession()
-{
-    ASSERT(!m_sessionID);
-    m_sessionID = WebCore::DebuggerPauseSessionIdentifier::generate();
-
-    Ref group = protect(m_page.get())->browsingContextGroup();
-    group->forEachPage([&](WebPageProxy& page) {
-        page.forEachWebContentProcess([&](WebProcessProxy& process, WebCore::PageIdentifier pageID) {
-            suspendPage(process, pageID);
-        });
-
-        // forEachWebContentProcess() skips the provisional page, which can commit during the session, unless its navigation leaves the group.
-        if (RefPtr provisionalPage = page.provisionalPageProxy(); provisionalPage && &provisionalPage->browsingContextGroup() == group.ptr())
-            suspendPage(protect(provisionalPage->process()), provisionalPage->webPageID());
-    });
-
-    notifySessionChanged(true);
-}
-
-void DebuggerPauseCoordinator::notifySessionChanged(bool isPaused)
-{
-    ASSERT(m_sessionID);
-    if (m_isDestroying)
-        return;
-
-    Vector<String> stoppingTargetIDs;
-    if (isPaused) {
-        for (auto& [processID, frameID] : m_stoppingFrames)
-            stoppingTargetIDs.append(FrameInspectorTarget::toTargetID(frameID, processID));
-        std::ranges::sort(stoppingTargetIDs, WTF::codePointCompareLessThan);
-    }
-    // FIXME: openSession() holds every page of the browsing context group, but only this page's inspector hears about the session.
-    protect(m_page)->inspectorController().debuggerPauseSessionDidChange(*m_sessionID, isPaused, stoppingTargetIDs);
+    m_swiftState->processDidTerminate(&process);
 }
 
 void DebuggerPauseCoordinator::pageWasAdded(WebProcessProxy& process, WebCore::PageIdentifier pageID)
 {
-    if (!m_sessionID)
-        return;
-    suspendPage(process, pageID);
-}
-
-void DebuggerPauseCoordinator::suspendPage(WebProcessProxy& process, WebCore::PageIdentifier pageID)
-{
-    // A provisional page can reuse a remote page's identifier and start from scratch, so always send but track once.
-    process.send(Messages::WebInspectorBackend::SuspendForDebugger(*m_sessionID), pageID);
-    bool isTracked = m_suspendedPages.containsIf([&](auto& entry) {
-        return entry.first.get() == &process && entry.second == pageID;
-    });
-    if (!isTracked)
-        m_suspendedPages.append({ process, pageID });
+    m_swiftState->pageWasAdded(&process, pageID);
 }
 
 void DebuggerPauseCoordinator::mainFrameDidStartProvisionalLoad()
 {
-    endSession();
+    m_swiftState->mainFrameDidStartProvisionalLoad();
 }
 
 void DebuggerPauseCoordinator::openSessionIfFramesAreStopping()
 {
-    if (!m_sessionID && !m_stoppingFrames.isEmpty() && !protect(m_page.get())->inspectorController().isMainFrameNavigating())
-        openSession();
+    m_swiftState->openSessionIfFramesAreStopping();
 }
 
 void DebuggerPauseCoordinator::closeSession()
 {
-    m_stoppingFrames.clear();
-    endSession();
-}
-
-void DebuggerPauseCoordinator::endSession()
-{
-    if (!m_sessionID)
-        return;
-
-    notifySessionChanged(false);
-    auto sessionID = std::exchange(m_sessionID, std::nullopt);
-
-    for (auto& [weakProcess, pageID] : std::exchange(m_suspendedPages, { })) {
-        if (RefPtr process = weakProcess.get())
-            process->send(Messages::WebInspectorBackend::ResumeFromDebugger(*sessionID), pageID);
-    }
+    m_swiftState->closeSession();
 }
 
 } // namespace WebKit
