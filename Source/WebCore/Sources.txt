@@ -956,8 +956,8 @@ css/CSSRuleList.cpp
 css/CSSScopeRule.cpp
 css/CSSScrollValue.cpp
 css/CSSSegmentedFontFace.cpp
-css/CSSSelector.cpp
 css/CSSSelectorList.cpp
+css/CSSSelectorSwiftInterop.cpp
 css/CSSStartingStyleRule.cpp
 css/CSSStringValue.cpp
 css/CSSStyleDeclaration.cpp
@@ -997,8 +997,6 @@ css/MediaQueryListEvent.cpp
 css/MediaQueryMatcher.cpp @cost:3
 css/MutableStyleProperties.cpp
 css/PropertySetCSSDescriptors.cpp
-css/SelectorChecker.cpp @cost:6
-css/SelectorFilter.cpp
 css/ShorthandSerializer.cpp
 css/StyleAttributeMutationScope.cpp
 css/StyleMedia.cpp
@@ -1080,23 +1078,11 @@ css/parser/CSSPropertyParserConsumer+UnicodeRange.cpp
 css/parser/CSSPropertyParserConsumer+ViewTransition.cpp
 css/parser/CSSPropertyParserResult.cpp
 css/parser/CSSPropertyParserSwift.cpp @no-unify
-css/parser/CSSSelectorParser.cpp
-css/parser/CSSSelectorParserContext.cpp
 css/parser/CSSSupportsParser.cpp
 css/parser/CSSTokenizer.cpp
 css/parser/CSSTokenizerInputStream.cpp
 css/parser/CSSSubstitutionParser.cpp
-css/parser/MutableCSSSelector.cpp
 css/parser/SizesAttributeParser.cpp @header:RenderStyleGetters
-css/query/ContainerQuery.cpp
-css/query/ContainerQueryFeatures.cpp @header:RenderStyleGetters
-css/query/ContainerQueryParser.cpp
-css/query/GenericMediaQueryEvaluator.cpp
-css/query/GenericMediaQueryParser.cpp
-css/query/GenericMediaQuerySerialization.cpp
-css/query/MediaQueryEvaluator.cpp
-css/query/MediaQueryFeatures.cpp @header:RenderStyleGetters
-css/query/MediaQueryParser.cpp
 css/typedom/CSSOMKeywordValue.cpp
 css/typedom/CSSNumericFactory.cpp
 css/typedom/CSSNumericValue.cpp
@@ -3174,29 +3160,15 @@ storage/StorageMap.cpp
 storage/StorageNamespaceProvider.cpp
 storage/StorageUtilities.cpp
 style/AnchorPositionEvaluator.cpp @header:RenderStyleGetters @cost:8
-style/AttributeChangeInvalidation.cpp @cost:4
-style/ChildChangeInvalidation.cpp @header:RenderStyleGetters @cost:5
-style/ClassChangeInvalidation.cpp @cost:4
-style/ContainerQueryEvaluator.cpp @header:RenderStyleGetters @cost:5
 style/CustomFunctionRegistry.cpp
-style/ElementRuleCollector.cpp @cost:6
-style/HasSelectorFilter.cpp
-style/IdChangeInvalidation.cpp @cost:3
-style/IfConditionEvaluator.cpp
 style/InlineTextBoxStyle.cpp @header:RenderStyleGetters @cost:6
 style/InspectorCSSOMWrappers.cpp
 style/MatchResultCache.cpp @header:RenderStyleGetters @cost:5
 style/MatchedDeclarationsCache.cpp @header:RenderStyleGetters @cost:6
-style/PageRuleCollector.cpp
 style/PropertyAllowlist.cpp
 style/PropertyCascade.cpp @cost:3
-style/PseudoClassChangeInvalidation.cpp @cost:3
 style/PseudoElementUtilities.cpp
 style/ResolvedScopedName.cpp
-style/RuleData.cpp
-style/RuleFeature.cpp
-style/RuleSet.cpp
-style/RuleSetBuilder.cpp @cost:3
 style/ScopedName.cpp
 style/StyleAdjuster.cpp @header:RenderStyleGetters @cost:9
 style/StyleBuilder.cpp @header:RenderStyleGetters @cost:7
@@ -3211,7 +3183,6 @@ style/StyleEnvironmentVariables.cpp
 style/StyleExtractor.cpp @header:RenderStyleGetters @cost:6
 style/StyleFontSizeFunctions.cpp @header:RenderStyleGetters @cost:5
 style/StyleInterpolation.cpp @header:RenderStyleGetters @cost:6
-style/StyleInvalidator.cpp @cost:4
 style/StyleLocalPropertyRegistry.cpp
 style/StyleNameScope.cpp
 style/StylePendingResources.cpp @header:RenderStyleGetters @cost:5
@@ -3221,7 +3192,6 @@ style/StyleResolveForFont.cpp
 style/StyleResolver.cpp @header:RenderStyleGetters @cost:9
 style/StyleDocumentScope.cpp @header:RenderStyleGetters @cost:10
 style/StyleScope.cpp @header:RenderStyleGetters @cost:10
-style/StyleScopeRuleSets.cpp
 style/StyleSheetContentsCache.cpp
 style/StyleSubstitutionResolver.cpp @header:RenderStyleGetters @cost:6
 style/StyleTransformResolver.cpp @cost:4

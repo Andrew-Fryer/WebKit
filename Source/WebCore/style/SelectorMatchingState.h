@@ -30,14 +30,23 @@
 #include <WebCore/ContainerQuery.h>
 #include <wtf/HashMap.h>
 
+namespace WebCore {
+struct CSSSelectorRecord;
+}
+
 namespace WebCore::Style {
 
-using HasPseudoClassCacheKey = std::pair<const Element*, const CSSSelector*>;
+using HasPseudoClassCacheKey = std::pair<const Element*, const void*>;
 using HasPseudoClassFilterKey = std::pair<const Element*, uint8_t>;
 
 enum class HasPseudoClassMatch : uint8_t { None, Matches, Fails, FailsSubtree };
 
 struct SelectorMatchingState {
+    WEBCORE_EXPORT SelectorMatchingState() noexcept;
+    WEBCORE_EXPORT ~SelectorMatchingState();
+    SelectorMatchingState(const SelectorMatchingState&) = delete;
+    SelectorMatchingState& operator=(const SelectorMatchingState&) = delete;
+
     SelectorFilter selectorFilter;
 
     ContainerQueryEvaluationState containerQueryEvaluationState;
@@ -49,6 +58,11 @@ struct SelectorMatchingState {
 inline HasPseudoClassCacheKey makeHasPseudoClassCacheKey(const Element& element, const CSSSelector& selector)
 {
     return { &element, &selector };
+}
+
+inline HasPseudoClassCacheKey makeHasPseudoClassCacheKey(const Element& element, const CSSSelectorRecord& record)
+{
+    return { &element, &record };
 }
 
 inline HasPseudoClassFilterKey makeHasPseudoClassFilterKey(const Element& element, HasSelectorFilter::Type type)

@@ -42,6 +42,9 @@ framework module WebCore_Private [system] {
         exclude header "WAKView.h"
         exclude header "WAKWindow.h"
 
+        // PrivateHeaders used only by C++ test/fuzz targets, not WebCore's Swift.
+        exclude header "ShadowRootInit.h"
+
         // Excludes handled in explicit submodules below.
         exclude header "AudioDSPBoundaryTypes.h"
 

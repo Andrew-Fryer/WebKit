@@ -41,8 +41,7 @@ private:
 
     const bool m_isEnabled;
     const Ref<Element> m_element;
-
-    Invalidator::MatchElementRuleSets m_matchElementRuleSets;
+    uint32_t m_swiftToken { 0 };
 };
 
 inline AttributeChangeInvalidation::AttributeChangeInvalidation(Ref<Element>&& element, const QualifiedName& attributeName, const AtomString& oldValue, const AtomString& newValue)
@@ -52,7 +51,6 @@ inline AttributeChangeInvalidation::AttributeChangeInvalidation(Ref<Element>&& e
     if (!m_isEnabled)
         return;
     invalidateStyle(attributeName, oldValue, newValue);
-    invalidateStyleWithRuleSets();
 }
 
 inline AttributeChangeInvalidation::~AttributeChangeInvalidation()

@@ -1010,7 +1010,9 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/CSSRule.h
     css/CSSRuleList.h
     css/CSSSelector.h
+    css/CSSSelectorDOMAccessors.h
     css/CSSSelectorList.h
+    css/CSSSelectorSwiftInterop.h
     css/CSSStyleDeclaration.h
     css/CSSStyleProperties.h
     css/CSSStyleRule.h
@@ -1033,6 +1035,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/MediaList.h
     css/MutableStyleProperties.h
     css/PropertySetCSSDescriptors.h
+    css/SelectorFilter.h
     css/ShorthandSerializer.h
     css/StyleProperties.h
     css/StylePropertiesInlines.h
@@ -1090,7 +1093,6 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     css/parser/CSSTokenizer.h
     css/parser/CSSTokenizerInputStream.h
     css/parser/CSSTokenizerSwiftTypes.h
-    css/parser/MutableCSSSelector.h
 
     css/query/ContainerQuery.h
     css/query/GenericMediaQueryTypes.h
@@ -3285,8 +3287,11 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     storage/StorageUtilities.h
 
     style/AnchorPositionEvaluator.h
+    style/PropertyAllowlist.h
     style/PseudoElementIdentifier.h
     style/ResolvedScopedName.h
+    style/RuleData.h
+    style/RuleFeature.h
     style/ScopedName.h
     style/StyleChange.h
     style/StyleColorResolver.h

@@ -24,12 +24,17 @@
 
 #pragma once
 
-#include "GenericMediaQueryEvaluator.h"
 #include "MediaQuery.h"
+#include <wtf/WeakPtr.h>
+
+namespace WebCore {
+class Document;
+class WeakPtrImplWithEventTargetData;
+}
 
 namespace WebCore::MQ {
 
-class MediaQueryEvaluator : public GenericMediaQueryEvaluator<MediaQueryEvaluator> {
+class MediaQueryEvaluator {
 public:
     NODELETE MediaQueryEvaluator(const AtomString& mediaType, const Document&);
     NODELETE MediaQueryEvaluator(const AtomString& mediaType = nullAtom(), EvaluationResult mediaConditionResult = EvaluationResult::False);

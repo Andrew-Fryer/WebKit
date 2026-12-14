@@ -26,7 +26,6 @@
 #pragma once
 
 #include "CSSParserTokenRange.h"
-#include "GenericMediaQueryEvaluator.h"
 
 namespace WebCore {
 
@@ -38,7 +37,7 @@ class Builder;
 
 // Evaluates the condition of an if() branch (CSS Values 5 §8.6).
 // https://drafts.csswg.org/css-values-5/#funcdef-if
-class IfConditionEvaluator : public MQ::GenericMediaQueryEvaluator<IfConditionEvaluator> {
+class IfConditionEvaluator {
 public:
     IfConditionEvaluator(Builder& styleBuilder, const CSSParserContext& context)
         : m_styleBuilder(styleBuilder)
@@ -54,11 +53,6 @@ public:
     bool referencedAttrTaintedValue() const { return m_referencedAttrTaintedValue; }
 
 private:
-    friend class MQ::GenericMediaQueryEvaluator<IfConditionEvaluator>;
-
-    MQ::EvaluationResult evaluateQueryInParens(const MQ::QueryInParens&, const MQ::FeatureEvaluationContext&) const;
-    MQ::EvaluationResult evaluateFeature(const MQ::Feature&, const MQ::FeatureEvaluationContext&) const;
-
     Builder& m_styleBuilder;
     const CSSParserContext& m_context;
     mutable bool m_referencedAttrTaintedValue { false };

@@ -374,9 +374,6 @@ class GPerfOutputGenerator:
         writer.newline()
         writer.write('#include "config.h"')
         writer.write('#include "SelectorPseudoTypeMap.h"')
-        if generator_type == GeneratorTypes['PSEUDO_CLASS_AND_COMPATIBILITY']:
-            writer.newline()
-            writer.write('#include "MutableCSSSelector.h"')
 
     def write_ignore_warnings_begin(self, writer):
         writer.newline()

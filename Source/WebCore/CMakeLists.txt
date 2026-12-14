@@ -3365,6 +3365,15 @@ foreach (_source IN LISTS _webcore_css_calc_swift_interop_sources)
     string(REPLACE "." "\\." _name "${_name}")
     list(APPEND WebCore_UNIFIED_SOURCE_EXCLUDES "(^|/)${_name}( |$)")
 endforeach ()
+set(_webcore_css_selector_swift_interop_sources
+    css/CSSSelectorSwiftInterop.cpp
+)
+foreach (_source IN LISTS _webcore_css_selector_swift_interop_sources)
+    get_filename_component(_name "${_source}" NAME)
+    string(REPLACE "+" "\\+" _name "${_name}")
+    string(REPLACE "." "\\." _name "${_name}")
+    list(APPEND WebCore_UNIFIED_SOURCE_EXCLUDES "(^|/)${_name}( |$)")
+endforeach ()
 list(APPEND WebCore_UNIFIED_SOURCE_EXCLUDES "(^|/)HTMLPreloadScanner\\.cpp( |$)")
 # The WebAuthn sources that forward to the WebAuthn Swift include WebCore-Swift.h, so they compile
 # in WebCore_SwiftInterop, after WebCore's Swift module.
@@ -3417,6 +3426,7 @@ set(_webcore_swift_interop_sources_all_ports
     css/parser/CSSTokenizer.cpp
     css/parser/CSSParserFastPaths.cpp
     ${_webcore_css_calc_swift_interop_sources}
+    ${_webcore_css_selector_swift_interop_sources}
     css/parser/CSSPropertyParserSwift.cpp
     css/parser/CSSParserSwiftState.cpp
     css/parser/CSSParserToken.cpp
@@ -4076,6 +4086,10 @@ if (APPLE)
         ${WEBCORE_DIR}/SIMDHighBitMask.swift
         ${WEBCORE_DIR}/SIMDSaturatingSubtract.swift
         ${WEBCORE_DIR}/SIMDTableLookup.swift
+        ${WEBCORE_DIR}/css/CSSSelectorBridge.swift
+        ${WEBCORE_DIR}/css/CSSSelectorSwift.swift
+        ${WEBCORE_DIR}/css/SelectorCheckerSwift.swift
+        ${WEBCORE_DIR}/css/SelectorFilterSwift.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcEvaluation.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcNode.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcParser.swift
@@ -4108,7 +4122,13 @@ if (APPLE)
         ${WEBCORE_DIR}/css/parser/CSSPropertyParserShorthandsBox.swift
         ${WEBCORE_DIR}/css/parser/CSSPropertyParserShorthandsFont.swift
         ${WEBCORE_DIR}/css/parser/CSSTokenizerSwift.swift
+        ${WEBCORE_DIR}/css/query/ContainerQuerySwift.swift
+        ${WEBCORE_DIR}/css/query/MediaQuerySwift.swift
         ${WEBCORE_DIR}/css/typedom/CSSNumericValueSwift.swift
+        ${WEBCORE_DIR}/style/ElementRuleCollectorSwift.swift
+        ${WEBCORE_DIR}/style/RuleFeatureSwift.swift
+        ${WEBCORE_DIR}/style/RuleSetSwift.swift
+        ${WEBCORE_DIR}/style/StyleInvalidationSwift.swift
         ${WEBCORE_DIR}/Modules/indexeddb/server/IDBConnectionToClient.swift
         ${WEBCORE_DIR}/Modules/indexeddb/server/IDBSerialization.swift
         ${WEBCORE_DIR}/Modules/indexeddb/server/IDBServerBackingStore.swift
@@ -4478,6 +4498,10 @@ else ()
         ${WEBCORE_DIR}/SIMDHighBitMask.swift
         ${WEBCORE_DIR}/SIMDSaturatingSubtract.swift
         ${WEBCORE_DIR}/SIMDTableLookup.swift
+        ${WEBCORE_DIR}/css/CSSSelectorBridge.swift
+        ${WEBCORE_DIR}/css/CSSSelectorSwift.swift
+        ${WEBCORE_DIR}/css/SelectorCheckerSwift.swift
+        ${WEBCORE_DIR}/css/SelectorFilterSwift.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcEvaluation.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcNode.swift
         ${WEBCORE_DIR}/css/calc/CSSCalcParser.swift
@@ -4510,7 +4534,13 @@ else ()
         ${WEBCORE_DIR}/css/parser/CSSPropertyParserShorthandsBox.swift
         ${WEBCORE_DIR}/css/parser/CSSPropertyParserShorthandsFont.swift
         ${WEBCORE_DIR}/css/parser/CSSTokenizerSwift.swift
+        ${WEBCORE_DIR}/css/query/ContainerQuerySwift.swift
+        ${WEBCORE_DIR}/css/query/MediaQuerySwift.swift
         ${WEBCORE_DIR}/css/typedom/CSSNumericValueSwift.swift
+        ${WEBCORE_DIR}/style/ElementRuleCollectorSwift.swift
+        ${WEBCORE_DIR}/style/RuleFeatureSwift.swift
+        ${WEBCORE_DIR}/style/RuleSetSwift.swift
+        ${WEBCORE_DIR}/style/StyleInvalidationSwift.swift
         ${WEBCORE_DIR}/Modules/indexeddb/server/IDBConnectionToClient.swift
         ${WEBCORE_DIR}/Modules/indexeddb/server/IDBSerialization.swift
         ${WEBCORE_DIR}/Modules/indexeddb/server/IDBServerBackingStore.swift
@@ -4718,6 +4748,7 @@ else ()
     list(APPEND _webcore_swift_core_submodules css/parser/CSSParserFastPathsSwiftTypes.h)
 
     list(APPEND WebCore_SWIFT_INTEROP_SOURCES ${_webcore_css_calc_swift_interop_sources})
+    list(APPEND WebCore_SWIFT_INTEROP_SOURCES ${_webcore_css_selector_swift_interop_sources})
     list(APPEND _webcore_swift_core_submodules css/calc/CSSCalcSwiftTypes.h css/parser/CSSParserToken.h
         style/AnchorPositionEvaluator.h)
 
@@ -5257,6 +5288,23 @@ else ()
     list(REMOVE_DUPLICATES WebCore_SWIFT_INTEROP_SOURCES)
     # The CSS parser's entry into Swift, and the unit-name lookup CSSParserToken::stringToUnitType calls.
     list(APPEND _webcore_swift_core_submodules css/parser/CSSParserSwiftState.h css/parser/CSSParserEnum.h css/parser/CSSAtRuleID.h)
+    # The CSS selector, rule-feature, and query headers WebCore's Swift imports.
+    list(APPEND _webcore_swift_core_submodules
+        css/CSSSelectorDOMAccessors.h
+        css/CSSSelectorList.h
+        css/CSSSelectorSwiftInterop.h
+        css/SelectorFilter.h
+
+        css/query/ContainerQuery.h
+        css/query/GenericMediaQueryTypes.h
+        css/query/MediaQuery.h
+
+        dom/SpaceSplitString.h
+
+        style/PropertyAllowlist.h
+        style/RuleData.h
+        style/RuleFeature.h
+    )
     list(REMOVE_DUPLICATES _webcore_swift_core_submodules)
 
     list(APPEND WebCore_SWIFT_INTEROP_SOURCES html/parser/HTMLPreloadScanner.cpp)

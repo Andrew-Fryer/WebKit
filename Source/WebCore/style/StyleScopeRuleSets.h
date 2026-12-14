@@ -29,6 +29,7 @@
 #include <wtf/HashMap.h>
 #include <wtf/OptionSet.h>
 #include <wtf/RefPtr.h>
+#include <wtf/UniqueRef.h>
 #include <wtf/Vector.h>
 #include <wtf/WeakRef.h>
 
@@ -45,42 +46,17 @@ namespace Style {
 enum class DeclarationOrigin : uint8_t;
 class InspectorCSSOMWrappers;
 class Resolver;
-
-// Properties of a :has() argument used to limit sibling-combinator invalidation visits.
-enum class HasArgumentProperty : uint8_t {
-    // The argument depends on sibling order/position (a sibling combinator or a sibling-relative pseudo-class
-    // anywhere). Order-insensitive arguments don't need sibling-combinator invalidation visits — the changed
-    // element's own SelfOrDescendant traversal covers them — so they are skipped there to avoid re-walking the
-    // bearer subtree on every mutation.
-    OrderSensitive = 1 << 0,
-    // The order-sensitivity is *purely* structural sibling combinators (+/~) with no positional or stateful
-    // pseudo-classes (recursing into :is()/:where()/:not()). For these an element's match depends only on itself
-    // and its preceding siblings, so the hasAlreadyMatchedAndMutationIsIrrelevant short-circuit can be applied on
-    // sibling-combinator visits when the mutation is at the end of the element list.
-    StructuralSibling = 1 << 1,
-};
+struct SwiftScopeRuleSetsHolder;
 
 struct InvalidationRuleSet {
     RefPtr<RuleSet> ruleSet;
-    // Invalidation selectors are used for attribute selector and :has() invalidation.
-    // For attributes selectors it contains the simple selectors for fast testing of whether an attribute mutation may have an effect.
-    // For :has() it contains the complex argument selectors for testing if adding or removing a node may affect :has() matching.
-    // Otherwise the list is empty.
-    CSSSelectorList invalidationSelectors;
-    MatchElement matchElement;
     IsNegation isNegation;
-    OptionSet<HasArgumentProperty> hasArgumentProperties;
-    // Selector for the :has() scope element, used to bound invalidation traversal.
-    //   - Specific selectors: strong scope.
-    //   - Universal `*`: weak scope (bearer has no compound peer); scope element is still
-    //     DOM-identifiable relative to a changed element.
-    //   - Null: scope-breaking (nested :is()/:not() reaches outside the scope).
-    RefPtr<const RefCountedCSSSelectorList> scopeSelector;
 };
 
 enum class SelectorsForStyleAttribute : uint8_t { None, SubjectPositionOnly, NonSubjectPosition };
 
 class ScopeRuleSets {
+    WTF_MAKE_NONCOPYABLE(ScopeRuleSets);
 public:
     ScopeRuleSets(Resolver&);
     ~ScopeRuleSets();
@@ -93,17 +69,23 @@ public:
     RuleSet* quirkStyle() const;
     RuleSet* styleForDeclarationOrigin(DeclarationOrigin);
 
+    SwiftScopeRuleSetsHolder& swiftHolder() const LIFETIME_BOUND SWIFT_UNAVAILABLE_IN_SWIFT {
+        if (!m_isInvalidatingStyleWithRuleSets)
+            features();
+        return m_swift.get();
+    }
+    SwiftScopeRuleSetsHolder& rawSwiftHolder() const LIFETIME_BOUND SWIFT_UNAVAILABLE_IN_SWIFT {
+        return m_swift.get();
+    }
+
     const RuleFeatureSet& features() const LIFETIME_BOUND;
 
-    const Vector<InvalidationRuleSet>* idInvalidationRuleSets(const AtomString&) const LIFETIME_BOUND;
-    const Vector<InvalidationRuleSet>* classInvalidationRuleSets(const AtomString&) const LIFETIME_BOUND;
-    const Vector<InvalidationRuleSet>* attributeInvalidationRuleSets(const AtomString&) const LIFETIME_BOUND;
     const Vector<InvalidationRuleSet>* pseudoClassInvalidationRuleSets(const PseudoClassInvalidationKey&) const LIFETIME_BOUND;
-    const Vector<InvalidationRuleSet>* hasPseudoClassInvalidationRuleSets(const PseudoClassInvalidationKey&) const LIFETIME_BOUND;
 
     const HashSet<AtomString>& customPropertyNamesInStyleContainerQueries() const LIFETIME_BOUND;
 
     SelectorsForStyleAttribute selectorsForStyleAttribute() const;
+    bool hasSelectorForAttribute(const AtomString&, bool isHTML) const;
 
     void setUsesSharedUserStyle(bool b) { m_usesSharedUserStyle = b; }
     void initializeUserStyle();
@@ -128,8 +110,6 @@ public:
 
     bool& isInvalidatingStyleWithRuleSets() LIFETIME_BOUND { return m_isInvalidatingStyleWithRuleSets; }
 
-    bool hasMatchingUserOrAuthorStyle(NOESCAPE const WTF::Function<bool(RuleSet&)>&);
-
 private:
     void collectFeatures() const;
     void collectRulesFromUserStyleSheets(const Vector<Ref<CSSStyleSheet>>&, RuleSet& userStyle, const MQ::MediaQueryEvaluator&);
@@ -142,16 +122,11 @@ private:
     RefPtr<RuleSet> m_quirkStyle;
 
     const SingleThreadWeakRef<Resolver> m_styleResolver;
+    const UniqueRef<SwiftScopeRuleSetsHolder> m_swift;
     mutable RuleFeatureSet m_features;
-    mutable HashMap<AtomString, std::unique_ptr<Vector<InvalidationRuleSet>>> m_idInvalidationRuleSets;
-    mutable HashMap<AtomString, std::unique_ptr<Vector<InvalidationRuleSet>>> m_classInvalidationRuleSets;
-    mutable HashMap<AtomString, std::unique_ptr<Vector<InvalidationRuleSet>>> m_attributeInvalidationRuleSets;
     mutable HashMap<PseudoClassInvalidationKey, std::unique_ptr<Vector<InvalidationRuleSet>>> m_pseudoClassInvalidationRuleSets;
-    mutable HashMap<PseudoClassInvalidationKey, std::unique_ptr<Vector<InvalidationRuleSet>>> m_hasPseudoClassInvalidationRuleSets;
 
     mutable std::optional<HashSet<AtomString>> m_customPropertyNamesInStyleContainerQueries;
-
-    mutable std::optional<SelectorsForStyleAttribute> m_cachedSelectorsForStyleAttribute;
 
     mutable unsigned m_defaultStyleVersionOnFeatureCollection { 0 };
     mutable unsigned m_userAgentMediaQueryRuleCountOnUpdate { 0 };

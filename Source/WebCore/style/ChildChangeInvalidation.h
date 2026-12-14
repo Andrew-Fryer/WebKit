@@ -44,19 +44,7 @@ private:
     void invalidateForHasBeforeMutation();
     void invalidateForHasAfterMutation();
     void invalidateAfterChange();
-    void checkForSiblingStyleChanges();
-    using MatchingHasSelectors = HashSet<const CSSSelector*>;
-    enum class ChangedElementRelation : uint8_t { SelfOrDescendant, Sibling, FirstOrLastChild };
-    enum class MutationPhase : bool { Before, After };
-    void invalidateForChangedElement(Element&, MatchingHasSelectors&, ChangedElementRelation);
-    void invalidateForHasSiblings(MatchingHasSelectors&, MutationPhase);
-
     NODELETE bool emptyStateMayChange() const;
-
-    template<typename Function> void traverseRemovedElements(NOESCAPE const Function&);
-    template<typename Function> void traverseAddedElements(NOESCAPE const Function&);
-
-    Element& parentElement() { return *m_parentElement; }
 
     const RefPtr<Element> m_parentElement;
     const ContainerNode::ChildChange& m_childChange;

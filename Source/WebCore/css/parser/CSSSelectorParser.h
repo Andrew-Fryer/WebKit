@@ -34,7 +34,6 @@
 #include "CSSParserTokenRange.h"
 #include "CSSSelectorList.h"
 #include "CSSSelectorParserContext.h"
-#include "MutableCSSSelector.h"
 #include "PseudoElementIdentifier.h"
 #include "StyleSheetContents.h"
 
@@ -51,8 +50,6 @@ public:
     SWIFT_UNSAFE WEBCORE_EXPORT static std::optional<CSSSelectorList> parseSelectorList(const String&, const CSSParserContext&, StyleSheetContents* = nullptr, CSSParserEnum::NestedContext = { });
 
     WEBCORE_EXPORT static CSSSelectorList resolveNestingParent(const CSSSelectorList& nestedSelectorList, const CSSSelectorList* parentResolvedSelectorList, bool parentRuleIsScope = false);
-    WEBCORE_EXPORT static CSSSelectorList makeHasScopeSelector(const Vector<const CSSSelector*>& compoundSelectors);
-    WEBCORE_EXPORT static CSSSelectorList makeHasArgumentWithScope(const CSSSelector& hasArgument, const CSSSelector& scopeSelector);
     WEBCORE_EXPORT static std::optional<Style::PseudoElementIdentifier> parsePseudoElement(StringView, const CSSSelectorParserContext&);
 };
 

@@ -835,7 +835,7 @@ extension CSSParserRuleParser {
     /// Writes @page's selector list into the parse, as parsePageSelector made it: the type selector (with the style
     /// sheet's default namespace) before the pseudo-class it is appended to, the head marked for the page.
     private func buildPageSelector(_ s: inout WebCore.CSSParserSwiftState, typeToken: Int?, pseudo: UInt8?) {
-        let storage = WebCore.CSSSelectorListStorage.createWithCapacity(typeToken != nil && pseudo != nil ? 2 : 1).get()
+        let storage = WebCore.CSSSelectorListStorage.createWithCapacities(typeToken != nil && pseudo != nil ? 2 : 1, 0, 0).get()
         var head = WebCore.CSSSelectorFields()
         head.flags = CSSParserSelectorFlag.forPage
         if let typeToken {
@@ -1110,6 +1110,7 @@ extension CSSParserRuleParser {
 
         // <function-parameter>#?
         var parameters: [CSSParserFunctionParameter] = []
+        parameters.reserveCapacity(4)
         while !parametersRange.atEnd {
             guard let parameter = consumeFunctionParameter(&s, &parametersRange) else {
                 return nil

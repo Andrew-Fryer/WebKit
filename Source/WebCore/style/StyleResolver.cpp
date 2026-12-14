@@ -56,7 +56,6 @@
 #include "Logging.h"
 #include "MatchResultCache.h"
 #include "MediaList.h"
-#include "MutableCSSSelector.h"
 #include "NodeInlinesLight.h"
 #include "NodeRenderStyle.h"
 #include "PageRuleCollector.h"
@@ -874,9 +873,7 @@ void Resolver::setGlobalStateAfterApplyingProperties(const BuilderState& builder
 bool Resolver::hasSelectorForAttribute(const Element& element, const AtomString& attributeName) const
 {
     ASSERT(!attributeName.isEmpty());
-    if (element.isHTMLElement() && element.document().isHTMLDocument())
-        return m_ruleSets.features().attributeLowercaseLocalNamesInRules.contains(attributeName);
-    return m_ruleSets.features().attributeLocalNamesInRules.contains(attributeName);
+    return m_ruleSets.hasSelectorForAttribute(attributeName, element.isHTMLElement() && element.document().isHTMLDocument());
 }
 
 bool Resolver::hasSelectorForId(const AtomString& idValue) const
@@ -898,17 +895,6 @@ std::optional<DynamicMediaQueryEvaluationChanges> Resolver::evaluateDynamicMedia
 
 static CSSSelectorList viewTransitionSelector(CSSSelector::PseudoElement element, const AtomString& name)
 {
-    MutableCSSSelectorList selectorList;
-
-    auto rootSelector = makeUnique<MutableCSSSelector>();
-    rootSelector->setMatch(CSSSelector::Match::PseudoClass);
-    rootSelector->setPseudoClass(CSSSelector::PseudoClass::Root);
-    selectorList.append(WTF::move(rootSelector));
-
-    auto groupSelector = makeUnique<MutableCSSSelector>();
-    groupSelector->setMatch(CSSSelector::Match::PseudoElement);
-    groupSelector->setPseudoElement(element);
-
     AtomString selectorName;
     switch (element) {
     case CSSSelector::PseudoElement::ViewTransitionGroup:
@@ -928,12 +914,11 @@ static CSSSelectorList viewTransitionSelector(CSSSelector::PseudoElement element
         break;
     }
 
-    groupSelector->setValue(selectorName);
-    groupSelector->setStringList({ { name } });
-
-    selectorList.first()->prependInComplexSelector(CSSSelector::Relation::Subselector, WTF::move(groupSelector));
-
-    return CSSSelectorList(WTF::move(selectorList));
+    Ref storage = CSSSelectorListStorage::createWithCapacities(2);
+    storage->appendSimpleSelector({ .match = std::to_underlying(CSSSelector::Match::PseudoClass), .relation = std::to_underlying(CSSSelector::Relation::Subselector), .pseudoType = std::to_underlying(CSSSelector::PseudoClass::Root) }, nullAtom());
+    storage->appendSelector({ .match = std::to_underlying(CSSSelector::Match::PseudoElement), .relation = std::to_underlying(CSSSelector::Relation::DescendantSpace), .pseudoType = std::to_underlying(element), .flags = CSSSelectorFields::ContinuesComplexSelector, .list = CSSSelectorFields::List::Strings }, selectorName, nullQName(), nullAtom(), 0, 0, nullptr, 1);
+    storage->setListItem(0, name, 0);
+    return CSSSelectorList { WTF::move(storage) };
 }
 
 RefPtr<StyleRuleViewTransition> Resolver::viewTransitionRule() const

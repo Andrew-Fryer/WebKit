@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022 Apple Inc. All rights reserved.
+ * Copyright (C) 2022-2026 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -24,63 +24,9 @@
 
 #pragma once
 
-#include "MediaQuery.h"
+namespace WebCore::MQ::Features {
 
-namespace WebCore {
+// FIXME: Move schema prewarming to Swift when ProcessWarming calls WebCore's Swift directly.
+inline void allSchemas() { }
 
-namespace CSS {
-enum class Category : uint8_t;
-}
-
-struct ComputedStyleDependencies;
-
-namespace MQ::Features {
-
-const FeatureSchema& animation();
-const FeatureSchema& anyHover();
-const FeatureSchema& anyPointer();
-const FeatureSchema& aspectRatio();
-const FeatureSchema& color();
-const FeatureSchema& colorGamut();
-const FeatureSchema& colorIndex();
-const FeatureSchema& deviceAspectRatio();
-const FeatureSchema& deviceHeight();
-const FeatureSchema& devicePixelRatio();
-const FeatureSchema& devicePosture();
-const FeatureSchema& deviceWidth();
-const FeatureSchema& dynamicRange();
-const FeatureSchema& forcedColors();
-const FeatureSchema& grid();
-const FeatureSchema& height();
-const FeatureSchema& hover();
-const FeatureSchema& invertedColors();
-const FeatureSchema& monochrome();
-const FeatureSchema& orientation();
-const FeatureSchema& overflowBlock();
-const FeatureSchema& overflowInline();
-const FeatureSchema& pointer();
-const FeatureSchema& prefersContrast();
-const FeatureSchema& prefersDarkInterface();
-const FeatureSchema& prefersReducedMotion();
-const FeatureSchema& resolution();
-const FeatureSchema& scan();
-const FeatureSchema& scripting();
-const FeatureSchema& transform2d();
-const FeatureSchema& transform3d();
-const FeatureSchema& transition();
-const FeatureSchema& update();
-const FeatureSchema& videoPlayableInline();
-const FeatureSchema& width();
-const FeatureSchema& horizontalViewportSegments();
-const FeatureSchema& verticalViewportSegments();
-#if ENABLE(APPLICATION_MANIFEST)
-const FeatureSchema& displayMode();
-#endif
-#if ENABLE(DARK_MODE_CSS)
-const FeatureSchema& prefersColorScheme();
-#endif
-
-Vector<const FeatureSchema*> allSchemas();
-
-} // namespace MQ::Features
-} // namespace WebCore
+} // namespace WebCore::MQ::Features

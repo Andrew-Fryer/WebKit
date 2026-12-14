@@ -27,51 +27,40 @@
 #include <WebCore/GenericMediaQueryTypes.h>
 #include <wtf/Box.h>
 #include <wtf/NeverDestroyed.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore::MQ {
 
 enum class Prefix : uint8_t { Not, Only };
 
-struct MediaQuery {
+struct SWIFT_NONSENDABLE MediaQuery {
     Markable<Prefix> prefix;
+    uint8_t dynamicDependencies { 0 };
     AtomString mediaType;
-    Markable<Condition, ConditionMarkableTraits> condition { };
+    Markable<Condition, ConditionMarkableTraits> condition SWIFT_UNAVAILABLE_IN_SWIFT { };
 };
 
-using MediaQueryList = Vector<MediaQuery>;
+using MediaQueryList
+    SWIFT_UNAVAILABLE_IN_SWIFT = Vector<MediaQuery>;
 
 // Use Box<const MediaQueryList> to share immutable lists with multiple owners,
 // copying by handle and treating a null Box as an empty list to reduce allocations.
-inline Box<const MediaQueryList> makeShared(MediaQueryList&& list)
+inline Box<const MediaQueryList> makeShared(MediaQueryList&& list) SWIFT_UNAVAILABLE_IN_SWIFT
 {
     if (list.isEmpty())
         return { };
     return Box<const MediaQueryList>::create(WTF::move(list));
 }
 
-inline const MediaQueryList& sourceOrEmpty(const Box<const MediaQueryList>& list)
+inline const MediaQueryList& sourceOrEmpty(const Box<const MediaQueryList>& list) SWIFT_UNAVAILABLE_IN_SWIFT
 {
     static NeverDestroyed<const MediaQueryList> emptyList;
     return list ? *list : emptyList.get();
 }
 
-struct MediaQueryResult {
-    MediaQueryList mediaQueryList;
+struct SWIFT_NONSENDABLE SWIFT_UNAVAILABLE_IN_SWIFT MediaQueryResult {
+    SWIFT_UNSAFE MediaQueryList mediaQueryList;
     bool result;
 };
-
-template<typename TraverseFunction>
-void traverseFeatures(const MediaQuery& query, NOESCAPE const TraverseFunction& function)
-{
-    if (query.condition)
-        traverseFeatures(*query.condition, function);
-}
-
-template<typename TraverseFunction>
-void traverseFeatures(const MediaQueryList& list, NOESCAPE const TraverseFunction& function)
-{
-    for (auto& query : list)
-        traverseFeatures(query, function);
-}
 
 }

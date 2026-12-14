@@ -29,7 +29,6 @@
 
 namespace WebCore::MQ {
 
-void serialize(StringBuilder&, const Feature&);
 void serialize(StringBuilder&, const Condition&);
 
 }

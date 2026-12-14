@@ -247,6 +247,7 @@ struct __attribute__((swift_attr("~Sendable"))) CSSParserSwiftState : CSSParserS
     WebCore::QualifiedName selectorQualifiedName(uint32_t nameToken, CSSParserSwiftAtom nameAtom, CSSParserSwiftNamespace, uint32_t prefixToken, bool ignoreDefaultNamespace, bool withStyleSheet, bool isAttribute);
     // Makes the parse's CSSSelectorList of `storage`, which has a complex selector.
     void setSelectorList(CSSSelectorListStorage&);
+    void appendArenaSimpleSelector(CSSSelectorListStorage&, const CSSSelectorFields&, CSSParserSwiftAtom, uint32_t token, uint32_t end, int32_t a, int32_t b);
 
     // The rule parser, over the CSSParser of the request: its state (CSSParserSwiftRuleParser* bits) and nesting
     // contexts. A context pushed with the selector list keeps the parse's selector list for makeStyleRule(), which pops

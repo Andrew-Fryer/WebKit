@@ -41,10 +41,8 @@ private:
 
     const bool m_isEnabled;
     const Ref<Element> m_element;
-
     AtomString m_newId;
-
-    Invalidator::MatchElementRuleSets m_matchElementRuleSets;
+    uint32_t m_swiftToken { 0 };
 };
 
 inline IdChangeInvalidation::IdChangeInvalidation(Ref<Element>&& element, const AtomString& oldId, const AtomString& newId)
@@ -56,16 +54,13 @@ inline IdChangeInvalidation::IdChangeInvalidation(Ref<Element>&& element, const 
     if (oldId == newId)
         return;
     m_newId = newId;
-
     invalidateStyle(oldId);
-    invalidateStyleWithRuleSets();
 }
 
 inline IdChangeInvalidation::~IdChangeInvalidation()
 {
     if (!m_isEnabled)
         return;
-    invalidateStyle(m_newId);
     invalidateStyleWithRuleSets();
 }
 

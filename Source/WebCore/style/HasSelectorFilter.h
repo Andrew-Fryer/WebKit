@@ -25,7 +25,7 @@
 #pragma once
 
 #include "CSSSelector.h"
-#include <wtf/BloomFilter.h>
+#include <array>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
@@ -46,13 +46,11 @@ public:
     static Key makeKey(const CSSSelector& hasSelector);
 
     bool reject(const CSSSelector& hasSelector) const { return reject(makeKey(hasSelector)); }
-    bool reject(Key key) const { return key && !m_filter.mayContain(key); }
+    bool reject(Key) const;
 
 private:
-    void add(const Element&);
-
     const Type m_type;
-    BloomFilter<12> m_filter;
+    std::array<uint32_t, 128> m_filter { };
 };
 
 }

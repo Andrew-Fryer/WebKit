@@ -40,6 +40,7 @@ namespace WebCore {
 class CSSParserTokenRange;
 class CSSToLengthConversionData;
 class Document;
+class WeakPtrImplWithEventTargetData;
 struct CSSParserContext;
 
 class SizesAttributeParser {

@@ -39,21 +39,22 @@ public:
     PseudoClassChangeInvalidation(Element&, CSSSelector::PseudoClass, AnyValueTag);
     PseudoClassChangeInvalidation(Element&, std::initializer_list<std::pair<CSSSelector::PseudoClass, bool>>);
     PseudoClassChangeInvalidation(Element&, std::initializer_list<CSSSelector::PseudoClass>, AnyValueTag);
+    PseudoClassChangeInvalidation(PseudoClassChangeInvalidation&& other)
+        : m_isEnabled(other.m_isEnabled), m_element(other.m_element), m_swiftToken(std::exchange(other.m_swiftToken, 0))
+    {
+    }
 
     ~PseudoClassChangeInvalidation();
 
 private:
     enum class Value : uint8_t { False, True, Any };
     void computeInvalidation(CSSSelector::PseudoClass, Value, Style::InvalidationScope);
-    void collectRuleSets(const PseudoClassInvalidationKey&, Value, InvalidationScope);
     void invalidateBeforeChange();
     void invalidateAfterChange();
 
     const bool m_isEnabled;
     Element& m_element;
-
-    Invalidator::MatchElementRuleSets m_beforeChangeRuleSets;
-    Invalidator::MatchElementRuleSets m_afterChangeRuleSets;
+    uint32_t m_swiftToken { 0 };
 };
 
 Vector<PseudoClassInvalidationKey, 4> makePseudoClassInvalidationKeys(CSSSelector::PseudoClass, const Element&);
@@ -66,7 +67,6 @@ inline void emplace(std::optional<PseudoClassChangeInvalidation>& invalidation, 
 inline PseudoClassChangeInvalidation::PseudoClassChangeInvalidation(Element& element, CSSSelector::PseudoClass pseudoClass, bool value, Style::InvalidationScope invalidationScope)
     : m_isEnabled(element.needsStyleInvalidation())
     , m_element(element)
-
 {
     if (!m_isEnabled)
         return;
@@ -77,7 +77,6 @@ inline PseudoClassChangeInvalidation::PseudoClassChangeInvalidation(Element& ele
 inline PseudoClassChangeInvalidation::PseudoClassChangeInvalidation(Element& element, CSSSelector::PseudoClass pseudoClass, AnyValueTag)
     : m_isEnabled(element.needsStyleInvalidation())
     , m_element(element)
-
 {
     if (!m_isEnabled)
         return;

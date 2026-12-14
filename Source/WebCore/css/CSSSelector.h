@@ -24,13 +24,16 @@
 #include <WebCore/CSSSelectorEnums.h>
 #include <WebCore/QualifiedName.h>
 #include <WebCore/RenderStyleConstants.h>
+#include <limits>
 #include <wtf/FixedVector.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Variant.h>
 
 namespace WebCore {
 
 class CSSSelectorList;
+class CSSSelectorListStorage;
 struct CSSSelectorParserContext;
 
 // The universal pseudo-element argument (::highlight(*), ::view-transition-group(*), etc.)
@@ -38,15 +41,13 @@ struct CSSSelectorParserContext;
 // empty).
 inline const AtomString& universalPseudoElementNameAtom() { return emptyAtom(); }
 
-struct PossiblyQuotedIdentifier {
+struct SWIFT_NONSENDABLE PossiblyQuotedIdentifier {
     AtomString identifier;
     bool wasQuoted { false };
 
     bool operator==(const PossiblyQuotedIdentifier&) const = default;
     bool isNull() const { return identifier.isNull(); }
 };
-
-WTF::TextStream& operator<<(WTF::TextStream&, PossiblyQuotedIdentifier);
 
 enum class SelectorSpecificityIncrement {
     ClassA = 0x10000,
@@ -62,13 +63,12 @@ class SWIFT_UNSAFE __attribute__((swift_attr("~Sendable"))) CSSSelector {
     WTF_MAKE_TZONE_ALLOCATED(CSSSelector);
 public:
     CSSSelector() = default;
-    CSSSelector(const CSSSelector&) = default;
+    CSSSelector(const CSSSelector&) = delete;
     CSSSelector(CSSSelector&&) = default;
-    enum MutableSelectorCopyTag { MutableSelectorCopy };
-    CSSSelector(const CSSSelector&, MutableSelectorCopyTag);
     NODELETE explicit CSSSelector(const QualifiedName&, bool tagIsForNamespaceRule = false);
 
     ~CSSSelector();
+    CSSSelector& operator=(const CSSSelector&) = delete;
     CSSSelector& operator=(CSSSelector&&) = default;
 
     // Re-create selector text from selector's data.
@@ -76,16 +76,8 @@ public:
 
     WEBCORE_EXPORT unsigned computeSpecificity() const;
     std::array<uint8_t, 3> computeSpecificityTuple() const;
-    NODELETE unsigned specificityForPage() const;
-
-    enum class VisitFunctionalPseudoClasses { No, Yes };
-    enum class VisitOnlySubject { No, Yes };
-    using VisitFunctor = WTF::Function<bool(const CSSSelector&)>;
-    bool visitSimpleSelectors(NOESCAPE const VisitFunctor&, VisitFunctionalPseudoClasses = VisitFunctionalPseudoClasses::No, VisitOnlySubject = VisitOnlySubject::No) const;
 
     bool hasExplicitNestingParent() const;
-    bool hasExplicitPseudoClassScope() const;
-    bool hasScope() const;
 
     using PseudoClass = CSSSelectorPseudoClass;
     using PseudoElement = CSSSelectorPseudoElement;
@@ -152,8 +144,6 @@ WTF_ALLOW_UNSAFE_BUFFER_USAGE_BEGIN
     const CSSSelector* precedingInComplexSelector() const { return m_isFirstInComplexSelector ? nullptr : this + 1; }
 WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
 
-    NODELETE const CSSSelector* leftmostInCompound() const;
-    NODELETE const CSSSelector* rightmostInCompound() const;
     NODELETE const CSSSelector* followingInCompound() const;
 
     const QualifiedName& tagQName() const LIFETIME_BOUND;
@@ -170,7 +160,6 @@ WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
     const FixedVector<PossiblyQuotedIdentifier>* langList() const LIFETIME_BOUND { return m_rareData && !m_rareData->langList.isEmpty() ? &m_rareData->langList : nullptr; }
     const CSSSelectorList* selectorList() const LIFETIME_BOUND { return m_rareData ? m_rareData->selectorList.get() : nullptr; }
 
-    NODELETE bool matchNth(int count) const;
     NODELETE int nthA() const;
     NODELETE int nthB() const;
 
@@ -189,9 +178,6 @@ WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
     // Set by the parser, which knows the document mode: in quirks mode the class list is
     // ASCII-lowercased while [class~=] stays case-sensitive.
     bool isEquivalentToClassSelector() const { return m_isEquivalentToClassSelector; }
-    NODELETE bool isHostPseudoClass() const;
-    NODELETE bool isScopePseudoClass() const;
-    NODELETE bool isHasPseudoClass() const;
 
     Relation relation() const { return static_cast<Relation>(m_relation); }
     Match match() const { return static_cast<Match>(m_match); }
@@ -201,9 +187,6 @@ WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
     // Implicit means that this selector is not author/UA written.
     bool isImplicit() const { return m_isImplicit; }
 
-    // Relation and selector list bits are ignored.
-    bool simpleSelectorEqual(const CSSSelector&) const;
-
 #if !ASSERT_WITH_SECURITY_IMPLICATION_DISABLED
     bool destructorHasBeenCalled() const { return m_destructorHasBeenCalled; }
 #endif
@@ -211,28 +194,9 @@ WTF_ALLOW_UNSAFE_BUFFER_USAGE_END
 private:
     friend class CSSSelectorList;
     friend class CSSSelectorListStorage;
-    friend class MutableCSSSelector;
-
-    void setValue(const AtomString&, bool matchLowerCase = false);
-
-    void setAttribute(const QualifiedName&, AttributeMatchType);
-    void setNth(int a, int b);
-    void setArgument(const AtomString&);
-    void setIntegerList(FixedVector<int>);
-    void setStringList(FixedVector<AtomString>);
-    void setLangList(FixedVector<PossiblyQuotedIdentifier>);
-    void setSelectorList(std::unique_ptr<CSSSelectorList>);
-
-    void setPseudoClass(PseudoClass);
-    void setPseudoElement(PseudoElement);
-    void setPagePseudoClass(PagePseudoClass);
-
-    void setRelation(Relation);
-    void setMatch(Match);
-
-    void setForPage() { m_isForPage = true; }
-    void setImplicit() { m_isImplicit = true; }
-    void setIsEquivalentToClassSelector() { m_isEquivalentToClassSelector = true; }
+    friend class CSSSelectorParser;
+    friend class SelectorChecker;
+    friend std::pair<RefPtr<CSSSelectorListStorage>, uint32_t> resolveComplexStorage(const CSSSelector&);
 
     unsigned m_relation : 4 { std::to_underlying(Relation::DescendantSpace) };
     mutable unsigned m_match : 5 { std::to_underlying(Match::Unknown) };
@@ -252,18 +216,13 @@ private:
 #if !ASSERT_WITH_SECURITY_IMPLICATION_DISABLED
     unsigned m_destructorHasBeenCalled : 1 { false };
 #endif
+    uint32_t m_storageIndex { std::numeric_limits<uint32_t>::max() };
+    CSSSelectorListStorage* m_ownerStorage { nullptr };
 
-    CSSSelector& operator=(const CSSSelector&) = delete;
-
-    // Copies of a selector share their RareData; createRareData() copies it before a write when it is shared.
     struct RareData : public RefCounted<RareData> {
         WTF_MAKE_STRUCT_TZONE_ALLOCATED(RareData);
-        static Ref<RareData> create(AtomString);
+        friend class CSSSelectorListStorage;
         WEBCORE_EXPORT ~RareData();
-
-        bool equals(const RareData&) const;
-
-        NODELETE bool matchNth(int count);
 
         // For quirks mode, class and id are case-insensitive. In the case where uppercase
         // letters are used in quirks mode, |m_matchingValue| holds the lowercase class/id
@@ -280,28 +239,14 @@ private:
         FixedVector<PossiblyQuotedIdentifier> langList;
         std::unique_ptr<CSSSelectorList> selectorList; // Used for :is(), :matches(), and :not().
 
-        Ref<RareData> deepCopy() const;
-
     private:
         RareData(AtomString&& value);
-        RareData(const RareData& other);
     };
-    // Makes m_rareData exist and be this selector's own, so it can be written.
-    void createRareData();
 
     AtomString m_value; // When there is no RareData; it moves to RareData when one is made.
     QualifiedName m_name { nullQName() }; // The tag (Match::Tag) or the attribute (attribute selectors).
     RefPtr<RareData> m_rareData;
 };
-
-NODELETE bool complexSelectorCanMatchPseudoElement(const CSSSelector&);
-bool complexSelectorMatchesElementBackedPseudoElement(const CSSSelector&);
-
-// In the AllowNonElementBackedPseudoElements mode `.foo::before` and `.foo` compare equal.
-enum class ComplexSelectorsEqualMode : bool { Full, IgnoreNonElementBackedPseudoElements };
-bool complexSelectorsEqual(const CSSSelector&, const CSSSelector&, ComplexSelectorsEqualMode = ComplexSelectorsEqualMode::Full);
-
-NODELETE void addComplexSelector(Hasher&, const CSSSelector&, ComplexSelectorsEqualMode = ComplexSelectorsEqualMode::Full);
 
 inline bool operator==(const PossiblyQuotedIdentifier& a, const AtomString& b) { return a.identifier == b; }
 
@@ -364,22 +309,6 @@ inline bool CSSSelector::isAttributeSelector() const
         || match() == CSSSelector::Match::End;
 }
 
-inline void CSSSelector::setValue(const AtomString& value, bool matchLowerCase)
-{
-    ASSERT_WITH_SECURITY_IMPLICATION(match() != Match::Tag);
-    auto matchingValue = matchLowerCase ? value.convertToASCIILowercase() : value;
-    if (m_rareData || matchingValue != value)
-        createRareData();
-
-    if (!m_rareData) {
-        m_value = value;
-        return;
-    }
-
-    m_rareData->matchingValue = WTF::move(matchingValue);
-    m_rareData->serializingValue = value;
-}
-
 inline CSSSelector::~CSSSelector()
 {
     ASSERT_WITH_SECURITY_IMPLICATION(!m_destructorHasBeenCalled);
@@ -425,44 +354,16 @@ inline auto CSSSelector::pseudoClass() const -> PseudoClass
     return static_cast<PseudoClass>(m_pseudoType);
 }
 
-inline void CSSSelector::setPseudoClass(PseudoClass pseudoClass)
-{
-    m_pseudoType = std::to_underlying(pseudoClass);
-    ASSERT(static_cast<PseudoClass>(m_pseudoType) == pseudoClass);
-}
-
 inline auto CSSSelector::pseudoElement() const -> PseudoElement
 {
     ASSERT(match() == Match::PseudoElement);
     return static_cast<PseudoElement>(m_pseudoType);
 }
 
-inline void CSSSelector::setPseudoElement(PseudoElement pseudoElement)
-{
-    m_pseudoType = std::to_underlying(pseudoElement);
-    ASSERT(static_cast<PseudoElement>(m_pseudoType) == pseudoElement);
-}
-
 inline auto CSSSelector::pagePseudoClass() const -> PagePseudoClass
 {
     ASSERT(match() == Match::PagePseudoClass);
     return static_cast<PagePseudoClass>(m_pseudoType);
-}
-
-inline void CSSSelector::setPagePseudoClass(PagePseudoClass pagePseudoClass)
-{
-    m_pseudoType = std::to_underlying(pagePseudoClass);
-    ASSERT(static_cast<PagePseudoClass>(m_pseudoType) == pagePseudoClass);
-}
-
-inline void CSSSelector::setRelation(Relation relation)
-{
-    m_relation = std::to_underlying(relation);
-}
-
-inline void CSSSelector::setMatch(Match match)
-{
-    m_match = std::to_underlying(match);
 }
 
 } // namespace WebCore

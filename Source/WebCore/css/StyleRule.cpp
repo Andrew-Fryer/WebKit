@@ -332,36 +332,15 @@ void StyleRuleWithNesting::wrapperAdoptOriginalSelectorList(CSSSelectorList&& se
     invalidateResolvedSelectorListRecursively();
 }
 
-Ref<StyleRule> StyleRule::createForSplitting(const Vector<const CSSSelector*>& selectors, Ref<StyleProperties>&& properties, bool hasDocumentSecurityOrigin)
-{
-    ASSERT_WITH_SECURITY_IMPLICATION(!selectors.isEmpty());
-    Ref styleRule = StyleRule::create(WTF::move(properties), hasDocumentSecurityOrigin, CSSSelectorList { selectors });
-    styleRule->markAsSplitRule();
-    return styleRule;
-}
-
 Vector<Ref<StyleRule>> StyleRule::splitIntoMultipleRulesWithMaximumSelectorComponentCount(unsigned maxCount) const
 {
     ASSERT(selectorList().componentCount() > maxCount);
 
     Vector<Ref<StyleRule>> rules;
-    Vector<const CSSSelector*> componentsSinceLastSplit;
-
-    for (auto& selector : selectorList()) {
-        Vector<const CSSSelector*, 8> componentsInThisSelector;
-        for (const CSSSelector* component = &selector; component; component = component->precedingInComplexSelector())
-            componentsInThisSelector.append(component);
-
-        if (componentsInThisSelector.size() + componentsSinceLastSplit.size() > maxCount && !componentsSinceLastSplit.isEmpty()) {
-            rules.append(createForSplitting(componentsSinceLastSplit, const_cast<StyleProperties&>(properties()), hasDocumentSecurityOrigin()));
-            componentsSinceLastSplit.clear();
-        }
-
-        componentsSinceLastSplit.appendVector(componentsInThisSelector);
-    }
-
-    if (!componentsSinceLastSplit.isEmpty()) {
-        rules.append(createForSplitting(componentsSinceLastSplit, const_cast<StyleProperties&>(properties()), hasDocumentSecurityOrigin()));
+    for (uint32_t start = 0; selectorList().storage() && start < selectorList().storage()->recordCount(); ) {
+        Ref styleRule = StyleRule::create(m_properties.copyRef(), hasDocumentSecurityOrigin(), CSSSelectorList { selectorList().storage()->sliceRecords(start, maxCount, start) });
+        styleRule->markAsSplitRule();
+        rules.append(WTF::move(styleRule));
     }
 
     if (!rules.isEmpty())

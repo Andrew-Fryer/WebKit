@@ -56,7 +56,6 @@
 #include "FontFeatureValues.h"
 #include "FontPaletteValues.h"
 #include "FrameView.h"
-#include "GenericMediaQueryEvaluator.h"
 #include "HasSelectorFilter.h"
 #include "IterationCompositeOperation.h"
 #include "LocalFrameView.h"

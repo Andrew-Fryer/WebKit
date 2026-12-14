@@ -62,40 +62,14 @@ public:
     void invalidateStyle(Element&);
 
     static void invalidateShadowParts(ShadowRoot&);
-
-    using MatchElementRuleSets = HashMap<MatchElement, InvalidationRuleSetVector>;
-    static void addToMatchElementRuleSets(Invalidator::MatchElementRuleSets&, const InvalidationRuleSet&);
-    static void addToMatchElementRuleSetsRespectingNegation(Invalidator::MatchElementRuleSets&, const InvalidationRuleSet&);
-    static void invalidateWithMatchElementRuleSets(Element&, const MatchElementRuleSets&);
     static void invalidateAllStyle(Scope&);
     static void invalidateHostAndSlottedStyleIfNeeded(ShadowRoot&);
 
 private:
-    enum class CheckDescendants : bool { No, Yes };
-    CheckDescendants invalidateIfNeeded(Element&, SelectorMatchingState*);
-    void invalidateStyleForTree(Element&, SelectorMatchingState*);
-    void invalidateStyleForDescendants(Element&, SelectorMatchingState*);
-    void invalidateInShadowTreeIfNeeded(Element&);
-    void invalidateUserAgentParts(ShadowRoot&);
-    void invalidateStyleWithMatchElement(Element&, MatchElement);
-
-    struct RuleInformation {
-        bool hasSlottedPseudoElementRules { false };
-        bool hasRulesMatchingShadowHost { false };
-        bool hasHostPseudoClassRulesMatchingInShadowTree { false };
-        bool hasUserAgentPartRules { false };
-        bool hasCuePseudoElementRules { false };
-        bool hasPartPseudoElementRules { false };
-    };
-    NODELETE RuleInformation collectRuleInformation();
-
     const RefPtr<RuleSet> m_ownedRuleSet;
     const InvalidationRuleSetVector m_ruleSets;
 
-    RuleInformation m_ruleInformation;
-
     bool m_dirtiesAllStyle { false };
-    size_t m_elementTraversalCount { 0 };
 };
 
 }

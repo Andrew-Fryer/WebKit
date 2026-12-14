@@ -42,25 +42,20 @@ public:
 
 private:
     void computeInvalidation(const SpaceSplitString& oldClasses, const SpaceSplitString& newClasses);
-    void invalidateBeforeChange();
     void invalidateAfterChange();
 
     const bool m_isEnabled;
     const Ref<Element> m_element;
-
-    Invalidator::MatchElementRuleSets m_beforeChangeRuleSets;
-    Invalidator::MatchElementRuleSets m_afterChangeRuleSets;
+    uint32_t m_swiftToken { 0 };
 };
 
 inline ClassChangeInvalidation::ClassChangeInvalidation(Ref<Element>&& element, const SpaceSplitString& oldClasses, const SpaceSplitString& newClasses)
     : m_isEnabled(element->needsStyleInvalidation())
     , m_element(WTF::move(element))
-
 {
     if (!m_isEnabled)
         return;
     computeInvalidation(oldClasses, newClasses);
-    invalidateBeforeChange();
 }
 
 inline ClassChangeInvalidation::~ClassChangeInvalidation()

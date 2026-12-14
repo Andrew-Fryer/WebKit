@@ -193,6 +193,7 @@
 #include "WebAuthnSwiftTypes.h"
 
 #include "BiquadFilterType.h"
+#include "CSSSelectorSwiftInterop.h"
 #include "RenderLayer.h"
 #include "RenderLayerModelObject.h"
 

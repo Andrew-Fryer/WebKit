@@ -50,7 +50,7 @@ class StyleProperties;
 class StyleSheetContents;
 
 using CascadeLayerName = Vector<AtomString>;
-    
+
 DECLARE_ALLOCATOR_WITH_HEAP_IDENTIFIER(StyleRuleBase);
 class StyleRuleBase : public RefCounted<StyleRuleBase>, public NoVirtualDestructorBase {
     WTF_DEPRECATED_MAKE_STRUCT_FAST_COMPACT_ALLOCATED_WITH_HEAP_IDENTIFIER(StyleRuleBase, StyleRuleBase);
@@ -147,6 +147,10 @@ public:
     SWIFT_UNSAFE void adoptSelectorList(CSSSelectorList&&);
 #if ENABLE(CSS_SELECTOR_JIT)
     CompiledSelector& compiledSelectorForListIndex(unsigned index) const;
+    ALWAYS_INLINE CompiledSelector* compiledSelectorIfExists(unsigned index) const
+    {
+        return index < m_compiledSelectors.size() ? &m_compiledSelectors[index] : nullptr;
+    }
     void releaseCompiledSelectors() const { m_compiledSelectors = { }; }
 #endif
 
@@ -158,8 +162,6 @@ protected:
     StyleRule(const StyleRule&);
 
 private:
-    static Ref<StyleRule> createForSplitting(const Vector<const CSSSelector*>&, Ref<StyleProperties>&&, bool hasDocumentSecurityOrigin);
-
     bool m_isSplitRule { false };
     bool m_isLastRuleInSplitRule { false };
 
@@ -298,6 +300,7 @@ public:
     ~StyleRulePage();
 
     const CSSSelector& selector() const LIFETIME_BOUND { return m_selectorList.first(); }
+    const CSSSelectorList& selectorList() const LIFETIME_BOUND { return m_selectorList; }
     const StyleProperties& properties() const { return m_properties; }
     MutableStyleProperties& mutableProperties();
 

@@ -36,7 +36,7 @@ namespace Style {
 class RuleSetBuilder {
 public:
     enum class ShrinkToFit : bool { Enable, Disable };
-    RuleSetBuilder(RuleSet&, const MQ::MediaQueryEvaluator&, Resolver* = nullptr, ShrinkToFit = ShrinkToFit::Enable);
+    RuleSetBuilder(RuleSet&, const MQ::MediaQueryEvaluator&, Resolver* = nullptr, ShrinkToFit = ShrinkToFit::Enable, bool collectFeatures = true);
     ~RuleSetBuilder();
 
     void addRulesFromSheet(const StyleSheetContents&, const Box<const MQ::MediaQueryList>& sheetQuery = { });
@@ -56,7 +56,6 @@ private:
     void registerLayers(const Vector<CascadeLayerName>&);
     void pushCascadeLayer(const CascadeLayerName&);
     void popCascadeLayer(const CascadeLayerName&);
-    void updateCascadeLayerPriorities();
 
     void addMutatingRulesToResolver();
     void updateDynamicMediaQueries();
@@ -67,6 +66,7 @@ private:
 
         const MQ::MediaQueryEvaluator& evaluator;
         bool collectDynamic { false };
+        uint64_t scannerState { 0 };
 
         struct DynamicContext {
             Box<const MQ::MediaQueryList> queries;
@@ -80,17 +80,16 @@ private:
 
         bool pushAndEvaluate(const Box<const MQ::MediaQueryList>&);
         void pop(const Box<const MQ::MediaQueryList>&);
-        void addRuleIfNeeded(const RuleData&);
     };
 
     const RefPtr<RuleSet> m_ruleSet;
     MediaQueryCollector m_mediaQueryCollector;
     const SingleThreadWeakPtr<Resolver> m_resolver;
     const ShrinkToFit m_shrinkToFit { ShrinkToFit::Enable };
+    const bool m_collectFeatures { true };
 
-    CascadeLayerName m_resolvedCascadeLayerName;
-    HashMap<CascadeLayerName, RuleSet::CascadeLayerIdentifier> m_cascadeLayerIdentifierMap;
     RuleSet::CascadeLayerIdentifier m_currentCascadeLayerIdentifier { 0 };
+    bool m_hasCascadeLayers { false };
     Vector<const CSSSelectorList*> m_selectorListStack;
     Vector<CSSParserEnum::NestedContextType> m_ancestorStack;
 
@@ -109,8 +108,6 @@ private:
 
     Vector<RuleSet::ResolverMutatingRule> m_collectedResolverMutatingRules;
     bool requiresStaticMediaQueryEvaluation { false };
-
-    RuleFeatureSet::CollectionContext m_featureCollectionContext;
 };
 
 }

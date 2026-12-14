@@ -25,7 +25,6 @@
 #pragma once
 
 #include "ContainerQuery.h"
-#include "GenericMediaQueryEvaluator.h"
 #include "StyleScopeOrdinal.h"
 #include "StyleUpdate.h"
 #include <memory>
@@ -60,7 +59,7 @@ struct ContainerQueryEvaluationState {
     std::optional<HostElementStyle> hostElementStyle;
 };
 
-class ContainerQueryEvaluator : public MQ::GenericMediaQueryEvaluator<ContainerQueryEvaluator> {
+class ContainerQueryEvaluator {
 public:
     enum class SelectionMode : uint8_t { Element, PseudoElement, PartPseudoElement };
     ContainerQueryEvaluator(const Element&, SelectionMode, ScopeOrdinal, ContainerQueryEvaluationState*);
@@ -73,8 +72,6 @@ public:
     static LayoutSize queryContainerLogicalSize(const RenderBox&);
 
 private:
-    std::optional<MQ::FeatureEvaluationContext> featureEvaluationContextForCondition(const CQ::ContainerCondition&) const;
-
     const Ref<const Element> m_element;
     const SelectionMode m_selectionMode;
     const ScopeOrdinal m_scopeOrdinal;

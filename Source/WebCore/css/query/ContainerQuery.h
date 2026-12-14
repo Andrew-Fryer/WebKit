@@ -28,6 +28,7 @@
 #include <wtf/Forward.h>
 #include <wtf/HashSet.h>
 #include <wtf/OptionSet.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/AtomString.h>
 
 namespace WebCore {
@@ -37,26 +38,12 @@ class Element;
 
 namespace CQ {
 
-namespace FeatureSchemas {
-const MQ::FeatureSchema& width();
-const MQ::FeatureSchema& height();
-const MQ::FeatureSchema& inlineSize();
-const MQ::FeatureSchema& blockSize();
-const MQ::FeatureSchema& aspectRatio();
-const MQ::FeatureSchema& orientation();
-};
-
 enum class Axis : uint8_t {
     Block   = 1 << 0,
     Inline  = 1 << 1,
     Width   = 1 << 2,
     Height  = 1 << 3,
 };
-OptionSet<Axis> requiredAxesForFeature(const MQ::Feature&);
-
-// Custom properties a feature reads, so changes to them on a container re-evaluate style queries:
-// the queried property and, for style ranges, bare <custom-property-name> operands and var() references.
-void collectCustomPropertyNames(const MQ::Feature&, HashSet<AtomString>&);
 
 struct ContainerRequirements {
     OptionSet<Axis> sizeAxes;
@@ -67,7 +54,7 @@ struct ContainerRequirements {
 enum class ContainsUnknownFeature : bool { No, Yes };
 
 // Per spec, this is <container-condition>, a single condition.
-struct ContainerCondition {
+struct SWIFT_NONSENDABLE ContainerCondition {
     AtomString name;
     MQ::Condition condition;
     ContainerRequirements requirements;
@@ -77,9 +64,10 @@ struct ContainerCondition {
 void serialize(StringBuilder&, const ContainerCondition&);
 
 // Per spec, this is <container-condition>#, a comma-separated list of conditions.
-using ContainerQuery = Vector<ContainerCondition>;
+using ContainerQuery
+    SWIFT_UNAVAILABLE_IN_SWIFT = Vector<ContainerCondition>;
 
-void serialize(StringBuilder&, const ContainerQuery&);
+void serialize(StringBuilder&, const ContainerQuery&) SWIFT_UNAVAILABLE_IN_SWIFT;
 
 }
 

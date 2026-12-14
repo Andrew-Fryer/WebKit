@@ -29,28 +29,30 @@
 #pragma once
 
 #include "Element.h"
+#include <array>
 #include <memory>
-#include <wtf/BloomFilter.h>
+#include <span>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 
 namespace WebCore {
 
 class CSSSelector;
 
-class SelectorFilter {
+class SWIFT_NONSENDABLE SelectorFilter {
 public:
-    void pushParent(Element* parent);
-    void pushParentInitializingIfNeeded(Element& parent);
+    void pushParent(Element* parent) SWIFT_UNAVAILABLE_IN_SWIFT;
     NODELETE void popParent();
-    NODELETE void popParentsUntil(Element* parent);
-    NODELETE bool parentStackIsConsistent(const ContainerNode* parentNode) const;
     void parentStackReserveInitialCapacity(size_t initialCapacity) { m_parentStack.reserveInitialCapacity(initialCapacity); }
 
     using Hashes = std::array<unsigned, 4>;
     bool fastRejectSelector(const Hashes&) const;
-    static Hashes collectHashes(const CSSSelector&);
+    std::span<const uint8_t> filterBytes() const LIFETIME_BOUND SWIFT_UNAVAILABLE_IN_SWIFT
+    {
+        return m_ancestorIdentifierFilter;
+    }
 
-    static void collectElementIdentifierHashes(const Element&, Vector<unsigned, 4>&);
+    static void collectElementIdentifierHashes(Element&, Vector<unsigned, 4>&) SWIFT_UNAVAILABLE_IN_SWIFT;
 
     struct CollectedSelectorHashes {
         using HashVector = Vector<unsigned, 8>;
@@ -59,16 +61,10 @@ public:
         HashVector tags;
         HashVector attributes;
     };
-    static void collectSimpleSelectorHash(CollectedSelectorHashes&, const CSSSelector&);
 
     WEBCORE_EXPORT static CollectedSelectorHashes collectHashesForTesting(const CSSSelector&);
 
 private:
-    void initializeParentStack(Element& parent);
-    enum class IncludeRightmost : bool { No, Yes };
-    static void collectSelectorHashes(CollectedSelectorHashes&, const CSSSelector& rightmostSelector, IncludeRightmost);
-    static Hashes chooseSelectorHashesForFilter(const CollectedSelectorHashes&);
-
     struct ParentStackFrame {
         ParentStackFrame() = default;
         ParentStackFrame(Element* element) : element(element) { }
@@ -77,20 +73,9 @@ private:
     };
     Vector<ParentStackFrame, 20> m_parentStack;
 
-    // With 100 unique strings in the filter, 2^12 slot table has false positive rate of ~0.2%.
-    static const unsigned bloomFilterKeyBits = 12;
-    CountingBloomFilter<bloomFilterKeyBits> m_ancestorIdentifierFilter;
+    static constexpr unsigned bloomFilterKeyBits = 12;
+    static constexpr size_t bloomFilterTableSize = 1u << bloomFilterKeyBits;
+    std::array<uint8_t, bloomFilterTableSize> m_ancestorIdentifierFilter { };
 };
-
-inline bool SelectorFilter::fastRejectSelector(const Hashes& hashes) const
-{
-    for (auto& hash : hashes) {
-        if (!hash)
-            return false;
-        if (!m_ancestorIdentifierFilter.mayContain(hash))
-            return true;
-    }
-    return false;
-}
 
 } // namespace WebCore

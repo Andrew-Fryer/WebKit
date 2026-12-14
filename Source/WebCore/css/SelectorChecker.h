@@ -49,32 +49,6 @@ class SelectorCodeGenerator;
 
 class SelectorChecker {
     WTF_MAKE_NONCOPYABLE(SelectorChecker);
-    enum class Match { SelectorMatches, SelectorFailsLocally, SelectorFailsAllSiblings, SelectorFailsCompletely };
-
-    enum class MatchType { VirtualPseudoElementOnly, Element };
-
-    struct MatchResult {
-        Match match;
-        MatchType matchType;
-
-        static MatchResult matches(MatchType matchType)
-        {
-            return { Match::SelectorMatches, matchType };
-        }
-
-        static MatchResult updateWithMatchType(MatchResult result, MatchType matchType)
-        {
-            if (matchType == MatchType::VirtualPseudoElementOnly)
-                result.matchType = MatchType::VirtualPseudoElementOnly;
-            return result;
-        }
-
-        static MatchResult fails(Match match)
-        {
-            return { match, MatchType::Element };
-        }
-    };
-
 public:
     enum class Mode : unsigned char {
         ResolvingStyle = 0,
@@ -124,30 +98,12 @@ public:
 
     bool match(const CSSSelector&, const Element&, CheckingContext&) const;
 
-    bool matchHostPseudoClass(const CSSSelector&, const Element&, CheckingContext&) const;
-
     static bool isCommonPseudoClassSelector(const CSSSelector*);
-    static bool attributeSelectorMatches(const Element&, const QualifiedName&, const AtomString& attributeValue, const CSSSelector&);
     static void clearCompiledHasArgumentSelectors();
 
-    // Takes the first simple selector of the compound. https://drafts.csswg.org/selectors-4/#featureless
-    NODELETE static bool isCompoundSelectorAllowedToMatchFeaturelessShadowHost(const CSSSelector&);
-
     enum LinkMatchMask { MatchDefault = 0, MatchLink = 1, MatchVisited = 2, MatchAll = MatchLink | MatchVisited };
-    static unsigned determineLinkMatchType(const CSSSelector&, const StyleRuleScope* = nullptr);
 
-    struct LocalContext;
-    
 private:
-    MatchResult matchRecursively(CheckingContext&, LocalContext&, EnumSet<PseudoElementType>&) const;
-    bool checkOne(CheckingContext&, LocalContext&, MatchType&) const;
-    bool matchSelectorList(CheckingContext&, const LocalContext&, const Element&, const CSSSelectorList&) const;
-    bool matchHasPseudoClass(CheckingContext&, const Element&, const CSSSelectorList&, bool matchingHost) const;
-    bool matchHasArgumentSelector(CheckingContext&, const Element&, const CSSSelector&, CompiledSelector*, bool matchingHost) const;
-
-    NODELETE bool checkScrollbarPseudoClass(const CheckingContext&, const Element&, const CSSSelector&) const;
-    NODELETE bool checkViewTransitionPseudoClass(const CheckingContext&, const Element&, const CSSSelector&) const;
-
     bool m_strictParsing;
     bool m_documentIsHTML;
 };

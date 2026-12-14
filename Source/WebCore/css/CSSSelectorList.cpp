@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2008, 2012, 2013, 2014 Apple Inc. All rights reserved.
+ * Copyright (C) 2008, 2012, 2013, 2014, 2026 Apple Inc. All rights reserved.
  * Copyright (C) 2009 Google Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -18,8 +18,8 @@
  * CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
  * EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
  * PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
- * PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
- * OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+ * LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
@@ -27,377 +27,197 @@
 #include "config.h"
 #include "CSSSelectorList.h"
 
+#include "CSSSelectorInlines.h"
 #include "CommonAtomStrings.h"
-#include "MutableCSSSelector.h"
+#if ENABLE(CSS_SELECTOR_JIT)
+#include "CompiledSelector.h"
+#endif
+#include <algorithm>
+#include <limits>
 #include <wtf/TZoneMallocInlines.h>
-#include <wtf/ZippedRange.h>
 #include <wtf/text/StringBuilder.h>
 
 namespace WebCore {
 
+struct CSSSelectorListStorage::RareStorage {
+    WTF_MAKE_STRUCT_TZONE_ALLOCATED(RareStorage);
+    Vector<CSSSelector> selectors;
+    Vector<Ref<CSSSelectorListStorage>> sublists;
+    Vector<CSSSelectorRarePayload> rarePayloads;
+    Vector<int32_t> intItems;
+    Vector<HasArgumentCacheSlot> hasSlots;
+    uint32_t compiledHasEpoch { 0 };
+};
+
 WTF_MAKE_TZONE_ALLOCATED_IMPL(CSSSelectorListStorage);
+WTF_MAKE_STRUCT_TZONE_ALLOCATED_IMPL(CSSSelectorListStorage::RareStorage);
 WTF_MAKE_TZONE_ALLOCATED_IMPL(CSSSelectorList);
 
-Ref<CSSSelectorListStorage> CSSSelectorListStorage::createWithCapacity(size_t capacity)
-{
-    return adoptRef(*new CSSSelectorListStorage(Vector<CSSSelector>(ReserveCapacityTag { }, capacity)));
+CSSSelectorListStorage::~CSSSelectorListStorage() = default;
+
+CSSSelectorListStorage::RareStorage& CSSSelectorListStorage::ensureRare() const {
+    return *(m_rare ? m_rare : (m_rare = makeUnique<RareStorage>()));
 }
 
-static CSSSelector::PseudoClass storageCheckedPseudoClass(uint8_t pseudo)
-{
-    RELEASE_ASSERT(pseudo <= std::to_underlying(CSSSelector::PseudoClass::WindowInactive));
-    return static_cast<CSSSelector::PseudoClass>(pseudo);
+CSSSelectorListStorage* CSSSelectorListStorage::sublistAt(uint32_t index) const {
+    return (m_rare && index < m_rare->sublists.size()) ? m_rare->sublists[index].ptr() : nullptr;
 }
 
-static CSSSelector::PseudoElement storageCheckedPseudoElement(uint8_t pseudo)
-{
-    RELEASE_ASSERT(pseudo <= std::to_underlying(CSSSelector::PseudoElement::WebKitUnknown));
-    return static_cast<CSSSelector::PseudoElement>(pseudo);
+CSSSelectorRarePayload CSSSelectorListStorage::rarePayloadAt(uint32_t index) const {
+    return (m_rare && index < m_rare->rarePayloads.size()) ? m_rare->rarePayloads[index] : CSSSelectorRarePayload { };
 }
 
-// The relation, the flags, the first and last bits; then the record goes last. Every walk stays in the vector: the first
-// record starts a complex selector and the last ends one, whatever the caller passes.
-CSSSelector& CSSSelectorListStorage::appendRecord(CSSSelectorFields fields, CSSSelector&& record)
-{
-    RELEASE_ASSERT(!m_isHeldByList);
-    RELEASE_ASSERT(fields.relation <= std::to_underlying(CSSSelector::Relation::ShadowSlotted));
-    RELEASE_ASSERT(fields.flags <= (CSSSelectorFields::LastFlag << 1) - 1);
-    RELEASE_ASSERT(!(fields.flags & CSSSelectorFields::EquivalentToClass) || record.match() == CSSSelector::Match::List);
-    RELEASE_ASSERT(!(fields.flags & CSSSelectorFields::TagIsForNamespaceRule) || record.match() == CSSSelector::Match::Tag);
+int32_t CSSSelectorListStorage::intItemAt(uint32_t index) const {
+    return (m_rare && index < m_rare->intItems.size()) ? m_rare->intItems[index] : 0;
+}
+
+uint64_t CSSSelectorListStorage::hasArgumentSlotMeta(uint32_t index) const {
+    return (m_rare && index < m_rare->hasSlots.size()) ? (static_cast<uint64_t>(m_rare->hasSlots[index].filterKey) | (static_cast<uint64_t>(m_rare->hasSlots[index].traversalKind) << 32) | (static_cast<uint64_t>(m_rare->hasSlots[index].relationAndFlags) << 40)) : 0;
+}
+
+HasArgumentCacheSlot& CSSSelectorListStorage::ensureHasArgumentSlot(uint32_t index, uint32_t currentEpoch) const {
+    RELEASE_ASSERT(m_isHeldByList && index < m_records.size());
+    auto& r = ensureRare();
+    if (std::exchange(r.compiledHasEpoch, currentEpoch) != currentEpoch) r.hasSlots.clear();
+    return index >= r.hasSlots.size() ? (r.hasSlots.grow(m_records.size()), r.hasSlots[index]) : r.hasSlots[index];
+}
+
+Ref<CSSSelectorListStorage> CSSSelectorListStorage::createWithCapacities(size_t records, size_t atoms, size_t qnames) {
+    Ref s = adoptRef(*new CSSSelectorListStorage());
+    return s->m_records.reserveInitialCapacity(records), s->m_atoms.reserveInitialCapacity(atoms), s->m_qnames.reserveInitialCapacity(qnames), s;
+}
+
+template<typename T, size_t inlineCapacity>
+static uint32_t internRecent(Vector<T, inlineCapacity>& vec, const T& item) {
+    size_t i = vec.size(), floor = i > 4 ? i - 4 : 0;
+    while (i > floor)
+        if (vec[--i] == item) return static_cast<uint32_t>(i);
+    return vec.append(item), static_cast<uint32_t>(vec.size() - 1);
+}
+
+std::span<const CSSSelector> CSSSelectorListStorage::ensureSelectors() const {
+    RELEASE_ASSERT(m_isHeldByList);
+    if (m_records.isEmpty() || !ensureRare().selectors.isEmpty())
+        return m_records.isEmpty() ? std::span<const CSSSelector> { } : m_rare->selectors.span();
+    auto& r = *m_rare;
+    r.selectors.reserveInitialCapacity(m_records.size());
+    for (uint32_t idx = 0; idx < m_records.size(); ++idx) {
+        const auto& rec = m_records[idx];
+        CSSSelector sel;
+        (sel.m_match = rec.match), (sel.m_relation = rec.relation), (sel.m_pseudoType = rec.pseudoType), (sel.m_attributeMatchType = rec.attributeMatchType), (sel.m_storageIndex = idx), (sel.m_ownerStorage = m_self);
+        (sel.m_isFirstInComplexSelector = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsFirstInComplex)), (sel.m_isLastInComplexSelector = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsLastInComplex)), (sel.m_isImplicit = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsImplicit)), (sel.m_isForPage = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsForPage)), (sel.m_isEquivalentToClassSelector = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagIsEquivalentToClass)), (sel.m_tagIsForNamespaceRule = static_cast<bool>(rec.flags & CSSSelectorRecord::FlagTagIsForNamespaceRule));
+        if ((sel.match() == CSSSelector::Match::Tag || sel.isAttributeSelector()) && rec.primaryIndex < m_qnames.size()) sel.m_name = m_qnames[rec.primaryIndex];
+        if (sel.isAttributeSelector()) sel.m_rareData = adoptRef(*new CSSSelector::RareData(atomAt(rec.auxIndex)));
+        else if (rec.auxIndex < r.rarePayloads.size()) {
+            const auto& pay = r.rarePayloads[rec.auxIndex];
+            Ref rare = adoptRef(*new CSSSelector::RareData(atomAt(rec.primaryIndex)));
+            (rare->serializingValue = pay.serializingValueAtom < m_atoms.size() ? m_atoms[pay.serializingValueAtom] : rare->serializingValue), (rare->argument = atomAt(pay.argumentAtom)), (rare->a = pay.nthA), (rare->b = pay.nthB);
+            if (pay.sublistIndex < r.sublists.size())
+                rare->selectorList = makeUnique<CSSSelectorList>(Ref { r.sublists[pay.sublistIndex].get() });
+            if (pay.listKind == CSSSelectorRarePayload::ListKind::Strings) rare->stringList = FixedVector<AtomString>(m_atoms.span().subspan(pay.listOffset, rec.listCount));
+            else if (pay.listKind == CSSSelectorRarePayload::ListKind::Integers) rare->integerList = FixedVector<int>(r.intItems.span().subspan(pay.listOffset, rec.listCount));
+            else if (pay.listKind == CSSSelectorRarePayload::ListKind::Identifiers)
+                rare->langList = FixedVector<PossiblyQuotedIdentifier>::createWithSizeFromGenerator(rec.listCount, [&](size_t i) {
+                    return PossiblyQuotedIdentifier { m_atoms[pay.listOffset + i], r.intItems[pay.listOffset + i] != 0 };
+                });
+            sel.m_rareData = WTF::move(rare);
+        } else if (sel.match() != CSSSelector::Match::Tag && rec.primaryIndex < m_atoms.size())
+            sel.m_value = m_atoms[rec.primaryIndex];
+        r.selectors.append(WTF::move(sel));
+    }
+    return r.selectors.span();
+}
+
+ALWAYS_INLINE void CSSSelectorListStorage::appendDirectRecord(CSSSelectorFields fields, CSSSelectorRecord record) {
+    RELEASE_ASSERT(!m_isHeldByList && (!m_rare || m_rare->selectors.isEmpty()) && fields.relation <= std::to_underlying(CSSSelector::Relation::ShadowSlotted) && fields.flags <= (CSSSelectorFields::LastFlag << 1) - 1 && (!(fields.flags & CSSSelectorFields::EquivalentToClass) || record.match == std::to_underlying(CSSSelector::Match::List)) && (!(fields.flags & CSSSelectorFields::TagIsForNamespaceRule) || record.match == std::to_underlying(CSSSelector::Match::Tag)));
     if (fields.flags & CSSSelectorFields::ContinuesComplexSelector) {
-        RELEASE_ASSERT(!m_selectors.isEmpty());
-        m_selectors.last().m_isFirstInComplexSelector = false;
-        record.m_isLastInComplexSelector = false;
+        RELEASE_ASSERT(!m_records.isEmpty());
+        auto pr = static_cast<CSSSelector::Relation>(m_records.last().relation);
+        m_crossesShadow |= pr == CSSSelector::Relation::ShadowDescendant || pr == CSSSelector::Relation::ShadowPartDescendant || pr == CSSSelector::Relation::ShadowSlotted;
+        m_records.last().flags &= ~CSSSelectorRecord::FlagIsFirstInComplex;
+    } else {
+        RELEASE_ASSERT(m_records.isEmpty() || (static_cast<CSSSelector::Relation>(m_records.last().relation) == CSSSelector::Relation::Subselector ? m_crossesShadow : static_cast<CSSSelector::Relation>(m_records.last().relation) <= CSSSelector::Relation::IndirectAdjacent));
+        m_crossesShadow = false;
+        record.flags |= CSSSelectorRecord::FlagIsLastInComplex;
     }
-    if (fields.flags & CSSSelectorFields::Implicit)
-        record.setImplicit();
-    if (fields.flags & CSSSelectorFields::ForPage)
-        record.setForPage();
-    if (fields.flags & CSSSelectorFields::EquivalentToClass)
-        record.setIsEquivalentToClassSelector();
-    record.setRelation(static_cast<CSSSelector::Relation>(fields.relation));
-    m_selectors.append(WTF::move(record));
-    return m_selectors.last();
+    record.flags |= CSSSelectorRecord::FlagIsFirstInComplex | ((fields.flags & CSSSelectorFields::Implicit) ? CSSSelectorRecord::FlagIsImplicit : 0) | ((fields.flags & CSSSelectorFields::ForPage) ? CSSSelectorRecord::FlagIsForPage : 0) | ((fields.flags & CSSSelectorFields::EquivalentToClass) ? CSSSelectorRecord::FlagIsEquivalentToClass : 0) | ((fields.flags & CSSSelectorFields::TagIsForNamespaceRule) ? CSSSelectorRecord::FlagTagIsForNamespaceRule : 0);
+    record.relation = fields.relation;
+    m_hasExplicitNestingParent |= record.match == std::to_underlying(CSSSelector::Match::NestingParent) || record.match == std::to_underlying(CSSSelector::Match::ForgivingUnknownNestContaining);
+    m_records.append(record);
 }
 
-void CSSSelectorListStorage::appendSimpleSelector(CSSSelectorFields fields, const AtomString& value)
-{
-    RELEASE_ASSERT(fields.match <= std::to_underlying(CSSSelector::Match::ForgivingUnknownNestContaining) && fields.list == CSSSelectorFields::List::None);
-    CSSSelector record;
+void CSSSelectorListStorage::appendSimpleSelector(CSSSelectorFields fields, const AtomString& value) {
     auto match = static_cast<CSSSelector::Match>(fields.match);
-    switch (match) {
-    case CSSSelector::Match::Tag: case CSSSelector::Match::Exact: case CSSSelector::Match::Set: case CSSSelector::Match::List: case CSSSelector::Match::Hyphen: case CSSSelector::Match::Contain: case CSSSelector::Match::Begin: case CSSSelector::Match::End:
-        RELEASE_ASSERT_NOT_REACHED(); // appendSelector
-    case CSSSelector::Match::Unknown:
-        break; // @page's selector with neither a type nor a page pseudo-class
-    case CSSSelector::Match::PagePseudoClass:
-        RELEASE_ASSERT(fields.pseudoType <= std::to_underlying(CSSSelector::PagePseudoClass::Right));
-        record.setMatch(match);
-        record.setPagePseudoClass(static_cast<CSSSelector::PagePseudoClass>(fields.pseudoType));
-        break;
-    case CSSSelector::Match::PseudoClass: {
-        // Without an argument: only a pseudo-class that never takes one, or one of the two optional ones whose readers
-        // check for a null list (:host: SelectorChecker::matchHostPseudoClass, maxSpecificity, RuleSet; :heading:
-        // matchesHeadingPseudoClass, the JIT's generateElementMatchesHeading, RuleSet). A new optional pseudo traps here.
-        auto pseudo = storageCheckedPseudoClass(fields.pseudoType);
-        RELEASE_ASSERT(!CSSSelector::pseudoClassMayHaveArgument(pseudo) || pseudo == CSSSelector::PseudoClass::Host || pseudo == CSSSelector::PseudoClass::Heading);
-        record.setMatch(match);
-        record.setPseudoClass(pseudo);
-        break;
+    RELEASE_ASSERT(fields.match <= std::to_underlying(CSSSelector::Match::ForgivingUnknownNestContaining) && fields.list == CSSSelectorFields::List::None && match != CSSSelector::Match::Tag && (match < CSSSelector::Match::Exact || match > CSSSelector::Match::End || match == CSSSelector::Match::PseudoClass || match == CSSSelector::Match::PseudoElement) && (match != CSSSelector::Match::PagePseudoClass || fields.pseudoType <= std::to_underlying(CSSSelector::PagePseudoClass::Right)) && ((match != CSSSelector::Match::Id && match != CSSSelector::Match::Class && match != CSSSelector::Match::ClassPrefix) || !value.isNull()) && (match != CSSSelector::Match::PseudoClass || (fields.pseudoType <= std::to_underlying(CSSSelector::PseudoClass::WindowInactive) && (!CSSSelector::pseudoClassMayHaveArgument(static_cast<CSSSelector::PseudoClass>(fields.pseudoType)) || fields.pseudoType == std::to_underlying(CSSSelector::PseudoClass::Host) || fields.pseudoType == std::to_underlying(CSSSelector::PseudoClass::Heading)))) && (match != CSSSelector::Match::PseudoElement || (fields.pseudoType <= std::to_underlying(CSSSelector::PseudoElement::WebKitUnknown) && !CSSSelector::pseudoElementMayHaveArgument(static_cast<CSSSelector::PseudoElement>(fields.pseudoType)) && (!value.isNull() || (fields.pseudoType != std::to_underlying(CSSSelector::PseudoElement::UserAgentPart) && fields.pseudoType != std::to_underlying(CSSSelector::PseudoElement::UserAgentPartLegacyAlias))))));
+    CSSSelectorRecord record { .match = fields.match, .pseudoType = (match == CSSSelector::Match::PseudoClass || match == CSSSelector::Match::PseudoElement || match == CSSSelector::Match::PagePseudoClass) ? fields.pseudoType : uint8_t { 0 } };
+    if (!value.isNull()) {
+        AtomString lower;
+        const AtomString& matching = (fields.flags & CSSSelectorFields::MatchLowerCase) ? (lower = value.convertToASCIILowercase()) : value;
+        record.primaryIndex = internRecent(m_atoms, matching);
+        if (matching != value) {
+            record.flags |= CSSSelectorRecord::FlagMatchLowerCase;
+            record.auxIndex = static_cast<uint32_t>(ensureRare().rarePayloads.size());
+            m_rare->rarePayloads.append({ .serializingValueAtom = internRecent(m_atoms, value) });
+        }
     }
-    case CSSSelector::Match::PseudoElement: {
-        // ::cue without a list is dereferenced unchecked (SelectorChecker's PseudoElement::Cue); the parser makes the
-        // bare ::cue a UserAgentPart. The part name of a UserAgentPart is hashed (RuleSet's m_userAgentPartRules).
-        auto pseudo = storageCheckedPseudoElement(fields.pseudoType);
-        RELEASE_ASSERT(!CSSSelector::pseudoElementMayHaveArgument(pseudo));
-        RELEASE_ASSERT(!value.isNull() || (pseudo != CSSSelector::PseudoElement::UserAgentPart && pseudo != CSSSelector::PseudoElement::UserAgentPartLegacyAlias));
-        record.setMatch(match);
-        record.setPseudoElement(pseudo);
-        break;
-    }
-    case CSSSelector::Match::Id: case CSSSelector::Match::Class: case CSSSelector::Match::ClassPrefix:
-        // Hashed by RuleSet, RuleFeatureSet and SelectorFilter.
-        RELEASE_ASSERT(!value.isNull());
-        record.setMatch(match);
-        break;
-    default:
-        record.setMatch(match);
-        break;
-    }
-    if (!value.isNull())
-        record.setValue(value, fields.flags & CSSSelectorFields::MatchLowerCase);
-    appendRecord(fields, WTF::move(record));
+    appendDirectRecord(fields, record);
 }
 
-void CSSSelectorListStorage::appendSelector(CSSSelectorFields fields, const AtomString& value, const QualifiedName& name, const AtomString& argument, int a, int b, CSSSelectorListStorage* selectorList, uint32_t listSize)
-{
-    switch (static_cast<CSSSelector::Match>(fields.match)) {
-    case CSSSelector::Match::Tag:
-        RELEASE_ASSERT(value.isNull() && argument.isNull() && !selectorList && fields.list == CSSSelectorFields::List::None);
-        RELEASE_ASSERT(!name.localName().isNull()); // hashed by SelectorFilter and RuleSet
-        appendRecord(fields, CSSSelector { name, !!(fields.flags & CSSSelectorFields::TagIsForNamespaceRule) });
-        return;
-    case CSSSelector::Match::PseudoClass:
-    case CSSSelector::Match::PseudoElement:
-        appendFunctionalSelector(fields, value, argument, a, b, selectorList, listSize);
-        return;
-    default:
-        RELEASE_ASSERT(argument.isNull() && !selectorList);
-        appendAttributeSelector(fields, name, value);
-        return;
-    }
-}
-
-void CSSSelectorListStorage::appendAttributeSelector(CSSSelectorFields fields, const QualifiedName& attribute, const AtomString& value)
-{
-    auto match = static_cast<CSSSelector::Match>(fields.match);
-    RELEASE_ASSERT(match == CSSSelector::Match::Exact || match == CSSSelector::Match::Set || match == CSSSelector::Match::List || match == CSSSelector::Match::Hyphen || match == CSSSelector::Match::Contain || match == CSSSelector::Match::Begin || match == CSSSelector::Match::End);
-    RELEASE_ASSERT(fields.attributeMatchType <= std::to_underlying(CSSSelector::AttributeMatchType::CaseSensitive) && fields.list == CSSSelectorFields::List::None);
-    RELEASE_ASSERT((match == CSSSelector::Match::Set) == value.isNull());
-    RELEASE_ASSERT(!attribute.localName().isNull()); // hashed by SelectorFilter and RuleFeatureSet
-    CSSSelector record;
-    record.setMatch(match);
-    if (!value.isNull())
-        record.setValue(value);
-    record.setAttribute(attribute, static_cast<CSSSelector::AttributeMatchType>(fields.attributeMatchType));
-    appendRecord(fields, WTF::move(record));
-}
-
-// The argument each pseudo-class and pseudo-element takes, as the parser gives it (consumePseudo): its readers dereference
-// the selector list, the nth data and the lists without a check.
-static bool storageArgumentAllowed(CSSSelector::Match match, uint8_t pseudo, bool hasSelectorList, CSSSelectorFields::List list)
-{
+static bool storageArgumentAllowed(CSSSelector::Match match, uint8_t pseudo, bool hasSelectorList, CSSSelectorFields::List list) {
     using List = CSSSelectorFields::List;
     if (match == CSSSelector::Match::PseudoClass) {
-        switch (storageCheckedPseudoClass(pseudo)) {
-        case CSSSelector::PseudoClass::Not: case CSSSelector::PseudoClass::Is: case CSSSelector::PseudoClass::Where: case CSSSelector::PseudoClass::WebKitAny: case CSSSelector::PseudoClass::Host: case CSSSelector::PseudoClass::Has:
-            return hasSelectorList && list == List::None;
-        case CSSSelector::PseudoClass::NthChild: case CSSSelector::PseudoClass::NthLastChild: return list == List::None;
-        case CSSSelector::PseudoClass::Heading: return !hasSelectorList && list == List::Integers;
-        case CSSSelector::PseudoClass::Lang: return !hasSelectorList && list == List::Identifiers;
-        case CSSSelector::PseudoClass::ActiveViewTransitionType: return !hasSelectorList && list == List::Strings;
-        case CSSSelector::PseudoClass::NthOfType: case CSSSelector::PseudoClass::NthLastOfType: case CSSSelector::PseudoClass::Dir: case CSSSelector::PseudoClass::State:
-            return !hasSelectorList && list == List::None;
-        default: return false;
-        }
+        RELEASE_ASSERT(pseudo <= std::to_underlying(CSSSelector::PseudoClass::WindowInactive));
+        auto pc = static_cast<CSSSelector::PseudoClass>(pseudo);
+        return (pc == CSSSelector::PseudoClass::NthChild || pc == CSSSelector::PseudoClass::NthLastChild) ? list == List::None : ((pc == CSSSelector::PseudoClass::Not || pc == CSSSelector::PseudoClass::Is || pc == CSSSelector::PseudoClass::Where || pc == CSSSelector::PseudoClass::WebKitAny || pc == CSSSelector::PseudoClass::Host || pc == CSSSelector::PseudoClass::Has) ? (hasSelectorList && list == List::None) : (!hasSelectorList && ((pc == CSSSelector::PseudoClass::Heading && list == List::Integers) || (pc == CSSSelector::PseudoClass::Lang && list == List::Identifiers) || (pc == CSSSelector::PseudoClass::ActiveViewTransitionType && list == List::Strings) || ((pc == CSSSelector::PseudoClass::NthOfType || pc == CSSSelector::PseudoClass::NthLastOfType || pc == CSSSelector::PseudoClass::Dir || pc == CSSSelector::PseudoClass::State) && list == List::None))));
     }
-    RELEASE_ASSERT(match == CSSSelector::Match::PseudoElement);
-    switch (storageCheckedPseudoElement(pseudo)) {
+    RELEASE_ASSERT(match == CSSSelector::Match::PseudoElement && pseudo <= std::to_underlying(CSSSelector::PseudoElement::WebKitUnknown));
+    auto pe = static_cast<CSSSelector::PseudoElement>(pseudo);
+    return (pe == CSSSelector::PseudoElement::Slotted
 #if ENABLE(VIDEO)
-    case CSSSelector::PseudoElement::Cue:
+        || pe == CSSSelector::PseudoElement::Cue
 #endif
-    case CSSSelector::PseudoElement::Slotted:
-        return hasSelectorList && list == List::None;
-    case CSSSelector::PseudoElement::Highlight: case CSSSelector::PseudoElement::Picker: case CSSSelector::PseudoElement::Part:
-    case CSSSelector::PseudoElement::ViewTransitionGroup: case CSSSelector::PseudoElement::ViewTransitionImagePair: case CSSSelector::PseudoElement::ViewTransitionOld: case CSSSelector::PseudoElement::ViewTransitionNew:
-        return !hasSelectorList && list == List::Strings;
-    default: return false;
-    }
+        ) ? (hasSelectorList && list == List::None) : (!hasSelectorList && list == List::Strings && (pe == CSSSelector::PseudoElement::Highlight || pe == CSSSelector::PseudoElement::Picker || pe == CSSSelector::PseudoElement::Part || pe == CSSSelector::PseudoElement::ViewTransitionGroup || pe == CSSSelector::PseudoElement::ViewTransitionImagePair || pe == CSSSelector::PseudoElement::ViewTransitionOld || pe == CSSSelector::PseudoElement::ViewTransitionNew));
 }
 
-static bool storageIsNthPseudoClass(CSSSelector::Match match, uint8_t pseudo)
-{
-    return match == CSSSelector::Match::PseudoClass && (pseudo == std::to_underlying(CSSSelector::PseudoClass::NthChild) || pseudo == std::to_underlying(CSSSelector::PseudoClass::NthLastChild)
-        || pseudo == std::to_underlying(CSSSelector::PseudoClass::NthOfType) || pseudo == std::to_underlying(CSSSelector::PseudoClass::NthLastOfType));
-}
-
-void CSSSelectorListStorage::appendFunctionalSelector(CSSSelectorFields fields, const AtomString& value, const AtomString& argument, int a, int b, CSSSelectorListStorage* selectorList, uint32_t listSize)
-{
+void CSSSelectorListStorage::appendSelector(CSSSelectorFields fields, const AtomString& value, const QualifiedName& name, const AtomString& argument, int a, int b, CSSSelectorListStorage* selectorList, uint32_t listSize) {
     auto match = static_cast<CSSSelector::Match>(fields.match);
-    RELEASE_ASSERT(storageArgumentAllowed(match, fields.pseudoType, !!selectorList, fields.list));
-    RELEASE_ASSERT((fields.list == CSSSelectorFields::List::None) == !listSize);
-    // :state's argument is hashed (CustomStateSet); neither it nor :dir's is null from the parser.
-    RELEASE_ASSERT(!argument.isNull() || match != CSSSelector::Match::PseudoClass || (fields.pseudoType != std::to_underlying(CSSSelector::PseudoClass::State) && fields.pseudoType != std::to_underlying(CSSSelector::PseudoClass::Dir)));
-    CSSSelector record;
-    record.setMatch(match);
-    if (match == CSSSelector::Match::PseudoClass)
-        record.setPseudoClass(storageCheckedPseudoClass(fields.pseudoType));
-    else
-        record.setPseudoElement(storageCheckedPseudoElement(fields.pseudoType));
-    if (!value.isNull())
-        record.setValue(value, fields.flags & CSSSelectorFields::MatchLowerCase);
-    if (!argument.isNull())
-        record.setArgument(argument);
-    if (storageIsNthPseudoClass(match, fields.pseudoType))
-        record.setNth(a, b);
+    if (match == CSSSelector::Match::Tag) {
+        RELEASE_ASSERT(value.isNull() && argument.isNull() && !selectorList && fields.list == CSSSelectorFields::List::None && !name.localName().isNull());
+        return appendDirectRecord(fields, { .match = fields.match, .primaryIndex = internRecent(m_qnames, name) });
+    }
+    if (match != CSSSelector::Match::PseudoClass && match != CSSSelector::Match::PseudoElement) {
+        RELEASE_ASSERT(argument.isNull() && !selectorList && match >= CSSSelector::Match::Exact && match <= CSSSelector::Match::End && fields.attributeMatchType <= std::to_underlying(CSSSelector::AttributeMatchType::CaseSensitive) && fields.list == CSSSelectorFields::List::None && (match == CSSSelector::Match::Set) == value.isNull() && !name.localName().isNull());
+        return appendDirectRecord(fields, { .match = fields.match, .attributeMatchType = fields.attributeMatchType, .primaryIndex = internRecent(m_qnames, name), .auxIndex = value.isNull() ? CSSSelectorRecord::NoIndex : internRecent(m_atoms, value) });
+    }
+    RELEASE_ASSERT(storageArgumentAllowed(match, fields.pseudoType, !!selectorList, fields.list) && (!selectorList || selectorList->recordCount()) && (fields.list == CSSSelectorFields::List::None) == !listSize && listSize <= std::numeric_limits<uint16_t>::max() && (!argument.isNull() || match != CSSSelector::Match::PseudoClass || (fields.pseudoType != std::to_underlying(CSSSelector::PseudoClass::State) && fields.pseudoType != std::to_underlying(CSSSelector::PseudoClass::Dir))) && !m_isHeldByList && (!m_rare || m_rare->selectors.isEmpty()));
+    auto& rare = ensureRare();
+    AtomString lower;
+    const AtomString& matching = (!value.isNull() && (fields.flags & CSSSelectorFields::MatchLowerCase)) ? (lower = value.convertToASCIILowercase()) : value;
+    bool isNth = match == CSSSelector::Match::PseudoClass && (fields.pseudoType == std::to_underlying(CSSSelector::PseudoClass::NthChild) || fields.pseudoType == std::to_underlying(CSSSelector::PseudoClass::NthLastChild) || fields.pseudoType == std::to_underlying(CSSSelector::PseudoClass::NthOfType) || fields.pseudoType == std::to_underlying(CSSSelector::PseudoClass::NthLastOfType));
+    CSSSelectorRecord record { .match = fields.match, .pseudoType = fields.pseudoType, .flags = static_cast<uint16_t>(matching != value ? CSSSelectorRecord::FlagMatchLowerCase : 0), .listCount = static_cast<uint16_t>(listSize), .primaryIndex = matching.isNull() ? CSSSelectorRecord::NoIndex : internRecent(m_atoms, matching), .auxIndex = static_cast<uint32_t>(rare.rarePayloads.size()) };
+    CSSSelectorRarePayload payload { .serializingValueAtom = value.isNull() ? CSSSelectorRecord::NoIndex : internRecent(m_atoms, value), .argumentAtom = argument.isNull() ? CSSSelectorRecord::NoIndex : internRecent(m_atoms, argument), .sublistIndex = selectorList ? static_cast<uint32_t>(rare.sublists.size()) : CSSSelectorRecord::NoIndex, .nthA = isNth ? a : 0, .nthB = isNth ? b : 0, .listOffset = listSize ? static_cast<uint32_t>(fields.list == CSSSelectorFields::List::Identifiers ? std::max(m_atoms.size(), rare.intItems.size()) : (fields.list == CSSSelectorFields::List::Integers ? rare.intItems.size() : m_atoms.size())) : 0u, .listKind = listSize ? static_cast<CSSSelectorRarePayload::ListKind>(fields.list) : CSSSelectorRarePayload::ListKind::None };
     if (selectorList) {
-        // A list holds `selectorList` from here: it is written no more. This one, if it is `selectorList`, traps below.
-        RELEASE_ASSERT(selectorList->componentCount());
-        record.setSelectorList(makeUnique<CSSSelectorList>(Ref { *selectorList }));
+        CSSSelectorList { Ref { *selectorList } };
+        m_hasExplicitNestingParent |= selectorList->hasExplicitNestingParent();
+        rare.sublists.append(Ref { *selectorList });
     }
-    switch (fields.list) {
-    case CSSSelectorFields::List::None: break;
-    // An item setListItem does not set is an empty identifier, which every reader handles; a null one is hashed.
-    case CSSSelectorFields::List::Strings: record.setStringList(FixedVector<AtomString>(FillWith { }, listSize, emptyAtom())); break;
-    case CSSSelectorFields::List::Identifiers: record.setLangList(FixedVector<PossiblyQuotedIdentifier>(FillWith { }, listSize, PossiblyQuotedIdentifier { emptyAtom(), false })); break;
-    case CSSSelectorFields::List::Integers: record.setIntegerList(FixedVector<int>(FillWith { }, listSize, 0)); break;
-    }
-    appendRecord(fields, WTF::move(record));
+    if (listSize && fields.list != CSSSelectorFields::List::Strings) rare.intItems.grow(payload.listOffset + listSize);
+    while (listSize && fields.list != CSSSelectorFields::List::Integers && m_atoms.size() < payload.listOffset + listSize) m_atoms.append(emptyAtom());
+    return rare.rarePayloads.append(payload), appendDirectRecord(fields, record);
 }
 
-// The last record's RareData, its own (a C++ copy of the record may share it) so that it can be written.
-CSSSelector::RareData& CSSSelectorListStorage::lastRareData()
-{
-    RELEASE_ASSERT(!m_isHeldByList && !m_selectors.isEmpty() && m_selectors.last().m_rareData);
-    m_selectors.last().createRareData();
-    return *m_selectors.last().m_rareData;
+void CSSSelectorListStorage::setListItem(size_t item, const AtomString& atom, int integerOrQuoted) {
+    RELEASE_ASSERT(!m_isHeldByList && !m_records.isEmpty() && m_rare && item < m_records.last().listCount && m_records.last().auxIndex < m_rare->rarePayloads.size());
+    const auto& pay = m_rare->rarePayloads[m_records.last().auxIndex];
+    RELEASE_ASSERT(pay.listKind != CSSSelectorRarePayload::ListKind::None && (pay.listKind == CSSSelectorRarePayload::ListKind::Integers) == atom.isNull() && (pay.listKind != CSSSelectorRarePayload::ListKind::Strings || !integerOrQuoted));
+    if (pay.listKind != CSSSelectorRarePayload::ListKind::Integers) m_atoms[pay.listOffset + item] = atom;
+    if (pay.listKind != CSSSelectorRarePayload::ListKind::Strings) m_rare->intItems[pay.listOffset + item] = pay.listKind == CSSSelectorRarePayload::ListKind::Identifiers ? (integerOrQuoted ? 1 : 0) : integerOrQuoted;
 }
 
-void CSSSelectorListStorage::setListItem(size_t item, const AtomString& atom, int integerOrQuoted)
-{
-    auto& rareData = lastRareData();
-    if (!rareData.langList.isEmpty()) {
-        RELEASE_ASSERT(item < rareData.langList.size() && !atom.isNull());
-        rareData.langList[item] = { atom, !!integerOrQuoted };
-    } else if (!rareData.stringList.isEmpty()) {
-        RELEASE_ASSERT(item < rareData.stringList.size() && !integerOrQuoted && !atom.isNull());
-        rareData.stringList[item] = atom;
-    } else {
-        RELEASE_ASSERT(item < rareData.integerList.size() && atom.isNull());
-        rareData.integerList[item] = integerOrQuoted;
-    }
-}
-
-// The way in for a storage the writer filled (and for a nested list it attaches). The leftmost record of each complex
-// selector has a relation the parser gives it: DescendantSpace, a relative combinator (a relative selector in a nested
-// context with no implicit & or :scope, consumeRelativeNestedSelector), or Subselector where the parser split a compound
-// at an implicit shadow combinator (splitCompoundAtImplicitShadowCrossingCombinator), so that the complex has a Shadow*
-// relation and the JIT declines it. Never a Shadow* relation. The interpreter ignores this relation; the JIT builds its
-// fragments from it (SelectorCompiler's constructFragmentsInternal).
-CSSSelectorList::CSSSelectorList(Ref<CSSSelectorListStorage>&& storage)
-{
-    bool crossesShadow = false;
-    for (auto& selector : storage->m_selectors) {
-        auto relation = selector.relation();
-        if (selector.precedingInComplexSelector()) {
-            crossesShadow |= relation == CSSSelector::Relation::ShadowDescendant || relation == CSSSelector::Relation::ShadowPartDescendant || relation == CSSSelector::Relation::ShadowSlotted;
-            continue;
-        }
-        RELEASE_ASSERT(relation == CSSSelector::Relation::Subselector ? crossesShadow : relation <= CSSSelector::Relation::IndirectAdjacent);
-        crossesShadow = false;
-    }
-    storage->m_isHeldByList = true;
-    // Walks forward stop at m_isFirstInComplexSelector and back at m_isLastInComplexSelector, so these two keep every
-    // walk inside the vector, whoever appended the records.
-    auto& selectors = storage->m_selectors;
-    RELEASE_ASSERT(selectors.isEmpty() || (selectors.first().m_isLastInComplexSelector && selectors.last().m_isFirstInComplexSelector));
-    if (!storage->m_selectors.isEmpty())
-        m_storage = WTF::move(storage);
-}
-
-// The C++ builders' records (the parser's, and copies and joins of lists made before) skip the relation check.
-CSSSelectorList::CSSSelectorList(Vector<CSSSelector>&& selectors)
-{
-    auto storage = adoptRef(*new CSSSelectorListStorage(WTF::move(selectors)));
-    storage->m_isHeldByList = true;
-    RELEASE_ASSERT(storage->m_selectors.isEmpty() || (storage->m_selectors.first().m_isLastInComplexSelector && storage->m_selectors.last().m_isFirstInComplexSelector));
-    if (!storage->m_selectors.isEmpty())
-        m_storage = WTF::move(storage);
-}
-
-CSSSelectorList::CSSSelectorList(MutableCSSSelectorList&& selectorVector)
-{
-    ASSERT_WITH_SECURITY_IMPLICATION(!selectorVector.isEmpty());
-
-    size_t flattenedSize = 0;
-    for (size_t i = 0; i < selectorVector.size(); ++i) {
-        for (auto* selector = selectorVector[i].get(); selector; selector = selector->precedingInComplexSelector())
-            ++flattenedSize;
-    }
-    ASSERT(flattenedSize);
-    Vector<CSSSelector> selectorArray(ReserveCapacityTag { }, flattenedSize);
-    for (size_t i = 0; i < selectorVector.size(); ++i) {
-        auto* last = selectorVector[i].get();
-        auto* current = last;
-        while (current) {
-            selectorArray.append(current->releaseSelector());
-            if (current != last)
-                selectorArray.last().m_isLastInComplexSelector = false;
-            current = current->precedingInComplexSelector();
-            if (current)
-                selectorArray.last().m_isFirstInComplexSelector = false;
-        }
-        ASSERT(!selectorArray.last().precedingInComplexSelector());
-    }
-    ASSERT(flattenedSize == selectorArray.size());
-    *this = CSSSelectorList { WTF::move(selectorArray) };
-}
-
-CSSSelectorList::CSSSelectorList(std::span<const CSSSelector* const> selectors)
-    : CSSSelectorList(Vector<CSSSelector>::map(selectors, [](auto* selector) {
-        return *selector;
-    }))
-{
-}
-
-CSSSelectorList CSSSelectorList::makeCopyingSimpleSelector(const CSSSelector& simpleSelector)
-{
-    Vector<CSSSelector> selectorArray { simpleSelector };
-    auto& firstSelector = selectorArray[0];
-    firstSelector.m_isFirstInComplexSelector = true;
-    firstSelector.m_isLastInComplexSelector = true;
-
-    return CSSSelectorList { WTF::move(selectorArray) };
-}
-
-CSSSelectorList CSSSelectorList::makeCopyingComplexSelector(const CSSSelector& complexSelector)
-{
-    size_t length = 0;
-    for (auto* selector = &complexSelector; selector; selector = selector->precedingInComplexSelector())
-        ++length;
-
-    Vector<CSSSelector> selectorArray(ReserveCapacityTag { }, length);
-    for (auto* selector = &complexSelector; selector; selector = selector->precedingInComplexSelector())
-        selectorArray.append(*selector);
-    // complexSelector can be inside a complex selector (RuleFeature's :has() compounds): the copy starts one.
-    selectorArray.first().m_isLastInComplexSelector = true;
-
-    return CSSSelectorList { WTF::move(selectorArray) };
-}
-
-CSSSelectorList CSSSelectorList::makeJoining(const CSSSelectorList& a, const CSSSelectorList& b)
-{
-    if (a.isEmpty())
-        return b;
-    if (b.isEmpty())
-        return a;
-
-    auto aComponentCount = a.componentCount();
-    auto bComponentCount = b.componentCount();
-
-    Vector<CSSSelector> selectorArray(aComponentCount + bComponentCount, [&](size_t i) {
-        return i < aComponentCount ? a.selectorAt(i) : b.selectorAt(i - aComponentCount);
-    });
-
-    return CSSSelectorList { WTF::move(selectorArray) };
-}
-
-CSSSelectorList CSSSelectorList::makeJoining(const Vector<const CSSSelectorList*>& lists)
-{
-    size_t totalComponentCount = 0;
-    for (auto list : lists)
-        totalComponentCount += list->componentCount();
-
-    if (!totalComponentCount)
-        return { };
-
-    Vector<CSSSelector> selectorArray(ReserveCapacityTag { }, totalComponentCount);
-    for (auto list : lists) {
-        auto count = list->componentCount();
-        for (size_t i = 0; i < count; ++i)
-            selectorArray.append(list->selectorAt(i));
-    }
-
-    ASSERT(selectorArray.size() == totalComponentCount);
-
-    return CSSSelectorList { WTF::move(selectorArray) };
-}
-
-unsigned CSSSelectorList::size() const
-{
-    return std::ranges::count_if(selectors(), [](auto& selector) {
-        return !selector.precedingInComplexSelector();
-    });
+CSSSelectorList::CSSSelectorList(Ref<CSSSelectorListStorage>&& storage) {
+    if (!std::exchange(storage->m_isHeldByList, true))
+        RELEASE_ASSERT(storage->m_records.isEmpty() || ((static_cast<CSSSelector::Relation>(storage->m_records.last().relation) == CSSSelector::Relation::Subselector ? storage->m_crossesShadow : static_cast<CSSSelector::Relation>(storage->m_records.last().relation) <= CSSSelector::Relation::IndirectAdjacent) && (storage->m_records.first().flags & CSSSelectorRecord::FlagIsLastInComplex) && (storage->m_records.last().flags & CSSSelectorRecord::FlagIsFirstInComplex)));
+    if (!storage->m_records.isEmpty()) m_storage = WTF::move(storage);
 }
 
 String CSSSelectorList::selectorsText() const
@@ -406,69 +226,5 @@ String CSSSelectorList::selectorsText() const
     buildSelectorsText(result);
     return result.toString();
 }
-
-void CSSSelectorList::buildSelectorsText(StringBuilder& stringBuilder) const
-{
-    stringBuilder.append(interleave(*this, [](auto& subSelector) { return subSelector.selectorText(); }, ", "_s));
-}
-
-template <typename Functor>
-NODELETE static bool forEachTagSelector(NOESCAPE const Functor& functor, const CSSSelector* selector)
-{
-    ASSERT(selector);
-
-    do {
-        if (functor(selector))
-            return true;
-        if (const CSSSelectorList* selectorList = selector->selectorList()) {
-            for (const auto& subSelector : *selectorList) {
-                if (forEachTagSelector(functor, &subSelector))
-                    return true;
-            }
-        }
-    } while ((selector = selector->precedingInComplexSelector()));
-
-    return false;
-}
-
-template <typename Functor>
-NODELETE static bool forEachSelector(NOESCAPE const Functor& functor, const CSSSelectorList& selectorList)
-{
-    for (const auto& selector : selectorList) {
-        if (forEachTagSelector(functor, &selector))
-            return true;
-    }
-
-    return false;
-}
-
-bool CSSSelectorList::hasExplicitNestingParent() const
-{
-    auto functor = [](auto* selector) {
-        return selector->match() == CSSSelector::Match::NestingParent
-            || selector->match() == CSSSelector::Match::ForgivingUnknownNestContaining;
-    };
-
-    return forEachSelector(functor, *this);
-}
-
-bool CSSSelectorList::operator==(const CSSSelectorList& other) const
-{
-    if (componentCount() != other.componentCount())
-        return false;
-
-    for (auto [a, b] : zippedRange(*this, other)) {
-        if (!complexSelectorsEqual(a, b))
-            return false;
-    }
-    return true;
-}
-
-void add(Hasher& hasher, const CSSSelectorList& list)
-{
-    for (auto& selector : list)
-        addComplexSelector(hasher, selector);
-}
-
 
 } // namespace WebCore

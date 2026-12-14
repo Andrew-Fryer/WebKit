@@ -55,11 +55,6 @@ css/calc/CSSCalcExecutor.h
 css/calc/CSSCalcTree+Simplification.cpp
 css/parser/CSSParser.cpp
 css/parser/CSSPropertyParserCustom.h
-css/parser/CSSSelectorParser.cpp
-css/query/ContainerQuery.cpp
-css/query/ContainerQueryFeatures.cpp
-css/query/GenericMediaQueryEvaluator.h
-css/query/GenericMediaQuerySerialization.cpp
 css/typedom/CSSUnparsedValue.cpp
 css/typedom/StylePropertyMap.cpp
 css/typedom/StylePropertyMapReadOnly.cpp
@@ -301,7 +296,6 @@ rendering/shapes/PathLayoutShape.cpp
 rendering/svg/SVGPathFromElement.cpp
 storage/StorageUtilities.cpp
 style/PropertyCascade.cpp
-style/RuleSetBuilder.cpp
 style/StyleDocumentScope.cpp
 style/StyleExtractorCustom.h
 style/StyleInterpolation.cpp

@@ -81,6 +81,7 @@
 #include "WebAnimationTypes.h"
 #include "WebAnimationUtilities.h"
 #include <ranges>
+#include <wtf/SetForScope.h>
 
 namespace WebCore::Style {
 

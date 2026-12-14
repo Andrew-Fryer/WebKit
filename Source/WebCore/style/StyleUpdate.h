@@ -87,8 +87,8 @@ public:
     bool isEmpty() const { return !size(); }
     unsigned size() const { return m_elements.size() + m_texts.size(); }
 
-    void addElement(Element&, Element* parent, ElementUpdate&&);
-    void addText(Text&, Element* parent, TextUpdate&&);
+    void addElement(Element&, Element* parent, ElementUpdate&&) SWIFT_UNAVAILABLE_IN_SWIFT;
+    void addText(Text&, Element* parent, TextUpdate&&) SWIFT_UNAVAILABLE_IN_SWIFT;
     void addText(Text&, TextUpdate&&);
     void addSVGRendererUpdate(SVGElement&);
     void addInitialContainingBlockUpdate(std::unique_ptr<Style::ComputedStyle>);
