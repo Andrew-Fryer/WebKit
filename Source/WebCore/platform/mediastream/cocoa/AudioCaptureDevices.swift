@@ -28,6 +28,7 @@ import CoreAudio
 import CoreFoundation
 import Dispatch
 import Foundation
+import Synchronization
 import WebCore_Private.Core.AudioCaptureControllerHandle
 import WebCore_Private.Core.CaptureDevice
 import os
@@ -35,27 +36,28 @@ import pal.spi.cf.CoreAudioSPI
 
 // The microphones and speakers of the HAL (CoreAudioCaptureDevice and CoreAudioCaptureDeviceManager): their list, which the
 // HAL's listeners refresh, and which CoreAudioCaptureDeviceManager reads by index. CoreAudio is linked, so it's called
-// directly. Strings stay CFStrings, compared code unit by code unit as WTF::String compares them. Main thread only.
+// directly. Strings are the HAL's CFStrings, held bridged as Swift strings and compared by the CF functions, code unit by
+// code unit as WTF::String compares them. Main thread only.
 
 private let logger = Logger(subsystem: "com.apple.WebKit", category: "WebRTC")
 
 private struct AudioCaptureDeviceRecord {
     let deviceID: AudioObjectID
     let isMicrophone: Bool
-    let persistentID: CFString
-    let label: CFString
-    var groupID: CFString
+    let persistentID: Swift.String
+    let label: Swift.String
+    var groupID: Swift.String
     var isEnabled = false
     var isDefault = false
 
     // CaptureDevice::label().
     var effectiveLabel: CFString {
-        cfStringContains(label, "AirPods" as CFString) ? "AirPods" as CFString : label
+        cfStringContains(label as CFString, "AirPods" as CFString) ? "AirPods" as CFString : label as CFString
     }
 
     // CaptureDevice::groupId().
     var effectiveGroupID: CFString {
-        CFStringGetLength(groupID) == 0 ? persistentID : groupID
+        CFStringGetLength(groupID as CFString) == 0 ? persistentID as CFString : groupID as CFString
     }
 }
 
@@ -164,9 +166,9 @@ private func makeDevice(_ deviceID: AudioObjectID, isMicrophone: Bool, groupID: 
     var device = AudioCaptureDeviceRecord(
         deviceID: deviceID,
         isMicrophone: isMicrophone,
-        persistentID: info.persistentID,
-        label: info.label,
-        groupID: groupID ?? info.persistentID
+        persistentID: info.persistentID as Swift.String,
+        label: info.label as Swift.String,
+        groupID: (groupID ?? info.persistentID) as Swift.String
     )
 
     let (aliveStatus, isAlive) = uint32Property(deviceID, propertyAddress(kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal))
@@ -341,7 +343,7 @@ private func computeAudioDeviceList(filterTapEnabledDevices: Bool) -> [AudioCapt
         var groupID: CFString?
         for relatedDeviceID in relatedAudioDeviceIDs(deviceID) {
             for device in audioDevices where device.deviceID == relatedDeviceID && device.isMicrophone {
-                groupID = device.persistentID
+                groupID = device.persistentID as CFString
                 break
             }
         }
@@ -380,21 +382,29 @@ private func haveDeviceChanges(_ oldDevices: [AudioCaptureDeviceRecord], _ newDe
 
 // The list, used on the main thread only: each method checks it is on the main thread, and the HAL calls the listeners on
 // the main queue.
-private final class AudioCaptureDevices: @unchecked Sendable {
-    private var isInitialized = false
-    private var devices: [AudioCaptureDeviceRecord] = []
-    private var microphones: [AudioCaptureDeviceRecord] = []
-    private var speakers: [AudioCaptureDeviceRecord] = []
-    private var generation: UInt64 = 0
-    private var wasRefreshScheduled = false
-    private var filterTapEnabledDevices = false
+private struct AudioCaptureDeviceState {
+    var isInitialized = false
+    var devices: [AudioCaptureDeviceRecord] = []
+    var microphones: [AudioCaptureDeviceRecord] = []
+    var speakers: [AudioCaptureDeviceRecord] = []
+    var generation: UInt64 = 0
+    var wasRefreshScheduled = false
+    var filterTapEnabledDevices = false
+}
+
+private final class AudioCaptureDevices: Sendable {
+    private let state = Mutex(AudioCaptureDeviceState())
 
     func initializeIfNeeded() {
         precondition(WTF.isMainThread())
-        if isInitialized {
+        let wasInitialized = state.withLock { state in
+            let wasInitialized = state.isInitialized
+            state.isInitialized = true
+            return wasInitialized
+        }
+        if wasInitialized {
             return
         }
-        isInitialized = true
         refresh(notify: false)
 
         let listener: AudioObjectPropertyListenerBlock = { count, rawProperties in
@@ -425,52 +435,60 @@ private final class AudioCaptureDevices: @unchecked Sendable {
 
     private func scheduleUpdate() {
         precondition(WTF.isMainThread())
+        let wasRefreshScheduled = state.withLock { state in
+            let wasRefreshScheduled = state.wasRefreshScheduled
+            state.wasRefreshScheduled = true
+            return wasRefreshScheduled
+        }
         if wasRefreshScheduled {
             return
         }
-        wasRefreshScheduled = true
         DispatchQueue.main.async {
             audioCaptureDevices.refresh(notify: true)
-            audioCaptureDevices.wasRefreshScheduled = false
+            audioCaptureDevices.state.withLock { $0.wasRefreshScheduled = false }
         }
     }
 
     private func refresh(notify: Bool) {
         precondition(WTF.isMainThread())
-        var newDevices = computeAudioDeviceList(filterTapEnabledDevices: filterTapEnabledDevices)
-        if !haveDeviceChanges(devices, newDevices) {
-            return
+        let filterTapEnabledDevices = state.withLock { $0.filterTapEnabledDevices }
+        let newDevices = computeAudioDeviceList(filterTapEnabledDevices: filterTapEnabledDevices)
+        let didChange = state.withLock { state in
+            if !haveDeviceChanges(state.devices, newDevices) {
+                return false
+            }
+            // Default devices first, in the HAL's order otherwise.
+            state.devices = newDevices.filter(\.isDefault) + newDevices.filter { !$0.isDefault }
+            state.microphones = state.devices.filter(\.isMicrophone)
+            state.speakers = state.devices.filter { !$0.isMicrophone }
+            state.generation &+= 1
+            return true
         }
-        // Default devices first, in the HAL's order otherwise.
-        newDevices = newDevices.filter(\.isDefault) + newDevices.filter { !$0.isDefault }
-        devices = newDevices
-        microphones = devices.filter(\.isMicrophone)
-        speakers = devices.filter { !$0.isMicrophone }
-        generation &+= 1
-        if notify {
+        if didChange && notify {
             WebCore.coreAudioCaptureDevicesDidChange()
         }
     }
 
     func currentGeneration() -> UInt64 {
         precondition(WTF.isMainThread())
-        return generation
+        return state.withLock { $0.generation }
     }
 
     func list(speakers: Bool) -> [AudioCaptureDeviceRecord] {
         precondition(WTF.isMainThread())
-        return speakers ? self.speakers : microphones
+        return state.withLock { speakers ? $0.speakers : $0.microphones }
     }
 
     // CoreAudioCaptureDeviceManager::coreAudioDeviceWithUID(): the first enabled microphone or speaker with the ID.
     func deviceID(withUID uid: CFString) -> AudioObjectID? {
         initializeIfNeeded()
-        return devices.first { $0.isEnabled && cfStringEqual($0.persistentID, uid) }?.deviceID
+        let uid = uid as Swift.String
+        return state.withLock { $0.devices.first { $0.isEnabled && cfStringEqual($0.persistentID as CFString, uid as CFString) }?.deviceID }
     }
 
     func setFilterTapEnabledDevices(_ value: Bool) {
         precondition(WTF.isMainThread())
-        filterTapEnabledDevices = value
+        state.withLock { $0.filterTapEnabledDevices = value }
     }
 }
 
@@ -523,10 +541,10 @@ func audioCaptureDevice(_ speakers: Bool, _ index: UInt32) -> WebCore.CaptureDev
     precondition(Int(index) < list.count)
     let device = list[Int(index)]
     return WebCore.CaptureDevice(
-        WTF.String(device.persistentID),
+        WTF.String(device.persistentID as CFString),
         device.isMicrophone ? .Microphone : .Speaker,
-        WTF.String(device.label),
-        WTF.String(device.groupID),
+        WTF.String(device.label as CFString),
+        WTF.String(device.groupID as CFString),
         device.isEnabled,
         device.isDefault,
         false,
