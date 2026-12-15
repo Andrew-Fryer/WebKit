@@ -28,7 +28,10 @@
 #include "Helpers/Test.h"
 #include <JavaScriptCore/InitializeThreading.h>
 #include <JavaScriptCore/Uint8Array.h>
+#include <WebCore/BufferSource.h>
+#include <WebCore/ExceptionOr.h>
 #include <WebCore/ProcessWarming.h>
+#include <WebCore/TextDecoder.h>
 #include <WebCore/TextEncoderStreamEncoder.h>
 #include <WebCore/TextResourceDecoder.h>
 #include <algorithm>
@@ -36,10 +39,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <pal/text/TextEncoding.h>
+#include <wtf/ASCIICType.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/StdLibExtras.h>
 #include <wtf/Vector.h>
 #include <wtf/text/ASCIILiteral.h>
+#include <wtf/text/StringBuilder.h>
+#include <wtf/text/StringView.h>
 #include <wtf/text/WTFString.h>
 
 // Throughput of WebCore's TextResourceDecoder, one test per input shape. Every shape calls the production entry points
@@ -959,6 +965,756 @@ TEST(TextResourceDecoderBench, TextEncoderStreamChunks)
                 recordBytes(encoder->encode(chunk));
             recordBytes(encoder->flush());
         }
+    });
+}
+
+namespace TextResourceDecoderBenchmark {
+
+// The text-encoding pipeline below TextResourceDecoder, through PAL::TextEncoding's constructors, decode and encode,
+// WebCore's TextDecoder, and the decoder's meta prescan. The corpora are generated from fixed seeds; the bytes a
+// decode shape reads are what TextEncoding::encode returns for generated text, made once before the first pass.
+
+static void recordEncoding(Digest* digest, const PAL::TextEncoding& encoding)
+{
+    if (digest) {
+        digest->add(encoding.isValid());
+        digest->addName(encoding.name());
+        if (encoding.isValid())
+            digest->addName(encoding.domName());
+    } else
+        resultSink = resultSink * 1000003u + (encoding.isValid() ? encoding.name().length() : 0);
+}
+
+static void recordDecoded(Digest* digest, const WTF::String& result, bool sawError)
+{
+    if (digest) {
+        digest->addString(result);
+        digest->add(sawError);
+    } else
+        resultSink = resultSink * 1000003u + result.length() + sawError;
+}
+
+static void recordBytes(Digest* digest, const Bytes& bytes)
+{
+    if (digest)
+        digest->addBytes(bytes.span());
+    else
+        resultSink = resultSink * 1000003u + bytes.size();
+}
+
+static void recordDOMResult(Digest* digest, const WebCore::ExceptionOr<WTF::String>& result)
+{
+    if (result.hasException()) {
+        if (digest) {
+            digest->add(1);
+            digest->add(static_cast<uint8_t>(result.exception().code()));
+        } else
+            resultSink = resultSink * 1000003u + 1;
+        return;
+    }
+    if (digest) {
+        digest->add(0);
+        digest->addString(result.returnValue());
+    } else
+        resultSink = resultSink * 1000003u + result.returnValue().length();
+}
+
+// The names a lookup is given
+
+static WTF::String caseVariant(WTF::ASCIILiteral name, bool allUpper)
+{
+    WTF::Vector<Latin1Character> characters;
+    for (auto character : name.span()) {
+        bool upper = allUpper || !(characters.size() % 2);
+        characters.append(static_cast<Latin1Character>(upper ? WTF::toASCIIUpper(character) : WTF::toASCIILower(character)));
+    }
+    return WTF::String { characters.span() };
+}
+
+static constexpr auto labels = std::to_array<WTF::ASCIILiteral>({
+    "utf-8"_s, "utf8"_s, "unicode-1-1-utf-8"_s, "utf-16le"_s, "utf-16"_s, "ucs-2"_s, "utf-16be"_s, "iso-8859-1"_s,
+    "latin1"_s, "l1"_s, "ascii"_s, "us-ascii"_s, "windows-1252"_s, "cp1252"_s, "x-cp1252"_s, "iso-8859-2"_s, "latin2"_s,
+    "iso-8859-7"_s, "greek"_s, "windows-1251"_s, "cp1251"_s, "koi8-r"_s, "koi8-u"_s, "cyrillic"_s, "iso-8859-15"_s,
+    "windows-1250"_s, "windows-1253"_s, "windows-1254"_s, "windows-1255"_s, "windows-1256"_s, "windows-1257"_s,
+    "windows-1258"_s, "macintosh"_s, "x-mac-roman"_s, "ibm866"_s, "shift_jis"_s, "sjis"_s, "ms_kanji"_s, "x-sjis"_s,
+    "windows-31j"_s, "euc-jp"_s, "iso-2022-jp"_s, "csiso2022jp"_s, "euc-kr"_s, "ks_c_5601-1987"_s, "korean"_s, "big5"_s,
+    "big5-hkscs"_s, "cn-big5"_s, "gbk"_s, "gb2312"_s, "chinese"_s, "gb18030"_s, "x-user-defined"_s, "replacement"_s,
+    "iso-2022-kr"_s, "hz-gb-2312"_s, "iso-2022-cn"_s, "windows-874"_s, "tis-620"_s, "iso-8859-8-i"_s, "logical"_s,
+    "visual"_s, "x-mac-cyrillic"_s, "iso-8859-3"_s, "iso-8859-4"_s, "iso-8859-5"_s, "iso-8859-6"_s, "iso-8859-8"_s
+});
+
+static constexpr auto canonicalNames = std::to_array<WTF::ASCIILiteral>({
+    "UTF-8"_s, "UTF-16LE"_s, "UTF-16BE"_s, "windows-1252"_s, "ISO-8859-2"_s, "ISO-8859-7"_s, "ISO-8859-15"_s,
+    "windows-1251"_s, "windows-1250"_s, "KOI8-R"_s, "KOI8-U"_s, "IBM866"_s, "macintosh"_s, "Shift_JIS"_s, "EUC-JP"_s,
+    "ISO-2022-JP"_s, "EUC-KR"_s, "Big5"_s, "Big5-HKSCS"_s, "GBK"_s, "GB18030"_s, "x-user-defined"_s, "replacement"_s,
+    "windows-874"_s, "x-mac-cyrillic"_s
+});
+
+// Names the web's table has none of: some ICU and Mac converter names a miss falls back to, invented names, empty and
+// padded ones.
+static constexpr auto missNames = std::to_array<WTF::ASCIILiteral>({
+    "no-such-encoding"_s, "utf-9"_s, "windows-9999"_s, "iso-8859-99"_s, "x-unknown"_s, "ibm-437"_s, "ibm-850_P100-1995"_s,
+    "ibm-1252_P100-2000"_s, "cp437"_s, "cp850"_s, "IBM037"_s, "ebcdic-cp-us"_s, "csIBM500"_s, "x-mac-turkish"_s,
+    "x-mac-greek"_s, "macCyrillic"_s, "hp-roman8"_s, "x-iscii-de"_s, "scsu"_s, "bocu-1"_s, "utf-7"_s, "utf-32"_s,
+    "UTF-32BE"_s, "UTF-32LE"_s, "x-UTF-16LE-BOM"_s, "ibm-5348_P100-1997"_s, "windows-936-2000"_s, "x-windows-949"_s,
+    "MS936"_s, "ISO_8859-1:1987"_s, ""_s, "   "_s, "utf 8"_s, "utf-8 "_s, " utf-8"_s, "UTF-8\t"_s, "-"_s, "utf-"_s,
+    "x-this-is-a-very-long-name-no-registry-has-and-it-goes-on-and-on-for-a-while-longer-than-the-rest"_s, "iso-8859-"_s
+});
+
+static size_t totalCharacters(const WTF::Vector<WTF::String>& names)
+{
+    size_t total = 0;
+    for (auto& name : names)
+        total += name.length();
+    return total;
+}
+
+// Text in a repertoire
+
+enum class Repertoire : uint8_t { Western, Greek, Cyrillic, Japanese, Korean, Chinese, UserDefined };
+
+static WTF::Vector<char16_t> makeRepertoireUnits(size_t count, uint64_t seed, Repertoire repertoire)
+{
+    Random random(seed);
+    WTF::Vector<char16_t> text;
+    text.reserveInitialCapacity(count + 2);
+    while (text.size() < count) {
+        unsigned choice = random.below(1000);
+        if (choice < 4) {
+            char32_t codePoint = 0x1F600 + random.below(0x50);
+            text.append(static_cast<char16_t>(0xD800 + ((codePoint - 0x10000) >> 10)));
+            text.append(static_cast<char16_t>(0xDC00 + ((codePoint - 0x10000) & 0x3FF)));
+        } else if (choice < 5)
+            text.append(static_cast<char16_t>(0xD800 + random.below(0x800)));
+        else if (choice < 10)
+            text.append(static_cast<char16_t>(0x0600 + random.below(0x60)));
+        else if (choice < 450 || (repertoire == Repertoire::UserDefined && choice < 600))
+            text.append(static_cast<char16_t>(random.percent(18) ? ' ' : 0x21 + random.below(0x5E)));
+        else {
+            switch (repertoire) {
+            case Repertoire::Western:
+                text.append(static_cast<char16_t>(random.percent(15) ? 0x2013 + random.below(0x10) : 0xA0 + random.below(0x60)));
+                break;
+            case Repertoire::Greek:
+                text.append(static_cast<char16_t>(0x391 + random.below(0x39)));
+                break;
+            case Repertoire::Cyrillic:
+                text.append(static_cast<char16_t>(0x410 + random.below(0x40)));
+                break;
+            case Repertoire::Japanese:
+                if (random.percent(30))
+                    text.append(static_cast<char16_t>(0x3041 + random.below(0x56)));
+                else if (random.percent(20))
+                    text.append(static_cast<char16_t>(0x30A1 + random.below(0x56)));
+                else
+                    text.append(static_cast<char16_t>(0x4E00 + random.below(0x1000)));
+                break;
+            case Repertoire::Korean:
+                text.append(static_cast<char16_t>(random.percent(90) ? 0xAC00 + random.below(0x2BA4) : 0x4E00 + random.below(0x800)));
+                break;
+            case Repertoire::Chinese:
+                text.append(static_cast<char16_t>(0x4E00 + random.below(0x2000)));
+                break;
+            case Repertoire::UserDefined:
+                text.append(static_cast<char16_t>(0xF780 + random.below(0x80)));
+                break;
+            }
+        }
+    }
+    text.shrink(count);
+    return text;
+}
+
+// A lone high surrogate the cut above leaves at the end is a legitimate edge, so it stays.
+static Bytes encodeUnits(WTF::ASCIILiteral name, std::span<const char16_t> units, PAL::UnencodableHandling handling = PAL::UnencodableHandling::Entities)
+{
+    return PAL::TextEncoding { name }.encode(WTF::StringView { units }, handling);
+}
+
+struct EncodingCase {
+    WTF::ASCIILiteral name;
+    Repertoire repertoire;
+    uint64_t seed;
+};
+
+static constexpr auto encodingCases = std::to_array<EncodingCase>({
+    EncodingCase { "UTF-8"_s, Repertoire::Chinese, 0x5445555438000001ULL },
+    EncodingCase { "windows-1252"_s, Repertoire::Western, 0x5445575354320002ULL },
+    EncodingCase { "UTF-16LE"_s, Repertoire::Japanese, 0x544555314c450003ULL },
+    EncodingCase { "UTF-16BE"_s, Repertoire::Korean, 0x544555314245004ULL },
+    EncodingCase { "x-user-defined"_s, Repertoire::UserDefined, 0x5445555345520005ULL },
+    EncodingCase { "windows-1251"_s, Repertoire::Cyrillic, 0x5445573132350006ULL },
+    EncodingCase { "ISO-8859-7"_s, Repertoire::Greek, 0x5445475245450007ULL },
+    EncodingCase { "Shift_JIS"_s, Repertoire::Japanese, 0x544553534a490008ULL },
+    EncodingCase { "EUC-JP"_s, Repertoire::Japanese, 0x544545554a500009ULL },
+    EncodingCase { "ISO-2022-JP"_s, Repertoire::Japanese, 0x54454932323230aULL },
+    EncodingCase { "EUC-KR"_s, Repertoire::Korean, 0x54454555434b520bULL },
+    EncodingCase { "Big5"_s, Repertoire::Chinese, 0x544542494735000cULL },
+    EncodingCase { "GBK"_s, Repertoire::Chinese, 0x54454742480000dULL },
+    EncodingCase { "GB18030"_s, Repertoire::Chinese, 0x5445474231383030ULL },
+    EncodingCase { "replacement"_s, Repertoire::Western, 0x544552455000000fULL }
+});
+
+static constexpr size_t documentUnits = 16 * 1024;
+static constexpr size_t documentsPerEncoding = 8;
+static constexpr size_t stringUnits = 100;
+
+static WTF::Vector<Bytes> makeEncodedDocuments(const EncodingCase& encodingCase)
+{
+    auto units = makeRepertoireUnits(documentUnits * documentsPerEncoding, encodingCase.seed, encodingCase.repertoire);
+    WTF::Vector<Bytes> documents;
+    for (size_t i = 0; i < documentsPerEncoding; ++i)
+        documents.append(encodeUnits(encodingCase.name, units.span().subspan(i * documentUnits, documentUnits)));
+    return documents;
+}
+
+static WTF::Vector<WTF::String> makeStrings(const EncodingCase& encodingCase)
+{
+    auto units = makeRepertoireUnits(documentUnits * documentsPerEncoding, encodingCase.seed ^ 0x5354524e47ULL, encodingCase.repertoire);
+    WTF::Vector<WTF::String> strings;
+    for (size_t offset = 0; offset + stringUnits <= units.size(); offset += stringUnits)
+        strings.append(WTF::String { units.span().subspan(offset, stringUnits) });
+    return strings;
+}
+
+static size_t totalSize(const WTF::Vector<Bytes>& documents)
+{
+    size_t total = 0;
+    for (auto& document : documents)
+        total += document.size();
+    return total;
+}
+
+// One TextEncoding of the name per pass (as a caller with a name in hand has), decoding each document whole.
+static void measureEncodingDecode(WTF::ASCIILiteral shape, uint64_t expectedChecksum, size_t caseIndex)
+{
+    auto& encodingCase = encodingCases[caseIndex];
+    auto documents = makeEncodedDocuments(encodingCase);
+    measure(shape, expectedChecksum, totalSize(documents), [&](Digest* digest) {
+        PAL::TextEncoding encoding { encodingCase.name };
+        for (auto& document : documents) {
+            bool sawError = false;
+            auto result = encoding.decode(document.span(), false, sawError);
+            recordDecoded(digest, result, sawError);
+        }
+    });
+}
+
+// Strings of 100 characters encoded one call each, with the entities and the URL-escaped entities for what the
+// encoding has no byte for, and without Unicode normalization on every third.
+static void measureEncodingEncode(WTF::ASCIILiteral shape, uint64_t expectedChecksum, size_t caseIndex)
+{
+    auto& encodingCase = encodingCases[caseIndex];
+    auto strings = makeStrings(encodingCase);
+    size_t characters = 0;
+    for (auto& string : strings)
+        characters += string.length();
+    measure(shape, expectedChecksum, characters, [&](Digest* digest) {
+        PAL::TextEncoding encoding { encodingCase.name };
+        for (size_t i = 0; i < strings.size(); ++i) {
+            auto handling = i % 2 ? PAL::UnencodableHandling::URLEncodedEntities : PAL::UnencodableHandling::Entities;
+            auto normalize = i % 3 == 2 ? PAL::NFCNormalize::No : PAL::NFCNormalize::Yes;
+            recordBytes(digest, encoding.encode(strings[i], handling, normalize));
+        }
+    });
+}
+
+// Meta prescan documents: a head of varied tags (comments, scripts, other metas, links, attribute forms), then the
+// charset declaration in one of its spellings, then a short body. A null meta writes none.
+static Bytes makePrescanDocument(Random& random, unsigned headTags, WTF::ASCIILiteral charsetMeta, size_t bodyBytes)
+{
+    Bytes data;
+    appendLiteral(data, "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n"_s);
+    for (unsigned i = 0; i < headTags; ++i) {
+        switch (random.below(8)) {
+        case 0:
+            appendLiteral(data, "<!-- generated head, entry "_s);
+            appendNumber(data, i);
+            appendLiteral(data, " -->\n"_s);
+            break;
+        case 1:
+            appendLiteral(data, "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"_s);
+            break;
+        case 2:
+            appendLiteral(data, "<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n"_s);
+            break;
+        case 3:
+            appendLiteral(data, "<meta name=description content='A page about "_s);
+            appendASCIIText(random, data, random.between(10, 40));
+            appendLiteral(data, "'>\n"_s);
+            break;
+        case 4:
+            appendLiteral(data, "<script>var s = \"<meta charset=x>\"; window.x = "_s);
+            appendNumber(data, i);
+            appendLiteral(data, ";</script>\n"_s);
+            break;
+        case 5:
+            appendLiteral(data, "<link rel=\"stylesheet\" href=\"/static/style-"_s);
+            appendNumber(data, i);
+            appendLiteral(data, ".css\">\n"_s);
+            break;
+        case 6:
+            appendLiteral(data, "<meta property=\"og:title\" content=\"Example "_s);
+            appendNumber(data, i);
+            appendLiteral(data, "\" />\n"_s);
+            break;
+        default:
+            appendLiteral(data, "<style>body { margin: 0 } /* "_s);
+            appendASCIIText(random, data, random.between(5, 30));
+            appendLiteral(data, " */</style>\n"_s);
+            break;
+        }
+    }
+    appendLiteral(data, charsetMeta);
+    appendLiteral(data, "<title>Prescan</title>\n</head>\n<body>\n"_s);
+    size_t end = data.size() + bodyBytes;
+    while (data.size() < end) {
+        appendLiteral(data, "<p>"_s);
+        appendText(random, data, random.between(20, 120), TextKind::Latin1);
+        appendLiteral(data, "</p>\n"_s);
+    }
+    appendLiteral(data, "</body>\n</html>\n"_s);
+    return data;
+}
+
+// The strings a TextDecoder is given in the DOM tests: a UTF-8 and a Shift_JIS reading differ on it, and a BOM would.
+static constexpr std::array<uint8_t, 8> decoderProbeBytes { 0x63, 0x61, 0x66, 0xC3, 0xA9, 0x82, 0xA0, 0x41 };
+
+} // namespace TextResourceDecoderBenchmark
+
+// TextEncoding's constructors
+
+// The lowercase labels of the encoding standard and of WebKit's older aliases, 16,384 constructions from a String.
+TEST(TextResourceDecoderBench, TextEncodingLookupLabels)
+{
+    using namespace TextResourceDecoderBenchmark;
+    constexpr size_t calls = 16384;
+    WTF::Vector<WTF::String> names;
+    for (auto name : labels)
+        names.append(name);
+    measure("TextEncodingLookupLabels"_s, 0xfa07e8ec3d83a061ULL, totalCharacters(names) * (calls / names.size()), [&](Digest* digest) {
+        for (size_t i = 0; i < calls; ++i)
+            recordEncoding(digest, PAL::TextEncoding { names[i % names.size()] });
+    });
+}
+
+// The same labels in capitals and in alternating case, from a StringView, as the parsers hold a name.
+TEST(TextResourceDecoderBench, TextEncodingLookupCaseVariants)
+{
+    using namespace TextResourceDecoderBenchmark;
+    constexpr size_t calls = 16384;
+    WTF::Vector<WTF::String> names;
+    for (auto name : labels) {
+        names.append(caseVariant(name, true));
+        names.append(caseVariant(name, false));
+    }
+    measure("TextEncodingLookupCaseVariants"_s, 0x0fd630489d8aa451ULL, totalCharacters(names) * (calls / names.size()), [&](Digest* digest) {
+        for (size_t i = 0; i < calls; ++i)
+            recordEncoding(digest, PAL::TextEncoding { WTF::StringView { names[i % names.size()] } });
+    });
+}
+
+// The canonical names as literals, which the code's own constants and its decoders' defaults are.
+TEST(TextResourceDecoderBench, TextEncodingLookupCanonical)
+{
+    using namespace TextResourceDecoderBenchmark;
+    constexpr size_t calls = 16384;
+    size_t characters = 0;
+    for (auto name : canonicalNames)
+        characters += name.length();
+    measure("TextEncodingLookupCanonical"_s, 0x9566f58671d13ed5ULL, characters * (calls / canonicalNames.size()), [&](Digest* digest) {
+        for (size_t i = 0; i < calls; ++i)
+            recordEncoding(digest, PAL::TextEncoding { canonicalNames[i % canonicalNames.size()] });
+    });
+}
+
+// Names that are not in the web's table: the lookup falls to the converter names of ICU and of the system, whose table
+// is read at the first miss.
+TEST(TextResourceDecoderBench, TextEncodingLookupMiss)
+{
+    using namespace TextResourceDecoderBenchmark;
+    constexpr size_t calls = 16384;
+    WTF::Vector<WTF::String> names;
+    for (auto name : missNames)
+        names.append(name);
+    for (unsigned i = 0; i < 24; ++i) {
+        WTF::StringBuilder builder;
+        builder.append("x-bogus-"_s, i * 7919u, "-name"_s);
+        names.append(builder.toString());
+    }
+    measure("TextEncodingLookupMiss"_s, 0x2e956842e0878025ULL, totalCharacters(names) * (calls / names.size()), [&](Digest* digest) {
+        for (size_t i = 0; i < calls; ++i)
+            recordEncoding(digest, PAL::TextEncoding { names[i % names.size()] });
+    });
+}
+
+// TextEncoding::decode and encode, one pair of tests for each encoding
+
+#define TEXT_ENCODING_BENCH(Shape, index, decodeChecksum, encodeChecksum) \
+TEST(TextResourceDecoderBench, TextEncodingDecode##Shape) \
+{ \
+    using namespace TextResourceDecoderBenchmark; \
+    measureEncodingDecode("TextEncodingDecode" #Shape ""_s, decodeChecksum, index); \
+} \
+TEST(TextResourceDecoderBench, TextEncodingEncode##Shape) \
+{ \
+    using namespace TextResourceDecoderBenchmark; \
+    measureEncodingEncode("TextEncodingEncode" #Shape ""_s, encodeChecksum, index); \
+}
+
+TEXT_ENCODING_BENCH(UTF8, 0, 0xe8c24facb1048413ULL, 0x769d7a3f9b42d86bULL)
+TEXT_ENCODING_BENCH(Windows1252, 1, 0xbb607a0498810da5ULL, 0x03fda9813667486cULL)
+TEXT_ENCODING_BENCH(UTF16LE, 2, 0x245bdedbdf4b0181ULL, 0x6a1285c3fe771b0bULL)
+TEXT_ENCODING_BENCH(UTF16BE, 3, 0xd86208e7cd79666cULL, 0x68f565d6664062c1ULL)
+TEXT_ENCODING_BENCH(UserDefined, 4, 0x58713749da044b16ULL, 0xdb54b9a82e0b2a78ULL)
+TEXT_ENCODING_BENCH(Windows1251, 5, 0x8dd621f1e0d29549ULL, 0xc4b1b07726b4a876ULL)
+TEXT_ENCODING_BENCH(ISO88597, 6, 0x895782cbe4909ed3ULL, 0x1adb8148a74640cbULL)
+TEXT_ENCODING_BENCH(ShiftJIS, 7, 0xcd6c3c8ef72965cfULL, 0x063bb839356bdb29ULL)
+TEXT_ENCODING_BENCH(EUCJP, 8, 0xacf136e12e2694efULL, 0x73aee9b257a23845ULL)
+TEXT_ENCODING_BENCH(ISO2022JP, 9, 0x2e684d4748530986ULL, 0xcc77a9107274468fULL)
+TEXT_ENCODING_BENCH(EUCKR, 10, 0x3953a61bd6abe6c8ULL, 0x442b0a629279a2c1ULL)
+TEXT_ENCODING_BENCH(Big5, 11, 0xd280ef275c3067afULL, 0x5c2cc8d9b0cc1159ULL)
+TEXT_ENCODING_BENCH(GBK, 12, 0xb77cfdb6ea066ad3ULL, 0x304581142d56efd8ULL)
+TEXT_ENCODING_BENCH(GB18030, 13, 0x5abf9318cd5ce9f2ULL, 0x5a8979307d7a1e9cULL)
+TEXT_ENCODING_BENCH(Replacement, 14, 0x184fd332ceb4fa2dULL, 0xe49161df6b4a8e76ULL)
+
+#undef TEXT_ENCODING_BENCH
+
+// Byte order marks: UTF-8, UTF-16LE and UTF-16BE documents of 2,000 characters, each with its mark, then the same text
+// under a mark of another encoding.
+TEST(TextResourceDecoderBench, TextEncodingDecodeBOM)
+{
+    using namespace TextResourceDecoderBenchmark;
+    struct Case {
+        WTF::ASCIILiteral name;
+        Bytes bytes;
+    };
+    WTF::Vector<Case> cases;
+    auto units = makeRepertoireUnits(2000, 0x424f4d4445434f44ULL, Repertoire::Chinese);
+    static constexpr std::array<uint8_t, 3> utf8Mark { 0xEF, 0xBB, 0xBF };
+    static constexpr std::array<uint8_t, 2> littleMark { 0xFF, 0xFE };
+    static constexpr std::array<uint8_t, 2> bigMark { 0xFE, 0xFF };
+    auto withMark = [&](WTF::ASCIILiteral encoding, std::span<const uint8_t> mark) {
+        Bytes bytes;
+        bytes.append(mark);
+        bytes.appendVector(encodeUnits(encoding, units.span()));
+        return bytes;
+    };
+    cases.append(Case { "UTF-8"_s, withMark("UTF-8"_s, utf8Mark) });
+    cases.append(Case { "UTF-16LE"_s, withMark("UTF-16LE"_s, littleMark) });
+    cases.append(Case { "UTF-16BE"_s, withMark("UTF-16BE"_s, bigMark) });
+    cases.append(Case { "UTF-16LE"_s, withMark("UTF-16BE"_s, bigMark) });
+    cases.append(Case { "UTF-8"_s, withMark("UTF-16LE"_s, littleMark) });
+    cases.append(Case { "windows-1252"_s, withMark("UTF-8"_s, utf8Mark) });
+    size_t total = 0;
+    for (auto& entry : cases)
+        total += entry.bytes.size();
+    measure("TextEncodingDecodeBOM"_s, 0xd1593cbee23e2df6ULL, total, [&](Digest* digest) {
+        for (auto& entry : cases) {
+            bool sawError = false;
+            recordDecoded(digest, PAL::TextEncoding { entry.name }.decode(entry.bytes.span(), false, sawError), sawError);
+        }
+    });
+}
+
+// Corrupted documents: one byte in forty replaced and the last byte cut, decoded with and without stopOnError by
+// turns, for the encodings whose decoders keep state across bytes.
+TEST(TextResourceDecoderBench, TextEncodingDecodeErrors)
+{
+    using namespace TextResourceDecoderBenchmark;
+    static constexpr std::array<size_t, 9> indexes { 0, 2, 3, 7, 8, 10, 11, 12, 13 };
+    struct Case {
+        WTF::ASCIILiteral name;
+        Bytes bytes;
+    };
+    WTF::Vector<Case> cases;
+    Random random(0x4352525054454e43ULL);
+    size_t total = 0;
+    for (auto index : indexes) {
+        auto documents = makeEncodedDocuments(encodingCases[index]);
+        for (size_t i = 0; i < 2; ++i) {
+            auto bytes = documents[i];
+            for (auto& byte : bytes.mutableSpan()) {
+                if (!random.below(40))
+                    byte = static_cast<uint8_t>(random.percent(80) ? 0x80 + random.below(0x80) : random.below(0x20));
+            }
+            bytes.shrink(bytes.size() - 1);
+            total += bytes.size();
+            cases.append(Case { encodingCases[index].name, WTF::move(bytes) });
+        }
+    }
+    measure("TextEncodingDecodeErrors"_s, 0x429b4fd29a30c676ULL, total, [&](Digest* digest) {
+        for (size_t i = 0; i < cases.size(); ++i) {
+            bool sawError = false;
+            auto result = PAL::TextEncoding { cases[i].name }.decode(cases[i].bytes.span(), i % 2, sawError);
+            recordDecoded(digest, result, sawError);
+        }
+    });
+}
+
+// Payloads of about 50 characters, each decoded under a TextEncoding made from its name, over every encoding in turn:
+// the per-call cost of a lookup, a codec and a decode, as form data, URL components and mail parts have.
+TEST(TextResourceDecoderBench, TextEncodingDecodeSmall)
+{
+    using namespace TextResourceDecoderBenchmark;
+    constexpr size_t perEncoding = 512;
+    WTF::Vector<WTF::Vector<Bytes>> payloads;
+    size_t total = 0;
+    for (auto& encodingCase : encodingCases) {
+        auto units = makeRepertoireUnits(perEncoding * 50, encodingCase.seed ^ 0x534d414c4cULL, encodingCase.repertoire);
+        WTF::Vector<Bytes> list;
+        for (size_t i = 0; i < perEncoding; ++i) {
+            list.append(encodeUnits(encodingCase.name, units.span().subspan(i * 50, 50)));
+            total += list.last().size();
+        }
+        payloads.append(WTF::move(list));
+    }
+    measure("TextEncodingDecodeSmall"_s, 0xe6c6617b4203cf00ULL, total, [&](Digest* digest) {
+        for (size_t i = 0; i < perEncoding; ++i) {
+            for (size_t c = 0; c < encodingCases.size(); ++c) {
+                bool sawError = false;
+                auto result = PAL::TextEncoding { encodingCases[c].name }.decode(payloads[c][i].span(), false, sawError);
+                recordDecoded(digest, result, sawError);
+            }
+        }
+    });
+}
+
+// Strings of 40 characters, each encoded under a TextEncoding made from its name, over every encoding in turn.
+TEST(TextResourceDecoderBench, TextEncodingEncodeSmall)
+{
+    using namespace TextResourceDecoderBenchmark;
+    constexpr size_t perEncoding = 512;
+    WTF::Vector<WTF::Vector<WTF::String>> strings;
+    size_t characters = 0;
+    for (auto& encodingCase : encodingCases) {
+        auto units = makeRepertoireUnits(perEncoding * 40, encodingCase.seed ^ 0x534d454e43ULL, encodingCase.repertoire);
+        WTF::Vector<WTF::String> list;
+        for (size_t i = 0; i < perEncoding; ++i)
+            list.append(WTF::String { units.span().subspan(i * 40, 40) });
+        characters += perEncoding * 40;
+        strings.append(WTF::move(list));
+    }
+    measure("TextEncodingEncodeSmall"_s, 0x124dd4079c9636d7ULL, characters, [&](Digest* digest) {
+        for (size_t i = 0; i < perEncoding; ++i) {
+            for (size_t c = 0; c < encodingCases.size(); ++c) {
+                auto handling = i % 2 ? PAL::UnencodableHandling::URLEncodedEntities : PAL::UnencodableHandling::Entities;
+                recordBytes(digest, PAL::TextEncoding { encodingCases[c].name }.encode(strings[c][i], handling));
+            }
+        }
+    });
+}
+
+// TextDecoder (the DOM's)
+
+// create from labels with padding, capitals, aliases, a name the API refuses, an unknown one and one with a NUL, and one
+// decode of eight fixed bytes by each decoder made: fatal on every third, ignoreBOM on every fifth.
+TEST(TextResourceDecoderBench, TextDecoderCreate)
+{
+    using namespace TextResourceDecoderBenchmark;
+    JSC::initialize();
+    WebCore::ProcessWarming::initializeNames();
+    constexpr size_t calls = 8192;
+    WTF::Vector<WTF::String> names;
+    for (auto name : labels) {
+        names.append(name);
+        names.append(caseVariant(name, true));
+    }
+    names.append(" utf-8 "_s);
+    names.append("\tUTF-8\n"_s);
+    names.append("  windows-1252"_s);
+    names.append("bogus-label"_s);
+    names.append(""_s);
+    static constexpr std::array<char16_t, 6> withNull { 'u', 't', 'f', 0, '-', '8' };
+    names.append(WTF::String { std::span<const char16_t> { withNull } });
+    WebCore::BufferSource probe { std::span<const uint8_t> { decoderProbeBytes } };
+    measure("TextDecoderCreate"_s, 0x2990de16ceb52b15ULL, totalCharacters(names) * (calls / names.size()), [&](Digest* digest) {
+        for (size_t i = 0; i < calls; ++i) {
+            auto created = WebCore::TextDecoder::create(names[i % names.size()], { .fatal = i % 3 == 0, .ignoreBOM = i % 5 == 0 });
+            if (created.hasException()) {
+                if (digest) {
+                    digest->add(1);
+                    digest->add(static_cast<uint8_t>(created.exception().code()));
+                } else
+                    resultSink = resultSink * 1000003u + 1;
+                continue;
+            }
+            auto decoder = created.releaseReturnValue();
+            recordDOMResult(digest, decoder->decode(probe, { }));
+        }
+    });
+}
+
+// Eight decoders (UTF-8, UTF-8 fatal, UTF-8 with ignoreBOM, UTF-16LE, windows-1252, Shift_JIS, EUC-KR, GBK), each decoding
+// 256 payloads of about 100 bytes one call each, a quarter of the UTF-8 ones with a byte order mark: the codec is made
+// at the first call and kept.
+TEST(TextResourceDecoderBench, TextDecoderReuse)
+{
+    using namespace TextResourceDecoderBenchmark;
+    JSC::initialize();
+    WebCore::ProcessWarming::initializeNames();
+    struct Config {
+        WTF::ASCIILiteral label;
+        WebCore::TextDecoder::Options options;
+        size_t caseIndex;
+    };
+    static constexpr auto configs = std::to_array<Config>({
+        Config { "utf-8"_s, { false, false }, 0 }, Config { "utf-8"_s, { true, false }, 0 }, Config { "UTF-8"_s, { false, true }, 0 },
+        Config { "utf-16le"_s, { false, false }, 2 }, Config { "windows-1252"_s, { false, false }, 1 },
+        Config { "shift_jis"_s, { false, false }, 7 }, Config { "euc-kr"_s, { true, false }, 10 }, Config { "gbk"_s, { false, true }, 12 }
+    });
+    constexpr size_t perConfig = 256;
+    WTF::Vector<WTF::Vector<WebCore::BufferSource>> payloads;
+    size_t total = 0;
+    for (auto& config : configs) {
+        auto& encodingCase = encodingCases[config.caseIndex];
+        auto units = makeRepertoireUnits(perConfig * 60, encodingCase.seed ^ 0x5245555345ULL, encodingCase.repertoire);
+        WTF::Vector<WebCore::BufferSource> list;
+        for (size_t i = 0; i < perConfig; ++i) {
+            Bytes bytes;
+            if (config.caseIndex == 0 && !(i % 4))
+                appendBOM(bytes);
+            bytes.appendVector(encodeUnits(encodingCase.name, units.span().subspan(i * 60, 60)));
+            total += bytes.size();
+            list.append(WebCore::BufferSource { std::span<const uint8_t> { bytes.span() } });
+        }
+        payloads.append(WTF::move(list));
+    }
+    measure("TextDecoderReuse"_s, 0xc2b77bfed08c9587ULL, total, [&](Digest* digest) {
+        for (size_t c = 0; c < configs.size(); ++c) {
+            auto decoder = WebCore::TextDecoder::create(configs[c].label, configs[c].options).releaseReturnValue();
+            for (auto& payload : payloads[c])
+                recordDOMResult(digest, decoder->decode(payload, { }));
+        }
+    });
+}
+
+// A fatal UTF-8 decoder over payloads of which every third has an invalid byte: each error drops the decoder's codec,
+// and the next call makes a new one.
+TEST(TextResourceDecoderBench, TextDecoderFatalInvalid)
+{
+    using namespace TextResourceDecoderBenchmark;
+    JSC::initialize();
+    WebCore::ProcessWarming::initializeNames();
+    Random random(0x4641544c44454300ULL);
+    constexpr size_t count = 2048;
+    WTF::Vector<WebCore::BufferSource> payloads;
+    size_t total = 0;
+    for (size_t i = 0; i < count; ++i) {
+        Bytes bytes;
+        appendText(random, bytes, 80, TextKind::Utf8);
+        if (i % 3 == 1)
+            bytes[random.below(bytes.size())] = i % 2 ? 0xFF : 0xC0;
+        total += bytes.size();
+        payloads.append(WebCore::BufferSource { std::span<const uint8_t> { bytes.span() } });
+    }
+    measure("TextDecoderFatalInvalid"_s, 0x57a4b77dd8c03f20ULL, total, [&](Digest* digest) {
+        auto decoder = WebCore::TextDecoder::create("utf-8"_s, { .fatal = true, .ignoreBOM = false }).releaseReturnValue();
+        for (auto& payload : payloads)
+            recordDOMResult(digest, decoder->decode(payload, { }));
+    });
+}
+
+// One decoder per document in stream mode, the document cut into pieces of 1, 2, 3, 5, 8 and 13 bytes in turn so
+// multi-byte sequences span calls, then a final call with no input: UTF-8, UTF-16LE and Shift_JIS documents, and a UTF-8
+// document with a byte order mark in a piece of its own.
+TEST(TextResourceDecoderBench, TextDecoderStreamChunks)
+{
+    using namespace TextResourceDecoderBenchmark;
+    JSC::initialize();
+    WebCore::ProcessWarming::initializeNames();
+    static constexpr std::array<size_t, 6> pieces { 1, 2, 3, 5, 8, 13 };
+    struct Stream {
+        WTF::ASCIILiteral label;
+        WTF::Vector<WebCore::BufferSource> chunks;
+    };
+    WTF::Vector<Stream> streams;
+    size_t total = 0;
+    auto addStream = [&](WTF::ASCIILiteral label, const Bytes& bytes, size_t firstPiece) {
+        Stream stream { label, { } };
+        size_t offset = 0;
+        for (size_t n = firstPiece; offset < bytes.size(); ++n) {
+            size_t count = std::min(pieces[n % pieces.size()], bytes.size() - offset);
+            stream.chunks.append(WebCore::BufferSource { std::span<const uint8_t> { bytes.span().subspan(offset, count) } });
+            offset += count;
+        }
+        total += bytes.size();
+        streams.append(WTF::move(stream));
+    };
+    Random random(0x5354524d44454300ULL);
+    for (size_t i = 0; i < 2; ++i) {
+        Bytes utf8;
+        appendText(random, utf8, 8 * 1024, TextKind::Utf8);
+        addStream("utf-8"_s, utf8, i);
+        addStream("utf-16le"_s, toUTF16(utf8, false, false), i + 1);
+    }
+    addStream("shift_jis"_s, makeShiftJIS(8 * 1024, 0x5354524d53490000ULL), 2);
+    Bytes marked;
+    appendBOM(marked);
+    appendText(random, marked, 8 * 1024, TextKind::Utf8);
+    addStream("utf-8"_s, marked, 0);
+    measure("TextDecoderStreamChunks"_s, 0xe2a3e1be7a1c715dULL, total, [&](Digest* digest) {
+        for (auto& stream : streams) {
+            auto decoder = WebCore::TextDecoder::create(stream.label, { }).releaseReturnValue();
+            for (auto& chunk : stream.chunks)
+                recordDOMResult(digest, decoder->decode(chunk, { .stream = true }));
+            recordDOMResult(digest, decoder->decode(std::nullopt, { }));
+        }
+    });
+}
+
+// The decoder's meta prescan
+
+// HTML in which the charset meta follows 6 to 18 head tags of mixed kinds (comments, a script with a meta in a string,
+// other metas, links, a style), in one of eight spellings and encodings, 2 KB of body, in one 4 KB chunk.
+TEST(TextResourceDecoderBench, MetaPrescanMixedHead)
+{
+    using namespace TextResourceDecoderBenchmark;
+    static constexpr auto metas = std::to_array<WTF::ASCIILiteral>({
+        "<meta charset=\"utf-8\">\n"_s, "<meta charset=iso-8859-1>\n"_s, "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=shift_jis\">\n"_s,
+        "<META CHARSET='EUC-KR'>\n"_s, "<meta http-equiv=content-type content=\"text/html;charset=windows-1251\"/>\n"_s,
+        "<meta content=\"text/html; charset=gbk\" http-equiv=\"content-type\">\n"_s, "<meta charset=\"no-such-charset\">\n"_s,
+        "<meta charset=\"UTF-16\">\n"_s
+    });
+    Random random(0x4d45544150524531ULL);
+    WTF::Vector<Document> documents;
+    for (size_t i = 0; i < 128; ++i)
+        documents.append(Document { makePrescanDocument(random, random.between(6, 18), metas[i % metas.size()], 2048), whole() });
+    measureDocuments("MetaPrescanMixedHead"_s, 0x3e4792bea12f97afULL, documents, [&](Digest* digest) {
+        decodeDocuments(digest, documents, ContentType::HTML, "windows-1252"_s);
+    });
+}
+
+// The same heads with no charset declaration: the prescan runs to the end of the head, or the limit of 1,024 bytes,
+// and gives up.
+TEST(TextResourceDecoderBench, MetaPrescanNoMeta)
+{
+    using namespace TextResourceDecoderBenchmark;
+    Random random(0x4d45544150524532ULL);
+    WTF::Vector<Document> documents;
+    for (size_t i = 0; i < 128; ++i)
+        documents.append(Document { makePrescanDocument(random, i % 2 ? 30 : 12, ""_s, 2048), whole() });
+    measureDocuments("MetaPrescanNoMeta"_s, 0x3d59bd8b985cc567ULL, documents, [&](Digest* digest) {
+        decodeDocuments(digest, documents, ContentType::HTML, "windows-1252"_s);
+    });
+}
+
+// The mixed heads again, in pieces of 7, 13 and 29 bytes in turn, so every tag is split across calls and the prescan
+// resumes from its tokenizer's state.
+TEST(TextResourceDecoderBench, MetaPrescanSmallChunks)
+{
+    using namespace TextResourceDecoderBenchmark;
+    static constexpr std::array<size_t, 3> pieces { 7, 13, 29 };
+    static constexpr auto metas = std::to_array<WTF::ASCIILiteral>({
+        "<meta charset=\"utf-8\">\n"_s, "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=shift_jis\">\n"_s,
+        "<meta charset=iso-8859-1>\n"_s, ""_s
+    });
+    Random random(0x4d45544150524533ULL);
+    WTF::Vector<Document> documents;
+    for (size_t i = 0; i < 32; ++i)
+        documents.append(Document { makePrescanDocument(random, random.between(6, 18), metas[i % metas.size()], 1024), Chunking { std::span<const size_t> { pieces }, true } });
+    measureDocuments("MetaPrescanSmallChunks"_s, 0x7fb783d1c3292e26ULL, documents, [&](Digest* digest) {
+        decodeDocuments(digest, documents, ContentType::HTML, "windows-1252"_s);
     });
 }
 

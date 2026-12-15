@@ -24,19 +24,27 @@
  */
 
 // Throughput of the UTF-8 decoder, one test per input shape. Each test decodes an 8 MiB byte sequence
-// in 16 KiB chunks through a new codec, flushing on the last chunk, and prints one line
+// in 16 KiB chunks through a new decoder that holds a UTF-8 codec across the chunks, then flushes it, and prints one line
 // "<shape>: 8 MiB in 16 KiB chunks, <n> MB/s", the median of five repetitions of at least 250 ms.
 // The rate counts every byte passed to the decoder, including bytes it does not decode after it stops
 // on an error.
 // Nothing asserts on time; each test checks only whether the decoder saw an error.
+//
+// The decoders are production entry points that name no codec class: WebCore::TextResourceDecoder (plain text; XML,
+// which stops at an error, for stopOnError) and, where the byte order mark is stripped, WebCore::TextDecoder in
+// stream mode, whose exception stands for sawError (it is never thrown here, since the decoder is not fatal).
 
 #include "config.h"
 
 #include <algorithm>
+#include <JavaScriptCore/InitializeThreading.h>
+#include <WebCore/BufferSource.h>
+#include <WebCore/ExceptionOr.h>
+#include <WebCore/ProcessWarming.h>
+#include <WebCore/TextDecoder.h>
+#include <WebCore/TextResourceDecoder.h>
 #include <cstdio>
-#include <pal/text/TextCodec.h>
 #include <pal/text/TextEncoding.h>
-#include <pal/text/TextEncodingRegistry.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/Vector.h>
 #include <wtf/text/WTFString.h>
@@ -309,18 +317,46 @@ struct DecodeOptions {
     bool stripByteOrderMark { false };
 };
 
-static bool decodeInChunks(std::span<const uint8_t> data, DecodeOptions options)
+// A TextDecoder with ignoreBOM false, in stream mode, then a final call with no input: whether any call threw.
+static bool decodeInChunksStrippingByteOrderMark(std::span<const uint8_t> data)
 {
-    auto codec = PAL::newTextCodec(PAL::TextEncoding { "UTF-8"_s });
-    if (options.stripByteOrderMark)
-        codec->stripByteOrderMark();
+    static bool initialized = [] {
+        JSC::initialize();
+        WebCore::ProcessWarming::initializeNames();
+        return true;
+    }();
+    (void)initialized;
+    auto decoder = WebCore::TextDecoder::create("utf-8"_s, { .fatal = false, .ignoreBOM = false }).releaseReturnValue();
     bool sawError = false;
+    auto record = [&](const WebCore::ExceptionOr<String>& result) {
+        if (result.hasException()) {
+            sawError = true;
+            return;
+        }
+        decodedLengthSink = decodedLengthSink * 1000003u + result.returnValue().length();
+    };
     for (size_t offset = 0; offset < data.size(); offset += chunkBytes) {
         size_t count = std::min(chunkBytes, data.size() - offset);
-        bool flush = offset + count >= data.size();
-        auto result = codec->decode(data.subspan(offset, count), flush, options.stopOnError, sawError);
+        record(decoder->decode(WebCore::BufferSource { data.subspan(offset, count) }, { .stream = true }));
+    }
+    record(decoder->decode(std::nullopt, { }));
+    decodedLengthSink += sawError;
+    return sawError;
+}
+
+static bool decodeInChunks(std::span<const uint8_t> data, DecodeOptions options)
+{
+    if (options.stripByteOrderMark)
+        return decodeInChunksStrippingByteOrderMark(data);
+    auto decoder = WebCore::TextResourceDecoder::create(options.stopOnError ? WebCore::TextResourceDecoder::ContentType::XML : WebCore::TextResourceDecoder::ContentType::PlainText, PAL::TextEncoding { "UTF-8"_s });
+    for (size_t offset = 0; offset < data.size(); offset += chunkBytes) {
+        size_t count = std::min(chunkBytes, data.size() - offset);
+        auto result = decoder->decode(data.subspan(offset, count));
         decodedLengthSink = decodedLengthSink * 1000003u + result.length();
     }
+    auto result = decoder->flush();
+    decodedLengthSink = decodedLengthSink * 1000003u + result.length();
+    bool sawError = decoder->sawError();
     decodedLengthSink += sawError;
     return sawError;
 }

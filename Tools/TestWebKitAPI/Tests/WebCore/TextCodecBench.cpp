@@ -25,13 +25,17 @@
 
 #include "config.h"
 
+#include <JavaScriptCore/InitializeThreading.h>
+#include <WebCore/BufferSource.h>
+#include <WebCore/ExceptionOr.h>
+#include <WebCore/ProcessWarming.h>
+#include <WebCore/TextDecoder.h>
+#include <WebCore/TextResourceDecoder.h>
 #include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
-#include <pal/text/TextCodec.h>
 #include <pal/text/TextEncoding.h>
-#include <pal/text/TextEncodingRegistry.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/StdLibExtras.h>
 #include <wtf/Vector.h>
@@ -39,14 +43,19 @@
 #include <wtf/text/WTFString.h>
 
 // Throughput of PAL's text codecs, one test per input shape. Every shape calls the production entry points only
-// (PAL::newTextCodec, TextCodec::decode and TextCodec::encode, with PAL::TextEncoding naming the codec), on inputs
-// generated here from fixed seeds and built without any codec, so one source measures whichever implementation the
-// tree has. The CJK encoders' inputs are the CJK decoders' output on the decoders' inputs, so they are text each
+// (PAL::TextEncoding's decode and encode, which make a codec for one call; WebCore::TextResourceDecoder's decode and
+// flush, which hold a codec across chunks; and WebCore::TextDecoder's streaming decode, which strips the byte order
+// mark as a codec asked to), on inputs generated here from fixed seeds and built without any codec, so one source
+// measures whichever implementation the tree has. None of them names a codec class or PAL::newTextCodec, which the
+// text-encoding pipeline's Swift port does not keep for the built-in encodings. The CJK encoders' inputs are the CJK decoders' output on the decoders' inputs, so they are text each
 // encoding can represent.
 //
 // By default each test runs its pass once and checks the digest of every result (the code units, the width and the
-// nullness of each decoded String, the sawError flag after each chunk, the bytes each encode returns) against the
-// value recorded from the C++ codecs. With WEBKIT_RUN_BENCHMARKS set it then runs the pass for a second or more and
+// nullness of each decoded String, the decoder's sawError flag after each call, the bytes each encode returns) against
+// the value recorded from the C++ codecs. A checksum of 0 is a placeholder, for a shape whose entry point changed from
+// a codec held directly to a decoder: the first build prints its value and it is recorded then. The decoders' sawError
+// flag is the one the TextResourceDecoder keeps, set by the first error and not cleared, so CJKDecodeErrors can no
+// longer tell which chunk had the error. With WEBKIT_RUN_BENCHMARKS set it then runs the pass for a second or more and
 // prints "<Shape>: <ms> ms <n> MB/s checksum=<digest>", the rate counting the bytes decoded or the code units
 // encoded. Nothing asserts on time.
 //
@@ -593,31 +602,78 @@ struct DecodeOptions {
     size_t chunkBytes { decodeChunkBytes };
     bool stopOnError { false };
     bool stripByteOrderMark { false };
-    // Clears the sawError flag before each chunk, so the digest tells which chunk had an error.
-    bool resetSawError { false };
 };
 
-// A fresh codec, the data in chunks, the last one flushed (a call with no bytes when there are none).
+static void recordDecoded(Digest* digest, const WTF::String& result, bool sawError)
+{
+    if (digest) {
+        digest->addString(result);
+        digest->add(sawError);
+    } else
+        resultSink = resultSink * 1000003u + result.length();
+}
+
+static void recordDOMResult(Digest* digest, const WebCore::ExceptionOr<WTF::String>& result)
+{
+    if (result.hasException()) {
+        if (digest)
+            digest->add(1);
+        else
+            resultSink = resultSink * 1000003u + 1;
+        return;
+    }
+    if (digest) {
+        digest->add(0);
+        digest->addString(result.returnValue());
+    } else
+        resultSink = resultSink * 1000003u + result.returnValue().length();
+}
+
+// A fresh TextDecoder (the DOM's, with ignoreBOM false: the codec is asked to strip a byte order mark), the data in
+// stream-mode calls of chunkBytes, then a final call with no input.
+static void decodeInChunksStrippingByteOrderMark(Digest* digest, WTF::ASCIILiteral encoding, std::span<const uint8_t> data, size_t chunkBytes)
+{
+    static bool initialized = [] {
+        JSC::initialize();
+        WebCore::ProcessWarming::initializeNames();
+        return true;
+    }();
+    (void)initialized;
+    auto decoder = WebCore::TextDecoder::create(encoding, { .fatal = false, .ignoreBOM = false }).releaseReturnValue();
+    for (size_t offset = 0; offset < data.size(); offset += chunkBytes) {
+        size_t count = std::min(chunkBytes, data.size() - offset);
+        recordDOMResult(digest, decoder->decode(WebCore::BufferSource { data.subspan(offset, count) }, { .stream = true }));
+    }
+    recordDOMResult(digest, decoder->decode(std::nullopt, { }));
+}
+
+// A fresh TextResourceDecoder (XML, whose decoder stops at an error, for stopOnError; plain text otherwise), the data
+// in chunks, then a flush.
 static void decodeInChunks(Digest* digest, WTF::ASCIILiteral encoding, std::span<const uint8_t> data, const DecodeOptions& options)
 {
-    auto codec = PAL::newTextCodec(PAL::TextEncoding { encoding });
-    if (options.stripByteOrderMark)
-        codec->stripByteOrderMark();
-    bool sawError = false;
-    size_t offset = 0;
-    do {
+    if (options.stripByteOrderMark) {
+        decodeInChunksStrippingByteOrderMark(digest, encoding, data, options.chunkBytes);
+        return;
+    }
+    auto decoder = WebCore::TextResourceDecoder::create(options.stopOnError ? WebCore::TextResourceDecoder::ContentType::XML : WebCore::TextResourceDecoder::ContentType::PlainText, PAL::TextEncoding { encoding });
+    for (size_t offset = 0; offset < data.size(); offset += options.chunkBytes) {
         size_t count = std::min(options.chunkBytes, data.size() - offset);
-        bool flush = offset + count >= data.size();
-        if (options.resetSawError)
-            sawError = false;
-        auto result = codec->decode(data.subspan(offset, count), flush, options.stopOnError, sawError);
-        if (digest) {
-            digest->addString(result);
-            digest->add(sawError);
-        } else
-            resultSink = resultSink * 1000003u + result.length();
-        offset += count;
-    } while (offset < data.size());
+        auto result = decoder->decode(data.subspan(offset, count));
+        recordDecoded(digest, result, decoder->sawError());
+    }
+    auto result = decoder->flush();
+    recordDecoded(digest, result, decoder->sawError());
+}
+
+// Each document in one call of TextEncoding::decode: a new codec, no byte order mark stripped, flushed.
+static void decodeWhole(Digest* digest, WTF::ASCIILiteral encoding, const WTF::Vector<WTF::Vector<uint8_t>>& documents)
+{
+    PAL::TextEncoding textEncoding { encoding };
+    for (auto& document : documents) {
+        bool sawError = false;
+        auto result = textEncoding.decode(document.span(), false, sawError);
+        recordDecoded(digest, result, sawError);
+    }
 }
 
 static void decodeDocuments(Digest* digest, WTF::ASCIILiteral encoding, const WTF::Vector<WTF::Vector<uint8_t>>& documents, const DecodeOptions& options)
@@ -653,9 +709,8 @@ static void appendUnits(WTF::Vector<char16_t>& units, const WTF::String& string)
 // What the codec decodes the bytes to, as code units: text the same encoding can encode back.
 static WTF::Vector<char16_t> decodeToUnits(WTF::ASCIILiteral encoding, const WTF::Vector<uint8_t>& data)
 {
-    auto codec = PAL::newTextCodec(PAL::TextEncoding { encoding });
     bool sawError = false;
-    auto text = codec->decode(data.span(), true, false, sawError);
+    auto text = PAL::TextEncoding { encoding }.decode(data.span(), false, sawError);
     WTF::Vector<char16_t> units;
     units.reserveInitialCapacity(text.length());
     appendUnits(units, text);
@@ -680,9 +735,9 @@ static size_t totalLength(const WTF::Vector<WTF::String>& strings)
 
 static void encodeStrings(Digest* digest, WTF::ASCIILiteral encoding, const WTF::Vector<WTF::String>& strings, PAL::UnencodableHandling handling)
 {
-    auto codec = PAL::newTextCodec(PAL::TextEncoding { encoding });
+    PAL::TextEncoding textEncoding { encoding };
     for (auto& string : strings) {
-        auto bytes = codec->encode(string, handling);
+        auto bytes = textEncoding.encode(string, handling, PAL::NFCNormalize::No);
         if (digest)
             digest->addBytes(bytes.span());
         else
@@ -840,7 +895,7 @@ TEST(TextCodecBench, CJKFirstUse)
     size_t bytes = totalLength(strings) * encodings.size();
     for (auto& input : decodeInputs)
         bytes += input.bytes.size();
-    measureFirstUse("CJKFirstUse"_s, 0x41d17c2f714687deULL, bytes, [&](Digest* digest) {
+    measureFirstUse("CJKFirstUse"_s, 0xa6290ffaea4663cbULL, bytes, [&](Digest* digest) {
         for (auto& input : decodeInputs)
             decodeInChunks(digest, input.encoding, input.bytes.span(), DecodeOptions { .chunkBytes = decodeChunkBytes });
         for (auto encoding : encodings)
@@ -851,13 +906,13 @@ TEST(TextCodecBench, CJKFirstUse)
 TEST(TextCodecBench, Latin1DecodeASCII)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("Latin1DecodeASCII"_s, 0xbd47ca07ecea302bULL, "windows-1252"_s, makeLatin1ASCII(decodeInputBytes));
+    measureDecode("Latin1DecodeASCII"_s, 0xe144e37b9203ddb0ULL, "windows-1252"_s, makeLatin1ASCII(decodeInputBytes));
 }
 
 TEST(TextCodecBench, Latin1DecodeWestern)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("Latin1DecodeWestern"_s, 0xe9a21f8a4b19f283ULL, "windows-1252"_s, makeLatin1Western(decodeInputBytes));
+    measureDecode("Latin1DecodeWestern"_s, 0x50ddcd6aca019188ULL, "windows-1252"_s, makeLatin1Western(decodeInputBytes));
 }
 
 TEST(TextCodecBench, Latin1Encode16)
@@ -870,19 +925,19 @@ TEST(TextCodecBench, Latin1Encode16)
 TEST(TextCodecBench, UserDefinedDecode)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("UserDefinedDecode"_s, 0xc28cb6dc33b3572cULL, "x-user-defined"_s, makeUserDefined(decodeInputBytes));
+    measureDecode("UserDefinedDecode"_s, 0xf6c0007ad59cae97ULL, "x-user-defined"_s, makeUserDefined(decodeInputBytes));
 }
 
 TEST(TextCodecBench, UTF16LEDecode)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("UTF16LEDecode"_s, 0xe23cc73d0c0f01a2ULL, "UTF-16LE"_s, makeUTF16Bytes(decodeInputBytes, false));
+    measureDecode("UTF16LEDecode"_s, 0x3cdc9826a124e36dULL, "UTF-16LE"_s, makeUTF16Bytes(decodeInputBytes, false));
 }
 
 TEST(TextCodecBench, UTF16BEDecode)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("UTF16BEDecode"_s, 0xe23cc73d0c0f01a2ULL, "UTF-16BE"_s, makeUTF16Bytes(decodeInputBytes, true));
+    measureDecode("UTF16BEDecode"_s, 0x3cdc9826a124e36dULL, "UTF-16BE"_s, makeUTF16Bytes(decodeInputBytes, true));
 }
 
 TEST(TextCodecBench, UTF16Encode)
@@ -895,13 +950,13 @@ TEST(TextCodecBench, UTF16Encode)
 TEST(TextCodecBench, SingleByteDecodeGreek)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("SingleByteDecodeGreek"_s, 0x585931b28a6f91d2ULL, "windows-1253"_s, makeGreek(decodeInputBytes));
+    measureDecode("SingleByteDecodeGreek"_s, 0xf6af897019a9ce9dULL, "windows-1253"_s, makeGreek(decodeInputBytes));
 }
 
 TEST(TextCodecBench, SingleByteDecodeCyrillic)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("SingleByteDecodeCyrillic"_s, 0xf5f34fc750eba60bULL, "KOI8-U"_s, makeCyrillic(decodeInputBytes));
+    measureDecode("SingleByteDecodeCyrillic"_s, 0x44da933af0c82190ULL, "KOI8-U"_s, makeCyrillic(decodeInputBytes));
 }
 
 TEST(TextCodecBench, SingleByteEncode)
@@ -918,43 +973,43 @@ TEST(TextCodecBench, SingleByteEncode)
 TEST(TextCodecBench, ShiftJISDecode)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("ShiftJISDecode"_s, 0x29dec311ba875243ULL, "Shift_JIS"_s, makeShiftJIS(decodeInputBytes));
+    measureDecode("ShiftJISDecode"_s, 0x4f06b0c48c05cd48ULL, "Shift_JIS"_s, makeShiftJIS(decodeInputBytes));
 }
 
 TEST(TextCodecBench, EUCJPDecode)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("EUCJPDecode"_s, 0x325b1bc83bd1d632ULL, "EUC-JP"_s, makeEUCJP(decodeInputBytes));
+    measureDecode("EUCJPDecode"_s, 0x90846c4e2469074aULL, "EUC-JP"_s, makeEUCJP(decodeInputBytes));
 }
 
 TEST(TextCodecBench, ISO2022JPDecode)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("ISO2022JPDecode"_s, 0xe91eac922ebe5040ULL, "ISO-2022-JP"_s, makeISO2022JP(decodeInputBytes));
+    measureDecode("ISO2022JPDecode"_s, 0xe219b17c5ee27138ULL, "ISO-2022-JP"_s, makeISO2022JP(decodeInputBytes));
 }
 
 TEST(TextCodecBench, EUCKRDecode)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("EUCKRDecode"_s, 0x011f8efd40719449ULL, "EUC-KR"_s, makeEUCKR(decodeInputBytes));
+    measureDecode("EUCKRDecode"_s, 0xeec4ab611d6f9aaeULL, "EUC-KR"_s, makeEUCKR(decodeInputBytes));
 }
 
 TEST(TextCodecBench, Big5Decode)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("Big5Decode"_s, 0xfb2b6e2f2ea6a571ULL, "Big5"_s, makeBig5(decodeInputBytes));
+    measureDecode("Big5Decode"_s, 0xf5024f97ff5fb256ULL, "Big5"_s, makeBig5(decodeInputBytes));
 }
 
 TEST(TextCodecBench, GB18030Decode)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("GB18030Decode"_s, 0xaf9047834b8642adULL, "GB18030"_s, makeGB18030(decodeInputBytes, 15));
+    measureDecode("GB18030Decode"_s, 0x6711816e46ebd305ULL, "GB18030"_s, makeGB18030(decodeInputBytes, 15));
 }
 
 TEST(TextCodecBench, GBKDecode)
 {
     using namespace TextCodecBenchmark;
-    measureDecode("GBKDecode"_s, 0x8b039cd424f01e64ULL, "GBK"_s, makeGB18030(decodeInputBytes, 0));
+    measureDecode("GBKDecode"_s, 0x6ec98d5529eea54fULL, "GBK"_s, makeGB18030(decodeInputBytes, 0));
 }
 
 TEST(TextCodecBench, ShiftJISEncode)
@@ -1004,7 +1059,7 @@ TEST(TextCodecBench, CJKDecodeChunked)
     size_t bytes = 0;
     for (auto& input : inputs)
         bytes += input.bytes.size();
-    measure("CJKDecodeChunked"_s, 0xa61b34df10e1e708ULL, bytes, [&](Digest* digest) {
+    measure("CJKDecodeChunked"_s, 0x8da3aed32e51dd39ULL, bytes, [&](Digest* digest) {
         for (auto& input : inputs)
             decodeInChunks(digest, input.encoding, input.bytes.span(), DecodeOptions { .chunkBytes = smallChunkBytes });
     });
@@ -1041,7 +1096,7 @@ TEST(TextCodecBench, ReplacementDecode)
             document.append(static_cast<uint8_t>(random.below(256)));
         documents.append(WTF::move(document));
     }
-    measure("ReplacementDecode"_s, 0xb9c6871d4c84844dULL, totalBytes(documents), [&](Digest* digest) {
+    measure("ReplacementDecode"_s, 0xe7f172917c1e502eULL, totalBytes(documents), [&](Digest* digest) {
         for (size_t i = 0; i < documents.size(); ++i)
             decodeInChunks(digest, replacementEncodings[i % replacementEncodings.size()], documents[i].span(), DecodeOptions { .chunkBytes = 16 });
     });
@@ -1101,18 +1156,18 @@ TEST(TextCodecBench, UTF16BEEncode)
     });
 }
 
-// UTF-16 documents decoded by a new codec each, with stripByteOrderMark() called first and without it, in chunks
-// that split units (1023 bytes) and whole (documents of 4096).
+// UTF-16 documents decoded by a new codec each, with the byte order mark stripped (a TextDecoder in stream mode, in
+// chunks that split units, 1023 bytes) and without it (TextEncoding::decode, the document whole, 4096 bytes).
 TEST(TextCodecBench, UTF16BOMDecode)
 {
     using namespace TextCodecBenchmark;
     auto littleEndian = makeUTF16Documents(128, 4096, false);
     auto bigEndian = makeUTF16Documents(128, 4096, true);
-    measure("UTF16BOMDecode"_s, 0xa2ec1827a861480bULL, 2 * (totalBytes(littleEndian) + totalBytes(bigEndian)), [&](Digest* digest) {
+    measure("UTF16BOMDecode"_s, 0x5ee6ffe0a034cd85ULL, 2 * (totalBytes(littleEndian) + totalBytes(bigEndian)), [&](Digest* digest) {
         decodeDocuments(digest, "UTF-16LE"_s, littleEndian, DecodeOptions { .chunkBytes = 1023, .stripByteOrderMark = true });
-        decodeDocuments(digest, "UTF-16LE"_s, littleEndian, DecodeOptions { .chunkBytes = 4096 });
+        decodeWhole(digest, "UTF-16LE"_s, littleEndian);
         decodeDocuments(digest, "UTF-16BE"_s, bigEndian, DecodeOptions { .chunkBytes = 1023, .stripByteOrderMark = true });
-        decodeDocuments(digest, "UTF-16BE"_s, bigEndian, DecodeOptions { .chunkBytes = 4096 });
+        decodeWhole(digest, "UTF-16BE"_s, bigEndian);
     });
 }
 
@@ -1138,7 +1193,7 @@ TEST(TextCodecBench, GBKEncode)
 }
 
 // Each CJK decoder on damaged input: stray lead bytes and trail bytes, escapes that are not ISO-2022-JP's, four-byte
-// sequences out of range, and a sequence cut off at the end. The sawError flag is cleared before each 16 KiB chunk.
+// sequences out of range, and a sequence cut off at the end. The sawError flag the decoder reports is cumulative over the 16 KiB chunks.
 TEST(TextCodecBench, CJKDecodeErrors)
 {
     using namespace TextCodecBenchmark;
@@ -1157,9 +1212,9 @@ TEST(TextCodecBench, CJKDecodeErrors)
     size_t bytes = 0;
     for (auto& input : inputs)
         bytes += input.bytes.size();
-    measure("CJKDecodeErrors"_s, 0xc23d4ea7b4298f3dULL, bytes, [&](Digest* digest) {
+    measure("CJKDecodeErrors"_s, 0x7df7cb8f89e7528bULL, bytes, [&](Digest* digest) {
         for (auto& input : inputs)
-            decodeInChunks(digest, input.encoding, input.bytes.span(), DecodeOptions { .resetSawError = true });
+            decodeInChunks(digest, input.encoding, input.bytes.span(), DecodeOptions { });
     });
 }
 
@@ -1188,7 +1243,7 @@ TEST(TextCodecBench, StopOnError)
     size_t bytes = 0;
     for (auto& input : inputs)
         bytes += totalBytes(input.documents);
-    measure("StopOnError"_s, 0x7ba90597fc4621edULL, bytes, [&](Digest* digest) {
+    measure("StopOnError"_s, 0x0297eb364e89742cULL, bytes, [&](Digest* digest) {
         for (auto& input : inputs)
             decodeDocuments(digest, input.encoding, input.documents, DecodeOptions { .chunkBytes = 400, .stopOnError = true });
     });
@@ -1215,7 +1270,7 @@ TEST(TextCodecBench, SingleByteAllTables)
     size_t bytes = 0;
     for (auto& table : tables)
         bytes += table.bytes.size() + totalLength(table.strings);
-    measure("SingleByteAllTables"_s, 0x3eb31b25cdf55a5aULL, bytes, [&](Digest* digest) {
+    measure("SingleByteAllTables"_s, 0x028a12f79bdd22c6ULL, bytes, [&](Digest* digest) {
         for (auto& table : tables) {
             decodeInChunks(digest, table.encoding, table.bytes.span(), DecodeOptions { });
             encodeStrings(digest, table.encoding, table.strings, PAL::UnencodableHandling::Entities);
