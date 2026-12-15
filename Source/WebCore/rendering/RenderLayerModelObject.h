@@ -203,7 +203,7 @@ protected:
     RenderLayerModelObject(Type, Document&, UniqueRef<Style::ComputedStyle>&&, OptionSet<TypeFlag>, TypeSpecificFlags);
 
     void createLayer();
-    void willBeDestroyed() override;
+    SWIFT_UNSAFE void willBeDestroyed() override;
 
     virtual std::optional<AffineTransform> cachedNominalTransform() const { return std::nullopt; }
     virtual void updateSupplementalTransform() { }

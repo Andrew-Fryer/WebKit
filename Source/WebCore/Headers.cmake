@@ -3217,10 +3217,12 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     rendering/RenderAttachment.h
     rendering/RenderBlock.h
     rendering/RenderBlockFlow.h
+    rendering/RenderBlockInlines.h
     rendering/RenderBox.h
     rendering/RenderBoxInlines.h
     rendering/RenderBoxModelObject.h
     rendering/RenderBoxModelObjectInlines.h
+    rendering/RenderCoreSwiftViews.h
     rendering/RenderElement.h
     rendering/RenderElementInlines.h
     rendering/RenderElementStyleInlines.h
@@ -3238,11 +3240,13 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     rendering/RenderLayerBacking.h
     rendering/RenderLayerCompositor.h
     rendering/RenderLayerModelObject.h
+    rendering/RenderLayerModelObjectInlines.h
     rendering/RenderLayerScrollableArea.h
     rendering/RenderLayerStyleInlines.h
     rendering/RenderLayerSwiftImports.h
     rendering/RenderLayoutState.h
     rendering/RenderListItem.h
+    rendering/RenderMarquee.h
     rendering/RenderMedia.h
     rendering/RenderMediaInlines.h
     rendering/RenderModel.h
@@ -3254,6 +3258,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     rendering/RenderObjectStyle.h
     rendering/RenderOverflow.h
     rendering/RenderPtr.h
+    rendering/RenderReplica.h
     rendering/RenderReplaced.h
     rendering/RenderSelection.h
     rendering/RenderSelectionGeometry.h
@@ -3265,6 +3270,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     rendering/RenderVideo.h
     rendering/RenderVideoInlines.h
     rendering/RenderView.h
+    rendering/RenderViewTransitionCapture.h
     rendering/RenderWidget.h
     rendering/RepaintRectCalculation.h
     rendering/ReplacedElementIntrinsicSizing.h

@@ -40,6 +40,7 @@ enum class BleedAvoidance : uint8_t {
 
 enum class StretchingMode { Normal, Explicit };
 
+class BitmapImage;
 class BorderEdge;
 class BorderShape;
 class GraphicsContext;
@@ -49,7 +50,6 @@ class ImageSizingContext;
 class RenderBox;
 class RenderTextFragment;
 class StickyPositionViewportConstraints;
-class TransformationMatrix;
 
 namespace InlineIterator {
 class InlineBoxIterator;
@@ -114,7 +114,7 @@ public:
     virtual LayoutRect visualOverflowRect() const;
     virtual LayoutRect firstFragmentBorderBoxRect() const;
     LayoutRect blockStartRelativeFirstFragmentBorderBoxRect() const;
-    virtual LayoutPoint blockStartRelativeToPhysicalForChild(const RenderBox& child, const LayoutPoint&) const;
+    virtual LayoutPoint blockStartRelativeToPhysicalForChild(const RenderBox& child, LayoutPoint) const;
     virtual LayoutUnit paddingBoxLogicalWidth() const;
     virtual LayoutUnit paddingBoxLogicalHeight() const;
     virtual LayoutUnit paddingBoxWidth() const;
@@ -263,29 +263,63 @@ public:
     void markOutOfFlowBoxesForLayout(MarkingBehavior = MarkingBehavior::ContainingBlockChain);
     void removeOutOfFlowBoxesIfNeededOnStyleChange(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle);
 
+    using PaintBehaviorFlags = OptionSet<PaintBehavior>;
+
+    struct StickyConstraintsData {
+        FloatRect containingBlockRect;
+        FloatRect stickyBoxRect;
+        float leftOffset { 0 };
+        float rightOffset { 0 };
+        float topOffset { 0 };
+        float bottomOffset { 0 };
+        unsigned anchorEdges { 0 };
+    };
+
 
 protected:
     RenderBoxModelObject(Type, Element&, UniqueRef<Style::ComputedStyle>&&, OptionSet<TypeFlag>, TypeSpecificFlags);
     RenderBoxModelObject(Type, Document&, UniqueRef<Style::ComputedStyle>&&, OptionSet<TypeFlag>, TypeSpecificFlags);
 
-    void willBeDestroyed() override;
+    SWIFT_UNSAFE void willBeDestroyed() override;
 
     void styleWillChange(Style::Difference, const Style::ComputedStyle& newStyle) override;
     void styleDidChange(Style::Difference, const Style::ComputedStyle* oldStyle) override;
 
-    LayoutPoint adjustedPositionRelativeToOffsetParent(const LayoutPoint&) const;
+    LayoutPoint adjustedPositionRelativeToOffsetParent(LayoutPoint) const;
 
     bool hasVisibleBoxDecorationStyle() const;
 
 protected:
     const RenderElement* pushMappingToContainer(const RenderLayerModelObject* ancestorToStopAt, RenderGeometryMap&) const override;
-    virtual RepaintRects computeVisibleRectsUsingPaintOffset(const RepaintRects&) const;
+    virtual RepaintRects computeVisibleRectsUsingPaintOffset(RepaintRects) const;
 
 private:
-    RenderBlock* containingBlockForAutoHeightDetectionGeneric(const auto& logicalHeight) const;
+    RendererSlot containingBlockForAutoHeightDetectionImpl() const;
+    DecodingMode decodingModeForImageDrawBody(const BitmapImage*, PaintBehaviorFlags, DecodingMode elementDecodingMode) const;
+    StickyConstraintsData computeStickyPositionConstraintsData(FloatRect constrainingRect) const;
+    void removeOutOfFlowBoxesIfNeededOnStyleChangeBody(bool wasFixed, bool wasAbs, bool isFixed, bool isAbs);
+    LayoutSize offsetFromContainerBody(const RenderElement&, LayoutPoint) const;
+    static void applyStickyConstraintsData(StickyPositionViewportConstraints&, const StickyConstraintsData&, FloatRect constrainingRect);
+    static bool isOutOfFlowWithImplicitHeight(const RenderBoxModelObject&);
+    inline uint16_t insetEdgeKinds() const;
+    LayoutUnit evaluateInsetLength(BoxSide, LayoutUnit referenceSize) const;
+    float evaluateInsetFloat(BoxSide, float referenceSize) const;
+    LayoutBoxExtent stickyMinMargin(LayoutUnit maxWidth) const;
+    LayoutUnit gridAreaContentDimensionForRelativeOffset(const RenderBox&, bool isWidth, LayoutUnit fallback) const;
+    bool bitmapImageMayOverlapOtherClients(const BitmapImage&) const;
+    void addOutOfFlowDescendantToMap(RenderBox&) const;
+    inline bool isPaintOffsetCacheEnabled() const; // Defined in RenderCoreSwiftViews.h.
+    bool isInLayout() const;
+    LayoutSize layoutStatePaintOffset() const;
+    std::optional<LayoutRect> layoutStateClipRect() const;
+    inline LayoutSize layerOffsetForInFlowPosition() const; // Defined in RenderCoreSwiftViews.h.
+    static inline FloatRect localToContainerBoundingBox(const RenderObject&, LayoutRect, const RenderBox* container, OptionSet<MapCoordinatesMode>); // Defined in RenderCoreSwiftViews.h.
+    std::optional<LayoutPoint> multiColumnFlowFragmentTopLeft(const RenderObject&, LayoutPoint& referencePoint) const;
+    const RenderBox* translateMultiColumnFlowVisibleRectLocation(const RenderBox&, LayoutPoint& rectLocation) const;
+    void verifyDefiniteHeightConsistencyIfEnabled(const RenderBox& containingBlock, bool hasDefiniteHeightByStyleOnly) const;
 
     // Swift retains, releases and receives one as it does a RenderObject.
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderBoxModelObject.swift");
 
 NODELETE bool isEmptyInline(const RenderBoxModelObject&);
 NODELETE RenderObject* firstContentfulChild(RenderBoxModelObject&);
@@ -298,3 +332,17 @@ WEBCORE_EXPORT LayoutUnit paddingTop(const RenderBoxModelObject&);
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_RENDER_OBJECT(RenderBoxModelObject, isRenderBoxModelObject())
+
+namespace WebCore {
+
+inline const RenderBoxModelObject* RenderObject::asRenderBoxModelObject() const
+{
+    return dynamicDowncast<RenderBoxModelObject>(*this);
+}
+
+inline const RenderLayerModelObject* RenderObject::asRenderLayerModelObject() const
+{
+    return dynamicDowncast<RenderLayerModelObject>(*this);
+}
+
+} // namespace WebCore

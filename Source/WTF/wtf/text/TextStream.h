@@ -108,7 +108,15 @@ public:
     // operator does, and returns nothing.
     template<typename T>
     void append(const T& value) { *this << value; }
-    void appendUTF8([[clang::noescape]] std::span<const uint8_t> characters) { *this << String::fromUTF8(characters); }
+    void appendUTF8([[clang::noescape]] std::span<const uint8_t> characters)
+    {
+        auto latin1 = byteCast<Latin1Character>(characters);
+        if (charactersAreAllASCII(latin1)) [[likely]] {
+            m_text.append(latin1);
+            return;
+        }
+        *this << String::fromUTF8(characters);
+    }
 
     OptionSet<Formatting> formattingFlags() const { return m_formattingFlags; }
     void setFormattingFlags(OptionSet<Formatting> flags) { m_formattingFlags = flags; }

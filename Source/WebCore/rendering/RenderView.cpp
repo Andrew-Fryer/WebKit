@@ -48,8 +48,10 @@
 #include "Logging.h"
 #include "NodeTraversal.h"
 #include "Page.h"
+#include "PaintInfo.h"
 #include "RenderBoxInlines.h"
 #include "RenderBoxModelObjectInlines.h"
+#include "RenderCoreSwiftViews.h"
 #include "RenderCounter.h"
 #include "RenderDescendantIterator.h"
 #include "RenderElementInlines.h"
@@ -95,12 +97,12 @@ RenderView::RenderView(Document& document, UniqueRef<Style::ComputedStyle>&& sty
 
     // init RenderObject attributes
     setInline(false);
-    
+
     m_minContentLogicalWidthContribution = 0_lu;
     m_maxContentLogicalWidthContribution = 0_lu;
 
     invalidateContentLogicalWidths(MarkingBehavior::OnlyThis);
-    
+
     setPositionState(PositionType::Absolute); // to 0,0 :)
 
     ASSERT(isRenderView());
@@ -113,7 +115,7 @@ RenderView::~RenderView()
 
 void RenderView::willBeDestroyed()
 {
-    invalidateLineLayout(InvalidationReason::InsertionOrRemoval);
+    invalidateLineLayout(RenderBlockFlow::InsertionOrRemoval);
     RenderBlockFlow::willBeDestroyed();
 }
 
@@ -137,80 +139,20 @@ void RenderView::styleDidChange(Style::Difference diff, const Style::ComputedSty
         frameView().topContentDirectionDidChange();
 }
 
-RenderBox::LogicalExtentComputedValues RenderView::computeLogicalHeight(LayoutUnit logicalHeight, LayoutUnit) const
-{
-    return { !shouldUsePrintingLayout() ? LayoutUnit(viewLogicalHeight()) : logicalHeight, 0_lu, ComputedMarginValues() };
-}
-
-inline int RenderView::viewLogicalWidth() const
-{
-    return writingMode().isHorizontal() ? viewWidth() : viewHeight();
-}
-
-void RenderView::updateLogicalWidth()
-{
-    setLogicalWidth(shouldUsePrintingLayout() ? m_pageLogicalSize->width() : LayoutUnit(viewLogicalWidth()));
-}
-
-LayoutUnit RenderView::availableLogicalHeight(AvailableLogicalHeightType) const
-{
-    // Make sure block progression pagination for percentages uses the column extent and
-    // not the view's extent. See https://bugs.webkit.org/show_bug.cgi?id=135204.
-    if (multiColumnFlow() && multiColumnFlow()->firstMultiColumnSet())
-        return multiColumnFlow()->firstMultiColumnSet()->computedColumnHeight();
-
-    Ref frameView = this->frameView();
-#if PLATFORM(IOS_FAMILY)
-    // Workaround for <rdar://problem/7166808>.
-    if (document().isPluginDocument() && frameView->useFixedLayout())
-        return frameView->fixedLayoutSize().height();
-#endif
-    if (auto pageAreaLogicalSize = printedPageAreaLogicalSize())
-        return pageAreaLogicalSize->height();
-    return isHorizontalWritingMode() ? frameView->layoutSize().height() : frameView->layoutSize().width();
-}
-
 bool RenderView::isChildAllowed(const RenderObject& child, const Style::ComputedStyle&) const
 {
     return child.isRenderBox();
 }
 
-void RenderView::layout()
+void RenderView::assertNoLayoutState() const
+{
+    ASSERT(!frameView().layoutContext().layoutState());
+}
+
+void RenderView::renderBlockFlowLayout(LayoutUnit pageLogicalHeight, bool pageLogicalHeightChanged)
 {
     StackStats::LayoutCheckPoint layoutCheckPoint;
-    if (!document().paginated())
-        m_pageLogicalSize = { };
-
-    if (shouldUsePrintingLayout()) {
-        if (!m_pageLogicalSize)
-            m_pageLogicalSize = LayoutSize(logicalWidth(), 0_lu);
-        m_minContentLogicalWidthContribution = m_pageLogicalSize->width();
-        m_maxContentLogicalWidthContribution = m_minContentLogicalWidthContribution;
-    }
-
-    // Use calcWidth/Height to get the new width/height, since this will take the full page zoom factor into account.
-    bool relayoutChildren = !shouldUsePrintingLayout() && (borderBoxWidth() != viewWidth() || borderBoxHeight() != viewHeight());
-    if (relayoutChildren) {
-        setChildNeedsLayout(MarkingBehavior::OnlyThis);
-
-        for (CheckedRef box : childrenOfType<RenderBox>(*this)) {
-            if (box->hasRelativeLogicalHeight()
-                || box->style().logicalHeight().isPercentOrCalculated()
-                || box->style().logicalMinHeight().isPercentOrCalculated()
-                || box->style().logicalMaxHeight().isPercentOrCalculated()
-                || box->isRenderOrLegacyRenderSVGRoot()) {
-                box->setChildNeedsLayout(MarkingBehavior::OnlyThis);
-            }
-        }
-    }
-
-    ASSERT(!frameView().layoutContext().layoutState());
-    if (!needsLayout())
-        return;
-
-    LayoutStateMaintainer statePusher(*this, { }, false, valueOrDefault(m_pageLogicalSize).height(), m_pageLogicalHeightChanged);
-
-    m_pageLogicalHeightChanged = false;
+    LayoutStateMaintainer statePusher(*this, { }, false, pageLogicalHeight, pageLogicalHeightChanged);
 
     // FIXME: This should be called only when frame view (or the canvas we render onto) size changes.
     updateInitialContainingBlockSize();
@@ -219,6 +161,13 @@ void RenderView::layout()
 #ifndef NDEBUG
     frameView().layoutContext().checkLayoutState();
 #endif
+}
+
+bool RenderView::boxHasPercentOrCalculatedHeight(const RenderBox& box) const
+{
+    return box.style().logicalHeight().isPercentOrCalculated()
+        || box.style().logicalMinHeight().isPercentOrCalculated()
+        || box.style().logicalMaxHeight().isPercentOrCalculated();
 }
 
 void RenderView::updateQuirksMode()
@@ -232,113 +181,45 @@ void RenderView::updateInitialContainingBlockSize()
     m_layoutState->ensureGeometryForBox(m_initialContainingBlock).setContentBoxSize(frameView().size());
 }
 
-LayoutUnit RenderView::pageOrViewLogicalHeight() const
-{
-    if (shouldUsePrintingLayout())
-        return m_pageLogicalSize->height();
-    
-    if (multiColumnFlow() && !style().hasInlineColumnAxis()) {
-        if (int pageLength = frameView().pagination().pageLength)
-            return pageLength;
-    }
-
-    return viewLogicalHeight();
-}
-
-LayoutUnit RenderView::clientLogicalWidthForFixedPosition() const
-{
-    Ref frameView = this->frameView();
-    if (frameView->fixedElementsLayoutRelativeToFrame())
-        return LayoutUnit((isHorizontalWritingMode() ? frameView->visibleWidth() : frameView->visibleHeight()) / protect(frameView->frame())->frameScaleFactor());
-
-#if PLATFORM(IOS_FAMILY)
-    if (frameView->useCustomFixedPositionLayoutRect())
-        return isHorizontalWritingMode() ? frameView->customFixedPositionLayoutRect().width() : frameView->customFixedPositionLayoutRect().height();
-#endif
-
-    if (settings().visualViewportEnabled())
-        return isHorizontalWritingMode() ? frameView->layoutViewportRect().width() : frameView->layoutViewportRect().height();
-
-    return paddingBoxLogicalWidth();
-}
-
-LayoutUnit RenderView::clientLogicalHeightForFixedPosition() const
-{
-    Ref frameView = this->frameView();
-    if (frameView->fixedElementsLayoutRelativeToFrame())
-        return LayoutUnit((isHorizontalWritingMode() ? frameView->visibleHeight() : frameView->visibleWidth()) / protect(frameView->frame())->frameScaleFactor());
-
-#if PLATFORM(IOS_FAMILY)
-    if (frameView->useCustomFixedPositionLayoutRect())
-        return isHorizontalWritingMode() ? frameView->customFixedPositionLayoutRect().height() : frameView->customFixedPositionLayoutRect().width();
-#endif
-
-    if (settings().visualViewportEnabled())
-        return isHorizontalWritingMode() ? frameView->layoutViewportRect().height() : frameView->layoutViewportRect().width();
-
-    return paddingBoxLogicalHeight();
-}
-
 void RenderView::mapLocalToContainer(const RenderLayerModelObject* ancestorContainer, TransformState& transformState, OptionSet<MapCoordinatesMode> mode, bool* wasFixed) const
 {
-    // If a container was specified, and was not nullptr or the RenderView,
-    // then we should have found it by now.
-    ASSERT_ARG(ancestorContainer, !ancestorContainer || ancestorContainer == this);
-    ASSERT_UNUSED(wasFixed, !wasFixed || *wasFixed == (mode.contains(MapCoordinatesMode::IsFixed)));
-
-    if (mode.contains(MapCoordinatesMode::IsFixed))
-        transformState.move(toLayoutSize(frameView().scrollPositionRespectingCustomFixedPosition()));
-
-    if (!ancestorContainer && mode.contains(MapCoordinatesMode::UseTransforms) && shouldUseTransformFromContainer(nullptr)) {
-        TransformationMatrix t;
-        getTransformFromContainer(LayoutSize(), t);
-        transformState.applyTransform(t);
-    }
+    mapLocalToContainerBody(ancestorContainer, TransformStateView { transformState }, mode.toRaw(), !!wasFixed, wasFixed && *wasFixed);
 }
 
 const RenderElement* RenderView::pushMappingToContainer(const RenderLayerModelObject* ancestorToStopAt, RenderGeometryMap& geometryMap) const
 {
-    // If a container was specified, and was not nullptr or the RenderView,
-    // then we should have found it by now.
-    ASSERT_ARG(ancestorToStopAt, !ancestorToStopAt || ancestorToStopAt == this);
-
-    LayoutPoint scrollPosition = frameView().scrollPositionRespectingCustomFixedPosition();
-
-    if (!ancestorToStopAt && shouldUseTransformFromContainer(nullptr)) {
-        TransformationMatrix t;
-        getTransformFromContainer(LayoutSize(), t);
-        geometryMap.pushView(this, toLayoutSize(scrollPosition), &t);
-    } else
-        geometryMap.pushView(this, toLayoutSize(scrollPosition));
-
+    auto mapping = computeViewMappingToContainer(ancestorToStopAt);
+    geometryMap.pushView(this, mapping.scrollOffset, mapping.transform ? &*mapping.transform : nullptr);
     return nullptr;
 }
 
 void RenderView::mapAbsoluteToLocalPoint(OptionSet<MapCoordinatesMode> mode, TransformState& transformState) const
 {
-    if (mode & MapCoordinatesMode::UseTransforms && shouldUseTransformFromContainer(nullptr)) {
-        TransformationMatrix t;
-        getTransformFromContainer(LayoutSize(), t);
-        transformState.applyTransform(t);
-    }
-
-    if (mode & MapCoordinatesMode::IsFixed)
-        transformState.move(toLayoutSize(frameView().scrollPositionRespectingCustomFixedPosition()));
+    mapAbsoluteToLocalPointBody(mode.toRaw(), TransformStateView { transformState });
 }
 
-bool RenderView::requiresFragmentedFlow() const
+RenderView::OptionalLayoutUnit RenderView::firstMultiColumnSetHeight() const
 {
-    return frameView().pagination().mode != Pagination::Mode::Unpaginated;
+    if (multiColumnFlow() && multiColumnFlow()->firstMultiColumnSet())
+        return multiColumnFlow()->firstMultiColumnSet()->computedColumnHeight();
+    return std::nullopt;
 }
 
-void RenderView::computeColumnCountAndWidth()
+Pagination RenderView::frameViewPagination() const
 {
-    int columnWidth = contentBoxLogicalWidth();
-    if (style().hasInlineColumnAxis()) {
-        if (int pageLength = frameView().pagination().pageLength)
-            columnWidth = pageLength;
-    }
-    setComputedColumnCountAndWidth(1, columnWidth);
+    return frameView().pagination();
+}
+
+bool RenderView::frameShouldUsePrintingLayout() const
+{
+    return frameView().frame().shouldUsePrintingLayout();
+}
+
+TransformationMatrix RenderView::transformFromContainerForView() const
+{
+    TransformationMatrix matrix;
+    getTransformFromContainer(LayoutSize(), matrix);
+    return matrix;
 }
 
 void RenderView::paint(PaintInfo& paintInfo, const LayoutPoint& paintOffset)
@@ -385,46 +266,20 @@ RenderElement* RenderView::rendererForRootBackground() const
     return &documentRenderer;
 }
 
-bool RenderView::shouldRepaint(const LayoutRect& rect) const
+Node* RenderView::nodeForHitTest() const
 {
-    return !printing() && !rect.isEmpty();
+    return document().documentElement();
 }
 
-void RenderView::repaintRootContents()
-{
-    // The contents background could come from the root (document element) renderer.
-    // If the root is not composited, repainting this RenderView should repaint it and
-    // its background. But if it's composited, then the background doesn't get repainted
-    // unless we explicitly repaint its layers.
-    if (RefPtr rootElement = document().documentElement()) {
-        if (CheckedPtr rootRenderer = dynamicDowncast<RenderLayerModelObject>(rootElement->renderer())) {
-            // Only repaint if its has its own backing. Otherwise, it paints into its
-            // ancestor layer (this RenderView), which we're repainting anyway.
-            if (CheckedPtr rootLayer = rootRenderer->layer(); rootLayer && compositedWithOwnBackingStore(*rootLayer))
-                rootLayer->setBackingNeedsRepaint(GraphicsLayerShouldClipToLayer::DoNotClip);
-        }
-    }
-
-    if (layer()->isComposited()) {
-        protect(layer())->setBackingNeedsRepaint(GraphicsLayerShouldClipToLayer::DoNotClip);
-        return;
-    }
-
-    // Always use layoutOverflowRect() to fix rdar://problem/27182267.
-    // This should be cleaned up via webkit.org/b/159913 and webkit.org/b/159914.
-    CheckedPtr repaintContainer = containerForRepaint().renderer;
-    repaintUsingContainer(repaintContainer.get(), computeRectForRepaint(layoutOverflowRect(), repaintContainer.get()));
-}
-
-static LayoutRect mapRepaintRectToOwnerCoordinates(LayoutRect rect, const RenderView& renderView, const RenderBox& ownerRenderer)
+LayoutRect RenderView::mapRepaintRectToOwnerCoordinates(LayoutRect rect, const RenderBox& ownerRenderer) const
 {
     // A dirty rect in an iframe is relative to the contents of that iframe.
     // When we traverse between parent frames and child frames, we need to make sure
     // that the coordinate system is mapped appropriately between the iframe's contents
     // and the Renderer that contains the iframe. This transformation must account for a
     // left scrollbar (if one exists).
-    Ref frameView = renderView.frameView();
-    rect.moveBy(-renderView.viewRect().location());
+    Ref frameView = this->frameView();
+    rect.moveBy(-viewRect().location());
     rect.scale(frameView->frameScaleFactor());
     if (auto* ownerWidget = dynamicDowncast<RenderWidget>(ownerRenderer))
         rect.moveBy(ownerWidget->widgetContentLocation());
@@ -435,48 +290,9 @@ static LayoutRect mapRepaintRectToOwnerCoordinates(LayoutRect rect, const Render
     return rect;
 }
 
-void RenderView::repaintViewRectangle(const LayoutRect& repaintRect)
+void RenderView::setNeedsFullRepaint() const
 {
-    if (!shouldRepaint(repaintRect))
-        return;
-
-    // FIXME: enclosingRect is needed as long as we integral snap ScrollView/FrameView/RenderWidget size/position.
-    auto enclosingRect = enclosingIntRect(repaintRect);
-    auto viewRect = this->viewRect();
-
-    Ref document = this->document();
-    if (RefPtr ownerElement = document->ownerElement()) {
-        auto* ownerBox = ownerElement->renderBox();
-        if (!ownerBox)
-            return;
-
-        auto adjustedRect = intersection(enclosingRect, viewRect);
-        if (adjustedRect.isEmpty())
-            return;
-
-        if (m_accumulatedRepaintRegion) {
-            bool entireViewDirty = accumulateRepaintRect(enclosingIntRect(adjustedRect), enclosingIntRect(viewRect));
-            if (entireViewDirty)
-                frameView().layoutContext().setNeedsFullRepaint();
-        } else {
-            if (adjustedRect == viewRect) {
-                // We know this RenderView isn't composited here, which means it has no composited descendants, so it's OK to trigger `setNeedsFullRepaint`
-                // which would otherwise force all compositing layers to repaint.
-                ASSERT(!isComposited());
-                frameView().layoutContext().setNeedsFullRepaint();
-            }
-
-            ownerBox->repaintRectangle(mapRepaintRectToOwnerCoordinates(adjustedRect, *this, *ownerBox));
-        }
-        return;
-    }
-
-    frameView().addTrackedRepaintRect(snapRectToDevicePixels(repaintRect, document->deviceScaleFactor()));
-
-    if (m_accumulatedRepaintRegion)
-        accumulateRepaintRect(enclosingRect, enclosingIntRect(viewRect));
-    else
-        frameView().repaintContentRectangle(enclosingRect);
+    frameView().layoutContext().setNeedsFullRepaint();
 }
 
 bool RenderView::accumulateRepaintRect(IntRect rect, IntRect viewRect)
@@ -519,56 +335,22 @@ void RenderView::flushAccumulatedRepaintRegion() const
     auto repaintRects = m_accumulatedRepaintRegion->rects();
     for (auto rect : repaintRects) {
         if (iframeOwnerRenderer)
-            iframeOwnerRenderer->repaintRectangle(mapRepaintRectToOwnerCoordinates(rect, *this, *iframeOwnerRenderer));
+            iframeOwnerRenderer->repaintRectangle(mapRepaintRectToOwnerCoordinates(rect, *iframeOwnerRenderer));
         else
             frameView().repaintContentRectangle(rect);
     }
     m_accumulatedRepaintRegion = nullptr;
 }
 
-void RenderView::repaintViewAndCompositedLayers()
+void RenderView::repaintCompositedLayersWithScope()
 {
-    repaintRootContents();
-
-    RenderLayerCompositor& compositor = this->compositor();
-    if (compositor.usesCompositing()) {
-        LayerFreeForbiddenScope layerFreeForbiddenScope;
-        compositor.repaintCompositedLayers();
-    }
+    LayerFreeForbiddenScope layerFreeForbiddenScope;
+    compositor().repaintCompositedLayers();
 }
 
-auto RenderView::computeVisibleRectsInContainer(const RepaintRects& rects, const RenderLayerModelObject* container, const VisibleRectContext&, VisibleRectState state) const -> std::optional<RepaintRects>
+auto RenderView::computeVisibleRectsInContainer(const RepaintRects& rects, const RenderLayerModelObject* container, const VisibleRectContext& context, VisibleRectState state) const -> std::optional<RepaintRects>
 {
-    // If a container was specified, and was not nullptr or the RenderView,
-    // then we should have found it by now.
-    ASSERT_ARG(container, !container || container == this);
-
-    if (printing())
-        return rects;
-
-    auto adjustedRects = rects;
-    if (writingMode().isBlockFlipped()) {
-        // We have to convert by hand since the view's logical height has not been determined. We
-        // can use the viewport width and height.
-        adjustedRects.blockStartRelativeToPhysical(LayoutSize(viewWidth(), viewHeight()), writingMode().isHorizontal());
-    }
-
-    if (state.hasPositionFixedDescendant)
-        adjustedRects.moveBy(frameView().scrollPositionRespectingCustomFixedPosition());
-
-    // Apply our transform if we have one (because of full page zooming).
-    if (!container && hasLayer() && layer()->transform())
-        adjustedRects.transform(*layer()->transform(), document().deviceScaleFactor());
-
-    return adjustedRects;
-}
-
-bool RenderView::isScrollableOrRubberbandableBox() const
-{
-    // The main frame might be allowed to rubber-band even if there is no content to scroll to. This is unique to
-    // the main frame; subframes and overflow areas have to have content that can be scrolled to in order to rubber-band.
-    LocalFrameView::Scrollability defineScrollable = frame().ownerElement() ? LocalFrameView::Scrollability::Scrollable : LocalFrameView::Scrollability::ScrollableOrRubberbandable;
-    return frameView().isScrollable(defineScrollable);
+    return computeVisibleRectsInContainerBody(rects, container, context, state);
 }
 
 Vector<FloatRect> RenderView::localBorderBoxRects() const
@@ -584,62 +366,14 @@ void RenderView::absoluteQuads(Vector<FloatQuad>& quads, bool* wasFixed) const
     quads.append(FloatRect(FloatPoint(), layer()->size()));
 }
 
-bool RenderView::printing() const
-{
-    SUPPRESS_UNCOUNTED_ARG return document().printing();
-}
-
-bool RenderView::shouldUsePrintingLayout() const
-{
-    if (!printing())
-        return false;
-    return frameView().frame().shouldUsePrintingLayout();
-}
-
-LayoutRect RenderView::viewRect() const
-{
-    if (shouldUsePrintingLayout())
-        return LayoutRect(LayoutPoint(), borderBoxSize());
-    return frameView().visibleContentRect(ScrollableArea::LegacyIOSDocumentVisibleRect);
-}
-
-LayoutPoint RenderView::frameViewScrollPositionForFixedPositionForSwift() const
-{
-    return frameView().scrollPositionForFixedPosition();
-}
-
-bool RenderView::frameViewHasFlippedBlockRenderersForSwift() const
-{
-    return frameView().hasFlippedBlockRenderers();
-}
-
-LayoutRect RenderView::frameViewLayoutViewportRectForSwift() const
-{
-    return frameView().layoutViewportRect();
-}
-
-float RenderView::frameViewFrameScaleFactorForSwift() const
-{
-    return frameView().frame().frameScaleFactor();
-}
-
 IntRect RenderView::frameViewLegacyIOSDocumentVisibleRectForSwift() const
 {
     return frameView().visibleContentRect(ScrollableArea::LegacyIOSDocumentVisibleRect);
 }
 
-IntRect RenderView::unscaledDocumentRect() const
+bool RenderView::rootBackgroundHasEntirelyFixedBackground(const RenderElement& rootBackgroundRenderer) const
 {
-    LayoutRect overflowRect(layoutOverflowRect());
-    blockStartRelativeToPhysical(overflowRect);
-    return snappedIntRect(overflowRect);
-}
-
-bool RenderView::rootBackgroundIsEntirelyFixed() const
-{
-    if (CheckedPtr rootBackgroundRenderer = rendererForRootBackground())
-        return Style::hasEntirelyFixedBackground(rootBackgroundRenderer->style().backgroundLayers());
-    return false;
+    return Style::hasEntirelyFixedBackground(rootBackgroundRenderer.style().backgroundLayers());
 }
 
 bool RenderView::shouldPaintBaseBackground() const
@@ -688,118 +422,6 @@ bool RenderView::shouldPaintBaseBackground() const
     return false;
 }
 
-bool RenderView::rootElementShouldPaintBaseBackground() const
-{
-    RefPtr documentElement = document().documentElement();
-    if (RenderElement* rootRenderer = documentElement ? documentElement->renderer() : nullptr) {
-        // The document element's renderer is currently forced to be a block, but may not always be.
-        auto* rootBox = dynamicDowncast<RenderBox>(*rootRenderer);
-        if (rootBox && rootBox->hasLayer()) {
-            RenderLayer* layer = rootBox->layer();
-            if (layer->isolatesBlending() || layer->isBackdropRoot())
-                return false;
-        }
-    }
-    return shouldPaintBaseBackground();
-}
-    
-LayoutRect RenderView::unextendedBackgroundRect() const
-{
-    // FIXME: What is this? Need to patch for new columns?
-    return unscaledDocumentRect();
-}
-    
-LayoutRect RenderView::backgroundRect() const
-{
-    // FIXME: New columns care about this?
-    Ref frameView = this->frameView();
-    if (frameView->hasExtendedBackgroundRectForPainting())
-        return frameView->extendedBackgroundRectForPainting();
-
-    return unextendedBackgroundRect();
-}
-
-IntRect RenderView::documentRect() const
-{
-    FloatRect overflowRect(unscaledDocumentRect());
-    if (isTransformed())
-        overflowRect = protect(layer())->currentTransform().mapRect(overflowRect);
-    return IntRect(overflowRect);
-}
-
-int RenderView::viewHeight() const
-{
-    int height = 0;
-    if (!shouldUsePrintingLayout()) {
-        Ref frameView = this->frameView();
-        height = frameView->layoutHeight();
-        height = frameView->useFixedLayout() ? ceilf(style().usedZoom() * float(height)) : height;
-    }
-    return height;
-}
-
-int RenderView::viewWidth() const
-{
-    int width = 0;
-    if (!shouldUsePrintingLayout()) {
-        Ref frameView = this->frameView();
-        width = frameView->layoutWidth();
-        width = frameView->useFixedLayout() ? ceilf(style().usedZoom() * float(width)) : width;
-    }
-    return width;
-}
-
-int RenderView::viewLogicalHeight() const
-{
-    int height = writingMode().isHorizontal() ? viewHeight() : viewWidth();
-    return height;
-}
-
-void RenderView::setPageLogicalSize(LayoutSize size)
-{
-    if (m_pageLogicalSize == size)
-        return;
-
-    if (!m_pageLogicalSize || m_pageLogicalSize->height() != size.height())
-        m_pageLogicalHeightChanged = true;
-
-    m_pageLogicalSize = size;
-    // Viewport units resolve against the page area while printing.
-    protect(document())->updateViewportUnitsOnResize();
-}
-
-std::optional<LayoutSize> RenderView::printedPageAreaLogicalSize() const
-{
-    if (!shouldUsePrintingLayout() || !m_pageLogicalSize || m_pageLogicalSize->isEmpty())
-        return std::nullopt;
-    return m_pageLogicalSize;
-}
-
-FloatSize RenderView::sizeForCSSSmallViewportUnits() const
-{
-    return frameView().sizeForCSSSmallViewportUnits();
-}
-
-FloatSize RenderView::sizeForCSSLargeViewportUnits() const
-{
-    return frameView().sizeForCSSLargeViewportUnits();
-}
-
-FloatSize RenderView::sizeForCSSDynamicViewportUnits() const
-{
-    return frameView().sizeForCSSDynamicViewportUnits();
-}
-
-FloatSize RenderView::sizeForCSSDefaultViewportUnits() const
-{
-    return frameView().sizeForCSSDefaultViewportUnits();
-}
-
-Node* RenderView::nodeForHitTest() const
-{
-    return document().documentElement();
-}
-
 void RenderView::updateHitTestResult(HitTestResult& result, const LayoutPoint& point) const
 {
     if (result.innerNode())
@@ -822,23 +444,12 @@ void RenderView::updateHitTestResult(HitTestResult& result, const LayoutPoint& p
     }
 }
 
-bool RenderView::usesCompositing() const
-{
-    return m_compositor && m_compositor->usesCompositing();
-}
-
 RenderLayerCompositor& RenderView::compositor()
 {
     if (!m_compositor)
         lazyInitialize(m_compositor, makeUnique<RenderLayerCompositor>(*this));
 
     return *m_compositor;
-}
-
-void RenderView::setIsInWindow(bool isInWindow)
-{
-    if (m_compositor)
-        m_compositor->setIsInWindow(isInWindow);
 }
 
 ImageQualityController& RenderView::imageQualityController()
@@ -992,16 +603,16 @@ unsigned RenderView::pageNumberForBlockProgressionOffset(int offset) const
     const Pagination& pagination = page().pagination();
     if (pagination.mode == Pagination::Mode::Unpaginated)
         return columnNumber;
-    
+
     bool progressionIsInline = false;
     bool progressionIsReversed = false;
-    
+
     if (multiColumnFlow()) {
         progressionIsInline = multiColumnFlow()->progressionIsInline();
         progressionIsReversed = multiColumnFlow()->progressionIsReversed();
     } else
         return columnNumber;
-    
+
     if (!progressionIsInline) {
         if (!progressionIsReversed)
             columnNumber = (pagination.pageLength + pagination.gap - offset) / (pagination.pageLength + pagination.gap);
@@ -1017,7 +628,7 @@ unsigned RenderView::pageCount() const
     const Pagination& pagination = page().pagination();
     if (pagination.mode == Pagination::Mode::Unpaginated)
         return 0;
-    
+
     if (multiColumnFlow() && multiColumnFlow()->firstMultiColumnSet())
         return multiColumnFlow()->firstMultiColumnSet()->columnCount();
 

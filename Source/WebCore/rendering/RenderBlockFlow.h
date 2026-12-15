@@ -135,7 +135,7 @@ public:
     NODELETE bool establishesLineClampContainer() const;
 
 protected:
-    void willBeDestroyed() override;
+    SWIFT_UNSAFE void willBeDestroyed() override;
 
     void layoutBlockWithNoChildren();
 

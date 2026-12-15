@@ -87,7 +87,6 @@ class RenderImage;
 class RenderLayer;
 class RenderLayerModelObject;
 class RenderMultiColumnFlow;
-class RenderReplica;
 class RenderSVGModelObject;
 class RenderFragmentContainer;
 class RenderTheme;
@@ -95,9 +94,13 @@ class RenderTreeBuilder;
 class RenderView;
 class RenderHighlight;
 class ScrollAnchoringController;
+class HitTestResultView;
 class SelectionGeometry;
 class Settings;
+class TextStreamView;
 class TransformState;
+class TransformStateView;
+class TransformationMatrix;
 class TreeScope;
 class UsedStyle;
 class VisiblePosition;
@@ -540,10 +543,13 @@ public:
     };
 
     enum class SkipDescendentFragmentedFlow : bool { No, Yes };
-    SWIFT_UNSAFE void setFragmentedFlowStateIncludingDescendants(FragmentedFlowState, SkipDescendentFragmentedFlow = SkipDescendentFragmentedFlow::Yes);
+    void setFragmentedFlowStateIncludingDescendants(FragmentedFlowState, SkipDescendentFragmentedFlow = SkipDescendentFragmentedFlow::Yes);
 
     FragmentedFlowState fragmentedFlowState() const { return m_stateBitfields.fragmentedFlowState(); }
-    SWIFT_UNSAFE void setFragmentedFlowState(FragmentedFlowState state) { m_stateBitfields.setFragmentedFlowState(state); }
+    void setFragmentedFlowState(FragmentedFlowState state)
+    {
+        m_stateBitfields.setFragmentedFlowState(state);
+    }
 
 #if ENABLE(MATHML)
     NODELETE virtual bool isRenderMathMLBlock() const { return false; }
@@ -836,16 +842,15 @@ public:
     WEBCORE_EXPORT RenderBlock* containingBlock() const;
 
     // Swift has no downcast of a foreign reference type. Each is null when the renderer is not of the type.
-    const RenderBox* asRenderBox() const;
-    const RenderBoxModelObject* asRenderBoxModelObject() const;
+    inline const RenderBox* asRenderBox() const; // Defined in RenderBox.h.
+    inline const RenderBoxModelObject* asRenderBoxModelObject() const; // Defined in RenderBoxModelObject.h.
     inline const RenderElement* asRenderElement() const; // Defined in RenderElement.h.
-    const RenderLayerModelObject* asRenderLayerModelObject() const;
+    inline const RenderLayerModelObject* asRenderLayerModelObject() const; // Defined in RenderBoxModelObject.h.
     const RenderSVGModelObject* asRenderSVGModelObject() const;
-    const RenderView* asRenderView() const;
+    inline const RenderView* asRenderView() const; // Defined in RenderCoreSwiftViews.h.
     const RenderImage* asRenderImage() const;
     const RenderMultiColumnFlow* asRenderMultiColumnFlow() const;
-    const RenderReplica* asRenderReplica() const;
-    const RenderBlock* asRenderBlock() const;
+    inline const RenderBlock* asRenderBlock() const; // Defined in RenderCoreSwiftViews.h.
     bool frameIsMainFrameForSwift() const;
     bool hasEnclosingFragmentedFlowForSwift() const;
     // The renderer of the document's fullscreen element, when it has a layer model renderer.
@@ -863,6 +868,10 @@ public:
     WEBCORE_EXPORT FloatPoint localToAbsolute(const FloatPoint& localPoint = FloatPoint(), OptionSet<MapCoordinatesMode> = { }, bool* wasFixed = nullptr) const;
     // The origin mapped with MapCoordinatesMode::IsFixed, for Swift, which takes no pointer argument.
     FloatPoint fixedOriginToAbsoluteForSwift() const { return localToAbsolute({ }, MapCoordinatesMode::IsFixed); }
+    FloatPoint localToAbsoluteForSwift() const
+    {
+        return localToAbsolute();
+    }
     FloatQuad localToAbsoluteQuadForSwift(const FloatQuad&) const;
     FloatQuad localToContainerQuadForSwift(const FloatQuad&, const RenderLayerModelObject* container) const;
     // The bounding box of the fragments of this fragmented flow that the given box spans.
@@ -957,7 +966,7 @@ public:
     // Repaint a specific subrectangle within a given object.  The rect |r| is in the object's coordinate space.
     WEBCORE_EXPORT void repaintRectangle(const LayoutRect&, bool shouldClipToLayer = true) const;
 
-    void repaintRectangle(const LayoutRect&, ClipRepaintToLayer, ForceRepaint, std::optional<LayoutBoxExtent> additionalRepaintOutsets = std::nullopt) const;
+    void repaintRectangle(LayoutRect, ClipRepaintToLayer, ForceRepaint, std::optional<LayoutBoxExtent> additionalRepaintOutsets = std::nullopt) const;
 
     // Repaint a slow repaint object, which, at this time, means we are repainting an object with background-attachment:fixed.
     void repaintSlowRepaintObject() const;
@@ -1071,7 +1080,7 @@ public:
     LayoutRect localBoundsForIntersection() const;
 
     // The local intersection rect mapped out to *this* element's frame's contents coordinates, with clips and scrolls applied.
-    std::optional<LayoutRect> computeClippedRectInContentCoordinates(const LayoutRect& localRect) const;
+    std::optional<LayoutRect> computeClippedRectInContentCoordinates(LayoutRect localRect) const;
 
     // The local intersection rect mapped out to the root frame's contents coordinates, with clips and scrolls applied.
     std::optional<LayoutRect> computeClippedRectInMainFrameContentCoordinates(const LayoutRect& localRect, NOESCAPE const ClipRectAdjuster&) const;
@@ -1202,7 +1211,7 @@ protected:
 
     inline Node& nodeForNonAnonymous() const; // Defined in RenderObjectInlines.h
 
-    virtual void willBeDestroyed();
+    SWIFT_UNSAFE virtual void willBeDestroyed();
     void setIsBeingDestroyed() { m_stateBitfields.setFlag(StateFlag::BeingDestroyed); }
 
     void scheduleLayout(RenderElement* layoutRoot);
@@ -1228,6 +1237,14 @@ protected:
     void setBoxDecorationState(BoxDecorationState boxDecorationState) { m_stateBitfields.setBoxDecorationState(boxDecorationState); }
     BoxDecorationState boxDecorationState() const { return m_stateBitfields.boxDecorationState(); }
 
+    void runMapLocalToContainer(const RenderLayerModelObject* ancestorContainer, TransformState&, OptionSet<MapCoordinatesMode>, bool* wasFixed) const;
+    void runMapAbsoluteToLocalPoint(OptionSet<MapCoordinatesMode>, TransformState&) const;
+    std::optional<RepaintRects> runComputeVisibleRectsInContainer(const RepaintRects&, const RenderLayerModelObject* container, const VisibleRectContext&, VisibleRectState) const;
+    static const VisibleRectContext* swapActiveVisibleRectContext(const VisibleRectContext*);
+
+public:
+    static std::optional<LayoutRect> adjustScrollContainerClipRectWithActiveContext(const RenderBox& scrollContainer, LayoutRect scrollportRect);
+
 private:
     virtual RepaintRects localRectsForRepaint(RepaintOutlineBounds) const;
 
@@ -1245,7 +1262,7 @@ private:
     };
     static SelectionGeometriesInternal collectSelectionGeometriesInternal(const SimpleRange&);
 
-    void propagateRepaintToParentWithOutlineAutoIfNeeded(const RenderLayerModelObject& repaintContainer, const LayoutRect& repaintRect) const;
+    void propagateRepaintToParentWithOutlineAutoIfNeeded(const RenderLayerModelObject& repaintContainer, LayoutRect repaintRect) const;
 
     void setEverHadLayout() { m_stateBitfields.setFlag(StateFlag::EverHadLayout); }
     void setHadSkippedLayout(bool b) { m_stateBitfields.setFlag(StateFlag::WasSkippedDuringLastLayoutDueToContentVisibility, b); }
@@ -1298,15 +1315,134 @@ public:
         NeedsLayoutState() = default;
 
     private:
-        friend class RenderObject;
-        explicit NeedsLayoutState(OptionSet<StateFlag> flags)
+        NeedsLayoutState(OptionSet<StateFlag> flags)
             : m_flags(flags)
         {
         }
+        friend class RenderObject;
         OptionSet<StateFlag> m_flags;
     };
 
+    using MapCoordinatesFlags = OptionSet<MapCoordinatesMode>;
+
+    struct OptionalLayoutRect {
+        OptionalLayoutRect() = default;
+        explicit OptionalLayoutRect(LayoutRect v)
+            : hasValue(true)
+            , value(v)
+        {
+        }
+        bool hasValue { false };
+        LayoutRect value;
+    };
+
+    struct OptionalLayoutBoxExtent {
+        OptionalLayoutBoxExtent() = default;
+        explicit OptionalLayoutBoxExtent(LayoutBoxExtent v)
+            : hasValue(true)
+            , value(v)
+        {
+        }
+        bool hasValue { false };
+        LayoutBoxExtent value;
+    };
+
+    struct OptionalRepaintRects {
+        OptionalRepaintRects() = default;
+        explicit OptionalRepaintRects(RepaintRects v)
+            : hasValue(true)
+            , value(v)
+        {
+        }
+        bool hasValue { false };
+        RepaintRects value;
+    };
+
+    struct RendererSlot {
+        RendererSlot() = default;
+        explicit RendererSlot(RenderObject* value, bool flagValue = false)
+            : flag(flagValue)
+            , m_value(value)
+        {
+        }
+        RenderObject* renderer() const
+        {
+            return m_value.get();
+        }
+        bool flag { false };
+    private:
+        CheckedPtr<RenderObject> m_value;
+    };
+
 private:
+    RendererSlot markContainingBlocksForLayoutImpl(RenderElement* layoutRoot);
+    static RendererSlot containingBlockForPositionTypeImpl(PositionType, const RenderObject&);
+    RendererSlot containingBlockImpl() const;
+
+    LayoutRect addAbsoluteRectForLayerBody(LayoutRect, RespectTransforms);
+    LayoutRect subtreePaintRootRectBody(LayoutRect, RespectTransforms);
+    RendererSlot containerForRepaintImpl() const;
+    void repaintUsingContainerBody(const RenderLayerModelObject*, LayoutRect, ClipRepaintToLayer, RepaintRectIsPartial) const;
+    void issueRepaintBody(OptionalLayoutRect partialRepaintRect, ClipRepaintToLayer, ForceRepaint, OptionalLayoutBoxExtent additionalRepaintOutsets) const;
+    void repaintRectangleBody(LayoutRect, ClipRepaintToLayer, ForceRepaint, OptionalLayoutBoxExtent additionalRepaintOutsets) const;
+    OptionalLayoutRect computeClippedRectInContentCoordinatesBody(LayoutRect localRect) const;
+    int8_t mapLocalToContainerBody(const RenderLayerModelObject* ancestorContainer, NOESCAPE TransformStateView, OptionSet<MapCoordinatesMode>) const;
+    void mapAbsoluteToLocalPointBody(OptionSet<MapCoordinatesMode>, NOESCAPE TransformStateView) const;
+    OptionalRepaintRects computeVisibleRectsInContainerBody(RepaintRects, const RenderLayerModelObject* container, uint8_t contextOptions, bool hasScrollContainerClipRectAdjuster, VisibleRectState) const;
+    TransformationMatrix computeTransformFromContainer(LayoutSize offsetInContainer) const;
+    void pushOntoTransformStateBody(NOESCAPE TransformStateView, OptionSet<MapCoordinatesMode>, const RenderLayerModelObject* repaintContainer, const RenderElement* container, LayoutSize offsetInContainer, bool containerSkipped) const;
+    LayoutSize offsetFromContainerBody(const RenderElement&, LayoutPoint) const;
+    RendererSlot containerImpl() const;
+    RendererSlot containerWithRepaintContainerImpl(const RenderLayerModelObject* repaintContainer) const;
+    inline bool isInTopLayerOrBackdropForSwift() const; // Defined in RenderElementStyleInlines.h.
+
+    IntRect absoluteBoundingBoxRectForSwift(bool useTransforms) const
+    {
+        return absoluteBoundingBoxRect(useTransforms);
+    }
+    RepaintRects callLocalRectsForRepaint(RepaintOutlineBounds) const;
+    void callRendererMapLocalToContainer(const RenderLayerModelObject* ancestorContainer, NOESCAPE TransformStateView, OptionSet<MapCoordinatesMode>, int8_t& wasFixedState) const;
+    void callRendererMapAbsoluteToLocalPoint(OptionSet<MapCoordinatesMode>, NOESCAPE TransformStateView) const;
+    OptionalRepaintRects callRendererComputeVisibleRectsWithActiveContext(RepaintRects, const RenderLayerModelObject* targetContainer, uint8_t contextOptions, VisibleRectState) const;
+    bool applySVGClipAndScrollPositionWithActiveContext(const RenderLayerModelObject&, RepaintRects&, const RenderLayerModelObject*, uint8_t contextOptions) const;
+    const RenderLayerModelObject* enclosingFragmentedFlowAsLayerModelObject() const;
+    RenderLayerModelObject* enclosingCompositingLayerForRepaintRenderer(const RenderLayer&, bool& fullRepaintScheduled) const;
+    void setStateFlagForSwift(StateFlag flag, bool value)
+    {
+        m_stateBitfields.setFlag(flag, value);
+    }
+    bool contentLogicalWidthsInvalidationIsMarkOnlyThis() const
+    {
+        return hasRareData() && rareData().contentLogicalWidthsInvalidationIsMarkOnlyThis;
+    }
+    void setRareDataBooleanFlag(uint8_t which, bool value);
+    const RenderObject* findSVGTreeRootObjectForFragmentedFlow() const;
+    bool isExtrinsicallySizedGrid() const;
+    bool isFieldSizingContent() const;
+    bool hasAutoOrPercentHeightOrAutoWidthForLayoutBoundary() const;
+    bool createsNewFormattingContextForLayoutBoundary() const;
+    RenderObject* rendererOwningScrollbarForContainingBlock() const;
+    bool repaintsBlocked() const;
+    inline LayoutSize layoutDelta() const; // Defined in RenderCoreSwiftViews.h.
+    void requestCanvasPaintEventIfNeededOn(const RenderLayerModelObject* repaintContainer) const;
+    void repaintRectangleInFragmentsIfFragmentedFlow(const RenderLayerModelObject& repaintContainer, LayoutRect) const;
+    RenderObject* columnSpannerPlaceholderForPreviousMultiColumnSet() const;
+    bool isOutlineStyleAuto() const;
+    float usedStyleOutlineSize() const;
+    float evaluatedPerspectiveIfPresent() const;
+    bool isSelectionStartOrEnd() const;
+    void notifyViewTransitionCapturedElementIfNeeded();
+    bool exchangeSetNeedsLayoutForbidden(bool isForbidden) const
+    {
+#if ASSERT_ENABLED
+        bool previous = m_setNeedsLayoutForbidden;
+        m_setNeedsLayoutForbidden = isForbidden;
+        return previous;
+#else
+        UNUSED_PARAM(isForbidden);
+        return false;
+#endif
+    }
     class StateBitfields {
         enum PositionedState {
             IsStaticallyPositioned = 0,
@@ -1365,12 +1501,12 @@ private:
 
     SingleThreadWeakPtr<RenderElement> m_parent;
     SingleThreadPackedWeakPtr<RenderObject> m_previous;
-    const OptionSet<TypeFlag> m_typeFlags;
-    const Type m_type;
+    SWIFT_UNAVAILABLE_IN_SWIFT const OptionSet<TypeFlag> m_typeFlags;
+    SWIFT_UNAVAILABLE_IN_SWIFT const Type m_type;
     SingleThreadPackedWeakPtr<RenderObject> m_next;
-    const TypeSpecificFlags m_typeSpecificFlags;
+    SWIFT_UNAVAILABLE_IN_SWIFT const TypeSpecificFlags m_typeSpecificFlags;
 
-    const RefPtr<StyleImageClient> m_styleImageClient;
+    SWIFT_UNAVAILABLE_IN_SWIFT const RefPtr<StyleImageClient> m_styleImageClient;
 
     // FIXME: This should be RenderElementRareData.
     class RenderObjectRareData {
@@ -1403,7 +1539,7 @@ private:
     // Swift retains and releases a renderer through its checked pointer count. If C++ destroys one while Swift holds
     // it, its memory is zero-filled and not freed, so Swift's next use faults. A function that returns one leaves it
     // owned by C++, and Swift retains it.
-} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/RenderObject.swift");
 
 class RenderObject::SetLayoutNeededForbiddenScope {
 public:

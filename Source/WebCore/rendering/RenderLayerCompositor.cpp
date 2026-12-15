@@ -60,7 +60,6 @@
 #include "RenderElementStyleInlines.h"
 #include "RenderEmbeddedObject.h"
 #include "RenderFragmentedFlow.h"
-#include "RenderGeometryMap.h"
 #include "RenderHTMLCanvas.h"
 #include "RenderIFrame.h"
 #include "RenderImage.h"
@@ -302,13 +301,6 @@ void RenderLayerCompositor::setViewportConstrainedLayersNeedCompositingGeometryU
                 layer->setNeedsCompositingGeometryUpdate();
         }
     }
-}
-
-void RenderLayerCompositor::computeCompositingRequirementsInGeometryMap(RenderLayer& rootLayer, RenderLayer& updateRoot)
-{
-    LayerFreeForbiddenScope layerFreeForbiddenScope;
-    RenderGeometryMap geometryMap(MapCoordinatesMode::UseTransforms);
-    computeCompositingRequirements(rootLayer, updateRoot, geometryMap);
 }
 
 void RenderLayerCompositor::updateLayerPositionsForTreeDebugging(RenderLayer& layer)

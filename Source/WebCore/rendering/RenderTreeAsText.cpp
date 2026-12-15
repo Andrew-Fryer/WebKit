@@ -93,360 +93,178 @@ namespace WebCore {
 
 using namespace HTMLNames;
 
-static void writeLayers(TextStream&, const RenderLayer& rootLayer, RenderLayer&, const LayoutRect& paintDirtyRect, OptionSet<RenderAsTextFlag>);
-
-static void printBorderStyle(TextStream& ts, const BorderStyle borderStyle)
+Node* RenderTreeAsText::SelectionInfo::startNode() const
 {
-    switch (borderStyle) {
-    case BorderStyle::None:
-        ts << "none"_s;
-        break;
-    case BorderStyle::Hidden:
-        ts << "hidden"_s;
-        break;
-    case BorderStyle::Inset:
-        ts << "inset"_s;
-        break;
-    case BorderStyle::Groove:
-        ts << "groove"_s;
-        break;
-    case BorderStyle::Ridge:
-        ts << "ridge"_s;
-        break;
-    case BorderStyle::Outset:
-        ts << "outset"_s;
-        break;
-    case BorderStyle::Dotted:
-        ts << "dotted"_s;
-        break;
-    case BorderStyle::Dashed:
-        ts << "dashed"_s;
-        break;
-    case BorderStyle::Solid:
-        ts << "solid"_s;
-        break;
-    case BorderStyle::Double:
-        ts << "double"_s;
-        break;
-    }
-
-    ts << ' ';
+    return m_startNode.get();
 }
 
-static String getTagName(Node* n)
+Node* RenderTreeAsText::SelectionInfo::endNode() const
 {
-    if (n->isDocumentNode())
-        return ""_s;
-    if (n->nodeType() == NodeType::Comment)
-        return "COMMENT"_s;
-    return n->nodeName();
+    return m_endNode.get();
 }
 
-static bool isEmptyOrUnstyledAppleStyleSpan(const Node* node)
+void RenderTreeAsText::writeRenderName(NOESCAPE TextStreamView tsView, const RenderObject& o)
 {
-    auto* element = dynamicDowncast<HTMLSpanElement>(node);
+    *tsView << o.renderName();
+}
+
+std::optional<int> RenderTreeAsText::usedZIndexValue(const RenderObject& o)
+{
+    if (is<RenderText>(o) && !o.parent())
+        return std::nullopt;
+    CheckedRef zIndexStyle = is<RenderText>(o) ? o.parent()->style() : o.style();
+    if (auto value = zIndexStyle->usedZIndex().tryValue())
+        return value->value;
+    return std::nullopt;
+}
+
+bool RenderTreeAsText::isEmptyOrUnstyledAppleStyleSpan(const Node& node)
+{
+    auto* element = dynamicDowncast<HTMLSpanElement>(&node);
     if (!element)
         return false;
 
     if (element->getAttribute(classAttr) != "Apple-style-span"_s)
         return false;
 
-    if (!node->hasChildNodes())
+    if (!node.hasChildNodes())
         return true;
 
     SUPPRESS_UNCOUNTED_LOCAL const StyleProperties* inlineStyleDecl = element->inlineStyle();
     return (!inlineStyleDecl || inlineStyleDecl->isEmpty());
 }
 
-String quoteAndEscapeNonPrintables(StringView s)
+std::optional<LayoutRect> RenderTreeAsText::textOrLineBreakLinesBoundingBox(const RenderObject& o)
 {
-    StringBuilder result;
-    result.append('"');
-    for (unsigned i = 0; i != s.length(); ++i) {
-        char16_t c = s[i];
-        if (c == '\\') {
-            result.append("\\\\"_s);
-        } else if (c == '"') {
-            result.append("\\\""_s);
-        } else if (c == '\n' || c == noBreakSpace)
-            result.append(' ');
-        else {
-            if (c >= 0x20 && c < 0x7F)
-                result.append(c);
-            else
-                result.append("\\x{"_s, hex(c), '}');
-        }
-    }
-    result.append('"');
-    return result.toString();
-}
-
-NODELETE inline bool shouldEnableSubpixelPrecisionForTextDump(const Document& document)
-{
-    // If LBSE is activated and the document contains outermost <svg> elements, generate the text
-    // representation with subpixel precision. It would be awkward to only see the SVG part of a
-    // compound document with subpixel precision in the render tree dumps, and not the surrounding content.
-    return document.settings().layerBasedSVGEngineEnabled() && document.mayHaveRenderedSVGRootElements();
-}
-
-void RenderTreeAsText::writeRenderObject(TextStream& ts, const RenderObject& o, OptionSet<RenderAsTextFlag> behavior)
-{
-    ts << o.renderName().characters();
-
-    if (behavior.contains(RenderAsTextFlag::ShowAddresses))
-        ts << ' ' << &o;
-
-    // Text dumps the z-index of its parent.
-    CheckedRef zIndexStyle = is<RenderText>(o) ? o.parent()->style() : o.style();
-    if (auto value = zIndexStyle->usedZIndex().tryValue(); value && value->value) // FIXME: This should log even when value->value is zero.
-        ts << " zI: "_s << value->value;
-
-    if (o.node()) {
-        String tagName = getTagName(protect(o.node()));
-        // FIXME: Temporary hack to make tests pass by simulating the old generated content output.
-        if (o.isPseudoElement() || (o.parent() && o.parent()->isPseudoElement()))
-            tagName = emptyAtom();
-        if (!tagName.isEmpty()) {
-            ts << " {"_s << tagName << '}';
-            // flag empty or unstyled AppleStyleSpan because we never
-            // want to leave them in the DOM
-            if (isEmptyOrUnstyledAppleStyleSpan(protect(o.node())))
-                ts << " *empty or unstyled AppleStyleSpan*"_s;
-        }
-    }
-    
-    bool enableSubpixelPrecisionForTextDump = shouldEnableSubpixelPrecisionForTextDump(o.document());
-    LayoutRect r;
     if (auto* text = dynamicDowncast<RenderText>(o))
-        r = text->linesBoundingBox();
-    else if (auto* br = dynamicDowncast<RenderLineBreak>(o); br && br->isBR())
-        r = br->linesBoundingBox();
-    else if (o.isInlineBox())
-        r = downcast<RenderBoxModelObject>(o).borderBoxRectInContainer();
-    else if (auto* cell = dynamicDowncast<RenderTableCell>(o)) {
-        // FIXME: Deliberately dump the "inner" box of table cells, since that is what current results reflect.  We'd like
-        // to clean up the results to dump both the outer box and the intrinsic padding so that both bits of information are
-        // captured by the results.
-        // FIXME: Cell positions are row-relative but we dump them as section-relative to avoid rebaselining every table test.
-        auto rowOffset = cell->parent() ? downcast<RenderBox>(*cell->parent()).location() : LayoutPoint();
-        r = LayoutRect(cell->x() + rowOffset.x(), cell->y() + rowOffset.y() + cell->intrinsicPaddingBefore(), cell->borderBoxWidth(), cell->borderBoxHeight() - cell->intrinsicPaddingBefore() - cell->intrinsicPaddingAfter());
-    } else if (auto* box = dynamicDowncast<RenderBox>(o))
-        r = box->borderBoxRectInContainer();
-    else if (auto* svgModelObject = dynamicDowncast<RenderSVGModelObject>(o)) {
-        r = svgModelObject->frameRectEquivalent();
-        ASSERT(r.location() == svgModelObject->currentSVGLayoutLocation());
-    }
-    // FIXME: Convert layout test results to report sub-pixel values, in the meantime using enclosingIntRect
-    // for consistency with old results.
-    if (enableSubpixelPrecisionForTextDump)
-        ts << ' ' << r;
-    else
-        ts << ' ' << enclosingIntRect(r);
+        return text->linesBoundingBox();
+    if (auto* br = dynamicDowncast<RenderLineBreak>(o); br && br->isBR())
+        return br->linesBoundingBox();
+    return std::nullopt;
+}
 
-    if (auto* svgModelObject = dynamicDowncast<RenderSVGModelObject>(o)) {
-        writeSVGPaintingFeatures(ts, *svgModelObject, behavior);
+std::optional<LayoutRect> RenderTreeAsText::tableCellGeometryRect(const RenderObject& o)
+{
+    auto* cell = dynamicDowncast<RenderTableCell>(o);
+    if (!cell)
+        return std::nullopt;
+    // FIXME: Deliberately dump the "inner" box of table cells, since that is what current results reflect. We'd like
+    // to clean up the results to dump both the outer box and the intrinsic padding so that both bits of information are
+    // captured by the results.
+    // FIXME: Cell positions are row-relative but we dump them as section-relative to avoid rebaselining every table test.
+    auto rowOffset = cell->parent() ? downcast<RenderBox>(*cell->parent()).location() : LayoutPoint();
+    return LayoutRect(cell->x() + rowOffset.x(), cell->y() + rowOffset.y() + cell->intrinsicPaddingBefore(), cell->borderBoxWidth(), cell->borderBoxHeight() - cell->intrinsicPaddingBefore() - cell->intrinsicPaddingAfter());
+}
 
-        if (CheckedPtr svgShape = dynamicDowncast<RenderSVGShape>(*svgModelObject))
-            writeSVGGraphicsElement(ts, protect(svgShape->graphicsElement()));
+void RenderTreeAsText::writeSVGModelObjectDetails(NOESCAPE TextStreamView tsView, const RenderSVGModelObject& svgModelObject, RenderAsTextFlags behavior)
+{
+    TextStream& ts = *tsView;
+    writeSVGPaintingFeatures(ts, svgModelObject, behavior);
+    if (CheckedPtr svgShape = dynamicDowncast<RenderSVGShape>(svgModelObject))
+        writeSVGGraphicsElement(ts, protect(svgShape->graphicsElement()));
+}
 
-        writeDebugInfo(ts, o, behavior);
-        return;
-    }
+std::optional<String> RenderTreeAsText::fileUploadControlTextValue(const RenderElement& renderElement)
+{
+    if (CheckedPtr control = dynamicDowncast<RenderFileUploadControl>(renderElement))
+        return control->fileTextValue();
+    return std::nullopt;
+}
 
-    if (CheckedPtr renderElement = dynamicDowncast<RenderElement>(o)) {
-        CheckedRef style = renderElement->style();
-        if (CheckedPtr control = dynamicDowncast<RenderFileUploadControl>(*renderElement))
-            ts << ' ' << quoteAndEscapeNonPrintables(control->fileTextValue());
+void RenderTreeAsText::writeElementColorsForDump(NOESCAPE TextStreamView tsView, const RenderElement& renderElement, const RenderElement& parent)
+{
+    TextStream& ts = *tsView;
+    CheckedRef style = renderElement.style();
+    CheckedRef parentStyle = parent.style();
+    auto color = style->visitedDependentColor();
+    if (!equalIgnoringSemanticColor(parentStyle->visitedDependentColor(), color))
+        ts << " [color="_s << serializationForRenderTreeAsText(color) << ']';
 
-        if (CheckedPtr parent = renderElement->parent()) {
-            CheckedRef parentStyle = parent->style();
-            auto color = style->visitedDependentColor();
-            if (!equalIgnoringSemanticColor(parentStyle->visitedDependentColor(), color))
-                ts << " [color="_s << serializationForRenderTreeAsText(color) << ']';
+    // Do not dump invalid or transparent backgrounds, since that is the default.
+    auto backgroundColor = style->visitedDependentUsedBackgroundColor();
+    if (!equalIgnoringSemanticColor(parentStyle->visitedDependentUsedBackgroundColor(), backgroundColor)
+        && backgroundColor != Color::transparentBlack)
+        ts << " [bgcolor="_s << serializationForRenderTreeAsText(backgroundColor) << ']';
 
-            // Do not dump invalid or transparent backgrounds, since that is the default.
-            auto backgroundColor = style->visitedDependentUsedBackgroundColor();
-            if (!equalIgnoringSemanticColor(parentStyle->visitedDependentUsedBackgroundColor(), backgroundColor)
-                && backgroundColor != Color::transparentBlack)
-                ts << " [bgcolor="_s << serializationForRenderTreeAsText(backgroundColor) << ']';
-            
-            auto textFillColor = style->visitedDependentTextFillColor();
-            if (!equalIgnoringSemanticColor(parentStyle->visitedDependentTextFillColor(), textFillColor)
-                && textFillColor != color && textFillColor != Color::transparentBlack)
-                ts << " [textFillColor="_s << serializationForRenderTreeAsText(textFillColor) << ']';
+    auto textFillColor = style->visitedDependentTextFillColor();
+    if (!equalIgnoringSemanticColor(parentStyle->visitedDependentTextFillColor(), textFillColor)
+        && textFillColor != color && textFillColor != Color::transparentBlack)
+        ts << " [textFillColor="_s << serializationForRenderTreeAsText(textFillColor) << ']';
 
-            auto textStrokeColor = style->visitedDependentTextStrokeColor();
-            if (!equalIgnoringSemanticColor(parentStyle->visitedDependentTextStrokeColor(), textStrokeColor)
-                && textStrokeColor != color && textStrokeColor != Color::transparentBlack)
-                ts << " [textStrokeColor="_s << serializationForRenderTreeAsText(textStrokeColor) << ']';
+    auto textStrokeColor = style->visitedDependentTextStrokeColor();
+    if (!equalIgnoringSemanticColor(parentStyle->visitedDependentTextStrokeColor(), textStrokeColor)
+        && textStrokeColor != color && textStrokeColor != Color::transparentBlack)
+        ts << " [textStrokeColor="_s << serializationForRenderTreeAsText(textStrokeColor) << ']';
 
-            if (parentStyle->textStrokeWidth() != style->textStrokeWidth() && style->textStrokeWidth().isPositive())
-                ts << " [textStrokeWidth="_s << Style::evaluate<float>(style->textStrokeWidth(), style->usedZoomForLength()) << ']';
-        }
+    if (parentStyle->textStrokeWidth() != style->textStrokeWidth() && style->textStrokeWidth().isPositive())
+        ts << " [textStrokeWidth="_s << Style::evaluate<float>(style->textStrokeWidth(), style->usedZoomForLength()) << ']';
+}
 
-        auto* box = dynamicDowncast<RenderBoxModelObject>(o);
-        if (!box || is<RenderLineBreak>(*box))
-            return;
+bool RenderTreeAsText::borderImageOverridesWidths(const RenderElement& renderElement)
+{
+    return renderElement.style().borderImageWidth().overridesBorderWidths();
+}
 
-        LayoutUnit borderTop = box->borderTop();
-        LayoutUnit borderRight = box->borderRight();
-        LayoutUnit borderBottom = box->borderBottom();
-        LayoutUnit borderLeft = box->borderLeft();
-        bool overridden = style->borderImageWidth().overridesBorderWidths();
-        if (box->isFieldset()) {
-            const auto& block = downcast<RenderBlock>(*box);
-            switch (renderElement->writingMode().blockDirection()) {
-            case FlowDirection::TopToBottom:
-                borderTop -= block.intrinsicBorderForFieldset();
-                break;
-            case FlowDirection::BottomToTop:
-                borderBottom -= block.intrinsicBorderForFieldset();
-                break;
-            case FlowDirection::LeftToRight:
-                borderLeft -= block.intrinsicBorderForFieldset();
-                break;
-            case FlowDirection::RightToLeft:
-                borderRight -= block.intrinsicBorderForFieldset();
-                break;
-            }
-        }
-        if (borderTop || borderRight || borderBottom || borderLeft) {
-            ts << " [border:"_s;
+BorderStyle RenderTreeAsText::borderStyleForSide(const RenderElement& renderElement, unsigned side)
+{
+    CheckedRef style = renderElement.style();
+    return !side ? style->borderTopStyle() : side == 1 ? style->borderRightStyle() : side == 2 ? style->borderBottomStyle() : style->borderLeftStyle();
+}
 
-            auto printBorder = [&](const LayoutUnit& width, const BorderStyle& borderStyle, const Color& resolvedColor) {
-                if (!width)
-                    ts << " none"_s;
-                else {
-                    ts << " ("_s << width << "px "_s;
-                    printBorderStyle(ts, borderStyle);
-                    ts << serializationForRenderTreeAsText(resolvedColor) << ')';
-                }
+void RenderTreeAsText::writeBorderColorForSide(NOESCAPE TextStreamView tsView, const RenderElement& renderElement, unsigned side)
+{
+    CheckedRef style = renderElement.style();
+    auto color = !side ? style->borderTopColorResolvingCurrentColor() : side == 1 ? style->borderRightColorResolvingCurrentColor() : side == 2 ? style->borderBottomColorResolvingCurrentColor() : style->borderLeftColorResolvingCurrentColor();
+    *tsView << serializationForRenderTreeAsText(color);
+}
 
-            };
+bool RenderTreeAsText::borderSideDiffersFromPrevious(const RenderElement& renderElement, unsigned side)
+{
+    CheckedRef style = renderElement.style();
+    return side == 1 ? style->borderRight() != style->borderTop() : side == 2 ? style->borderBottom() != style->borderRight() : side == 3 ? style->borderLeft() != style->borderBottom() : true;
+}
 
-            BorderValue prevBorder = style->borderTop();
-            printBorder(borderTop, style->borderTopStyle(), style->borderTopColorResolvingCurrentColor());
+LayoutUnit RenderTreeAsText::fieldsetIntrinsicBorder(const RenderBoxModelObject& box)
+{
+    auto* block = dynamicDowncast<RenderBlock>(box);
+    return block ? block->intrinsicBorderForFieldset() : 0_lu;
+}
 
-            if (style->borderRight() != prevBorder || (overridden && borderRight != borderTop)) {
-                prevBorder = style->borderRight();
-                printBorder(borderRight, style->borderRightStyle(), style->borderRightColorResolvingCurrentColor());
-            }
-
-            if (style->borderBottom() != prevBorder || (overridden && borderBottom != borderRight)) {
-                prevBorder = style->borderBottom();
-                printBorder(borderBottom, style->borderBottomStyle(), style->borderBottomColorResolvingCurrentColor());
-            }
-
-            if (style->borderLeft() != prevBorder || (overridden && borderLeft != borderBottom)) {
-                prevBorder = style->borderLeft();
-                printBorder(borderLeft, style->borderLeftStyle(), style->borderLeftColorResolvingCurrentColor());
-            }
-            ts << ']';
-        }
-
-#if ENABLE(MATHML)
-        // We want to show any layout padding, both CSS padding and intrinsic padding, so we can't just check o.style().hasPadding().
-        if (o.isRenderMathMLBlock() && (box->paddingTop() || box->paddingRight() || box->paddingBottom() || box->paddingLeft())) {
-            ts << " ["_s;
-            LayoutUnit cssTop = box->computedCSSPaddingTop();
-            LayoutUnit cssRight = box->computedCSSPaddingRight();
-            LayoutUnit cssBottom = box->computedCSSPaddingBottom();
-            LayoutUnit cssLeft = box->computedCSSPaddingLeft();
-            if (box->paddingTop() != cssTop || box->paddingRight() != cssRight || box->paddingBottom() != cssBottom || box->paddingLeft() != cssLeft) {
-                ts << "intrinsic "_s;
-                if (cssTop || cssRight || cssBottom || cssLeft)
-                    ts << "+ CSS "_s;
-            }
-            ts << "padding: "_s << roundToInt(box->paddingTop()) << ' ' << roundToInt(box->paddingRight()) << ' ' << roundToInt(box->paddingBottom()) << ' ' << roundToInt(box->paddingLeft()) << ']';
-        }
-#endif
-    }
-
+void RenderTreeAsText::writeTableCellInfo(NOESCAPE TextStreamView tsView, const RenderObject& o)
+{
     if (auto* cell = dynamicDowncast<RenderTableCell>(o))
-        ts << " [r="_s << cell->rowIndex() << " c="_s << cell->col() << " rs="_s << cell->rowSpan() << " cs="_s << cell->colSpan() << ']';
-
-    writeDebugInfo(ts, o, behavior);
+        *tsView << " [r="_s << cell->rowIndex() << " c="_s << cell->col() << " rs="_s << cell->rowSpan() << " cs="_s << cell->colSpan() << ']';
 }
 
-void writeDebugInfo(TextStream& ts, const RenderObject& object, OptionSet<RenderAsTextFlag> behavior)
+void RenderTreeAsText::writeElementIDAndClass(NOESCAPE TextStreamView tsView, const Node& node)
 {
-    if (behavior.contains(RenderAsTextFlag::ShowIDAndClass)) {
-        if (RefPtr element = dynamicDowncast<Element>(object.node())) {
-            if (element->hasID())
-                ts << " id=\"" << element->getIdAttribute() << '"';
+    RefPtr element = dynamicDowncast<Element>(&node);
+    if (!element)
+        return;
 
-            if (element->hasClass()) {
-                ts << " class=\""_s;
-                for (size_t i = 0; i < element->classNames().size(); ++i) {
-                    if (i > 0)
-                        ts << ' ';
-                    ts << element->classNames()[i];
-                }
-                ts << '"';
-            }
+    TextStream& ts = *tsView;
+    if (element->hasID())
+        ts << " id=\"" << element->getIdAttribute() << '"';
+
+    if (element->hasClass()) {
+        ts << " class=\""_s;
+        for (size_t i = 0; i < element->classNames().size(); ++i) {
+            if (i > 0)
+                ts << ' ';
+            ts << element->classNames()[i];
         }
-    }
-
-    if (behavior.contains(RenderAsTextFlag::ShowLayoutState)) {
-        bool needsLayout = object.selfNeedsLayout() || object.needsOutOfFlowMovementLayout() || object.outOfFlowChildNeedsLayout() || object.normalChildNeedsLayout();
-        if (needsLayout)
-            ts << " (needs layout:"_s;
-        
-        bool havePrevious = false;
-        if (object.selfNeedsLayout()) {
-            ts << " self"_s;
-            havePrevious = true;
-        }
-
-        if (object.needsOutOfFlowMovementLayout()) {
-            if (havePrevious)
-                ts << ',';
-            havePrevious = true;
-            ts << " positioned movement"_s;
-        }
-
-        if (object.normalChildNeedsLayout()) {
-            if (havePrevious)
-                ts << ',';
-            havePrevious = true;
-            ts << " child"_s;
-        }
-
-        if (object.outOfFlowChildNeedsLayout()) {
-            if (havePrevious)
-                ts << ',';
-            ts << " positioned child"_s;
-        }
-
-        if (needsLayout)
-            ts << ')';
-    }
-
-    if (behavior.contains(RenderAsTextFlag::ShowOverflow)) {
-        if (auto* box = dynamicDowncast<RenderBox>(object)) {
-            if (box->hasRenderOverflow()) {
-                LayoutRect layoutOverflow = box->layoutOverflowRect();
-                ts << " (layout overflow "_s << layoutOverflow.x().toInt() << ',' << layoutOverflow.y().toInt() << ' ' << layoutOverflow.width().toInt() << 'x' << layoutOverflow.height().toInt() << ')';
-
-                if (box->hasVisualOverflow()) {
-                    LayoutRect visualOverflow = box->visualOverflowRect();
-                    ts << " (visual overflow "_s << visualOverflow.x().toInt() << ',' << visualOverflow.y().toInt() << ' ' << visualOverflow.width().toInt() << 'x' << visualOverflow.height().toInt() << ')';
-                }
-            }
-        }
-
-        if (auto* renderSVGModelObject = dynamicDowncast<RenderSVGModelObject>(object)) {
-            if (renderSVGModelObject->hasVisualOverflow()) {
-                auto visualOverflow = renderSVGModelObject->visualOverflowRectEquivalent();
-                ts << " (visual overflow "_s << visualOverflow.x() << ',' << visualOverflow.y() << ' ' << visualOverflow.width() << 'x' << visualOverflow.height() << ')';
-            }
-        }
+        ts << '"';
     }
 }
 
-static inline void writeTextRuns(TextStream& ts, auto& textRenderer)
+bool RenderTreeAsText::tryWriteTextRuns(NOESCAPE TextStreamView tsView, const RenderObject& renderer)
 {
-    auto writeTextRun = [&] (auto& textRun) {
+    auto* textRenderer = dynamicDowncast<RenderText>(renderer);
+    if (!textRenderer)
+        return false;
+
+    TextStream& ts = *tsView;
+    auto writeTextRun = [&](auto& textRun) {
         ts << indent;
 
         auto rect = textRun.blockStartRelativePhysicalRect();
@@ -464,74 +282,43 @@ static inline void writeTextRuns(TextStream& ts, auto& textRenderer)
         ts << ": "_s
             << quoteAndEscapeNonPrintables(textRun.originalText());
         if (textRun.hasHyphen())
-            ts << " + hyphen string "_s << quoteAndEscapeNonPrintables(protect(textRenderer.style())->hyphenString());
+            ts << " + hyphen string "_s << quoteAndEscapeNonPrintables(protect(textRenderer->style())->hyphenString());
         ts << '\n';
     };
 
-    for (auto& run : InlineIterator::textBoxesFor(textRenderer))
+    for (auto& run : InlineIterator::textBoxesFor(*textRenderer))
         writeTextRun(run);
+    return true;
 }
 
-static inline void writeSVGRenderer(TextStream& ts, const RenderObject& renderer, OptionSet<RenderAsTextFlag> behavior)
+bool RenderTreeAsText::tryWriteLegacySVGRenderer(NOESCAPE TextStreamView tsView, const RenderObject& renderer, RenderAsTextFlags behavior)
 {
-    if (auto* svgShape = dynamicDowncast<LegacyRenderSVGShape>(renderer)) {
+    if (!isAnyOf<LegacyRenderSVGShape, RenderSVGGradientStop, LegacyRenderSVGResourceContainer, LegacyRenderSVGContainer, LegacyRenderSVGRoot, RenderSVGText, RenderSVGInlineText, LegacyRenderSVGImage>(renderer))
+        return false;
+
+    TextStream& ts = *tsView;
+    if (auto* svgShape = dynamicDowncast<LegacyRenderSVGShape>(renderer))
         write(ts, *svgShape, behavior);
-        return;
-    }
-    if (auto* svgGradientStop = dynamicDowncast<RenderSVGGradientStop>(renderer)) {
+    else if (auto* svgGradientStop = dynamicDowncast<RenderSVGGradientStop>(renderer))
         writeSVGGradientStop(ts, *svgGradientStop, behavior);
-        return;
-    }
-    if (auto* svgResourceContainer = dynamicDowncast<LegacyRenderSVGResourceContainer>(renderer)) {
+    else if (auto* svgResourceContainer = dynamicDowncast<LegacyRenderSVGResourceContainer>(renderer))
         writeSVGResourceContainer(ts, *svgResourceContainer, behavior);
-        return;
-    }
-    if (auto* svgContainer = dynamicDowncast<LegacyRenderSVGContainer>(renderer)) {
+    else if (auto* svgContainer = dynamicDowncast<LegacyRenderSVGContainer>(renderer))
         writeSVGContainer(ts, *svgContainer, behavior);
-        return;
-    }
-    if (auto* svgRoot = dynamicDowncast<LegacyRenderSVGRoot>(renderer)) {
+    else if (auto* svgRoot = dynamicDowncast<LegacyRenderSVGRoot>(renderer))
         write(ts, *svgRoot, behavior);
-        return;
-    }
-    if (auto* text = dynamicDowncast<RenderSVGText>(renderer)) {
+    else if (auto* text = dynamicDowncast<RenderSVGText>(renderer))
         writeSVGText(ts, *text, behavior);
-        return;
-    }
-    if (auto* inlineText = dynamicDowncast<RenderSVGInlineText>(renderer)) {
+    else if (auto* inlineText = dynamicDowncast<RenderSVGInlineText>(renderer))
         writeSVGInlineText(ts, *inlineText, behavior);
-        return;
-    }
-    if (auto* svgImage = dynamicDowncast<LegacyRenderSVGImage>(renderer)) {
+    else if (auto* svgImage = dynamicDowncast<LegacyRenderSVGImage>(renderer))
         writeSVGImage(ts, *svgImage, behavior);
-        return;
-    }
+    return true;
 }
 
-void write(TextStream& ts, const RenderObject& renderer, OptionSet<RenderAsTextFlag> behavior)
+void RenderTreeAsText::writeWidgetAndSVGResources(NOESCAPE TextStreamView tsView, const RenderObject& renderer, RenderAsTextFlags behavior)
 {
-
-    if (isAnyOf<LegacyRenderSVGShape, RenderSVGGradientStop, LegacyRenderSVGResourceContainer, LegacyRenderSVGContainer, LegacyRenderSVGRoot, RenderSVGText, RenderSVGInlineText, LegacyRenderSVGImage>(renderer)) {
-        writeSVGRenderer(ts, renderer, behavior);
-        return;
-    }
-
-    ts << indent;
-    RenderTreeAsText::writeRenderObject(ts, renderer, behavior);
-    ts << '\n';
-
-    TextStream::IndentScope indentScope(ts);
-    if (auto* textRenderer = dynamicDowncast<RenderText>(renderer)) {
-        writeTextRuns(ts, *textRenderer);
-        return;
-    }
-
-    for (CheckedRef child : childrenOfType<RenderObject>(downcast<RenderElement>(renderer))) {
-        if (child->hasLayer())
-            continue;
-        write(ts, child, behavior);
-    }
-
+    TextStream& ts = *tsView;
     if (CheckedPtr renderWidget = dynamicDowncast<RenderWidget>(renderer); renderWidget && renderWidget->widget() && is<FrameView>(renderWidget->widget()))
         protect(dynamicDowncast<FrameView>(renderWidget->widget()))->writeRenderTreeAsText(ts, behavior);
 
@@ -539,259 +326,96 @@ void write(TextStream& ts, const RenderObject& renderer, OptionSet<RenderAsTextF
         writeResources(ts, renderer, behavior);
 }
 
-enum LayerPaintPhase {
-    LayerPaintPhaseAll = 0,
-    LayerPaintPhaseBackground = -1,
-    LayerPaintPhaseForeground = 1
-};
-
-template<typename DumpRectType>
-inline void writeLayerUsingGeometryType(TextStream& ts, const RenderLayer& layer, const DumpRectType& layerBounds, const DumpRectType& backgroundClipRect, const DumpRectType& clipRect,
-    LayerPaintPhase paintPhase, OptionSet<RenderAsTextFlag> behavior)
+void RenderTreeAsText::writeScrollableAreaAddress(NOESCAPE TextStreamView tsView, const RenderLayer& layer)
 {
-    ts << indent << "layer "_s;
-    
-    if (behavior.contains(RenderAsTextFlag::ShowAddresses)) {
-        ts << &layer << ' ';
-        if (CheckedPtr scrollableArea = layer.scrollableArea())
-            ts << "scrollableArea "_s << scrollableArea.get() << ' ';
-    }
+    if (CheckedPtr scrollableArea = layer.scrollableArea())
+        *tsView << "scrollableArea "_s << scrollableArea.get() << ' ';
+}
 
-    ts << layerBounds;
-
-    if (!layerBounds.isEmpty()) {
-        if (!backgroundClipRect.contains(layerBounds))
-            ts << " backgroundClip "_s << backgroundClipRect;
-        if (!clipRect.contains(layerBounds))
-            ts << " clip "_s << clipRect;
-    }
-
-    if (layer.renderer().hasNonVisibleOverflow()) {
-        if (CheckedPtr scrollableArea = layer.scrollableArea()) {
-            CheckedPtr renderBox = layer.renderBox();
-            if (scrollableArea->scrollOffset().x())
-                ts << " scrollX "_s << scrollableArea->scrollOffset().x();
-            if (scrollableArea->scrollOffset().y())
-                ts << " scrollY "_s << scrollableArea->scrollOffset().y();
-            if (renderBox && roundToInt(renderBox->paddingBoxWidth()) != scrollableArea->scrollWidth())
-                ts << " scrollWidth "_s << scrollableArea->scrollWidth();
-            if (renderBox && roundToInt(renderBox->paddingBoxHeight()) != scrollableArea->scrollHeight())
-                ts << " scrollHeight "_s << scrollableArea->scrollHeight();
-        }
+bool RenderTreeAsText::hasRTLLayoutDirectionVerticalScrollbar(const RenderLayer& layer)
+{
 #if PLATFORM(MAC)
-        ScrollbarTheme& scrollbarTheme = ScrollbarTheme::theme();
-        if (CheckedPtr scrollableArea = layer.scrollableArea(); !scrollbarTheme.isMockTheme() && scrollableArea && scrollableArea->hasVerticalScrollbar()) {
-            ScrollbarThemeMac& macTheme = *downcast<ScrollbarThemeMac>(&scrollbarTheme);
-            if (macTheme.isLayoutDirectionRTL(*protect(scrollableArea->verticalScrollbar())))
-                ts << " scrollbarHasRTLLayoutDirection"_s;
-        }
+    ScrollbarTheme& scrollbarTheme = ScrollbarTheme::theme();
+    if (CheckedPtr scrollableArea = layer.scrollableArea(); !scrollbarTheme.isMockTheme() && scrollableArea && scrollableArea->hasVerticalScrollbar()) {
+        ScrollbarThemeMac& macTheme = *downcast<ScrollbarThemeMac>(&scrollbarTheme);
+        return macTheme.isLayoutDirectionRTL(*protect(scrollableArea->verticalScrollbar()));
+    }
+#else
+    UNUSED_PARAM(layer);
 #endif
-    }
-
-    if (paintPhase == LayerPaintPhaseBackground)
-        ts << " layerType: background only"_s;
-    else if (paintPhase == LayerPaintPhaseForeground)
-        ts << " layerType: foreground only"_s;
-
-    if (behavior.contains(RenderAsTextFlag::ShowCompositedLayers)) {
-        if (layer.isComposited()) {
-            ts << " (composited "_s << protect(layer.compositor())->reasonsForCompositing(layer)
-                << ", bounds=" << layer.backing()->compositedBounds()
-                << ", drawsContent=" << layer.backing()->graphicsLayer()->drawsContent()
-                << ", paints into ancestor=" << layer.backing()->paintsIntoCompositedAncestor() << ")";
-        } else if (layer.paintsIntoProvidedBacking())
-            ts << " (shared backing of "_s << layer.backingProviderLayer() << ')';
-    }
-
-    if (layer.isolatesBlending())
-        ts << " isolatesBlending"_s;
-    if (layer.hasBlendMode())
-        ts << " blendMode: "_s << compositeOperatorName(CompositeOperator::SourceOver, layer.blendMode());
-    
-    ts << '\n';
+    return false;
 }
 
-static void writeLayer(TextStream& ts, const RenderLayer& layer, const LayoutRect& layerBounds, const LayoutRect& backgroundClipRect, const LayoutRect& clipRect,
-    LayerPaintPhase paintPhase = LayerPaintPhaseAll, OptionSet<RenderAsTextFlag> behavior = { })
+void RenderTreeAsText::writeCompositingReasons(NOESCAPE TextStreamView tsView, const RenderLayer& layer)
 {
-    if (shouldEnableSubpixelPrecisionForTextDump(layer.renderer().document())) {
-        writeLayerUsingGeometryType<LayoutRect>(ts, layer, layerBounds, backgroundClipRect, clipRect, paintPhase, behavior);
-        return;
-    }
-
-    writeLayerUsingGeometryType<IntRect>(ts, layer, snappedIntRect(layerBounds), snappedIntRect(backgroundClipRect), snappedIntRect(clipRect), paintPhase, behavior);
+    *tsView << protect(layer.compositor())->reasonsForCompositing(layer);
 }
 
-static void writeLayerRenderers(TextStream& ts, const RenderLayer& layer, LayerPaintPhase paintPhase, OptionSet<RenderAsTextFlag> behavior)
+bool RenderTreeAsText::backingDrawsContent(const RenderLayer& layer)
 {
-    if (paintPhase != LayerPaintPhaseBackground) {
-        TextStream::IndentScope indentScope(ts);
-        write(ts, layer.renderer(), behavior);
-    }
+    auto* backing = layer.backing();
+    return backing && backing->graphicsLayer() && backing->graphicsLayer()->drawsContent();
 }
 
-static LayoutSize maxLayoutOverflow(const RenderBox* box)
+void RenderTreeAsText::writeCompositeOperatorName(NOESCAPE TextStreamView tsView, BlendMode blendMode)
 {
-    LayoutRect overflowRect = box->layoutOverflowRect();
-    return LayoutSize(overflowRect.maxX(), overflowRect.maxY());
+    *tsView << compositeOperatorName(CompositeOperator::SourceOver, blendMode);
 }
 
-static void writeLayers(TextStream& ts, const RenderLayer& rootLayer, RenderLayer& layer, const LayoutRect& paintRect, OptionSet<RenderAsTextFlag> behavior)
+RenderTreeAsText::SelectionInfo RenderTreeAsText::selectionInfo(const RenderBox& renderer)
 {
-    // FIXME: Apply overflow to the root layer to not break every test. Complete hack. Sigh.
-    LayoutRect paintDirtyRect(paintRect);
-    if (&rootLayer == &layer) {
-        CheckedPtr renderBox = rootLayer.renderBox();
-        paintDirtyRect.setWidth(std::max<LayoutUnit>(paintDirtyRect.width(), renderBox->layoutOverflowRect().maxX()));
-        paintDirtyRect.setHeight(std::max<LayoutUnit>(paintDirtyRect.height(), renderBox->layoutOverflowRect().maxY()));
-        layer.setSize(layer.size().expandedTo(snappedIntSize(maxLayoutOverflow(renderBox), LayoutPoint(0, 0))));
-        layer.setNeedsPositionUpdate();
-    }
-    
-    // Calculate the clip rects we should use.
-    LayoutSize offsetFromRoot = layer.offsetFromAncestor(&rootLayer);
-    RenderLayer::ClipRectsContext clipRectsContext(&rootLayer, PaintingClipRects, RenderLayer::clipRectTemporaryOptions);
-    auto rects = layer.calculateRects(clipRectsContext, offsetFromRoot, paintDirtyRect);
-
-    // Ensure our lists are up-to-date.
-    layer.updateLayerListsIfNeeded();
-    layer.updateDescendantDependentFlags();
-
-    // SVG layers with non-empty bounds bypass the intersectsDamageRect cull. layerBounds (via
-    // offsetFromAncestor) accumulates raw location() without the SVG transforms of the ancestor
-    // chain, so it sits in a different space than the damage rect and on-screen layers get wrongly
-    // culled. Empty SVG layers keep the normal cull so they stay out of the dump.
-    bool isNonEmptySVGLayer = layer.renderer().isSVGLayerAwareRenderer() && !rects.layerBounds().isEmpty();
-    bool shouldPaint = behavior.contains(RenderAsTextFlag::ShowAllLayers) || isNonEmptySVGLayer || layer.intersectsDamageRect(rects.layerBounds(), rects.dirtyBackgroundRect().rect(), &rootLayer, layer.offsetFromAncestor(&rootLayer));
-    auto negativeZOrderLayers = layer.negativeZOrderLayers();
-    bool paintsBackgroundSeparately = negativeZOrderLayers.size() > 0;
-    if (shouldPaint && paintsBackgroundSeparately) {
-        writeLayer(ts, layer, rects.layerBounds(), rects.dirtyBackgroundRect().rect(), rects.dirtyForegroundRect().rect(), LayerPaintPhaseBackground, behavior);
-        writeLayerRenderers(ts, layer, LayerPaintPhaseBackground, behavior);
-    }
-        
-    if (negativeZOrderLayers.size()) {
-        if (behavior.contains(RenderAsTextFlag::ShowLayerNesting)) {
-            ts << indent << " negative z-order list ("_s << negativeZOrderLayers.size() << ")\n"_s;
-            ts.increaseIndent();
-        }
-        
-        for (auto& weakLayer : negativeZOrderLayers) {
-            CheckedPtr currLayer = weakLayer.get();
-            writeLayers(ts, rootLayer, *currLayer, paintDirtyRect, behavior);
-        }
-
-        if (behavior.contains(RenderAsTextFlag::ShowLayerNesting))
-            ts.decreaseIndent();
-    }
-
-    if (shouldPaint) {
-        writeLayer(ts, layer, rects.layerBounds(), rects.dirtyBackgroundRect().rect(), rects.dirtyForegroundRect().rect(), paintsBackgroundSeparately ? LayerPaintPhaseForeground : LayerPaintPhaseAll, behavior);
-        
-        if (behavior.contains(RenderAsTextFlag::ShowLayerFragments)) {
-            LayerFragments layerFragments;
-            layer.collectFragments(layerFragments, &rootLayer, paintDirtyRect, RenderLayer::PaginationInclusionMode::ExcludeCompositedPaginatedLayers, PaintingClipRects, RenderLayer::clipRectTemporaryOptions, offsetFromRoot);
-
-            if (layerFragments.size() > 1) {
-                TextStream::IndentScope indentScope(ts, 2);
-                for (unsigned i = 0; i < layerFragments.size(); ++i) {
-                    const auto& fragment = layerFragments[i];
-                    ts << indent << " fragment "_s << i << ": bounds in layer "_s << fragment.layerBounds() << " fragment bounds "_s << fragment.boundingBox() << '\n';
-                }
-            }
-        }
-        
-        writeLayerRenderers(ts, layer, paintsBackgroundSeparately ? LayerPaintPhaseForeground : LayerPaintPhaseAll, behavior);
-    }
-    
-    auto normalFlowLayers = layer.normalFlowLayers();
-    if (normalFlowLayers.size()) {
-        if (behavior.contains(RenderAsTextFlag::ShowLayerNesting)) {
-            ts << indent << " normal flow list ("_s << normalFlowLayers.size() << ")\n"_s;
-            ts.increaseIndent();
-        }
-        
-        for (auto& weakLayer : normalFlowLayers) {
-            CheckedPtr currLayer = weakLayer.get();
-            writeLayers(ts, rootLayer, *currLayer, paintDirtyRect, behavior);
-        }
-
-        if (behavior.contains(RenderAsTextFlag::ShowLayerNesting))
-            ts.decreaseIndent();
-    }
-
-    auto positiveZOrderLayers = layer.positiveZOrderLayers();
-    if (positiveZOrderLayers.size()) {
-        size_t layerCount = positiveZOrderLayers.size();
-
-        if (layerCount) {
-            if (behavior.contains(RenderAsTextFlag::ShowLayerNesting)) {
-                ts << indent << " positive z-order list ("_s << layerCount << ")\n"_s;
-                ts.increaseIndent();
-            }
-
-            for (auto& weakLayer : positiveZOrderLayers) {
-                CheckedPtr currLayer = weakLayer.get();
-                writeLayers(ts, rootLayer, *currLayer, paintDirtyRect, behavior);
-            }
-
-            if (behavior.contains(RenderAsTextFlag::ShowLayerNesting))
-                ts.decreaseIndent();
-        }
-    }
-}
-
-static String nodePosition(Node* node)
-{
-    StringBuilder result;
-
-    RefPtr body = node->document().bodyOrFrameset();
-    RefPtr<Node> parent;
-    for (RefPtr n = node; n; n = parent) {
-        parent = n->parentOrShadowHostNode();
-        if (n != node)
-            result.append(" of "_s);
-        if (parent) {
-            if (body && n == body) {
-                // We don't care what offset body may be in the document.
-                result.append("body"_s);
-                break;
-            }
-            if (n->isShadowRoot())
-                result.append('{', getTagName(n), '}');
-            else
-                result.append("child "_s, n->computeNodeIndex(), " {"_s, getTagName(n), '}');
-        } else
-            result.append("document"_s);
-    }
-
-    return result.toString();
-}
-
-static void writeSelection(TextStream& ts, const RenderBox& renderer)
-{
+    SelectionInfo info;
     if (!renderer.isRenderView())
-        return;
-
+        return info;
     RefPtr frame = renderer.document().frame();
     if (!frame)
-        return;
-
+        return info;
     VisibleSelection selection = frame->selection().selection();
-    if (selection.isCaret()) {
-        ts << "caret: position "_s << selection.start().deprecatedEditingOffset() << " of "_s << nodePosition(protect(selection.start().deprecatedNode()));
-        if (selection.affinity() == Affinity::Upstream)
-            ts << " (upstream affinity)"_s;
-        ts << '\n';
-    } else if (selection.isRange()) {
-        ts << "selection start: position "_s << selection.start().deprecatedEditingOffset() << " of "_s << nodePosition(protect(selection.start().deprecatedNode())) << '\n'
-            << "selection end:   position " << selection.end().deprecatedEditingOffset() << " of " << nodePosition(protect(selection.end().deprecatedNode())) << "\n";
-    }
+    if (selection.isCaret())
+        info.kind = 1;
+    else if (selection.isRange())
+        info.kind = 2;
+    else
+        return info;
+    info.startOffset = selection.start().deprecatedEditingOffset();
+    info.m_startNode = selection.start().deprecatedNode();
+    info.endOffset = selection.end().deprecatedEditingOffset();
+    info.m_endNode = selection.end().deprecatedNode();
+    info.hasUpstreamAffinity = selection.affinity() == Affinity::Upstream;
+    return info;
+}
+
+String quoteAndEscapeNonPrintables(StringView s)
+{
+    return RenderTreeAsText::quoteAndEscapeNonPrintablesString(s.toString());
+}
+
+void RenderTreeAsText::writeRenderObject(TextStream& ts, const RenderObject& o, RenderAsTextFlags behavior)
+{
+    writeRenderObjectView(TextStreamView { ts }, o, behavior);
+}
+
+void writeDebugInfo(TextStream& ts, const RenderObject& object, OptionSet<RenderAsTextFlag> behavior)
+{
+    RenderTreeAsText::writeDebugInfoView(TextStreamView { ts }, object, behavior);
+}
+
+void write(TextStream& ts, const RenderObject& renderer, OptionSet<RenderAsTextFlag> behavior)
+{
+    RenderTreeAsText::writeView(TextStreamView { ts }, renderer, behavior);
+}
+
+NODELETE inline bool shouldEnableSubpixelPrecisionForTextDump(const Document& document)
+{
+    // If LBSE is activated and the document contains outermost <svg> elements, generate the text
+    // representation with subpixel precision. It would be awkward to only see the SVG part of a
+    // compound document with subpixel precision in the render tree dumps, and not the surrounding content.
+    return document.settings().layerBasedSVGEngineEnabled() && document.mayHaveRenderedSVGRootElements();
 }
 
 static TextStream createTextStream(const Document& document)
 {
-    auto formattingFlags = [&document]() -> OptionSet<TextStream::Formatting> {
+    auto formattingFlags = [&document] -> OptionSet<TextStream::Formatting> {
         if (shouldEnableSubpixelPrecisionForTextDump(document))
             return { TextStream::Formatting::SVGStyleRect };
         return { TextStream::Formatting::SVGStyleRect, TextStream::Formatting::LayoutUnitsAsIntegers };
@@ -815,9 +439,7 @@ static String externalRepresentation(RenderBox& renderer, OptionSet<RenderAsText
 
     ScriptDisallowedScope scriptDisallowedScope;
     LayerFreeForbiddenScope layerFreeForbiddenScope;
-    CheckedRef layer = *renderer.layer();
-    writeLayers(ts, layer, layer, layer->rect(), behavior);
-    writeSelection(ts, renderer);
+    RenderTreeAsText::writeLayersAndSelectionView(TextStreamView { ts }, renderer, behavior);
     return ts.release();
 }
 
@@ -847,7 +469,7 @@ void externalRepresentationForLocalFrame(TextStream &ts, LocalFrame& frame, Opti
     if (CheckedPtr root = frame.contentRenderer()) {
         LayerFreeForbiddenScope layerFreeForbiddenScope;
         if (CheckedPtr layer = root->layer())
-            writeLayers(ts, *layer, *layer, layer->rect(), behavior);
+            RenderTreeAsText::writeLayersView(TextStreamView { ts }, *layer, *layer, layer->rect(), behavior);
     }
 }
 

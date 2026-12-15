@@ -37,11 +37,15 @@
 
 namespace WebCore {
 
+class HitTestLocationView;
+class HitTestResultView;
 class LayoutRoundedRectRadii;
 class LocalFrameView;
 class RenderBlockFlow;
 class RenderBoxFragmentInfo;
+class RenderFlexibleBox;
 class RenderFragmentContainer;
+class RenderReplaced;
 class PositionedLayoutConstraints;
 struct PaintInfo;
 struct RenderBoxOverridingSizes;
@@ -137,7 +141,7 @@ public:
     // Don't use this; it doesn't make sense in a future world with corner-shape. Use BorderShape instead.
     WEBCORE_EXPORT LayoutRoundedRectRadii borderRadii() const;
 
-    // IE extensions. Used to calculate offsetWidth/Height.  Overridden by inlines (RenderFlow)
+    // IE extensions. Used to calculate offsetWidth/Height. Overridden by inlines (RenderFlow)
     // to return the remaining width on a given line (and the height of a single line).
     LayoutUnit offsetWidth() const override { return borderBoxWidth(); }
     LayoutUnit offsetHeight() const override { return borderBoxHeight(); }
@@ -219,14 +223,14 @@ public:
 
     // RenderBox's basic allowedLayoutOverflow() accounts for the writing mode (only).
     virtual LayoutOptionalOutsets allowedLayoutOverflow() const;
-    LayoutRect clampToAllowedLayoutOverflow(const LayoutRect&, const LayoutRect& blockStartRelativePaddingBoxRect);
-    void addLayoutOverflow(const LayoutRect&);
-    void addVisualOverflow(const LayoutRect&);
+    LayoutRect clampToAllowedLayoutOverflow(LayoutRect, LayoutRect blockStartRelativePaddingBoxRect);
+    void addLayoutOverflow(LayoutRect);
+    void addVisualOverflow(LayoutRect);
     void clearOverflow();
     RenderOverflow& ensureOverflow();
 
     void addVisualEffectOverflow();
-    LayoutRect applyVisualEffectOverflow(const LayoutRect&, EnumSet<VisualEffectOverflowOption> = { }) const;
+    LayoutRect applyVisualEffectOverflow(LayoutRect, EnumSet<VisualEffectOverflowOption> = { }) const;
     virtual void addOverflowFromInFlowChildren(OptionSet<ComputeOverflowOptions> = { });
     void addOverflowFromContainedBox(const RenderBox& child, OptionSet<ComputeOverflowOptions> = { });
     void addOverflowFromFloatBox(const FloatingObject&);
@@ -355,7 +359,7 @@ public:
     inline LayoutUnit intrinsicLogicalHeight() const;
 
     // Whether or not the element shrinks to its intrinsic width (rather than filling the width
-    // of a containing block).  HTML4 buttons, <select>s, <input>s, legends, and floating/compact elements do this.
+    // of a containing block). HTML4 buttons, <select>s, <input>s, legends, and floating/compact elements do this.
     bool sizesLogicalWidthToFitContent() const;
 
     inline bool hasStretchedLogicalHeight(StretchingMode = StretchingMode::Normal) const;
@@ -364,35 +368,35 @@ public:
 
     LayoutUnit shrinkLogicalWidthToAvoidFloats(LayoutUnit childMarginStart, LayoutUnit childMarginEnd, const RenderBlock& containingBlock, std::optional<LayoutUnit> logicalHeight = { }) const;
 
-    LayoutUnit computeLogicalWidthUsing(const Style::PreferredSize& logicalWidth, LayoutUnit availableLogicalWidth, const RenderBoxModelObject& containingBlock) const;
-    LayoutUnit computeLogicalWidthUsing(const Style::MinimumSize& logicalWidth, LayoutUnit availableLogicalWidth, const RenderBoxModelObject& containingBlock) const;
-    LayoutUnit computeLogicalWidthUsing(const Style::MaximumSize& logicalWidth, LayoutUnit availableLogicalWidth, const RenderBoxModelObject& containingBlock) const;
-    LayoutUnit computeLogicalWidthUsing(const Style::FlexBasis& logicalWidth, LayoutUnit availableLogicalWidth, const RenderBoxModelObject& containingBlock) const;
+    LayoutUnit computeLogicalWidthUsing(Style::PreferredSize logicalWidth, LayoutUnit availableLogicalWidth, const RenderBoxModelObject& containingBlock) const;
+    LayoutUnit computeLogicalWidthUsing(Style::MinimumSize logicalWidth, LayoutUnit availableLogicalWidth, const RenderBoxModelObject& containingBlock) const;
+    LayoutUnit computeLogicalWidthUsing(Style::MaximumSize logicalWidth, LayoutUnit availableLogicalWidth, const RenderBoxModelObject& containingBlock) const;
+    LayoutUnit computeLogicalWidthUsing(Style::FlexBasis logicalWidth, LayoutUnit availableLogicalWidth, const RenderBoxModelObject& containingBlock) const;
 
-    LayoutUnit resolveCalcSizeLogicalWidth(const Style::UnevaluatedCalcSize&, LayoutUnit keywordContentLogicalWidth, LayoutUnit percentResolutionLogicalWidth) const;
-    LayoutUnit resolveCalcSizeLogicalHeight(const Style::UnevaluatedCalcSize&, LayoutUnit keywordContentLogicalHeight, LayoutUnit percentageBaseLogicalHeight) const;
-    LayoutUnit resolveCalcSizeContentSize(const Style::UnevaluatedCalcSize&, LayoutUnit keywordContentSize, LayoutUnit percentResolutionSize, LayoutUnit borderAndPadding) const;
+    LayoutUnit resolveCalcSizeLogicalWidth(Style::UnevaluatedCalcSize, LayoutUnit keywordContentLogicalWidth, LayoutUnit percentResolutionLogicalWidth) const;
+    LayoutUnit resolveCalcSizeLogicalHeight(Style::UnevaluatedCalcSize, LayoutUnit keywordContentLogicalHeight, LayoutUnit percentageBaseLogicalHeight) const;
+    LayoutUnit resolveCalcSizeContentSize(Style::UnevaluatedCalcSize, LayoutUnit keywordContentSize, LayoutUnit percentResolutionSize, LayoutUnit borderAndPadding) const;
 
-    std::optional<LayoutUnit> computeLogicalHeightUsing(const Style::PreferredSize& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
-    std::optional<LayoutUnit> computeLogicalHeightUsing(const Style::MinimumSize& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
-    std::optional<LayoutUnit> computeLogicalHeightUsing(const Style::MaximumSize& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
+    std::optional<LayoutUnit> computeLogicalHeightUsing(Style::PreferredSize logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
+    std::optional<LayoutUnit> computeLogicalHeightUsing(Style::MinimumSize logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
+    std::optional<LayoutUnit> computeLogicalHeightUsing(Style::MaximumSize logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
 
-    std::optional<LayoutUnit> computeContentLogicalHeight(const Style::PreferredSize& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
-    std::optional<LayoutUnit> computeContentLogicalHeight(const Style::MinimumSize& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
-    std::optional<LayoutUnit> computeContentLogicalHeight(const Style::MaximumSize& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
-    std::optional<LayoutUnit> computeContentLogicalHeight(const Style::FlexBasis& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
+    std::optional<LayoutUnit> computeContentLogicalHeight(Style::PreferredSize logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
+    std::optional<LayoutUnit> computeContentLogicalHeight(Style::MinimumSize logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
+    std::optional<LayoutUnit> computeContentLogicalHeight(Style::MaximumSize logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
+    std::optional<LayoutUnit> computeContentLogicalHeight(Style::FlexBasis logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
 
-    std::optional<LayoutUnit> computePercentageLogicalHeight(const Style::PreferredSize& logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
-    std::optional<LayoutUnit> computePercentageLogicalHeight(const Style::MinimumSize& logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
-    std::optional<LayoutUnit> computePercentageLogicalHeight(const Style::MaximumSize& logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
-    std::optional<LayoutUnit> computePercentageLogicalHeight(const Style::FlexBasis& logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
-    std::optional<LayoutUnit> computePercentageLogicalHeight(const Style::Percentage<CSS::NonnegativeLayoutUnitClamped, float>& logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
-    std::optional<LayoutUnit> computePercentageLogicalHeight(const Style::UnevaluatedCalculation<CSS::LengthPercentage<CSS::NonnegativeLayoutUnitClamped, float>>& logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
-    std::optional<LayoutUnit> computePercentageLogicalHeight(const Style::UnevaluatedCalcSize& logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
+    std::optional<LayoutUnit> computePercentageLogicalHeight(Style::PreferredSize logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
+    std::optional<LayoutUnit> computePercentageLogicalHeight(Style::MinimumSize logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
+    std::optional<LayoutUnit> computePercentageLogicalHeight(Style::MaximumSize logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
+    std::optional<LayoutUnit> computePercentageLogicalHeight(Style::FlexBasis logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
+    std::optional<LayoutUnit> computePercentageLogicalHeight(Style::Percentage<CSS::NonnegativeLayoutUnitClamped, float> logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
+    std::optional<LayoutUnit> computePercentageLogicalHeight(Style::UnevaluatedCalculation<CSS::LengthPercentage<CSS::NonnegativeLayoutUnitClamped, float>> logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
+    std::optional<LayoutUnit> computePercentageLogicalHeight(Style::UnevaluatedCalcSize logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
     bool hasAutoHeightOrContainingBlockWithAutoHeight(UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
 
     LayoutUnit availableLogicalHeight(AvailableLogicalHeightType) const override;
-    LayoutUnit availableLogicalHeightUsing(const Style::PreferredSize&, AvailableLogicalHeightType) const;
+    LayoutUnit availableLogicalHeightUsing(Style::PreferredSize, AvailableLogicalHeightType) const;
 
     LayoutUnit computeSizingKeywordLogicalWidthUsing(CSS::Keyword::Stretch, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
     LayoutUnit computeSizingKeywordLogicalWidthUsing(CSS::Keyword::WebkitFillAvailable, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
@@ -400,26 +404,34 @@ public:
     LayoutUnit computeSizingKeywordLogicalWidthUsing(CSS::Keyword::MaxContent, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
     LayoutUnit computeSizingKeywordLogicalWidthUsing(CSS::Keyword::MinContent, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
     LayoutUnit computeSizingKeywordLogicalWidthUsing(CSS::Keyword::FitContent, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
-    LayoutUnit computeSizingKeywordLogicalWidthUsing(const Style::PreferredSize& logicalWidth, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
-    LayoutUnit computeSizingKeywordLogicalWidthUsing(const Style::MinimumSize& logicalWidth, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
-    LayoutUnit computeSizingKeywordLogicalWidthUsing(const Style::MaximumSize& logicalWidth, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
-    LayoutUnit computeSizingKeywordLogicalWidthUsing(const Style::FlexBasis& logicalWidth, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
-    LayoutUnit computeFitContentFunctionLogicalWidthUsing(const Style::LengthPercentage<CSS::NonnegativeLayoutUnitClamped, float>& argument, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
-    std::optional<LayoutUnit> fitContentFunctionContentLogicalWidthContribution(const Style::LengthPercentage<CSS::NonnegativeLayoutUnitClamped, float>& argument, LayoutUnit minContentLogicalWidth, LayoutUnit maxContentLogicalWidth) const;
+    LayoutUnit computeSizingKeywordLogicalWidthUsing(Style::PreferredSize logicalWidth, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
+    LayoutUnit computeSizingKeywordLogicalWidthUsing(Style::MinimumSize logicalWidth, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
+    LayoutUnit computeSizingKeywordLogicalWidthUsing(Style::MaximumSize logicalWidth, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
+    LayoutUnit computeSizingKeywordLogicalWidthUsing(Style::FlexBasis logicalWidth, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
+    LayoutUnit computeFitContentFunctionLogicalWidthUsing(Style::LengthPercentage<CSS::NonnegativeLayoutUnitClamped, float> argument, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
+    std::optional<LayoutUnit> fitContentFunctionContentLogicalWidthContribution(Style::LengthPercentage<CSS::NonnegativeLayoutUnitClamped, float> argument, LayoutUnit minContentLogicalWidth, LayoutUnit maxContentLogicalWidth) const;
 
-    LayoutUnit adjustBorderBoxLogicalWidthForBoxSizing(const Style::Length<CSS::NonnegativeLayoutUnitClamped, float>& logicalWidth) const;
+    LayoutUnit adjustBorderBoxLogicalWidthForBoxSizing(Style::Length<CSS::NonnegativeLayoutUnitClamped, float> logicalWidth) const;
     LayoutUnit adjustBorderBoxLogicalWidthForBoxSizing(LayoutUnit computedLogicalWidth) const;
-    template<typename SizeType> LayoutUnit adjustBorderBoxLogicalWidthForBoxSizing(const SizeType& logicalWidth, LayoutUnit computedLogicalWidth, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
-    LayoutUnit adjustContentBoxLogicalWidthForBoxSizing(const Style::Length<CSS::NonnegativeLayoutUnitClamped, float>& logicalWidth) const;
+    LayoutUnit adjustBorderBoxLogicalWidthForBoxSizing(Style::PreferredSize logicalWidth, LayoutUnit computedLogicalWidth, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustBorderBoxLogicalWidthForBoxSizing(Style::MinimumSize logicalWidth, LayoutUnit computedLogicalWidth, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustBorderBoxLogicalWidthForBoxSizing(Style::MaximumSize logicalWidth, LayoutUnit computedLogicalWidth, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustContentBoxLogicalWidthForBoxSizing(Style::Length<CSS::NonnegativeLayoutUnitClamped, float> logicalWidth) const;
     LayoutUnit adjustContentBoxLogicalWidthForBoxSizing(LayoutUnit computedLogicalWidth) const;
-    template<typename SizeType> LayoutUnit adjustContentBoxLogicalWidthForBoxSizing(const SizeType& logicalWidth, LayoutUnit computedLogicalWidth, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustContentBoxLogicalWidthForBoxSizing(Style::PreferredSize logicalWidth, LayoutUnit computedLogicalWidth, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustContentBoxLogicalWidthForBoxSizing(Style::MinimumSize logicalWidth, LayoutUnit computedLogicalWidth, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustContentBoxLogicalWidthForBoxSizing(Style::MaximumSize logicalWidth, LayoutUnit computedLogicalWidth, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
 
     // Overridden by fieldsets to subtract out the intrinsic border.
     virtual LayoutUnit adjustBorderBoxLogicalHeightForBoxSizing(LayoutUnit height) const;
     virtual LayoutUnit adjustContentBoxLogicalHeightForBoxSizing(std::optional<LayoutUnit> height) const;
     virtual LayoutUnit adjustIntrinsicLogicalHeightForBoxSizing(LayoutUnit height) const;
-    template<typename SizeType> LayoutUnit adjustBorderBoxLogicalHeightForBoxSizing(const SizeType& logicalHeight, LayoutUnit computedLogicalHeight, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
-    template<typename SizeType> LayoutUnit adjustContentBoxLogicalHeightForBoxSizing(const SizeType& logicalHeight, LayoutUnit computedLogicalHeight, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustBorderBoxLogicalHeightForBoxSizing(Style::PreferredSize logicalHeight, LayoutUnit computedLogicalHeight, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustBorderBoxLogicalHeightForBoxSizing(Style::MinimumSize logicalHeight, LayoutUnit computedLogicalHeight, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustBorderBoxLogicalHeightForBoxSizing(Style::MaximumSize logicalHeight, LayoutUnit computedLogicalHeight, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustContentBoxLogicalHeightForBoxSizing(Style::PreferredSize logicalHeight, LayoutUnit computedLogicalHeight, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustContentBoxLogicalHeightForBoxSizing(Style::MinimumSize logicalHeight, LayoutUnit computedLogicalHeight, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
+    LayoutUnit adjustContentBoxLogicalHeightForBoxSizing(Style::MaximumSize logicalHeight, LayoutUnit computedLogicalHeight, std::optional<LayoutUnit> containingBlockLogicalWidth) const;
     template<typename SizeType> std::optional<LayoutUnit> containingBlockLogicalWidthForBoxSizing(const SizeType&) const;
 
     NODELETE std::optional<LayoutUnit> overridingBorderBoxLogicalWidth() const;
@@ -512,18 +524,22 @@ public:
     Vector<FloatRect> localBorderBoxRects() const override;
     void absoluteQuads(Vector<FloatQuad>&, bool* wasFixed) const override;
     LayoutSize offsetFromContainer(const RenderElement&, const LayoutPoint&, bool* offsetDependsOnPoint = nullptr) const override;
+    LayoutSize offsetFromContainerWithPointForSwift(const RenderElement& container, LayoutPoint point) const
+    {
+        return offsetFromContainer(container, point);
+    }
     LayoutRect firstFragmentBorderBoxRect() const override;
 
-    NODELETE LayoutPoint blockStartRelativeToPhysicalForChild(const RenderBox& child, const LayoutPoint&) const final;
+    NODELETE LayoutPoint blockStartRelativeToPhysicalForChild(const RenderBox& child, LayoutPoint) const final;
 
     // The block axis coordinate (x for vertical, y for horizontal writing modes) of geometry inside this box is measured from its
     // block-start border edge, while painting, hit testing and layers use physical coordinates. The two differ only in vertical-rl
     // and horizontal-bt, where block-start is the right or bottom edge. Converting mirrors the coordinate across the border box,
     // so each direction is the same operation.
     NODELETE LayoutUnit blockStartRelativeToPhysical(LayoutUnit position) const; // The offset is in the block direction (y for horizontal writing modes, x for vertical writing modes).
-    NODELETE LayoutPoint blockStartRelativeToPhysical(const LayoutPoint&) const;
-    NODELETE LayoutSize blockStartRelativeToPhysical(const LayoutSize&) const;
-    NODELETE FloatPoint blockStartRelativeToPhysical(const FloatPoint&) const;
+    NODELETE LayoutPoint blockStartRelativeToPhysical(LayoutPoint) const;
+    NODELETE LayoutSize blockStartRelativeToPhysical(LayoutSize) const;
+    NODELETE FloatPoint blockStartRelativeToPhysical(FloatPoint) const;
 
     NODELETE void blockStartRelativeToPhysical(LayoutRect&) const;
     NODELETE void blockStartRelativeToPhysical(FloatRect&) const;
@@ -588,7 +604,7 @@ public:
 
     int reflectionOffset() const;
     // Given a rect in the object's coordinate space, returns the corresponding rect in the reflection.
-    LayoutRect reflectedRect(const LayoutRect&) const;
+    LayoutRect reflectedRect(LayoutRect) const;
 
     void removeFloatingAndInvalidateForLayout();
     void removeFloatingOrOutOfFlowChildFromBlockLists();
@@ -624,7 +640,7 @@ protected:
     void styleDidChange(Style::Difference, const Style::ComputedStyle* oldStyle) override;
     void updateFromStyle() override;
 
-    void willBeDestroyed() override;
+    SWIFT_UNSAFE void willBeDestroyed() override;
 
     NODELETE virtual bool shouldResetLogicalHeightBeforeLayout() const;
     NODELETE void resetLogicalHeightBeforeLayoutIfNeeded();
@@ -639,10 +655,10 @@ protected:
 
     void computeOutOfFlowPositionedLogicalWidth(LogicalExtentComputedValues&) const;
 
-    std::optional<LayoutUnit> computeSizingKeywordLogicalContentHeightUsing(const Style::PreferredSize& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight, LayoutUnit borderAndPadding) const;
-    std::optional<LayoutUnit> computeSizingKeywordLogicalContentHeightUsing(const Style::MinimumSize& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight, LayoutUnit borderAndPadding) const;
-    std::optional<LayoutUnit> computeSizingKeywordLogicalContentHeightUsing(const Style::MaximumSize& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight, LayoutUnit borderAndPadding) const;
-    std::optional<LayoutUnit> computeSizingKeywordLogicalContentHeightUsing(const Style::FlexBasis& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight, LayoutUnit borderAndPadding) const;
+    std::optional<LayoutUnit> computeSizingKeywordLogicalContentHeightUsing(Style::PreferredSize logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight, LayoutUnit borderAndPadding) const;
+    std::optional<LayoutUnit> computeSizingKeywordLogicalContentHeightUsing(Style::MinimumSize logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight, LayoutUnit borderAndPadding) const;
+    std::optional<LayoutUnit> computeSizingKeywordLogicalContentHeightUsing(Style::MaximumSize logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight, LayoutUnit borderAndPadding) const;
+    std::optional<LayoutUnit> computeSizingKeywordLogicalContentHeightUsing(Style::FlexBasis logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight, LayoutUnit borderAndPadding) const;
 
     LayoutRect localOutlineBoundsRepaintRect() const;
 
@@ -707,28 +723,145 @@ private:
     LayoutUnit computeOutOfFlowPositionedLogicalHeightUsing(const Style::MinimumSize& logicalHeight, LayoutUnit computedHeight, const PositionedLayoutConstraints& blockConstraints) const;
     LayoutUnit computeOutOfFlowPositionedLogicalHeightUsing(const Style::MaximumSize& logicalHeight, LayoutUnit computedHeight, const PositionedLayoutConstraints& blockConstraints) const;
 
-    template<typename Keyword> std::pair<LayoutUnit, LayoutUnit> computeIntrinsicKeywordLogicalWidths(Keyword, LayoutUnit borderAndPadding) const;
-
-    template<typename SizeType> LayoutUnit computeLogicalWidthUsingGeneric(const SizeType& logicalWidth, LayoutUnit availableLogicalWidth, const RenderBoxModelObject& containingBlock) const;
-    template<typename SizeType> LayoutUnit computeCalcSizeOnAutoLogicalWidth(const SizeType& logicalWidth, LayoutUnit autoLogicalWidth, LayoutUnit availableLogicalWidth) const;
-    template<typename SizeType> LayoutUnit computeSizingKeywordLogicalWidthUsingGeneric(const SizeType& logicalWidth, LayoutUnit availableLogicalWidth, LayoutUnit borderAndPadding) const;
-
-    template<typename SizeType> std::optional<LayoutUnit> computeLogicalHeightUsingGeneric(const SizeType& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
-    template<typename SizeType> std::optional<LayoutUnit> computeSizingKeywordLogicalContentHeightUsingGeneric(const SizeType& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight, LayoutUnit borderAndPadding) const;
-    template<typename SizeType> std::optional<LayoutUnit> computePercentageLogicalHeightGeneric(const SizeType& logicalHeight, UpdatePercentageHeightDescendants = UpdatePercentageHeightDescendants::Yes) const;
-    template<typename SizeType> std::optional<LayoutUnit> computeContentLogicalHeightGeneric(const SizeType& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
-    template<typename SizeType> std::optional<LayoutUnit> computeContentAndScrollbarLogicalHeightUsing(const SizeType& logicalHeight, std::optional<LayoutUnit> intrinsicContentHeight) const;
-
     LayoutUnit blockAxisMarginForStretch() const;
+
+public:
+    using OptionalLayoutUnit = std::optional<LayoutUnit>;
+    using OptionalDouble = std::optional<double>;
+    using LayoutUnitPair = std::pair<LayoutUnit, LayoutUnit>;
+    using VisualEffectOverflowOptions = EnumSet<VisualEffectOverflowOption>;
+    using ComputeOverflowOptionSet = OptionSet<ComputeOverflowOptions>;
+    using NonnegativeLength = Style::Length<CSS::NonnegativeLayoutUnitClamped, float>;
+    using NonnegativePercentage = Style::Percentage<CSS::NonnegativeLayoutUnitClamped, float>;
+    using NonnegativeLengthPercentage = Style::LengthPercentage<CSS::NonnegativeLayoutUnitClamped, float>;
+    using NonnegativeCalculation = Style::UnevaluatedCalculation<CSS::LengthPercentage<CSS::NonnegativeLayoutUnitClamped, float>>;
+
+    struct FillAvailableMeasureResult {
+        LayoutUnit width;
+        LayoutUnit marginStart;
+        LayoutUnit marginEnd;
+    };
+
+private:
+    // FIXME: Remove explicit base-call and evaluation helpers once Swift supports qualified C++ base calls,
+    // C++ template evaluation, and virtual const& overrides directly.
+    LayoutRect overflowClipRectBody(LayoutPoint, OverlayScrollbarSizeRelevancy, PaintPhase) const;
+    bool nodeAtPointBody(HitTestRequest, HitTestResultView, HitTestLocationView, LayoutPoint, HitTestAction);
+    bool hitTestVisualOverflowBody(HitTestLocationView, LayoutPoint) const;
+    bool hitTestClipPathBody(HitTestLocationView, LayoutPoint) const;
+    bool hitTestBorderRadiusBody(HitTestLocationView, LayoutPoint) const;
+    LayoutUnitPair constrainLogicalMinMaxSizesByAspectRatioBody(LayoutUnit, LayoutUnit, LayoutUnit, bool minimumSizeIsAutomaticContentBased, bool isWidth) const;
+    LayoutUnitPair applyAutomaticContentBasedMinimumSizeBody(LayoutUnit, LayoutUnit) const;
+    LayoutUnitPair applyTransferredMinMaxSizesFromAspectRatioBody(LayoutUnit, LayoutUnit) const;
+    FillAvailableMeasureResult fillAvailableMeasureBody(LayoutUnit) const;
+    LayoutUnit paddingBoxLogicalWidthBody() const;
+    LayoutUnit paddingBoxLogicalHeightBody() const;
+    LayoutUnit containingBlockLogicalWidthForContentBody() const;
+    bool canBeProgramaticallyScrolledBody() const;
+    OptionalDouble preferredAspectRatioBody() const;
+    FloatSize styleAspectRatioLogicalSize() const;
+    bool hasRelativeLogicalHeightBody() const;
+    LayoutOptionalOutsets allowedLayoutOverflowBody() const;
+    LayoutUnit adjustIntrinsicLogicalHeightForBoxSizingBody(LayoutUnit) const;
+    OptionalRepaintRects applyCachedClipAndScrollPositionBody(RepaintRects, const RenderLayerModelObject* container, uint8_t contextOptions, bool hasScrollContainerClipRectAdjuster) const;
+
+    void addOverflowLayoutRect(LayoutRect rect)
+    {
+        ensureOverflow().addLayoutOverflow(rect);
+    }
+    void addOverflowVisualRect(LayoutRect rect)
+    {
+        ensureOverflow().addVisualOverflow(rect);
+    }
+    void addOverflowContentX(LayoutRect rect)
+    {
+        ensureOverflow().addContentOverflowX(rect);
+    }
+    void addOverflowContentY(LayoutRect rect)
+    {
+        ensureOverflow().addContentOverflowY(rect);
+    }
+    void resetOverflowStorage()
+    {
+        m_overflow = { };
+    }
+    LayoutBoxExtent boxShadowOutsetExtent() const;
+    int evaluatedReflectionOffset(LayoutUnit) const;
+    bool borderShapeIntersectsHitTestLocation(LayoutRect borderRect, NOESCAPE HitTestLocationView) const;
+    bool basicShapeClipPathContainsPoint(LayoutPoint) const;
+    bool referenceClipPathHitsPoint(LayoutPoint) const;
+    static bool hitTestChildAtPoint(RenderObject& child, HitTestRequest, NOESCAPE HitTestResultView, NOESCAPE HitTestLocationView, LayoutPoint adjustedLocation, HitTestAction);
+    void updateHitTestResultAtPoint(NOESCAPE HitTestResultView, LayoutPoint localPoint) const;
+    bool addHitTestResultNode(NOESCAPE HitTestResultView, HitTestRequest, NOESCAPE HitTestLocationView, LayoutPoint localPoint, LayoutRect boundsRect) const;
+    bool nodeAtPointInRenderBoxModelObject(HitTestRequest, NOESCAPE HitTestResultView, NOESCAPE HitTestLocationView, LayoutPoint accumulatedOffset, HitTestAction);
+    bool isPercentHeightResolveDisabled() const;
+    LayoutUnit computeIntrinsicSizingKeywordWidthInScope(Style::PreferredSize, LayoutUnit availableWidth, LayoutUnit borderAndPadding) const;
+    LayoutUnit computeIntrinsicSizingKeywordWidthInScope(Style::MinimumSize, LayoutUnit availableWidth, LayoutUnit borderAndPadding) const;
+    LayoutUnit computeIntrinsicSizingKeywordWidthInScope(Style::MaximumSize, LayoutUnit availableWidth, LayoutUnit borderAndPadding) const;
+    LayoutUnit computeIntrinsicSizingKeywordWidthInScope(Style::FlexBasis, LayoutUnit availableWidth, LayoutUnit borderAndPadding) const;
+    LayoutUnitPair computeIntrinsicLogicalWidthsInScope() const;
+    LayoutUnitPair usedBlockDirectionMarginsForContainingBlockWidth() const;
+    static bool isNonMockIOSTheme();
+    static Style::MinimumSize minContentMinimumSize();
+    static Style::MinimumSize fixedMinimumSize(float);
+    static Style::PreferredSize hundredPercentPreferredSize();
+    bool hasExplicitBlockJustifySelf(const RenderBlockFlow&) const;
+    float firstLineUsedLineHeight() const;
+    static const RenderReplaced* asRenderReplaced(const RenderObject&);
+    static const RenderBlockFlow* asRenderBlockFlow(const RenderObject&);
+    static const RenderFlexibleBox* asRenderFlexibleBox(const RenderObject&);
+    Style::PreferredSize stylePreferredSize(bool isLogical, bool isWidth) const;
+    Style::MinimumSize styleMinimumSize(bool isLogical, bool isWidth) const;
+    Style::MaximumSize styleMaximumSize(bool isLogical, bool isWidth) const;
+    Style::ZoomFactor styleUsedZoomForLength() const;
+    static LayoutUnit resolveNonnegativeLengthZoom(NonnegativeLength, Style::ZoomFactor);
+    static bool arePreferredSizesEqual(Style::PreferredSize, Style::PreferredSize);
+    inline uint16_t boxStyleFlags() const; // Defined in RenderCoreSwiftViews.h.
+    inline ScrollPosition layerScrollPositionForSwift() const; // Defined in RenderCoreSwiftViews.h.
+    inline LayoutSize layerSizeForOverflowClipForSwift() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool layerUsesCompositedScrollingForSwift() const; // Defined in RenderCoreSwiftViews.h.
+    inline bool layerHasOverlayScrollbarsForSwift() const; // Defined in RenderCoreSwiftViews.h.
+    inline int layerVerticalScrollbarWidthForSwift() const; // Defined in RenderCoreSwiftViews.h.
+    inline int layerHorizontalScrollbarHeightForSwift() const; // Defined in RenderCoreSwiftViews.h.
+    static LayoutUnit blockAvailableLogicalWidthForLine(const RenderBlock&, LayoutUnit position, LayoutUnit logicalHeight);
+    static LayoutUnit blockStartOffsetForLine(const RenderBlock&, LayoutUnit position, LayoutUnit logicalHeight);
+    static LayoutUnit blockEndOffsetForLine(const RenderBlock&, LayoutUnit position, LayoutUnit logicalHeight);
+    uint8_t boxElementFlags() const;
+    Style::ScrollbarGutter styleScrollbarGutter() const;
+    LayoutBoxExtent styleBorderImageOutsets() const;
+    std::optional<ReflectionDirection> styleReflectionDirection() const;
+    uint8_t styleClipPathKind() const;
+    Style::ContainIntrinsicSize styleContainIntrinsicSize(bool isWidth) const;
+    OptionalLayoutUnit styleContainIntrinsicLength(bool isWidth) const;
+    static uint8_t elementLayoutFlags(const RenderElement&);
+    static uint8_t tableCellLayoutFlags(const RenderBox&);
+    void addFragmentsVisualEffectOverflowIfNeeded();
+    void addFragmentsOverflowFromChildIfNeeded(const RenderBox&, LayoutSize);
+    bool addFragmentsVisualOverflowIfNeeded(LayoutRect);
+    void clearFragmentsOverflowIfNeeded();
+    LayoutUnitPair positionedContainingSizes(LogicalBoxAxis) const;
+    LayoutUnit evaluatedMinimumMargin(LogicalBoxSide, LayoutUnit) const;
+    static LayoutUnit evaluatePreferredSize(Style::PreferredSize, LayoutUnit, Style::ZoomFactor);
+    static LayoutUnit evaluateMinimumSize(Style::MinimumSize, LayoutUnit, Style::ZoomFactor);
+    static LayoutUnit evaluateMaximumSize(Style::MaximumSize, LayoutUnit, Style::ZoomFactor);
+    static LayoutUnit evaluateFlexBasis(Style::FlexBasis, LayoutUnit, Style::ZoomFactor);
+    static LayoutUnit evaluateLengthPercentage(Style::LengthPercentage<CSS::NonnegativeLayoutUnitClamped, float>, LayoutUnit, Style::ZoomFactor);
+    static LayoutUnit evaluateCalcSize(Style::UnevaluatedCalcSize, LayoutUnit, Style::ZoomFactor);
+    static LayoutUnit evaluateCalculation(Style::UnevaluatedCalculation<CSS::LengthPercentage<CSS::NonnegativeLayoutUnitClamped, float>>, LayoutUnit, Style::ZoomFactor);
+    static LayoutUnit evaluatePercentage(Style::Percentage<CSS::NonnegativeLayoutUnitClamped, float>, LayoutUnit);
+    static LayoutUnit evaluateMinimumSizeZero(Style::MinimumSize, Style::ZoomFactor);
+    static bool isFlexContainerHorizontalFlow(const RenderFlexibleBox&);
+    static bool flexItemUsesContentBasedMinimumBlockSize(const RenderBox&);
+    static bool flexItemMainAxisIsInlineAxis(const RenderBlock&);
+    static bool flexItemHasDefiniteCrossSize(const RenderBlock&);
 
     // Computes the min-content and max-content contributions of the box's content box; border and padding are added by
     // computeIntrinsicLogicalWidthContributionsIfNeeded(). These values are used in shrink-to-fit layout systems: tables,
     // positioned objects, floats and flexible boxes.
     virtual std::pair<LayoutUnit, LayoutUnit> computeIntrinsicLogicalWidthContributions();
 
+    RepaintRects computeVisibleRectsUsingPaintOffset(RepaintRects) const final;
 
-    RepaintRects computeVisibleRectsUsingPaintOffset(const RepaintRects&) const final;
-    
     LayoutPoint topLeftLocationFromBlockStartRelative() const;
 
     ShapeOutsideInfo& ensureShapeOutsideInfo();
@@ -753,7 +886,7 @@ protected:
     // Our overflow information.
     std::unique_ptr<RenderOverflow> m_overflow;
 
-    const std::unique_ptr<RenderBoxOverridingSizes> m_overridingSizes;
+    SWIFT_UNAVAILABLE_IN_SWIFT const std::unique_ptr<RenderBoxOverridingSizes> m_overridingSizes;
 
 private:
     RenderBoxOverridingSizes& ensureOverridingSizes();
@@ -764,7 +897,7 @@ private:
     static bool s_hadNonVisibleOverflow;
 
     // Swift retains, releases and receives one as it does a RenderObject.
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderBox.swift");
 
 inline bool isSkippedContentRoot(const RenderBox&);
 
@@ -800,7 +933,7 @@ inline RenderBox* RenderBox::lastChildBox() const
     return nullptr;
 }
 
-inline RenderBox* RenderBox::lastInFlowChildBox() const 
+inline RenderBox* RenderBox::lastInFlowChildBox() const
 {
     return dynamicDowncast<RenderBox>(lastInFlowChild());
 }
@@ -844,3 +977,12 @@ inline RenderBox* RenderBox::nextInFlowSiblingBox() const
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_RENDER_OBJECT(RenderBox, isRenderBox())
+
+namespace WebCore {
+
+inline const RenderBox* RenderObject::asRenderBox() const
+{
+    return dynamicDowncast<RenderBox>(*this);
+}
+
+} // namespace WebCore

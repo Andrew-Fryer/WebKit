@@ -230,7 +230,7 @@ public:
     bool borderImageIsLoadedAndCanBeRendered() const;
     bool isVisibleIgnoringGeometry() const;
     bool mayCauseRepaintInsideViewport(const IntRect* visibleRect = nullptr) const;
-    bool isVisibleInDocumentRect(const IntRect& documentRect) const;
+    bool isVisibleInDocumentRect(IntRect documentRect) const;
     virtual bool isInsideEntirelyHiddenLayer() const;
 
     // Returns true if this renderer requires a new stacking context.
@@ -242,7 +242,6 @@ public:
     inline float opacity() const; // Defined in RenderElementStyleInlines.h.
 
     inline bool visibleToHitTesting(const std::optional<HitTestRequest>& = std::nullopt) const; // Defined in RenderElementStyleInlines.h.
-    inline bool visibleToHitTestingForSwift() const SWIFT_NAME(visibleToHitTesting()); // Defined in RenderElementStyleInlines.h.
 
     inline bool hasBackground() const; // Defined in RenderElementStyleInlines.h.
     inline bool hasMask() const; // Defined in RenderElementStyleInlines.h.
@@ -421,6 +420,32 @@ public:
 
     void scheduleRenderingUpdateForImage(const Style::Image&) override final;
 
+    struct RepaintDecorationMetrics {
+        LayoutUnit outlineWidth;
+        LayoutUnit outlineOffset;
+        LayoutUnit borderRightExtent;
+        LayoutUnit borderBottomExtent;
+        LayoutUnit insetShadowRight;
+        LayoutUnit insetShadowBottom;
+        LayoutUnit shadowLeft;
+        LayoutUnit shadowRight;
+        LayoutUnit shadowTop;
+        LayoutUnit shadowBottom;
+    };
+
+    struct AnchorPointResult {
+        FloatPoint point;
+        bool insideFixed { false };
+        bool found { false };
+    };
+
+    struct AnchorRectResult {
+        LayoutRect rect;
+        bool insideFixed { false };
+    };
+
+    bool repaintAfterLayoutIfNeededBody(const RenderLayerModelObject* repaintContainer, RequiresFullRepaint, RepaintRects oldRects, RepaintRects newRects);
+
 protected:
     RenderElement(Type, Element&, UniqueRef<Style::ComputedStyle>&&, OptionSet<TypeFlag>, TypeSpecificFlags);
     RenderElement(Type, Document&, UniqueRef<Style::ComputedStyle>&&, OptionSet<TypeFlag>, TypeSpecificFlags);
@@ -442,7 +467,7 @@ protected:
 
     void insertedIntoTree() override;
     void willBeRemovedFromTree() override;
-    void willBeDestroyed() override;
+    SWIFT_UNSAFE void willBeDestroyed() override;
     void imageFinishedLoading(const Style::Image&) override;
 
     void pushOntoGeometryMap(RenderGeometryMap&, const RenderLayerModelObject* repaintContainer, RenderElement* container, bool containerSkipped) const;
@@ -523,6 +548,83 @@ private:
     const Style::ComputedStyle* textSegmentPseudoStyle(PseudoElementType) const LIFETIME_BOUND;
 
     template<typename> Color selectionColor() const;
+
+    // Narrow C++ helpers for Swift @implementation in RenderElementLayers.swift.
+    void setNeedsSimplifiedNormalFlowLayoutBitHelper(bool b)
+    {
+        setNeedsSimplifiedNormalFlowLayoutBit(b);
+    }
+    void setOutOfFlowChildNeedsStaticPositionLayoutBitHelper(bool b)
+    {
+        setOutOfFlowChildNeedsStaticPositionLayoutBit(b);
+    }
+    void setLayerNeedsFullRepaintHelper()
+    {
+        setLayerNeedsFullRepaint();
+    }
+    void scheduleLayoutHelper(RenderElement* root)
+    {
+        scheduleLayout(root);
+    }
+    RenderElement* markContainingBlocksForLayoutHelper()
+    {
+        return markContainingBlocksForLayout();
+    }
+    bool isSetNeedsLayoutForbiddenHelper() const
+    {
+        return isSetNeedsLayoutForbidden();
+    }
+    void layoutVirtual()
+    {
+        layout();
+    }
+    void visibleInViewportStateChangedVirtual()
+    {
+        visibleInViewportStateChanged();
+    }
+    void renderObjectInsertedIntoTree()
+    {
+        RenderObject::insertedIntoTree();
+    }
+    void renderObjectWillBeRemovedFromTree()
+    {
+        RenderObject::willBeRemovedFromTree();
+    }
+
+    bool mayCauseRepaintInsideViewportBody(bool hasViewportRect, IntRect viewportRect) const;
+    AnchorRectResult absoluteAnchorRectBody() const;
+
+    bool queryLayoutContextFlagHelper(uint8_t) const;
+    void performLayoutContextActionHelper(uint8_t) const;
+    static void removeOnlyThisLayerHelper(RenderObject&);
+    static void notifyTextChildAttached(RenderObject&);
+    void willInvalidateLayoutForInspector();
+    bool isRunningOrAboutToRunAcceleratedTransformRelatedAnimation() const;
+    void captureAnchorScrollSnapshotsIfNeeded();
+    void clearIntrinsicBorderForFieldsetParent();
+    void repaintAllClientsOfEnclosingSVGResourceContainer() const;
+    bool hasEnclosingSVGResourceContainer() const;
+    bool hasEnclosingSVGHiddenContainer() const;
+    bool hasEnclosingHiddenOrResourceContainerForSVG() const;
+    bool areActiveDOMObjectsSuspended() const;
+
+    bool isInLineLayoutHelper() const;
+    bool willChangeCanTriggerCompositingHelper() const;
+    bool hasNonWhitespaceTextContentHelper() const;
+
+    bool mustFullRepaintOnSizeChangeHelper(LayoutRect oldOutlineBounds, LayoutRect newOutlineBounds) const;
+    RepaintDecorationMetrics repaintDecorationMetricsHelper() const;
+    RenderElement* multiColumnSpannerIfPlaceholderHelper() const;
+    static void setHasOutlineAutoAncestorHelper(RenderObject&, bool);
+    bool hasOutlineAutoStyleHelper() const;
+    FloatPoint svgTextOrLayerNominalLocationHelper() const;
+    FloatRect localToAbsoluteStrokeBoundingBoxHelper() const;
+    AnchorPointResult localToAbsolutePointWithFixedHelper(const RenderObject&, FloatPoint) const;
+    bool isNodeEqualToElementHelper(const RenderObject&) const;
+    bool textHasLeftmostTextBoxHelper(const RenderObject&) const;
+    LayoutRect textLinesBoundingBoxHelper(const RenderObject&) const;
+    bool isSVGElementOrSVGViewportContainerHelper() const;
+    FloatSize determineSVGViewportSizeHelper() const;
 
     SingleThreadPackedWeakPtr<RenderObject> m_firstChild;
     SingleThreadPackedWeakPtr<RenderObject> m_lastChild;

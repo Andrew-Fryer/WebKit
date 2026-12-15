@@ -1642,9 +1642,9 @@ extension WebCore.RenderLayerScrollableArea {
         let renderer = m_layer.renderer()
         let frameView = renderer.view().frameView()
 
-        var isVisibleToHitTest = renderer.visibleToHitTesting()
+        var isVisibleToHitTest = renderer.visibleToHitTesting(.init())
         if let owner = frameView.frame().ownerElement() {
-            let ownerIsVisibleToHitTest = owner.renderer()?.visibleToHitTesting() ?? false
+            let ownerIsVisibleToHitTest = owner.renderer()?.visibleToHitTesting(.init()) ?? false
             isVisibleToHitTest = isVisibleToHitTest && ownerIsVisibleToHitTest
         }
 
@@ -1897,7 +1897,7 @@ extension WebCore.RenderLayerScrollableArea {
     public func isVisibleToHitTesting() -> Bool {
         let renderer = m_layer.renderer()
         let frameView = renderer.view().frameView()
-        return renderer.visibleToHitTesting() && frameView.isVisibleToHitTesting()
+        return renderer.visibleToHitTesting(.init()) && frameView.isVisibleToHitTesting()
     }
 
     /// The computed horizontal overscroll behavior for this box.

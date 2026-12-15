@@ -38,6 +38,8 @@ class RenderImage;
 class RenderLayerCompositor;
 class RenderLayoutState;
 class RenderCounter;
+class TransformStateView;
+struct Pagination;
 
 namespace Layout {
 class InitialContainingBlock;
@@ -66,7 +68,7 @@ public:
     // The same as the FrameView's layoutHeight/layoutWidth but with null check guards.
     int viewHeight() const;
     int viewWidth() const;
-    inline int viewLogicalWidth() const;
+    int viewLogicalWidth() const;
     int viewLogicalHeight() const;
 
     LayoutUnit clientLogicalWidthForFixedPosition() const;
@@ -96,7 +98,7 @@ public:
 
     std::optional<RepaintRects> computeVisibleRectsInContainer(const RepaintRects&, const RenderLayerModelObject* container, const VisibleRectContext&, VisibleRectState) const override;
     void repaintRootContents();
-    void repaintViewRectangle(const LayoutRect&);
+    void repaintViewRectangle(LayoutRect);
     void repaintViewAndCompositedLayers();
 
 #if ENABLE(AX_CUSTOM_COLOR_MODE)
@@ -245,8 +247,16 @@ public:
     void removeViewTransitionGroup(const AtomString&);
     NODELETE RenderBox* viewTransitionGroupForName(const AtomString&);
 
+    using OptionalLayoutSize = std::optional<LayoutSize>;
+    using OptionalLayoutUnit = std::optional<LayoutUnit>;
+
+    struct ViewMappingToContainer {
+        LayoutSize scrollOffset;
+        std::optional<TransformationMatrix> transform;
+    };
+
 protected:
-    void willBeDestroyed() override;
+    SWIFT_UNSAFE void willBeDestroyed() override;
 
 private:
     void styleDidChange(Style::Difference, const Style::ComputedStyle* oldStyle) override;
@@ -255,21 +265,55 @@ private:
     const RenderElement* pushMappingToContainer(const RenderLayerModelObject* ancestorToStopAt, RenderGeometryMap&) const override;
     void mapAbsoluteToLocalPoint(OptionSet<MapCoordinatesMode>, TransformState&) const override;
     bool requiresFragmentedFlow() const override;
-
     void computeColumnCountAndWidth() override;
-
-    NODELETE bool shouldRepaint(const LayoutRect&) const;
-
-    // Returns true if we determine that the accumulated dirty rect makes up a significant fraction of viewRect.
-    bool accumulateRepaintRect(IntRect dirtyRect, IntRect viewRect);
-    void flushAccumulatedRepaintRegion() const;
-
-    void layoutContent(const RenderLayoutState&);
-
     bool isScrollableOrRubberbandableBox() const override;
-
     Node* nodeForHitTest() const override;
+    bool accumulateRepaintRect(IntRect dirtyRect, IntRect viewRect);
 
+    // FIXME: Move virtual override bodies back to direct @implementation when Swift supports const&/T&/bool* overrides.
+    void mapLocalToContainerBody(const RenderLayerModelObject* ancestorContainer, TransformStateView, uint8_t rawMode, bool hasWasFixed, bool wasFixedValue) const;
+    ViewMappingToContainer computeViewMappingToContainer(const RenderLayerModelObject* ancestorToStopAt) const;
+    void mapAbsoluteToLocalPointBody(uint8_t rawMode, TransformStateView) const;
+    RepaintRects computeVisibleRectsInContainerBody(RepaintRects, const RenderLayerModelObject* container, VisibleRectContext, VisibleRectState) const;
+
+    // FIXME: Remove explicit base-call wrappers once Swift supports qualified C++ base-class calls on foreign references.
+    void renderBlockFlowLayout(LayoutUnit pageLogicalHeight, bool pageLogicalHeightChanged);
+    void renderBlockFlowSetComputedColumnCountAndWidth(unsigned count, LayoutUnit width)
+    {
+        RenderBlockFlow::setComputedColumnCountAndWidth(count, width);
+    }
+
+    // FIXME: Move private field and C++-only subsystem accessors to Swift as their backing types become importable.
+    void setContentLogicalWidthContributions(LayoutUnit width)
+    {
+        m_minContentLogicalWidthContribution = width;
+        m_maxContentLogicalWidthContribution = width;
+    }
+    bool hasCompositor() const
+    {
+        return !!m_compositor;
+    }
+    inline bool hasActiveCompositorForSwift() const; // Defined in RenderLayerCompositor.h.
+    bool hasMultiColumnFlow() const
+    {
+        return !!multiColumnFlow();
+    }
+    OptionalLayoutUnit firstMultiColumnSetHeight() const;
+    Pagination frameViewPagination() const;
+    bool frameShouldUsePrintingLayout() const;
+    bool hasAccumulatedRepaintRegion() const
+    {
+        return !!m_accumulatedRepaintRegion;
+    }
+    TransformationMatrix transformFromContainerForView() const;
+    void repaintCompositedLayersWithScope();
+    void assertNoLayoutState() const;
+    void setNeedsFullRepaint() const;
+    bool boxHasPercentOrCalculatedHeight(const RenderBox&) const;
+    bool rootBackgroundHasEntirelyFixedBackground(const RenderElement&) const;
+    LayoutRect mapRepaintRectToOwnerCoordinates(LayoutRect, const RenderBox& ownerRenderer) const;
+
+    void flushAccumulatedRepaintRegion() const;
     void updateInitialContainingBlockSize();
 
     const CheckedRef<LocalFrameView> m_frameView;
@@ -283,8 +327,6 @@ private:
 
     mutable std::unique_ptr<Region> m_accumulatedRepaintRegion;
     RenderSelection m_selection;
-
-    NODELETE bool shouldUsePrintingLayout() const;
 
     const std::unique_ptr<ImageQualityController> m_imageQualityController;
     std::optional<LayoutSize> m_pageLogicalSize;
@@ -318,7 +360,7 @@ private:
     HashMap<AtomString, SingleThreadWeakPtr<RenderBox>> m_viewTransitionGroups;
 
     // Swift retains, releases and receives one as it does a RenderObject.
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderView.swift");
 
 } // namespace WebCore
 

@@ -3439,6 +3439,18 @@ extension WebCore.RenderLayer {
         }
     }
 
+    func currentTransformSwift(into result: inout WebCore.TransformationMatrix) {
+        if !WebCore.renderLayerHasTransform(self) {
+            result = WebCore.TransformationMatrix()
+            return
+        }
+        if isRunningAcceleratedTransformRelatedAnimation() {
+            result = animatedStyleTransform(WebCore.RenderLayer.allTransformOperations())
+            return
+        }
+        _ = copyTransformValue(&result)
+    }
+
     @cxx
     @implementation
     public func currentTransform(_ options: WebCore.RenderLayer.TransformResolverOptions) -> WebCore.TransformationMatrix {
@@ -5167,9 +5179,9 @@ extension WebCore.RenderLayer {
         }
 
         let layerRenderer = renderer()
-        if layerRenderer.shouldUseTransformFromContainer(containerLayer?.renderer()) {
+        if layerRenderer.shouldUseTransformFromContainerSwift(containerLayer?.renderer()) {
             var containerTransform = WebCore.TransformationMatrix()
-            layerRenderer.getTransformFromContainer(offset, &containerTransform)
+            layerRenderer.computeTransformFromContainerSwift(offset, into: &containerTransform)
             transformState.applyTransform(containerTransform)
         } else {
             transformState.translate(offset.width().toInt(), offset.height().toInt())
@@ -5306,9 +5318,9 @@ extension WebCore.RenderLayer {
             let offsetFromRoot = offsetFromAncestor(rootLayer, WebCore.RenderLayer.DontAdjustForColumns)
             // FIXME: We need to correctly hit test the clip-path when we have an inline box too.
             if let rendererBox = renderBox(),
-                !rendererBox.hitTestClipPath(
-                    hitTestLocation,
-                    WebCore.toLayoutPoint(offsetFromRoot - WebCore.toLayoutSize(rendererLocation()))
+                !rendererBox.hitTestClipPathSwift(
+                    hitTestLocation.point(),
+                    WebCore.toLayoutPoint(offsetFromRoot - WebCore.toLayoutSize(rendererLocation())) + rendererBox.location()
                 )
             {
                 return RenderLayerHitLayer()

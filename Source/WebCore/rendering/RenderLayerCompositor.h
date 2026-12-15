@@ -28,7 +28,6 @@
 #include <WebCore/ChromeClient.h>
 #include <WebCore/GraphicsLayerClient.h>
 #include <WebCore/LayerAncestorClippingStack.h>
-#include <WebCore/RenderGeometryMap.h>
 #include <WebCore/RenderLayer.h>
 #include <pal/HysteresisActivity.h>
 #include <wtf/CheckedPtr.h>
@@ -533,8 +532,6 @@ private:
 
     void updateCompositingLayersTimerFired();
 
-    void computeCompositingRequirements(RenderLayer& rootLayer, RenderLayer& compositingAncestor, NOESCAPE RenderGeometryMapView);
-
 public:
     // Public so Swift methods can name GraphicsLayerName without triggering a SerializeSILPass crash.
 public:
@@ -566,7 +563,6 @@ private:
     ChromeClient::CompositingTriggerFlags allowedCompositingTriggers() const;
     static bool useDynamicContentScalingDisplayListsForDOMRendering(const Settings&);
     void setViewportConstrainedLayersNeedCompositingGeometryUpdate();
-    void computeCompositingRequirementsInGeometryMap(RenderLayer& rootLayer, RenderLayer& updateRoot);
     void updateLayerPositionsForTreeDebugging(RenderLayer&);
 
     static bool isModelInSystemPreviewLink(RenderLayerModelObject&);
@@ -746,6 +742,11 @@ void paintScrollbar(Scrollbar*, GraphicsContext&, const IntRect& clip, const Col
 WTF::TextStream& operator<<(WTF::TextStream&, CompositingUpdateType);
 WTF::TextStream& operator<<(WTF::TextStream&, CompositingPolicy);
 WTF::TextStream& operator<<(WTF::TextStream&, CompositingReason);
+
+inline bool RenderView::hasActiveCompositorForSwift() const
+{
+    return m_compositor && m_compositor->usesCompositing();
+}
 
 } // namespace WebCore
 

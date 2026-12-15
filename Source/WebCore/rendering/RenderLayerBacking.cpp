@@ -958,58 +958,28 @@ static LayerAncestorClippingStack::ClippingStackEntry& clippingStackEntry(LayerA
     return clippingStack->stack().at(index);
 }
 
-size_t RenderLayerBacking::clippingStackSize(ClippingStackName name) const
-{
-    auto* stack = clippingStack(name);
-    return stack ? stack->stack().size() : 0;
-}
-
-bool RenderLayerBacking::clippingStackEntryIsOverflowScroll(ClippingStackName name, size_t index) const
-{
-    return clippingStackEntry(clippingStack(name), index).clipData.isOverflowScroll;
-}
-
 bool RenderLayerBacking::clippingStackEntryNeedsShapeMask(ClippingStackName name, size_t index) const
 {
     return boxNeedingShapeMaskForClip(clippingStackEntry(clippingStack(name), index).clipData);
 }
 
-RefPtr<GraphicsLayer>& RenderLayerBacking::clippingStackEntryLayerField(ClippingStackName name, size_t index, ClippingStackLayerName layerName) const
+void RenderLayerBacking::createClippingStackEntryLayer(ClippingStackName name, size_t index, LayerAncestorClippingStack::LayerRole role)
 {
     auto& entry = clippingStackEntry(clippingStack(name), index);
-    switch (layerName) {
-    case ClippingStackLayerName::Clipping: return entry.clippingLayer;
-    case ClippingStackLayerName::Scrolling: return entry.scrollingLayer;
-    case ClippingStackLayerName::ShapeMask: return entry.shapeMaskLayer;
-    }
-    RELEASE_ASSERT_NOT_REACHED();
-}
-
-GraphicsLayer* RenderLayerBacking::clippingStackEntryLayer(ClippingStackName name, size_t index, ClippingStackLayerName layerName) const
-{
-    return clippingStackEntryLayerField(name, index, layerName).get();
-}
-
-void RenderLayerBacking::createClippingStackEntryLayer(ClippingStackName name, size_t index, ClippingStackLayerName layerName)
-{
-    auto& field = clippingStackEntryLayerField(name, index, layerName);
-    RELEASE_ASSERT(!field);
-    switch (layerName) {
-    case ClippingStackLayerName::Clipping:
-        field = createGraphicsLayer(clippingStackEntryIsOverflowScroll(name, index) ? "clip for scroller"_s : "ancestor clipping"_s);
+    switch (role) {
+    case LayerAncestorClippingStack::LayerRole::Clipping:
+        RELEASE_ASSERT(!entry.clippingLayer);
+        entry.clippingLayer = createGraphicsLayer(entry.clipData.isOverflowScroll ? "clip for scroller"_s : "ancestor clipping"_s);
         return;
-    case ClippingStackLayerName::Scrolling:
-        field = createGraphicsLayer("scrolling proxy"_s);
+    case LayerAncestorClippingStack::LayerRole::Scrolling:
+        RELEASE_ASSERT(!entry.scrollingLayer);
+        entry.scrollingLayer = createGraphicsLayer("scrolling proxy"_s);
         return;
-    case ClippingStackLayerName::ShapeMask:
-        field = createGraphicsLayer("ancestor clip shape mask"_s, GraphicsLayer::Type::Shape);
+    case LayerAncestorClippingStack::LayerRole::ShapeMask:
+        RELEASE_ASSERT(!entry.shapeMaskLayer);
+        entry.shapeMaskLayer = createGraphicsLayer("ancestor clip shape mask"_s, GraphicsLayer::Type::Shape);
         return;
     }
-}
-
-void RenderLayerBacking::unparentAndClearClippingStackEntryLayer(ClippingStackName name, size_t index, ClippingStackLayerName layerName)
-{
-    GraphicsLayer::unparentAndClear(clippingStackEntryLayerField(name, index, layerName));
 }
 
 void RenderLayerBacking::clearClippingStack(ClippingStackName name)

@@ -144,6 +144,7 @@
 #include "FilterEffectView.h"
 #include "FilterGraphicsBridge.h"
 #include "FilterSwiftBridge.h"
+#include "FloatQuad.h"
 #include "FloatRect.h"
 #include "GraphicsTypes.h"
 #include "ImageBuffer.h"

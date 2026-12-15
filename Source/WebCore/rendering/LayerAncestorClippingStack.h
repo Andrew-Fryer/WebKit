@@ -28,9 +28,13 @@
 #include <WebCore/GraphicsLayer.h>
 #include <WebCore/LayoutRect.h>
 #include <WebCore/RectCorners.h>
+#include <WebCore/RenderCoreSwiftViews.h>
 #include <WebCore/RenderLayer.h>
 #include <WebCore/ScrollTypes.h>
+#include <wtf/CheckedRef.h>
 #include <wtf/InlineWeakPtr.h>
+#include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
 #include <wtf/WeakPtr.h>
@@ -64,17 +68,24 @@ struct CompositedClipData {
 
 // This class encapsulates the set of layers and their scrolling tree nodes representing clipping in the layer's containing block ancestry,
 // but not in its paint order ancestry.
-class LayerAncestorClippingStack {
+class LayerAncestorClippingStack : public CanMakeCheckedPtr<LayerAncestorClippingStack> {
     WTF_MAKE_TZONE_ALLOCATED(LayerAncestorClippingStack);
+    WTF_MAKE_NONCOPYABLE(LayerAncestorClippingStack);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(LayerAncestorClippingStack);
 public:
-    LayerAncestorClippingStack(Vector<CompositedClipData>&&);
+    SWIFT_UNAVAILABLE_IN_SWIFT LayerAncestorClippingStack(Vector<CompositedClipData>&&);
     ~LayerAncestorClippingStack();
 
+    bool didBeginCheckedPtrDeletion() const
+    {
+        return !m_isAlive;
+    }
+
     NODELETE bool hasAnyScrollingLayers() const;
-    
+
     NODELETE bool equalToClipData(const Vector<CompositedClipData>&) const;
     bool updateWithClipData(RenderLayerCompositor&, Vector<CompositedClipData>&&);
-    
+
     Vector<CompositedClipData> compositedClipData() const;
 
     void clear(RenderLayerCompositor&);
@@ -85,6 +96,24 @@ public:
     NODELETE GraphicsLayer* firstLayer() const;
     NODELETE GraphicsLayer* lastLayer() const;
     NODELETE std::optional<ScrollingNodeID> lastOverflowScrollProxyNodeID() const;
+
+    enum class LayerRole : uint8_t { Clipping, Scrolling, ShapeMask };
+
+    struct EntryView {
+        LayoutRect clipRect;
+        bool isOverflowScroll { false };
+        std::optional<ScrollingNodeID> overflowScrollProxyNodeID;
+    };
+
+    size_t entryCount() const
+    {
+        return m_stack.size();
+    }
+    EntryView entryAt(size_t index) const;
+    RenderLayer* entryRenderLayer(size_t index) const;
+    GraphicsLayer* entryLayer(size_t index, LayerRole) const;
+    void dropEntryLayer(size_t index, LayerRole);
+    std::optional<ScrollingNodeID> takeEntryOverflowScrollProxyNodeID(size_t index);
 
     struct ClippingStackEntry {
         CompositedClipData clipData;
@@ -97,7 +126,7 @@ public:
         {
             return scrollingLayer ? scrollingLayer.get() : clippingLayer.get();
         }
-        
+
         GraphicsLayer* childForSuperlayers() const
         {
             return clippingLayer.get();
@@ -108,9 +137,16 @@ public:
     SWIFT_UNAVAILABLE_IN_SWIFT const Vector<ClippingStackEntry>& stack() const LIFETIME_BOUND { return m_stack; }
 
 private:
+    void shrinkStack(size_t newSize)
+    {
+        m_stack.shrink(newSize);
+    }
+    void truncateEntries(RenderLayerCompositor&, size_t newSize);
+
     // Order is ancestors to descendants.
-    Vector<ClippingStackEntry> m_stack;
-};
+    SWIFT_UNAVAILABLE_IN_SWIFT Vector<ClippingStackEntry> m_stack;
+    SWIFT_UNAVAILABLE_IN_SWIFT bool m_isAlive { true };
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/LayerAncestorClippingStack.swift");
 
 TextStream& operator<<(TextStream&, const LayerAncestorClippingStack&);
 

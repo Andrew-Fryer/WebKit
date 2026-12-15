@@ -76,4 +76,16 @@ RectEdges<LayoutUnit> RenderBoxModelObject::padding() const
     };
 }
 
+inline uint16_t RenderBoxModelObject::insetEdgeKinds() const
+{
+    auto edgeFlags = [](const Style::InsetEdge& edge) -> uint16_t {
+        return (edge.isAuto() ? 1 : 0) | (edge.isFixed() ? 2 : 0) | (edge.isPercentOrCalculated() ? 4 : 0);
+    };
+    const auto& s = style();
+    return edgeFlags(s.left())
+        | static_cast<uint16_t>(edgeFlags(s.right()) << 3)
+        | static_cast<uint16_t>(edgeFlags(s.top()) << 6)
+        | static_cast<uint16_t>(edgeFlags(s.bottom()) << 9);
+}
+
 } // namespace WebCore

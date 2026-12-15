@@ -639,11 +639,11 @@ extension WebCore.RenderLayerBacking {
 
         clearGraphicsLayer(.Mask, false)
 
-        if hasClippingStack(.Ancestor) {
+        if clippingStack(.Ancestor) != nil {
             removeClippingStackLayers(.Ancestor)
         }
 
-        if hasClippingStack(.OverflowControlsHost) {
+        if clippingStack(.OverflowControlsHost) != nil {
             removeClippingStackLayers(.OverflowControlsHost)
         }
 
@@ -667,10 +667,10 @@ extension WebCore.RenderLayerBacking {
         // The foreground layer has to be inserted in the correct order with child layers,
         // so it's not inserted here.
         var lastClippingLayer: WebCore.GraphicsLayer? = nil
-        if hasClippingStack(.Ancestor) {
+        if let ancestorStack = clippingStack(.Ancestor) {
             connectClippingStackLayers(.Ancestor)
             // The stack is not empty here, so this cannot overflow.
-            lastClippingLayer = clippingStackEntryParentForSublayers(.Ancestor, clippingStackSize(.Ancestor) &- 1)
+            lastClippingLayer = ancestorStack.entryParentForSublayers(ancestorStack.entryCount() &- 1)
         }
 
         var orderedLayers: [WebCore.GraphicsLayer] = []
@@ -710,7 +710,10 @@ extension WebCore.RenderLayerBacking {
         // to make sure we add the first layer in the clipping stack as its child.
         if let flattening = transformFlatteningLayer() {
             if lastClippingLayer != nil {
-                flattening.addChildForSwift(clippingStackEntryLayer(.Ancestor, 0, .Clipping)!)
+                guard let firstClippingLayer = clippingStack(.Ancestor)?.entryLayer(0, .Clipping) else {
+                    preconditionFailure()
+                }
+                flattening.addChildForSwift(firstClippingLayer)
             } else {
                 flattening.addChildForSwift(orderedLayers[0])
             }
@@ -933,76 +936,88 @@ private func ancestorLayerWillCombineTransform(_ compositingAncestor: WebCore.Re
 // MARK: - Ancestor clipping stacks and scrolling nodes
 
 extension WebCore.RenderLayerBacking {
-    private func clippingStackEntryParentForSublayers(
-        _ stack: WebCore.RenderLayerBacking.ClippingStackName,
-        _ index: Int
-    ) -> WebCore.GraphicsLayer? {
-        clippingStackEntryLayer(stack, index, .Scrolling) ?? clippingStackEntryLayer(stack, index, .Clipping)
-    }
-
     @cxx
     @implementation
-    public func ensureClippingStackLayers(_ stack: WebCore.RenderLayerBacking.ClippingStackName) {
-        for index in 0..<clippingStackSize(stack) {
-            if clippingStackEntryLayer(stack, index, .Clipping) == nil {
-                createClippingStackEntryLayer(stack, index, .Clipping)
-                let clippingLayer = clippingStackEntryLayer(stack, index, .Clipping)!
+    public func ensureClippingStackLayers(_ stackName: WebCore.RenderLayerBacking.ClippingStackName) {
+        guard let stack = clippingStack(stackName) else {
+            return
+        }
+        for index in 0..<stack.entryCount() {
+            if stack.entryLayer(index, .Clipping) == nil {
+                createClippingStackEntryLayer(stackName, index, .Clipping)
+                guard let clippingLayer = stack.entryLayer(index, .Clipping) else {
+                    preconditionFailure()
+                }
                 clippingLayer.setMasksToBounds(true)
                 clippingLayer.setPaintingPhase(WebCore.GraphicsLayerPaintingPhases())
             }
 
-            if clippingStackEntryNeedsShapeMask(stack, index) {
-                if clippingStackEntryLayer(stack, index, .ShapeMask) == nil {
-                    createClippingStackEntryLayer(stack, index, .ShapeMask)
-                    clippingStackEntryLayer(stack, index, .Clipping)!
-                        .setMaskLayerForSwift(clippingStackEntryLayer(stack, index, .ShapeMask))
+            if clippingStackEntryNeedsShapeMask(stackName, index) {
+                if stack.entryLayer(index, .ShapeMask) == nil {
+                    createClippingStackEntryLayer(stackName, index, .ShapeMask)
+                    guard let clippingLayer = stack.entryLayer(index, .Clipping) else {
+                        preconditionFailure()
+                    }
+                    clippingLayer.setMaskLayerForSwift(stack.entryLayer(index, .ShapeMask))
                 }
-            } else if clippingStackEntryLayer(stack, index, .ShapeMask) != nil {
-                clippingStackEntryLayer(stack, index, .Clipping)!.setMaskLayerForSwift(nil)
-                unparentAndClearClippingStackEntryLayer(stack, index, .ShapeMask)
+            } else if stack.entryLayer(index, .ShapeMask) != nil {
+                guard let clippingLayer = stack.entryLayer(index, .Clipping) else {
+                    preconditionFailure()
+                }
+                clippingLayer.setMaskLayerForSwift(nil)
+                stack.unparentAndClearLayer(index, .ShapeMask)
             }
 
-            if clippingStackEntryIsOverflowScroll(stack, index) {
-                if clippingStackEntryLayer(stack, index, .Scrolling) == nil {
-                    createClippingStackEntryLayer(stack, index, .Scrolling)
+            if stack.entryIsOverflowScroll(index) {
+                if stack.entryLayer(index, .Scrolling) == nil {
+                    createClippingStackEntryLayer(stackName, index, .Scrolling)
                 }
-            } else if clippingStackEntryLayer(stack, index, .Scrolling) != nil {
-                unparentAndClearClippingStackEntryLayer(stack, index, .Scrolling)
+            } else if stack.entryLayer(index, .Scrolling) != nil {
+                stack.unparentAndClearLayer(index, .Scrolling)
             }
         }
     }
 
     @cxx
     @implementation
-    public func removeClippingStackLayers(_ stack: WebCore.RenderLayerBacking.ClippingStackName) {
-        for index in 0..<clippingStackSize(stack) {
-            if let clippingLayer = clippingStackEntryLayer(stack, index, .Clipping),
-                clippingStackEntryLayer(stack, index, .ShapeMask) != nil
+    public func removeClippingStackLayers(_ stackName: WebCore.RenderLayerBacking.ClippingStackName) {
+        guard let stack = clippingStack(stackName) else {
+            return
+        }
+        for index in 0..<stack.entryCount() {
+            if let clippingLayer = stack.entryLayer(index, .Clipping),
+                stack.entryLayer(index, .ShapeMask) != nil
             {
                 clippingLayer.setMaskLayerForSwift(nil)
             }
-            unparentAndClearClippingStackEntryLayer(stack, index, .ShapeMask)
-            unparentAndClearClippingStackEntryLayer(stack, index, .Clipping)
-            unparentAndClearClippingStackEntryLayer(stack, index, .Scrolling)
+            stack.unparentAndClearLayer(index, .ShapeMask)
+            stack.unparentAndClearLayer(index, .Clipping)
+            stack.unparentAndClearLayer(index, .Scrolling)
         }
     }
 
     @cxx
     @implementation
-    public func connectClippingStackLayers(_ stack: WebCore.RenderLayerBacking.ClippingStackName) {
+    public func connectClippingStackLayers(_ stackName: WebCore.RenderLayerBacking.ClippingStackName) {
+        guard let stack = clippingStack(stackName) else {
+            preconditionFailure()
+        }
         func connectEntryLayers(_ index: Int) {
-            if let scrollingLayer = clippingStackEntryLayer(stack, index, .Scrolling) {
-                setChildrenOfGraphicsLayer(clippingStackEntryLayer(stack, index, .Clipping)!, [scrollingLayer])
+            if let scrollingLayer = stack.entryLayer(index, .Scrolling) {
+                guard let clippingLayer = stack.entryLayer(index, .Clipping) else {
+                    preconditionFailure()
+                }
+                setChildrenOfGraphicsLayer(clippingLayer, [scrollingLayer])
             }
         }
 
-        let count = clippingStackSize(stack)
+        let count = stack.entryCount()
         precondition(count > 0)
         for index in 0..<(count - 1) {
             connectEntryLayers(index)
 
-            guard let entryParentForSublayers = clippingStackEntryParentForSublayers(stack, index),
-                let childLayer = clippingStackEntryLayer(stack, index + 1, .Clipping)
+            guard let entryParentForSublayers = stack.entryParentForSublayers(index),
+                let childLayer = stack.entryLayer(index + 1, .Clipping)
             else {
                 preconditionFailure()
             }
@@ -1010,10 +1025,27 @@ extension WebCore.RenderLayerBacking {
         }
 
         connectEntryLayers(count - 1)
-        guard let lastParentForSublayers = clippingStackEntryParentForSublayers(stack, count - 1) else {
+        guard let lastParentForSublayers = stack.entryParentForSublayers(count - 1) else {
             preconditionFailure()
         }
         lastParentForSublayers.removeAllChildren()
+    }
+
+    @inline(never)
+    private func hasClippingStackForSwift(_ stackName: WebCore.RenderLayerBacking.ClippingStackName) -> Bool {
+        clippingStack(stackName) != nil
+    }
+
+    @inline(never)
+    private func unparentClippingStackLayersForDestroy(_ stackName: WebCore.RenderLayerBacking.ClippingStackName) -> Bool {
+        guard let stack = clippingStack(stackName) else {
+            return false
+        }
+        for index in 0..<stack.entryCount() {
+            stack.unparentAndClearLayer(index, .Clipping)
+            stack.unparentAndClearLayer(index, .Scrolling)
+        }
+        return true
     }
 
     // Returns true if the layer changed.
@@ -1024,16 +1056,16 @@ extension WebCore.RenderLayerBacking {
 
         if needsAncestorClip {
             if compositor().updateAncestorClippingStack(m_owningLayer, compositingAncestor) {
-                if hasClippingStack(.Ancestor) {
+                if hasClippingStackForSwift(.Ancestor) {
                     ensureClippingStackLayers(.Ancestor)
                 }
 
                 layersChanged = true
             }
-        } else if hasClippingStack(.Ancestor) {
+        } else if hasClippingStackForSwift(.Ancestor) {
             clearClippingStack(.Ancestor)
 
-            if hasClippingStack(.OverflowControlsHost) {
+            if hasClippingStackForSwift(.OverflowControlsHost) {
                 clearClippingStack(.OverflowControlsHost)
             }
 
@@ -1044,20 +1076,12 @@ extension WebCore.RenderLayerBacking {
     }
 
     fileprivate func clearAncestorClippingStack() {
-        func clearStack(_ stack: WebCore.RenderLayerBacking.ClippingStackName) {
-            if !hasClippingStack(stack) {
-                return
-            }
-
-            for index in 0..<clippingStackSize(stack) {
-                unparentAndClearClippingStackEntryLayer(stack, index, .Clipping)
-                unparentAndClearClippingStackEntryLayer(stack, index, .Scrolling)
-            }
-            destroyClippingStack(stack)
+        if unparentClippingStackLayersForDestroy(.Ancestor) {
+            destroyClippingStack(.Ancestor)
         }
-
-        clearStack(.Ancestor)
-        clearStack(.OverflowControlsHost)
+        if unparentClippingStackLayersForDestroy(.OverflowControlsHost) {
+            destroyClippingStack(.OverflowControlsHost)
+        }
     }
 
     @cxx
@@ -1084,8 +1108,8 @@ extension WebCore.RenderLayerBacking {
             #endif
         }
 
-        if roles.contains(.ScrollingProxy) && hasClippingStack(.Ancestor) {
-            detachAncestorClippingStackFromScrollingCoordinator()
+        if roles.contains(.ScrollingProxy), let ancestorStack = clippingStack(.Ancestor) {
+            ancestorStack.detachFromScrollingCoordinator(compositor())
         }
 
         if roles.contains(.FrameHosting) && scrollingNodeIDForRole(.FrameHosting).value != nil {
@@ -2806,8 +2830,11 @@ extension WebCore.RenderLayerBacking {
     fileprivate func updateBlendMode() {
         // FIXME: where is the blend mode updated when m_ancestorClippingStacks come and go?
         let blendMode = renderer()[.Style].usedBlendMode()
-        if hasClippingStack(.Ancestor) {
-            clippingStackEntryLayer(.Ancestor, 0, .Clipping)!.setBlendMode(blendMode)
+        if let ancestorStack = clippingStack(.Ancestor) {
+            guard let clippingLayer = ancestorStack.entryLayer(0, .Clipping) else {
+                preconditionFailure()
+            }
+            clippingLayer.setBlendMode(blendMode)
             requiredGraphicsLayer(.Primary).setBlendMode(.Normal)
         } else {
             requiredGraphicsLayer(.Primary).setBlendMode(blendMode)
@@ -3124,9 +3151,11 @@ extension WebCore.RenderLayerBacking {
         var lastClipLayerRect = parentGraphicsLayerRect
 
         let pixelSnappingScaleFactor = self.pixelSnappingScaleFactor()
-        for index in 0..<clippingStackSize(stack) {
-            var clipRect = WebCore.LayoutRect()
-            _ = clippingStackEntryClipRect(stack, index, &clipRect)
+        guard let clippingStackObj = clippingStack(stack) else {
+            preconditionFailure()
+        }
+        for index in 0..<clippingStackObj.entryCount() {
+            let clipRect = clippingStackObj.entryClipRect(index)
             let clippingOffset = computeOffsetFromAncestorGraphicsLayer(
                 compositedAncestor,
                 moved(clipRect.location(), by: offsetFromCompositedAncestor),
@@ -3134,7 +3163,9 @@ extension WebCore.RenderLayerBacking {
             )
             let snappedClippingLayerRect = snappedGraphicsLayer(clippingOffset, clipRect.size(), renderer()).snappedRect
 
-            let clippingLayer = clippingStackEntryLayer(stack, index, .Clipping)!
+            guard let clippingLayer = clippingStackObj.entryLayer(index, .Clipping) else {
+                preconditionFailure()
+            }
             let clippingLayerPosition =
                 WebCore.toLayoutSize(snappedClippingLayerRect.location()) - WebCore.toLayoutSize(lastClipLayerRect.location())
             clippingLayer.setPosition(floatPoint(WebCore.toLayoutPoint(clippingLayerPosition)))
@@ -3144,14 +3175,17 @@ extension WebCore.RenderLayerBacking {
 
             lastClipLayerRect = snappedClippingLayerRect
 
-            if clippingStackEntryIsOverflowScroll(stack, index) {
+            if clippingStackObj.entryIsOverflowScroll(index) {
                 var scrollOffset = WebCore.ScrollOffset()
-                if let scrollableArea = clippingStackEntryClippingLayer(stack, index)?.scrollableArea() {
+                if let scrollableArea = clippingStackObj.entryRenderLayer(index)?.scrollableArea() {
                     scrollOffset = scrollableArea.scrollOffsetForSwift()
                 }
 
                 // scrollingLayer size and position are always 0,0.
-                clippingStackEntryLayer(stack, index, .Scrolling)!.setBoundsOrigin(WebCore.FloatPoint(scrollOffset))
+                guard let scrollingLayer = clippingStackObj.entryLayer(index, .Scrolling) else {
+                    preconditionFailure()
+                }
+                scrollingLayer.setBoundsOrigin(WebCore.FloatPoint(scrollOffset))
                 // Wraps at INT_MIN, as int negation does in practice.
                 lastClipLayerRect.moveBy(WebCore.LayoutPoint(WebCore.IntPoint(0 &- scrollOffset.x(), 0 &- scrollOffset.y())))
             }
@@ -3241,7 +3275,7 @@ extension WebCore.RenderLayerBacking {
             )
         }
 
-        if hasClippingStack(.Ancestor) {
+        if clippingStack(.Ancestor) != nil {
             parentGraphicsLayerRect = updateClippingStackLayerGeometry(.Ancestor, compositedAncestor, parentGraphicsLayerRect)
         }
 
@@ -3273,9 +3307,11 @@ extension WebCore.RenderLayerBacking {
             if let viewportClippingLayer = graphicsLayerForSwift(.ViewportClipping) {
                 assert(isSameRenderLayer(compositedAncestor, renderer().view().layer()))
                 var fixedPositionRect = renderer().view().frameView().rectForFixedPositionLayout()
-                for index in 0..<clippingStackSize(.Ancestor) {
-                    if let clippingLayer = clippingStackEntryLayer(.Ancestor, index, .Clipping) {
-                        fixedPositionRect.move(negated(WebCore.toLayoutSize(WebCore.LayoutPoint(clippingLayer.positionForSwift()))))
+                if let ancestorStack = clippingStack(.Ancestor) {
+                    for index in 0..<ancestorStack.entryCount() {
+                        if let clippingLayer = ancestorStack.entryLayer(index, .Clipping) {
+                            fixedPositionRect.move(negated(WebCore.toLayoutSize(WebCore.LayoutPoint(clippingLayer.positionForSwift()))))
+                        }
                     }
                 }
 
@@ -3556,7 +3592,7 @@ extension WebCore.RenderLayerBacking {
 
         let overflowControlsRect = renderer().asRenderBox()!.paddingBoxRectIncludingScrollbar()
 
-        if hasClippingStack(.OverflowControlsHost) {
+        if clippingStack(.OverflowControlsHost) != nil {
             parentGraphicsLayerRect = updateClippingStackLayerGeometry(.OverflowControlsHost, ancestorLayer, parentGraphicsLayerRect)
         }
 
@@ -3791,8 +3827,13 @@ extension WebCore.RenderLayerBacking {
 
         graphicsLayerForSwift(.ViewportClipping)?.setShowDebugBorder(showBorder)
 
-        for index in 0..<clippingStackSize(.Ancestor) {
-            clippingStackEntryLayer(.Ancestor, index, .Clipping)!.setShowDebugBorder(showBorder)
+        if let ancestorStack = clippingStack(.Ancestor) {
+            for index in 0..<ancestorStack.entryCount() {
+                guard let clippingLayer = ancestorStack.entryLayer(index, .Clipping) else {
+                    preconditionFailure()
+                }
+                clippingLayer.setShowDebugBorder(showBorder)
+            }
         }
 
         if let foregroundLayer = graphicsLayerForSwift(.Foreground) {
@@ -4815,7 +4856,7 @@ extension WebCore.RenderLayerBacking {
         _ index: Int,
         _ snappedClippingLayerSize: WebCore.FloatSize
     ) {
-        guard let clippingGraphicsLayer = clippingStackEntryLayer(name, index, .Clipping) else {
+        guard let stack = clippingStack(name), let clippingGraphicsLayer = stack.entryLayer(index, .Clipping) else {
             preconditionFailure()
         }
         var unusedBounds = WebCore.LayoutRect()
@@ -4824,7 +4865,7 @@ extension WebCore.RenderLayerBacking {
         let clippingRenderLayer = clippingStackEntryClippingLayer(name, index)
 
         if clippingStackEntryNeedsShapeMask(name, index),
-            let shapeMaskLayer = clippingStackEntryLayer(name, index, .ShapeMask),
+            let shapeMaskLayer = stack.entryLayer(index, .ShapeMask),
             let box = clippingRenderLayer?.renderer().asRenderBox()
         {
             clippingGraphicsLayer.setContentsClippingRect(contentsClippingRectForCornerShape(roundedClipRect, box))

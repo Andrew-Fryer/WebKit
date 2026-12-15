@@ -43,19 +43,15 @@
  */
 
 #include "config.h"
-
 #include "RenderMarquee.h"
 
 #include "HTMLMarqueeElement.h"
-#include "HTMLNames.h"
-#include "LocalFrameView.h"
 #include "RenderBoxInlines.h"
 #include "RenderBoxModelObjectInlines.h"
 #include "RenderElementInlines.h"
 #include "RenderLayer.h"
 #include "RenderLayerScrollableArea.h"
 #include "RenderObjectInlines.h"
-#include "RenderView.h"
 #include "StyleComputedStyle+GettersInlines.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 #include <wtf/TZoneMallocInlines.h>
@@ -63,8 +59,6 @@
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(RenderMarquee);
-
-using namespace HTMLNames;
 
 RenderMarquee::RenderMarquee(RenderLayer* layer)
     : m_layer(*layer)
@@ -75,10 +69,43 @@ RenderMarquee::RenderMarquee(RenderLayer* layer)
     layer->scrollableArea()->setScrollClamping(ScrollClamping::Unclamped);
 }
 
-RenderMarquee::~RenderMarquee() = default;
+RenderMarquee::~RenderMarquee()
+{
+    m_isAlive = false;
+}
+
+RenderLayer* RenderMarquee::layerIfAlive() const
+{
+    if (didBeginCheckedPtrDeletion())
+        return nullptr;
+    return m_layer.ptr();
+}
+
+bool RenderMarquee::isTimerActive() const
+{
+    if (didBeginCheckedPtrDeletion())
+        return false;
+    return m_timer.isActive();
+}
+
+void RenderMarquee::startTimerRepeatingMilliseconds(int milliseconds)
+{
+    if (didBeginCheckedPtrDeletion())
+        return;
+    m_timer.startRepeating(1_ms * milliseconds);
+}
+
+void RenderMarquee::stopTimer()
+{
+    if (didBeginCheckedPtrDeletion())
+        return;
+    m_timer.stop();
+}
 
 int RenderMarquee::marqueeSpeed() const
 {
+    if (didBeginCheckedPtrDeletion())
+        return 0;
     CheckedRef layer = m_layer.get();
     auto result = static_cast<int>(layer->renderer().style().marqueeSpeed().asMilliseconds());
     if (RefPtr marquee = dynamicDowncast<HTMLMarqueeElement>(layer->renderer().element()))
@@ -86,153 +113,39 @@ int RenderMarquee::marqueeSpeed() const
     return result;
 }
 
-NODELETE static MarqueeDirection reverseDirection(MarqueeDirection direction)
+MarqueeDirection RenderMarquee::styleMarqueeDirection() const
 {
-    switch (direction) {
-    case MarqueeDirection::Auto:
+    if (didBeginCheckedPtrDeletion())
         return MarqueeDirection::Auto;
-    case MarqueeDirection::Left:
-        return MarqueeDirection::Right;
-    case MarqueeDirection::Right:
-        return MarqueeDirection::Left;
-    case MarqueeDirection::Up:
-        return MarqueeDirection::Down;
-    case MarqueeDirection::Down:
-        return MarqueeDirection::Up;
-    case MarqueeDirection::Backward:
-        return MarqueeDirection::Forward;
-    case MarqueeDirection::Forward:
-        return MarqueeDirection::Backward;
-    }
-    return MarqueeDirection::Auto;
+    return m_layer.get().renderer().style().marqueeDirection();
 }
 
-MarqueeDirection RenderMarquee::direction() const
+MarqueeBehavior RenderMarquee::styleMarqueeBehavior() const
 {
-    // FIXME: Support the CSS3 "auto" value for determining the direction of the marquee.
-    // For now just map MarqueeDirection::Auto to MarqueeDirection::Backward
-    auto& layer = m_layer.get();
-    auto result = layer.renderer().style().marqueeDirection();
-    auto writingMode = layer.renderer().writingMode();
-    if (result == MarqueeDirection::Auto)
-        result = MarqueeDirection::Backward;
-    if (result == MarqueeDirection::Forward)
-        result = (writingMode.isBidiLTR()) ? MarqueeDirection::Right : MarqueeDirection::Left;
-    if (result == MarqueeDirection::Backward)
-        result = (writingMode.isBidiLTR()) ? MarqueeDirection::Left : MarqueeDirection::Right;
-
-    // Now we have the real direction.  Next we check to see if the increment is negative.
-    // If so, then we reverse the direction.
-    // FIXME: This will fail for `increment` that uses `calc()`, though this can currently never happen due to the property being internal
-    if (auto& increment = layer.renderer().style().marqueeIncrement(); increment.isKnownNegative())
-        result = reverseDirection(result);
-    
-    return result;
+    if (didBeginCheckedPtrDeletion())
+        return MarqueeBehavior::None;
+    return m_layer.get().renderer().style().marqueeBehavior();
 }
 
-bool RenderMarquee::isHorizontal() const
+bool RenderMarquee::isMarqueeIncrementNegative() const
 {
-    return direction() == MarqueeDirection::Left || direction() == MarqueeDirection::Right;
+    if (didBeginCheckedPtrDeletion())
+        return false;
+    return m_layer.get().renderer().style().marqueeIncrement().isKnownNegative();
 }
 
-int RenderMarquee::computePosition(MarqueeDirection dir, bool stopAtContentEdge)
+bool RenderMarquee::isMarqueeIncrementZero() const
 {
-    CheckedPtr box = layer().renderBox();
-    ASSERT(box);
-    CheckedRef boxStyle = box->style();
-    if (isHorizontal()) {
-        bool ltr = boxStyle->writingMode().deprecatedIsLeftToRightDirection();
-        LayoutUnit paddingBoxWidth = box->paddingBoxWidth();
-        LayoutUnit contentWidth = ltr ? box->maxContentLogicalWidthContribution() : box->minContentLogicalWidthContribution();
-        if (ltr)
-            contentWidth += (box->paddingRight() - box->borderLeft());
-        else {
-            contentWidth = box->borderBoxWidth() - contentWidth;
-            contentWidth += (box->paddingLeft() - box->borderRight());
-        }
-        if (dir == MarqueeDirection::Right) {
-            if (stopAtContentEdge)
-                return std::max<LayoutUnit>(0, ltr ? (contentWidth - paddingBoxWidth) : (paddingBoxWidth - contentWidth));
-
-            return ltr ? contentWidth : paddingBoxWidth;
-        }
-
-        if (stopAtContentEdge)
-            return std::min<LayoutUnit>(0, ltr ? (contentWidth - paddingBoxWidth) : (paddingBoxWidth - contentWidth));
-
-        return ltr ? -paddingBoxWidth : -contentWidth;
-    }
-
-    // Vertical
-    int contentHeight = box->layoutOverflowRect().maxY() - box->borderTop() + box->paddingBottom();
-    int paddingBoxHeight = roundToInt(box->paddingBoxHeight());
-    if (dir == MarqueeDirection::Up) {
-        if (stopAtContentEdge)
-            return std::min(contentHeight - paddingBoxHeight, 0);
-
-        return -paddingBoxHeight;
-    }
-
-    if (stopAtContentEdge)
-        return std::max(contentHeight - paddingBoxHeight, 0);
-
-    return contentHeight;
+    if (didBeginCheckedPtrDeletion())
+        return true;
+    return m_layer.get().renderer().style().marqueeIncrement().isKnownZero();
 }
 
-void RenderMarquee::start()
+int RenderMarquee::marqueeRepetitionLoops() const
 {
-    CheckedRef layer = m_layer.get();
-    if (m_timer.isActive() || layer->renderer().style().marqueeIncrement().isKnownZero())
-        return;
-
-    CheckedPtr scrollableArea = layer->scrollableArea();
-    ASSERT(scrollableArea);
-
-    auto details = ScrollPositionChangeOptions::createProgrammaticUnclamped();
-    if (!m_suspended && !m_stopped) {
-        if (isHorizontal())
-            scrollableArea->scrollToOffset(ScrollOffset(m_start, 0), details);
-        else
-            scrollableArea->scrollToOffset(ScrollOffset(0, m_start), details);
-    } else {
-        m_suspended = false;
-        m_stopped = false;
-    }
-
-    m_timer.startRepeating(1_ms * speed());
-}
-
-void RenderMarquee::suspend()
-{
-    m_timer.stop();
-    m_suspended = true;
-}
-
-void RenderMarquee::stop()
-{
-    m_timer.stop();
-    m_stopped = true;
-}
-
-void RenderMarquee::updateMarqueePosition()
-{
-    bool activate = (m_totalLoops <= 0 || m_currentLoop < m_totalLoops);
-    if (activate) {
-        MarqueeBehavior behavior = layer().renderer().style().marqueeBehavior();
-        m_start = computePosition(direction(), behavior == MarqueeBehavior::Alternate);
-        m_end = computePosition(reverseDirection(direction()), behavior == MarqueeBehavior::Alternate || behavior == MarqueeBehavior::Slide);
-        if (!m_stopped)
-            start();
-    }
-}
-
-void RenderMarquee::updateMarqueeStyle()
-{
-    CheckedRef layer = m_layer.get();
-    CheckedRef style = layer->renderer().style();
-
-    auto newDirection = style->marqueeDirection();
-    auto newTotalLoops = WTF::switchOn(style->marqueeRepetition(),
+    if (didBeginCheckedPtrDeletion())
+        return 0;
+    return WTF::switchOn(m_layer.get().renderer().style().marqueeRepetition(),
         [&](const Style::WebkitMarqueeRepetition::Integer& finiteCount) {
             return finiteCount.value;
         },
@@ -240,92 +153,14 @@ void RenderMarquee::updateMarqueeStyle()
             return -1;
         }
     );
-
-    if (m_direction != newDirection || (m_totalLoops != newTotalLoops && m_currentLoop >= m_totalLoops))
-        m_currentLoop = 0; // When direction changes or our loopCount is a smaller number than our current loop, reset our loop.
-
-    m_direction = newDirection;
-    m_totalLoops = newTotalLoops;
-
-    if (layer->renderer().isHTMLMarquee()) {
-        // Hack for WinIE.  In WinIE, a value of 0 or lower for the loop count for SLIDE means to only do
-        // one loop.
-        if (m_totalLoops <= 0 && style->marqueeBehavior() == MarqueeBehavior::Slide)
-            m_totalLoops = 1;
-    }
-
-    if (speed() != marqueeSpeed()) {
-        m_speed = marqueeSpeed();
-        if (m_timer.isActive())
-            m_timer.startRepeating(1_ms * speed());
-    }
-    
-    // Check the loop count to see if we should now stop.
-    bool activate = (m_totalLoops <= 0 || m_currentLoop < m_totalLoops);
-    if (activate && !m_timer.isActive())
-        layer->renderer().setNeedsLayout();
-    else if (!activate && m_timer.isActive())
-        m_timer.stop();
 }
 
-void RenderMarquee::timerFired()
+int RenderMarquee::evaluateMarqueeIncrement(int clientSize) const
 {
-    CheckedRef layer = m_layer.get();
-    if (layer->renderer().view().needsLayout())
-        return;
-
-    CheckedPtr scrollableArea = layer->scrollableArea();
-    ASSERT(scrollableArea);
-
-    if (m_reset) {
-        m_reset = false;
-        if (isHorizontal())
-            scrollableArea->scrollToXOffset(m_start);
-        else
-            scrollableArea->scrollToYOffset(m_start);
-        return;
-    }
-    
-    CheckedRef style = layer->renderer().style();
-    CheckedPtr renderBox = layer->renderBox();
-    
-    int endPoint = m_end;
-    int range = m_end - m_start;
-    int newPos;
-    if (range == 0)
-        newPos = m_end;
-    else {  
-        bool addIncrement = direction() == MarqueeDirection::Up || direction() == MarqueeDirection::Left;
-        bool isReversed = style->marqueeBehavior() == MarqueeBehavior::Alternate && m_currentLoop % 2;
-        if (isReversed) {
-            // We're going in the reverse direction.
-            endPoint = m_start;
-            range = -range;
-            addIncrement = !addIncrement;
-        }
-        bool positive = range > 0;
-        int clientSize = (isHorizontal() ? roundToInt(renderBox->paddingBoxWidth()) : roundToInt(renderBox->paddingBoxHeight()));
-        int increment = std::abs(Style::evaluate<float>(layer->renderer().style().marqueeIncrement(), clientSize, layer->renderer().style().usedZoomForLength()));
-        int currentPos = (isHorizontal() ? scrollableArea->scrollOffset().x() : scrollableArea->scrollOffset().y());
-        newPos =  currentPos + (addIncrement ? increment : -increment);
-        if (positive)
-            newPos = std::min(newPos, endPoint);
-        else
-            newPos = std::max(newPos, endPoint);
-    }
-
-    if (newPos == endPoint) {
-        m_currentLoop++;
-        if (m_totalLoops > 0 && m_currentLoop >= m_totalLoops)
-            m_timer.stop();
-        else if (style->marqueeBehavior() != MarqueeBehavior::Alternate)
-            m_reset = true;
-    }
-    
-    if (isHorizontal())
-        scrollableArea->scrollToXOffset(newPos);
-    else
-        scrollableArea->scrollToYOffset(newPos);
+    if (didBeginCheckedPtrDeletion())
+        return 0;
+    auto& style = m_layer.get().renderer().style();
+    return std::abs(Style::evaluate<float>(style.marqueeIncrement(), clientSize, style.usedZoomForLength()));
 }
 
 } // namespace WebCore

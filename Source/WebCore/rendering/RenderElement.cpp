@@ -295,90 +295,6 @@ const Style::ComputedStyle& RenderElement::firstLineStyle() const
     return style();
 }
 
-Style::Difference RenderElement::adjustStyleDifference(Style::Difference diff) const
-{
-    auto canRecomputeOverflowWithoutLayout = [&] {
-        // Nothing under an SVG root runs simplified layout.
-        if (!isRenderOrLegacyRenderSVGRoot() && (isSVGLayerAwareRenderer() || isRenderSVGBlock() || isLegacyRenderSVGModelObject()))
-            return false;
-        // An out-of-flow box reaches its new position through simplified layout's movement only path.
-        if (isOutOfFlowPositioned())
-            return false;
-        // RenderTextControlSingleLine::layout() mutates the inner renderers' style heights and resets them on
-        // the next pass, so its geometry depends on how many times it has run. Keep the full layout it has
-        // always had rather than make its 1px rounding depend on this optimization.
-        if (isRenderTextControl())
-            return false;
-        // Let's still trigger layout on content with legacy line layout.
-        if (isInlineBox() && !LayoutIntegration::LineLayout::containing(*this))
-            return false;
-        return true;
-    };
-    if (diff.result == Style::DifferenceResult::Overflow && !canRecomputeOverflowWithoutLayout())
-        diff.result = Style::DifferenceResult::Layout;
-
-    // If transform changed, and we are not composited, need to do a layout. A composited layer only
-    // needs its ancestors' overflow updated (see setNeedsLayoutForStyleDifference()).
-    if (diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::Transform) {
-        if (!hasLayer() || !downcast<RenderLayerModelObject>(*this).layer()->isComposited()) {
-            if (!hasLayer())
-                diff.result = std::max(diff.result, Style::DifferenceResult::Layout);
-            else {
-                // We need to set at least Overflow, but if OutOfFlowMovementOnly is already set
-                // then we actually need OverflowAndOutOfFlowMovement.
-                diff.result = std::max(diff.result, (diff.result == Style::DifferenceResult::LayoutOutOfFlowMovementOnly) ? Style::DifferenceResult::OverflowAndOutOfFlowMovement : Style::DifferenceResult::Overflow);
-            }
-        } else
-            diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
-    }
-
-    if (diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::Opacity) {
-        if (!hasLayer() || !downcast<RenderLayerModelObject>(*this).layer()->isComposited())
-            diff.result = std::max(diff.result, Style::DifferenceResult::RepaintLayer);
-        else
-            diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
-    }
-
-    if (diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::ClipPath) {
-        if (hasLayer() && downcast<RenderLayerModelObject>(*this).layer()->willCompositeClipPath())
-            diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
-        else
-            diff.result = std::max(diff.result, Style::DifferenceResult::Repaint);
-    }
-    
-    if (diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::WillChange) {
-        if (style().willChange().canTriggerCompositing())
-            diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
-    }
-    
-    if ((diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::Filter) && hasLayer()) {
-        CheckedRef layer = *downcast<RenderLayerModelObject>(*this).layer();
-        if (!layer->isComposited() || layer->shouldPaintWithFilters())
-            diff.result = std::max(diff.result, Style::DifferenceResult::RepaintLayer);
-        else
-            diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
-    }
-
-    if (isHTMLMarquee())
-        diff.result = std::max(diff.result, Style::DifferenceResult::Layout);
-
-    // The answer to requiresLayer() for plugins, iframes, and canvas can change without the actual
-    // style changing, since it depends on whether we decide to composite these elements. When the
-    // layer status of one of these elements changes, we need to force a layout.
-    if (diff < Style::DifferenceResult::Layout) {
-        if (auto* modelObject = dynamicDowncast<RenderLayerModelObject>(*this)) {
-            if (hasLayer() != modelObject->requiresLayer())
-                diff.result = Style::DifferenceResult::Layout;
-        }
-    }
-
-    // If we have no layer(), just treat a RepaintLayer hint as a normal Repaint.
-    if (diff == Style::DifferenceResult::RepaintLayer && !hasLayer())
-        diff.result = Style::DifferenceResult::Repaint;
-
-    return diff;
-}
-
 static inline bool hasNonWhitespaceTextContent(const RenderElement& renderer)
 {
     if (!renderer.childrenInline())
@@ -399,21 +315,19 @@ static inline bool hasNonWhitespaceTextContent(const RenderElement& renderer)
     return false;
 }
 
-inline bool RenderElement::shouldRepaintForStyleDifference(Style::Difference diff) const
+bool RenderElement::isInLineLayoutHelper() const
 {
-    if (diff == Style::DifferenceResult::Repaint)
-        return true;
+    return LayoutIntegration::LineLayout::containing(*this) != nullptr;
+}
 
-    if (diff == Style::DifferenceResult::RepaintIfText) {
-        if (hasNonWhitespaceTextContent(*this))
-            return true;
-        for (auto& blockChild : childrenOfType<RenderBlock>(*this)) {
-            if (blockChild.isAnonymousBlock() && hasNonWhitespaceTextContent(blockChild))
-                return true;
-        }
-    }
+bool RenderElement::willChangeCanTriggerCompositingHelper() const
+{
+    return style().willChange().canTriggerCompositing();
+}
 
-    return false;
+bool RenderElement::hasNonWhitespaceTextContentHelper() const
+{
+    return hasNonWhitespaceTextContent(*this);
 }
 
 static void forEachRegisteredImageInStyle(const Style::ComputedStyle& style, NOESCAPE const auto& function)
@@ -575,7 +489,7 @@ bool RenderElement::repaintBeforeStyleChange(Style::Difference diff, const Style
                 return RequiredRepaint::RendererOnly;
             }
 
-            auto willBecomeHiddenSkippedContent =  newStyle.usedContentVisibility() == ContentVisibility::Hidden && oldStyle.usedContentVisibility() != ContentVisibility::Hidden && visibilityIncludingForceHidden(oldStyle) == Visibility::Visible;
+            auto willBecomeHiddenSkippedContent = newStyle.usedContentVisibility() == ContentVisibility::Hidden && oldStyle.usedContentVisibility() != ContentVisibility::Hidden && visibilityIncludingForceHidden(oldStyle) == Visibility::Visible;
             if (willBecomeHiddenSkippedContent) {
                 ASSERT(diff == Style::DifferenceResult::Layout);
                 return RequiredRepaint::RendererOnly;
@@ -725,24 +639,94 @@ UniqueRef<Style::ComputedStyle> RenderElement::setStyle(UniqueRef<Style::Compute
     return oldStyle;
 }
 
-void RenderElement::didAttachChild(RenderObject& child, RenderObject*)
+void RenderElement::notifyTextChildAttached(RenderObject& child)
 {
     if (CheckedPtr textRenderer = dynamicDowncast<RenderText>(child))
         textRenderer->styleDidChange(Style::DifferenceResult::Equal, nullptr);
+}
 
-    // The following only applies to the legacy SVG engine -- LBSE always creates layers
-    // independent of the position in the render tree, see comment in layerCreationAllowedForSubtree().
+void RenderElement::willInvalidateLayoutForInspector()
+{
+    InspectorInstrumentation::willInvalidateLayout(*this);
+}
 
-    // SVG creates renderers for <g display="none">, as SVG requires children of hidden
-    // <g>s to have renderers - at least that's how our implementation works. Consider:
-    // <g display="none"><foreignObject><body style="position: relative">FOO...
-    // - requiresLayer() would return true for the <body>, creating a new RenderLayer
-    // - when the document is painted, both layers are painted. The <body> layer doesn't
-    //   know that it's inside a "hidden SVG subtree", and thus paints, even if it shouldn't.
-    // To avoid the problem alltogether, detect early if we're inside a hidden SVG subtree
-    // and stop creating layers at all for these cases - they're not used anyways.
-    if (child.hasLayer() && !layerCreationAllowedForSubtree())
-        downcast<RenderLayerModelObject>(child).layer()->removeOnlyThisLayer();
+bool RenderElement::isRunningOrAboutToRunAcceleratedTransformRelatedAnimation() const
+{
+    auto styleable = Styleable::fromRenderer(*this);
+    return styleable && styleable->isRunningOrAboutToRunAcceleratedTransformRelatedAnimation();
+}
+
+void RenderElement::captureAnchorScrollSnapshotsIfNeeded()
+{
+    if (auto* box = dynamicDowncast<RenderBox>(*this); box && Style::AnchorPositionEvaluator::isAnchorPositioned(style()))
+        Style::AnchorPositionEvaluator::captureScrollSnapshots(*box);
+}
+
+void RenderElement::clearIntrinsicBorderForFieldsetParent()
+{
+    if (CheckedPtr fieldset = dynamicDowncast<RenderBlock>(parent()); fieldset && fieldset->isFieldset())
+        fieldset->setIntrinsicBorderForFieldset({ });
+}
+
+void RenderElement::repaintAllClientsOfEnclosingSVGResourceContainer() const
+{
+    if (auto* enclosingResourceContainer = lineageOfType<RenderSVGResourceContainer>(*this).first())
+        enclosingResourceContainer->repaintAllClients();
+}
+
+bool RenderElement::hasEnclosingSVGResourceContainer() const
+{
+    return lineageOfType<RenderSVGResourceContainer>(*this).first() != nullptr;
+}
+
+bool RenderElement::queryLayoutContextFlagHelper(uint8_t kind) const
+{
+    switch (kind) {
+    case 0:
+        return view().frameView().layoutContext().subtreeLayoutRoot() == this;
+    case 1:
+        return layoutContext().isSkippedContentForLayout(*this);
+    case 2:
+        return document().view()->layoutContext().needsFullRepaint();
+    case 3:
+        return document().view()->layoutContext().isInLayout();
+    default:
+        return false;
+    }
+}
+
+void RenderElement::performLayoutContextActionHelper(uint8_t kind) const
+{
+    if (!kind)
+        view().frameView().layoutContext().clearSubtreeLayoutRoot();
+    else if (kind == 1)
+        view().layoutContext().markForUpdateLayerPositionsAfterSVGTransformChange();
+}
+
+void RenderElement::removeOnlyThisLayerHelper(RenderObject& child)
+{
+    if (auto* modelObject = dynamicDowncast<RenderLayerModelObject>(child); modelObject && modelObject->layer() && modelObject->layer()->parent())
+        modelObject->layer()->removeOnlyThisLayer();
+}
+
+bool RenderElement::hasEnclosingSVGHiddenContainer() const
+{
+    return ancestorsOfType<RenderSVGHiddenContainer>(*this).first() != nullptr;
+}
+
+bool RenderElement::hasEnclosingHiddenOrResourceContainerForSVG() const
+{
+    return enclosingLayer()->enclosingHiddenOrResourceContainerForSVG() != nullptr;
+}
+
+bool RenderElement::areActiveDOMObjectsSuspended() const
+{
+    return document().activeDOMObjectsAreSuspended();
+}
+
+bool RenderElement::hasOutlineAutoStyleHelper() const
+{
+    return style().outlineStyle() == OutlineStyle::Auto;
 }
 
 RenderObject* RenderElement::attachRendererInternal(RenderPtr<RenderObject> child, RenderObject* beforeChild)
@@ -836,7 +820,7 @@ void RenderElement::propagateStyleToAnonymousChildren(StylePropagationType propa
         }
 
         updateAnonymousChildStyle(newStyle);
-        
+
         elementChild->setStyle(WTF::move(newStyle));
     }
 }
@@ -1159,89 +1143,6 @@ void RenderElement::styleDidChange(Style::Difference diff, const Style::Computed
     }
 }
 
-void RenderElement::dirtyEnclosingLayerSVGChildrenIfNeeded()
-{
-    ASSERT(isSVGLayerAwareRenderer());
-    if (!hasLayer() && document().settings().layerBasedSVGEngineEnabled()) {
-        if (CheckedPtr layer = enclosingLayer(); layer && layer->isSVGLayer())
-            layer->dirtyChildrenInDOMOrderForSVG();
-    }
-}
-
-void RenderElement::insertedIntoTree()
-{
-    if (m_mayHaveLayerInSubtree)
-        setMayHaveLayerInSubtreeIncludingAncestors();
-
-    if (m_mayHaveNonScalingStrokeInSubtree)
-        setMayHaveNonScalingStrokeInSubtreeIncludingAncestors();
-
-    // Keep our layer hierarchy updated. Optimize for the common case where we don't have any children
-    // and don't have a layer attached to ourselves.
-    if (firstChild() || hasLayer()) {
-        if (CheckedPtr parentLayer = layerParent())
-            addLayers(*this, *parentLayer);
-    }
-
-    // If |this| is visible but this object was not, tell the layer it has some visible content
-    // that needs to be drawn and layer visibility optimization can't be used
-    if (parent()->usedStyle().visibility() != UsedVisibility::Visible && usedStyle().visibility() == UsedVisibility::Visible && !hasSelfPaintingLayer()) {
-        if (auto* parentLayer = layerParent())
-            parentLayer->dirtyVisibleContentStatus();
-    }
-
-    // Dirty the enclosing layer's SVG children list when a non-layer SVG renderer is inserted.
-    // Layer children are handled by RenderLayer::addChild -> dirtyPaintOrderListsOnChildChange.
-    if (isSVGLayerAwareRenderer())
-        dirtyEnclosingLayerSVGChildrenIfNeeded();
-
-    RenderObject::insertedIntoTree();
-}
-
-void RenderElement::willBeRemovedFromTree()
-{
-    if (isLegend()) {
-        if (CheckedPtr fieldset = dynamicDowncast<RenderBlock>(parent()); fieldset && fieldset->isFieldset())
-            fieldset->setIntrinsicBorderForFieldset({ });
-    }
-
-    // If we remove a visible child from an invisible parent, we don't know the layer visibility any more.
-    if (parent()->usedStyle().visibility() != UsedVisibility::Visible && usedStyle().visibility() == UsedVisibility::Visible && !hasSelfPaintingLayer()) {
-        // FIXME: should get parent layer. Necessary?
-        if (auto* enclosingLayer = parent()->enclosingLayer())
-            enclosingLayer->dirtyVisibleContentStatus();
-    }
-
-    // Dirty the enclosing layer's SVG children list when a non-layer SVG renderer is removed.
-    // Layer children are handled by RenderLayer::removeChild -> dirtyPaintOrderListsOnChildChange.
-    if (isSVGLayerAwareRenderer())
-        dirtyEnclosingLayerSVGChildrenIfNeeded();
-
-    // Keep our layer hierarchy updated.
-    if (firstChild() || hasLayer())
-        removeLayers();
-
-    RenderObject::willBeRemovedFromTree();
-}
-
-inline void RenderElement::clearSubtreeLayoutRootIfNeeded() const
-{
-    if (renderTreeBeingDestroyed())
-        return;
-
-    if (view().frameView().layoutContext().subtreeLayoutRoot() != this)
-        return;
-
-    // Normally when a renderer is detached from the tree, the appropriate dirty bits get set
-    // which ensures that this renderer is no longer the layout root.
-    ASSERT_NOT_REACHED();
-    
-    // This indicates a failure to layout the child, which is why
-    // the layout root is still set to |this|. Make sure to clear it
-    // since we are getting destroyed.
-    view().frameView().layoutContext().clearSubtreeLayoutRoot();
-}
-
 void RenderElement::willBeDestroyed()
 {
 #if ENABLE(CONTENT_CHANGE_OBSERVER)
@@ -1329,60 +1230,6 @@ void RenderElement::setNeedsLayoutForStyleDifference(Style::Difference diff, con
         setContainingBlockNeedsLayoutForOverflowChange();
 }
 
-// Recomputes the scrollable overflow this box contributes to, without laying out or repainting the box itself.
-void RenderElement::setContainingBlockNeedsLayoutForOverflowChange()
-{
-    if (!is<RenderBox>(*this) || isRenderSVGBlock())
-        return;
-    // The main thread does not follow an accelerated animation frame by frame, so the overflow would snapshot
-    // an arbitrary point of it. The style change that ends the animation updates the overflow.
-    if (auto styleable = Styleable::fromRenderer(*this); styleable && styleable->isRunningOrAboutToRunAcceleratedTransformRelatedAnimation())
-        return;
-    CheckedPtr<RenderElement> containingBlock = this->containingBlock();
-    if (!containingBlock || containingBlock->isRenderSVGBlock())
-        return;
-    ASSERT(!containingBlock->isSetNeedsLayoutForbidden());
-    if (containingBlock->overflowChangesMayAffectLayout()) {
-        containingBlock->setNeedsLayout();
-        return;
-    }
-    if (containingBlock->needsSimplifiedNormalFlowLayout())
-        return;
-    InspectorInstrumentation::willInvalidateLayout(*containingBlock);
-    containingBlock->setNeedsSimplifiedNormalFlowLayoutBit(true);
-    scheduleLayout(containingBlock->markContainingBlocksForLayout());
-}
-
-void RenderElement::setNeedsLayoutForOverflowChange()
-{
-    ASSERT(!isSetNeedsLayoutForbidden());
-    // FIXME: Eagerly preventing simplified layout due to the (unlikely) possibility of a size change
-    // is possibly wasteful. We could in theory detect an actual change during layout, and
-    // unwind back to restart proper layout.
-    if (overflowChangesMayAffectLayout()) {
-        setNeedsLayout();
-        return;
-    }
-    if (needsSimplifiedNormalFlowLayout())
-        return;
-    InspectorInstrumentation::willInvalidateLayout(*this);
-    setNeedsSimplifiedNormalFlowLayoutBit(true);
-    scheduleLayout(markContainingBlocksForLayout());
-    if (hasLayer())
-        setLayerNeedsFullRepaint();
-}
-
-void RenderElement::setOutOfFlowChildNeedsStaticPositionLayout()
-{
-    // FIXME: Currently this dirty bit has a very limited useage but should be expanded to
-    // optimize all kinds of out-of-flow cases.
-    // It's also assumed that regular, positioned child related bits are already set.
-    ASSERT(!isSetNeedsLayoutForbidden());
-    ASSERT(outOfFlowChildNeedsLayout() || selfNeedsLayout() || needsSimplifiedNormalFlowLayout() || !parent());
-    InspectorInstrumentation::willInvalidateLayout(*this);
-    setOutOfFlowChildNeedsStaticPositionLayoutBit(true);
-}
-
 static inline void paintPhase(RenderElement& element, PaintPhase phase, PaintInfo& paintInfo, const LayoutPoint& childPoint)
 {
     paintInfo.phase = phase;
@@ -1416,18 +1263,6 @@ void RenderElement::paintAsInlineBlock(PaintInfo& paintInfo, const LayoutPoint& 
         // Reset |paintInfo| to the original phase.
         paintInfo.phase = paintPhaseToUse;
     }
-}
-
-void RenderElement::layout()
-{
-    StackStats::LayoutCheckPoint layoutCheckPoint;
-    ASSERT(needsLayout());
-    for (CheckedPtr child = firstChild(); child; child = child->nextSibling()) {
-        if (child->needsLayout())
-            downcast<RenderElement>(*child).layout();
-        ASSERT(!child->needsLayout());
-    }
-    clearNeedsLayout();
 }
 
 IntBoxExtent RenderElement::computeFilterOutsets() const
@@ -1478,223 +1313,52 @@ template<typename FillLayers> static bool mustRepaintFillLayers(const RenderElem
     );
 }
 
-bool RenderElement::repaintAfterLayoutIfNeeded(SingleThreadWeakPtr<const RenderLayerModelObject>&& repaintContainer, RequiresFullRepaint requiresFullRepaint, const RepaintRects& oldRects, const RepaintRects& newRects)
+bool RenderElement::mustFullRepaintOnSizeChangeHelper(LayoutRect oldOutlineBounds, LayoutRect newOutlineBounds) const
 {
-    if (view().printing())
-        return false; // Don't repaint if we're printing.
-
-    auto oldClippedOverflowRect = oldRects.clippedOverflowRect;
-    auto newClippedOverflowRect = newRects.clippedOverflowRect;
-    bool haveOutlinesBoundsRects = oldRects.outlineBoundsRect && newRects.outlineBoundsRect;
-
-    if (oldClippedOverflowRect.isEmpty() && newClippedOverflowRect.isEmpty())
+    if (hasMask() && mustRepaintFillLayers(*this, style().maskLayers()))
         return true;
-
-    auto mustFullRepaintOnSizeChange = [&](LayoutRect oldOutlineBounds, LayoutRect newOutlineBounds) {
-        if (hasMask() && mustRepaintFillLayers(*this, style().maskLayers()))
-            return true;
-
-        if (hasFilter() && !computeFilterOutsets().isZero())
-            return true;
-
-        if (usedStyle().hasBorderRadius()) {
-            // If the border radius changed, repaints at style change time will take care of that.
-            // This code is attempting to detect whether border-radius constraining based on box size
-            // affects the radii, using the outlineBoundsRect as a proxy for the border box.
-            auto oldShapeApproximation = BorderShape::shapeForBorderRect(usedStyle(), oldOutlineBounds);
-            auto newShapeApproximation = BorderShape::shapeForBorderRect(usedStyle(), newOutlineBounds);
-            if (oldShapeApproximation.radii() != newShapeApproximation.radii())
-                return true;
-        }
-
-        // If we don't have a background/border/mask, then nothing to do.
-        if (!hasVisibleBoxDecorations())
-            return false;
-
-        if (mustRepaintFillLayers(*this, style().backgroundLayers()))
-            return true;
-
-        // Our fill layers are ok. Let's check border.
-        if (style().border().hasBorder() && borderImageIsLoadedAndCanBeRendered())
-            return true;
-
-        return false;
-    };
-
-    auto fullRepaint = [&]() {
-        if (requiresFullRepaint == RequiresFullRepaint::Yes)
-            return true;
-
-        if (oldClippedOverflowRect.isEmpty() || newClippedOverflowRect.isEmpty())
-            return true;
-
-        if (!oldClippedOverflowRect.intersects(newClippedOverflowRect))
-            return true;
-
-        if (!haveOutlinesBoundsRects)
-            return false;
-
-        // If our outline bounds rect moved, we have to repaint everything.
-        if (oldRects.outlineBoundsRect->location() != newRects.outlineBoundsRect->location())
-            return true;
-
-        // If our outline bounds rect resized (as a proxy for a border box resize),
-        // we have to repaint if we paint content that scales with the size.
-        if (oldRects.outlineBoundsRect->size() != newRects.outlineBoundsRect->size() && mustFullRepaintOnSizeChange(*oldRects.outlineBoundsRect, *newRects.outlineBoundsRect))
-            return true;
-
-        return false;
-    }();
-
-    if (!repaintContainer)
-        repaintContainer = &view();
-
-    if (fullRepaint) {
-        if (newClippedOverflowRect.contains(oldClippedOverflowRect))
-            repaintUsingContainer(WeakPtr { repaintContainer }, newClippedOverflowRect);
-        else if (oldClippedOverflowRect.contains(newClippedOverflowRect))
-            repaintUsingContainer(WeakPtr { repaintContainer }, oldClippedOverflowRect);
-        else {
-            repaintUsingContainer(WeakPtr { repaintContainer }, oldClippedOverflowRect);
-            repaintUsingContainer(WeakPtr { repaintContainer }, newClippedOverflowRect);
-        }
+    if (usedStyle().hasBorderRadius()
+        && BorderShape::shapeForBorderRect(usedStyle(), oldOutlineBounds).radii() != BorderShape::shapeForBorderRect(usedStyle(), newOutlineBounds).radii()) {
         return true;
     }
-
-    if (oldRects == newRects)
+    if (!hasVisibleBoxDecorations())
         return false;
+    if (mustRepaintFillLayers(*this, style().backgroundLayers()))
+        return true;
+    return style().border().hasBorder() && borderImageIsLoadedAndCanBeRendered();
+}
 
-    LayoutUnit deltaLeft = newClippedOverflowRect.x() - oldClippedOverflowRect.x();
-    if (deltaLeft > 0)
-        repaintUsingContainer(WeakPtr { repaintContainer }, LayoutRect(oldClippedOverflowRect.x(), oldClippedOverflowRect.y(), deltaLeft, oldClippedOverflowRect.height()));
-    else if (deltaLeft < 0)
-        repaintUsingContainer(WeakPtr { repaintContainer }, LayoutRect(newClippedOverflowRect.x(), newClippedOverflowRect.y(), -deltaLeft, newClippedOverflowRect.height()));
-
-    LayoutUnit deltaRight = newClippedOverflowRect.maxX() - oldClippedOverflowRect.maxX();
-    if (deltaRight > 0)
-        repaintUsingContainer(WeakPtr { repaintContainer }, LayoutRect(oldClippedOverflowRect.maxX(), newClippedOverflowRect.y(), deltaRight, newClippedOverflowRect.height()));
-    else if (deltaRight < 0)
-        repaintUsingContainer(WeakPtr { repaintContainer }, LayoutRect(newClippedOverflowRect.maxX(), oldClippedOverflowRect.y(), -deltaRight, oldClippedOverflowRect.height()));
-
-    LayoutUnit deltaTop = newClippedOverflowRect.y() - oldClippedOverflowRect.y();
-    if (deltaTop > 0)
-        repaintUsingContainer(WeakPtr { repaintContainer }, LayoutRect(oldClippedOverflowRect.x(), oldClippedOverflowRect.y(), oldClippedOverflowRect.width(), deltaTop));
-    else if (deltaTop < 0)
-        repaintUsingContainer(WeakPtr { repaintContainer }, LayoutRect(newClippedOverflowRect.x(), newClippedOverflowRect.y(), newClippedOverflowRect.width(), -deltaTop));
-
-    LayoutUnit deltaBottom = newClippedOverflowRect.maxY() - oldClippedOverflowRect.maxY();
-    if (deltaBottom > 0)
-        repaintUsingContainer(WeakPtr { repaintContainer }, LayoutRect(newClippedOverflowRect.x(), oldClippedOverflowRect.maxY(), newClippedOverflowRect.width(), deltaBottom));
-    else if (deltaBottom < 0)
-        repaintUsingContainer(WeakPtr { repaintContainer }, LayoutRect(oldClippedOverflowRect.x(), newClippedOverflowRect.maxY(), oldClippedOverflowRect.width(), -deltaBottom));
-
-    if (!haveOutlinesBoundsRects || *oldRects.outlineBoundsRect == *newRects.outlineBoundsRect)
-        return false;
-
-    auto oldOutlineBoundsRect = *oldRects.outlineBoundsRect;
-    auto newOutlineBoundsRect = *newRects.outlineBoundsRect;
-
-    // Repainting the delta of the old and new clipped overflow rects is not sufficient when the box has outlines border and shadows,
-    // because a size change has to repaint those areas affected by such decorations.
-    // It's not really correct to do math here with oldOutlineBoundsRect/newOutlineBoundsRect and local shadow/radius values, since
-    // oldOutlineBoundsRect/newOutlineBoundsRect are in the coordinate space of the repaint container, and have been mapped through ancestor transforms.
-
-    auto outlineWidth = LayoutUnit { usedStyle().outlineSize() };
-
+RenderElement::RepaintDecorationMetrics RenderElement::repaintDecorationMetricsHelper() const
+{
     CheckedRef style = this->style();
     auto zoom = style->usedZoomForLength();
-
     auto insetShadowExtent = Style::shadowInsetExtent(style->boxShadow(), zoom);
-    auto sizeDelta = LayoutSize { absoluteValue(newOutlineBoundsRect.width() - oldOutlineBoundsRect.width()), absoluteValue(newOutlineBoundsRect.height() - oldOutlineBoundsRect.height()) };
-    if (sizeDelta.width()) {
-        auto [shadowLeft, shadowRight] = Style::shadowHorizontalExtent(style->boxShadow(), zoom);
-
-        auto insetExtent = [&] {
-            // Inset "content" is inside the border box (e.g. border, negative outline and box shadow).
-            auto borderRightExtent = [&] -> LayoutUnit {
-                auto* renderBox = dynamicDowncast<RenderBox>(*this);
-                if (!renderBox)
-                    return { };
-                auto borderBoxSize = renderBox->borderBoxSize();
-                return std::max({
-                    renderBox->borderRight(),
-                    renderBox->usedStyle().borderTopRightRadius(borderBoxSize).width(),
-                    renderBox->usedStyle().borderBottomRightRadius(borderBoxSize).width(),
-                });
-            };
-            auto outlineRightInsetExtent = [&] -> LayoutUnit {
-                auto offset = usedStyle().outlineOffset();
-                return offset < 0 ? -offset : 0_lu;
-            };
-            auto boxShadowRightInsetExtent = [&] {
-                // Turn negative box shadow offset into inset.
-                auto inset = std::min(insetShadowExtent.right(), shadowLeft);
-                // Clip inset shadow at the clipped overflow rect. We would never paint outside.
-                return inset < 0 ? std::min(-inset, std::min(newClippedOverflowRect.width(), oldClippedOverflowRect.width())) : 0_lu;
-            };
-            // Outline starts at the border box while box shadow starts at the padding box.
-            return std::max(outlineRightInsetExtent(), borderRightExtent() + boxShadowRightInsetExtent());
-        };
-        auto outsetExtent = [&] {
-            // Outset "content" is outside of the border box (e.g. regular outline and box shadow).
-            return std::max(outlineWidth, shadowRight);
-        };
-        auto decorationRightExtent = insetExtent() + outsetExtent();
-        // Both inset and outset "decorations" are within the "outline and box shadow" box.
-        auto decorationLeft = newOutlineBoundsRect.x() + std::min(newOutlineBoundsRect.width(), oldOutlineBoundsRect.width()) - decorationRightExtent;
-        auto clippedBoundsRight = std::min(newClippedOverflowRect.maxX(), oldClippedOverflowRect.maxX());
-        auto damageExtentWithinClippedOverflow = clippedBoundsRight - decorationLeft;
-        if (damageExtentWithinClippedOverflow > 0) {
-            damageExtentWithinClippedOverflow = std::min(sizeDelta.width() + decorationRightExtent, damageExtentWithinClippedOverflow);
-            auto damagedRect = LayoutRect { decorationLeft, newOutlineBoundsRect.y(), damageExtentWithinClippedOverflow, std::max(newOutlineBoundsRect.height(), oldOutlineBoundsRect.height()) };
-            repaintUsingContainer(WeakPtr { repaintContainer }, damagedRect);
-        }
+    auto [shadowLeft, shadowRight] = Style::shadowHorizontalExtent(style->boxShadow(), zoom);
+    auto [shadowTop, shadowBottom] = Style::shadowVerticalExtent(style->boxShadow(), zoom);
+    LayoutUnit borderRightExtent;
+    LayoutUnit borderBottomExtent;
+    if (auto* renderBox = dynamicDowncast<RenderBox>(*this)) {
+        auto borderBoxSize = renderBox->borderBoxSize();
+        borderRightExtent = std::max({ renderBox->borderRight(), renderBox->usedStyle().borderTopRightRadius(borderBoxSize).width(), renderBox->usedStyle().borderBottomRightRadius(borderBoxSize).width() });
+        borderBottomExtent = std::max({ renderBox->borderBottom(), renderBox->usedStyle().borderBottomLeftRadius(borderBoxSize).height(), renderBox->usedStyle().borderBottomRightRadius(borderBoxSize).height() });
     }
-    if (sizeDelta.height()) {
-        auto [shadowTop, shadowBottom] = Style::shadowVerticalExtent(style->boxShadow(), zoom);
+    return {
+        LayoutUnit { usedStyle().outlineSize() },
+        LayoutUnit { usedStyle().outlineOffset() },
+        borderRightExtent,
+        borderBottomExtent,
+        insetShadowExtent.right(),
+        insetShadowExtent.bottom(),
+        shadowLeft,
+        shadowRight,
+        shadowTop,
+        shadowBottom,
+    };
+}
 
-        auto insetExtent = [&] {
-            // Inset "content" is inside the border box (e.g. border, negative outline and box shadow).
-            auto borderBottomExtent = [&]() -> LayoutUnit {
-                auto* renderBox = dynamicDowncast<RenderBox>(*this);
-                if (!renderBox)
-                    return { };
-                auto borderBoxSize = renderBox->borderBoxSize();
-                return std::max({
-                    renderBox->borderBottom(),
-                    renderBox->usedStyle().borderBottomLeftRadius(borderBoxSize).height(),
-                    renderBox->usedStyle().borderBottomRightRadius(borderBoxSize).height(),
-                });
-            };
-            auto outlineBottomInsetExtent = [&] -> LayoutUnit {
-                auto offset = usedStyle().outlineOffset();
-                return offset < 0 ? -offset : 0_lu;
-            };
-            auto boxShadowBottomInsetExtent = [&]() -> LayoutUnit {
-                // Turn negative box shadow offset into inset.
-                auto inset = std::min(insetShadowExtent.bottom(), shadowTop);
-                // Clip inset shadow at the clipped overflow rect. We would never paint outside.
-                return inset < 0 ? std::min(-inset, std::min(newClippedOverflowRect.height(), oldClippedOverflowRect.height())) : 0_lu;
-            };
-            // Outline starts at the border box while box shadow starts at the padding box.
-            return std::max(outlineBottomInsetExtent(), borderBottomExtent() + boxShadowBottomInsetExtent());
-        };
-        auto outsetExtent = [&] {
-            // Outset "content" is outside of the border box (e.g. regular outline and box shadow).
-            return std::max(outlineWidth, shadowBottom);
-        };
-        auto decorationBottomExtent = insetExtent() + outsetExtent();
-        // Both inset and outset "decorations" are within the "outline and box shadow" box.
-        auto decorationTop = std::min(newOutlineBoundsRect.maxY(), oldOutlineBoundsRect.maxY()) - decorationBottomExtent;
-        auto clippedBoundsBottom = std::min(newClippedOverflowRect.maxY(), oldClippedOverflowRect.maxY());
-        auto damageExtentWithinClippedOverflow = clippedBoundsBottom - decorationTop;
-        if (damageExtentWithinClippedOverflow > 0) {
-            damageExtentWithinClippedOverflow = std::min(sizeDelta.height() + decorationBottomExtent, damageExtentWithinClippedOverflow);
-            auto damagedRect = LayoutRect { newOutlineBoundsRect.x(), decorationTop, std::max(newOutlineBoundsRect.width(), oldOutlineBoundsRect.width()), damageExtentWithinClippedOverflow };
-            repaintUsingContainer(WeakPtr { repaintContainer }, damagedRect);
-        }
-    }
-    return false;
+bool RenderElement::repaintAfterLayoutIfNeeded(SingleThreadWeakPtr<const RenderLayerModelObject>&& repaintContainer, RequiresFullRepaint requiresFullRepaint, const RepaintRects& oldRects, const RepaintRects& newRects)
+{
+    return repaintAfterLayoutIfNeededBody(repaintContainer.get(), requiresFullRepaint, oldRects, newRects);
 }
 
 bool RenderElement::borderImageIsLoadedAndCanBeRendered() const
@@ -1707,95 +1371,7 @@ bool RenderElement::borderImageIsLoadedAndCanBeRendered() const
 
 bool RenderElement::mayCauseRepaintInsideViewport(const IntRect* optionalViewportRect) const
 {
-    Ref frameView = view().frameView();
-    if (frameView->isOffscreen())
-        return false;
-
-    if (!hasNonVisibleOverflow()) {
-        // FIXME: Computing the overflow rect is expensive if any descendant has
-        // its own self-painting layer. As a result, we prefer to abort early in
-        // this case and assume it may cause us to repaint inside the viewport.
-        if (!hasLayer() || downcast<RenderLayerModelObject>(*this).layer()->firstChild())
-            return true;
-    }
-
-    // Compute viewport rect if it was not provided.
-    const IntRect& visibleRect = optionalViewportRect ? *optionalViewportRect : frameView->windowToContents(frameView->windowClipRect());
-    return visibleRect.intersects(enclosingIntRect(absoluteClippedOverflowRectForRepaint()));
-}
-
-bool RenderElement::isVisibleIgnoringGeometry() const
-{
-    if (document().activeDOMObjectsAreSuspended())
-        return false;
-    if (usedStyle().visibility() != UsedVisibility::Visible)
-        return false;
-    if (protect(view().frameView())->isOffscreen())
-        return false;
-
-    return true;
-}
-
-bool RenderElement::isVisibleInDocumentRect(const IntRect& documentRect) const
-{
-    if (!isVisibleIgnoringGeometry())
-        return false;
-
-    // Use background rect if we are the root or if we are the body and the background is propagated to the root.
-    // FIXME: This is overly conservative as the image may not be a background-image, in which case it will not
-    // be propagated to the root. At this point, we unfortunately don't have access to the image anymore so we
-    // can no longer check if it is a background image.
-    auto backgroundIsPaintedByRoot = isDocumentElementRenderer() || (isBody() && !rendererHasBackground(protect(document().documentElement()->renderer())));
-    LayoutRect backgroundPaintingRect = backgroundIsPaintedByRoot ? protect(view())->backgroundRect() : absoluteClippedOverflowRectForRepaint();
-    if (!documentRect.intersects(enclosingIntRect(backgroundPaintingRect)))
-        return false;
-
-    return true;
-}
-
-bool RenderElement::isInsideEntirelyHiddenLayer() const
-{
-    if (isSVGLayerAwareRenderer() && document().settings().layerBasedSVGEngineEnabled() && enclosingLayer()->enclosingHiddenOrResourceContainerForSVG())
-        return true;
-    return usedStyle().visibility() != UsedVisibility::Visible && !enclosingLayer()->hasVisibleContent();
-}
-
-void RenderElement::registerForVisibleInViewportCallback()
-{
-    if (m_isRegisteredForVisibleInViewportCallback)
-        return;
-    m_isRegisteredForVisibleInViewportCallback = true;
-
-    protect(view())->registerForVisibleInViewportCallback(*this);
-}
-
-void RenderElement::unregisterForVisibleInViewportCallback()
-{
-    if (!m_isRegisteredForVisibleInViewportCallback)
-        return;
-    m_isRegisteredForVisibleInViewportCallback = false;
-
-    protect(view())->unregisterForVisibleInViewportCallback(*this);
-}
-
-void RenderElement::setVisibleInViewportState(VisibleInViewportState state)
-{
-    if (state == visibleInViewportState())
-        return;
-    m_visibleInViewportState = static_cast<unsigned>(state);
-    visibleInViewportStateChanged();
-}
-
-void RenderElement::visibleInViewportStateChanged()
-{
-    ASSERT_NOT_REACHED();
-}
-
-bool RenderElement::isVisibleInViewport() const
-{
-    Ref frameView = view().frameView();
-    auto visibleRect = frameView->windowToContents(frameView->windowClipRect());
-    return isVisibleInDocumentRect(visibleRect);
+    return mayCauseRepaintInsideViewportBody(optionalViewportRect != nullptr, optionalViewportRect ? *optionalViewportRect : IntRect { });
 }
 
 void RenderElement::imageFrameAvailable(const Style::Image& image)
@@ -2053,157 +1629,50 @@ const Style::ComputedStyle* RenderElement::targetTextPseudoStyle() const
     return textSegmentPseudoStyle(PseudoElementType::TargetText);
 }
 
-FloatRect RenderElement::strokeBoundingBoxInLocalCoordinates() const
+FloatPoint RenderElement::svgTextOrLayerNominalLocationHelper() const
 {
-    // Map from SVG user space to the LBSE local coordinate system, anchored at nominalSVGLayoutLocation().
-    // FIXME: RenderSVGInline returns the bounding box of its <text>, not that of the <tspan> itself.
-    auto boundingBox = strokeBoundingBox();
-    if (!document().settings().layerBasedSVGEngineEnabled() || !isSVGLayerAwareDescendantRenderer())
-        return boundingBox;
-
     if (auto* text = RenderSVGText::locateRenderSVGTextAncestor(*this))
-        boundingBox.moveBy(-text->nominalSVGLayoutLocation());
-    else
-        boundingBox.moveBy(-downcast<RenderLayerModelObject>(*this).nominalSVGLayoutLocation());
-    return boundingBox;
+        return text->nominalSVGLayoutLocation();
+    if (auto* modelObject = dynamicDowncast<RenderLayerModelObject>(*this))
+        return modelObject->nominalSVGLayoutLocation();
+    return { };
 }
 
-bool RenderElement::getLeadingCorner(FloatPoint& point, bool& insideFixed) const
+FloatRect RenderElement::localToAbsoluteStrokeBoundingBoxHelper() const
 {
-    if (isSVGRenderer()) {
-        point = localToAbsoluteQuad(strokeBoundingBoxInLocalCoordinates(), MapCoordinatesMode::UseTransforms).boundingBox().minXMinYCorner();
-        return true;
-    }
-
-    if (!isInline() || isBlockLevelReplacedOrAtomicInline()) {
-        point = localToAbsolute(FloatPoint(), MapCoordinatesMode::UseTransforms, &insideFixed);
-        return true;
-    }
-
-    // find the next text/image child, to get a position
-    const RenderObject* o = this;
-    while (o) {
-        CheckedPtr p = o;
-        if (RenderObject* child = o->firstChildSlow())
-            o = child;
-        else if (o->nextSibling())
-            o = o->nextSibling();
-        else {
-            RenderObject* next = 0;
-            while (!next && o->parent()) {
-                o = o->parent();
-                next = o->nextSibling();
-            }
-            o = next;
-
-            if (!o)
-                break;
-        }
-        ASSERT(o);
-
-        if (!o->isInline() || o->isBlockLevelReplacedOrAtomicInline()) {
-            point = o->localToAbsolute(FloatPoint(), MapCoordinatesMode::UseTransforms, &insideFixed);
-            return true;
-        }
-
-        if (p->node() && p->node() == element() && is<RenderText>(*o) && !InlineIterator::lineLeftmostTextBoxFor(downcast<RenderText>(*o))) {
-            // do nothing - skip unrendered whitespace that is a child or next sibling of the anchor
-        } else if (is<RenderText>(*o) || o->isBlockLevelReplacedOrAtomicInline()) {
-            point = FloatPoint();
-            if (CheckedPtr textRenderer = dynamicDowncast<RenderText>(*o)) {
-                // Use the text's own bounding box rather than the line box top, so that an inline
-                // element sharing a tall line (e.g. with a large image) scrolls to its actual
-                // position. This mirrors getTrailingCorner()'s use of linesBoundingBox().
-                if (InlineIterator::lineLeftmostTextBoxFor(*textRenderer))
-                    point.moveBy(textRenderer->linesBoundingBox().location());
-            } else if (auto* box = dynamicDowncast<RenderBox>(*o))
-                point.moveBy(box->location());
-            point = protect(o->container())->localToAbsolute(point, MapCoordinatesMode::UseTransforms, &insideFixed);
-            return true;
-        }
-    }
-
-    // If the target doesn't have any children or siblings that could be used to calculate the scroll position, we must be
-    // at the end of the document. Scroll to the bottom. FIXME: who said anything about scrolling?
-    if (!o && document().view()) {
-        point = FloatPoint(0, protect(document().view())->contentsHeight());
-        return true;
-    }
-    return false;
+    return localToAbsoluteQuad(strokeBoundingBoxInLocalCoordinates(), MapCoordinatesMode::UseTransforms).boundingBox();
 }
 
-bool RenderElement::getTrailingCorner(FloatPoint& point, bool& insideFixed) const
+RenderElement::AnchorPointResult RenderElement::localToAbsolutePointWithFixedHelper(const RenderObject& renderer, FloatPoint point) const
 {
-    if (isSVGRenderer()) {
-        point = localToAbsoluteQuad(strokeBoundingBoxInLocalCoordinates(), MapCoordinatesMode::UseTransforms).boundingBox().maxXMaxYCorner();
-        return true;
-    }
+    bool insideFixed = false;
+    auto mapped = renderer.localToAbsolute(point, MapCoordinatesMode::UseTransforms, &insideFixed);
+    return { mapped, insideFixed, true };
+}
 
-    if (!isInline() || isBlockLevelReplacedOrAtomicInline()) {
-        point = localToAbsolute(LayoutPoint(downcast<RenderBox>(*this).borderBoxSize()), MapCoordinatesMode::UseTransforms, &insideFixed);
-        return true;
-    }
+bool RenderElement::isNodeEqualToElementHelper(const RenderObject& renderer) const
+{
+    return renderer.node() && renderer.node() == element();
+}
 
-    // find the last text/image child, to get a position
-    const RenderObject* o = this;
-    while (o) {
-        if (RenderObject* child = o->lastChildSlow())
-            o = child;
-        else if (o->previousSibling())
-            o = o->previousSibling();
-        else {
-            RenderObject* prev = 0;
-            while (!prev) {
-                o = o->parent();
-                if (!o)
-                    return false;
-                prev = o->previousSibling();
-            }
-            o = prev;
-        }
-        ASSERT(o);
-        if (is<RenderText>(*o) || o->isBlockLevelReplacedOrAtomicInline()) {
-            point = FloatPoint();
-            if (CheckedPtr textRenderer = dynamicDowncast<RenderText>(*o)) {
-                LayoutRect linesBox = textRenderer->linesBoundingBox();
-                if (!linesBox.maxX() && !linesBox.maxY())
-                    continue;
-                point.moveBy(linesBox.maxXMaxYCorner());
-                point = protect(o->container())->localToAbsolute(point, MapCoordinatesMode::UseTransforms, &insideFixed);
-                return true;
-            }
-            // Like the leading corner, map from the box itself, whose location may not be in the coordinate space of its container (e.g. an
-            // out-of-flow box positioned relative to an inline box).
-            point = o->localToAbsolute(LayoutPoint(downcast<RenderBox>(*o).borderBoxSize()), MapCoordinatesMode::UseTransforms, &insideFixed);
-            return true;
-        }
-    }
-    return true;
+bool RenderElement::textHasLeftmostTextBoxHelper(const RenderObject& renderer) const
+{
+    auto* textRenderer = dynamicDowncast<RenderText>(renderer);
+    return textRenderer && InlineIterator::lineLeftmostTextBoxFor(*textRenderer);
+}
+
+LayoutRect RenderElement::textLinesBoundingBoxHelper(const RenderObject& renderer) const
+{
+    auto* textRenderer = dynamicDowncast<RenderText>(renderer);
+    return textRenderer ? textRenderer->linesBoundingBox() : LayoutRect { };
 }
 
 LayoutRect RenderElement::absoluteAnchorRect(bool* insideFixed) const
 {
-    FloatPoint leading, trailing;
-    bool leadingInFixed = false;
-    bool trailingInFixed = false;
-    getLeadingCorner(leading, leadingInFixed);
-    getTrailingCorner(trailing, trailingInFixed);
-
-    FloatPoint upperLeft = leading;
-    FloatPoint lowerRight = trailing;
-
-    // Vertical writing modes might mean the leading point is not in the top left
-    if (!isInline() || isBlockLevelReplacedOrAtomicInline()) {
-        upperLeft = FloatPoint(std::min(leading.x(), trailing.x()), std::min(leading.y(), trailing.y()));
-        lowerRight = FloatPoint(std::max(leading.x(), trailing.x()), std::max(leading.y(), trailing.y()));
-    } // Otherwise, it's not obvious what to do.
-
-    if (insideFixed) {
-        // For now, just look at the leading corner. Handling one inside fixed and one not would be tricky.
-        *insideFixed = leadingInFixed;
-    }
-
-    return enclosingLayoutRect(FloatRect(upperLeft, lowerRight.expandedTo(upperLeft) - upperLeft));
+    auto result = absoluteAnchorRectBody();
+    if (insideFixed)
+        *insideFixed = result.insideFixed;
+    return result.rect;
 }
 
 MarginRect RenderElement::absoluteAnchorRectWithScrollMargin(bool* insideFixed) const
@@ -2246,29 +1715,16 @@ void RenderElement::issueRepaintForOutlineAuto(float outlineSize)
     repaintRectangle(repaintRect);
 }
 
-void RenderElement::updateOutlineAutoAncestor(bool hasOutlineAuto)
+RenderElement* RenderElement::multiColumnSpannerIfPlaceholderHelper() const
 {
-    if (auto* placeholder = dynamicDowncast<RenderMultiColumnSpannerPlaceholder>(*this)) {
-        CheckedPtr spanner = placeholder->spanner();
-        spanner->setHasOutlineAutoAncestor(hasOutlineAuto);
-        spanner->updateOutlineAutoAncestor(hasOutlineAuto);
-    }
-
-    for (CheckedRef child : childrenOfType<RenderObject>(*this)) {
-        if (hasOutlineAuto == child->hasOutlineAutoAncestor())
-            continue;
-        child->setHasOutlineAutoAncestor(hasOutlineAuto);
-        bool childHasOutlineAuto = child->style().outlineStyle() == OutlineStyle::Auto;
-        if (childHasOutlineAuto)
-            continue;
-        if (auto* element = dynamicDowncast<RenderElement>(child.get()))
-            element->updateOutlineAutoAncestor(hasOutlineAuto);
-    }
+    if (auto* placeholder = dynamicDowncast<RenderMultiColumnSpannerPlaceholder>(*this))
+        return placeholder->spanner();
+    return nullptr;
 }
 
-bool RenderElement::hasOutlineAnnotation() const
+void RenderElement::setHasOutlineAutoAncestorHelper(RenderObject& renderer, bool hasOutlineAuto)
 {
-    return element() && element()->isLink() && (document().printing() || (view().frameView().paintBehavior() & PaintBehavior::AnnotateLinks));
+    renderer.setHasOutlineAutoAncestor(hasOutlineAuto);
 }
 
 void RenderElement::pushOntoGeometryMap(RenderGeometryMap& geometryMap, const RenderLayerModelObject* repaintContainer, RenderElement* container, bool containerSkipped) const
@@ -2361,50 +1817,6 @@ bool RenderElement::hasViewTransitionName() const
     return !style().viewTransitionName().isNone();
 }
 
-bool RenderElement::isBeforeContent(const RenderElement* renderer)
-{
-    return renderer && renderer->isBeforeContent();
-}
-
-bool RenderElement::isAfterContent(const RenderElement* renderer)
-{
-    return renderer && renderer->isAfterContent();
-}
-
-bool RenderElement::isBeforeOrAfterContent(const RenderElement* renderer)
-{
-    return renderer && renderer->isBeforeOrAfterContent();
-}
-
-bool RenderElement::requiresRenderingConsolidationForViewTransition() const
-{
-    return hasViewTransitionName() || capturedInViewTransition();
-}
-
-bool RenderElement::isViewTransitionRoot() const
-{
-    return style().pseudoElementType() == PseudoElementType::ViewTransition;
-}
-
-bool RenderElement::checkForRepaintDuringLayout() const
-{
-    if (!everHadLayout() || hasSelfPaintingLayer() || document().view()->layoutContext().needsFullRepaint())
-        return false;
-
-    // Descendants of SVG hidden/resource containers (<defs>, <clipPath>, <mask>, <pattern>)
-    // are never painted directly under LBSE, and anonymous SVG containers delegate repaints
-    // to their children's self-painting layers. Tracking repaints during layout for either
-    // case is wasted work.
-    if (isSVGLayerAwareRenderer() && document().settings().layerBasedSVGEngineEnabled()) {
-        if (isRenderSVGContainer() && isAnonymous())
-            return false;
-        if (ancestorsOfType<RenderSVGHiddenContainer>(*this).first())
-            return false;
-    }
-
-    return true;
-}
-
 ImageOrientation RenderElement::imageOrientation() const
 {
     auto* imageElement = dynamicDowncast<HTMLImageElement>(element());
@@ -2441,7 +1853,7 @@ void RenderElement::adjustFragmentedFlowStateOnContainingBlockChangeIfNeeded(con
         for (CheckedRef descendant : descendantsOfType<RenderBlock>(*this))
             descendant->resetEnclosingFragmentedFlowAndChildInfoIncludingDescendants();
     }
-    
+
     // Adjust the flow tread state on the subtree.
     setFragmentedFlowState(RenderObject::computedFragmentedFlowState(*this));
     for (CheckedRef descendant : descendantsOfType<RenderObject>(*this))
@@ -2540,59 +1952,6 @@ void RenderElement::updateReferencedSVGResources()
 bool RenderElement::addReferencedSVGResourceIfNeeded(SVGElement& targetElement, const AtomString& targetID)
 {
     return ensureReferencedSVGResources().addReferencedSVGResourceIfNeeded(targetElement, targetID);
-}
-
-void RenderElement::repaintRendererOrClientsOfReferencedSVGResources() const
-{
-    auto* enclosingResourceContainer = lineageOfType<RenderSVGResourceContainer>(*this).first();
-    if (!enclosingResourceContainer) {
-        repaintOldAndNewPositionsForSVGRenderer();
-        return;
-    }
-
-    // This implicitly checks if LBSE is activated. If not, no 'RenderSVGResourceContainer' objects are present in the render tree.
-    enclosingResourceContainer->repaintAllClients();
-}
-
-void RenderElement::repaintClientsOfReferencedSVGResources() const
-{
-    if (!document().settings().layerBasedSVGEngineEnabled())
-        return;
-
-    if (auto* enclosingResourceContainer = lineageOfType<RenderSVGResourceContainer>(*this).first())
-        enclosingResourceContainer->repaintAllClients();
-}
-
-void RenderElement::repaintOldAndNewPositionsForSVGRenderer() const
-{
-    auto useUpdateLayerPositionsLogic = [&] -> std::optional<CheckedPtr<RenderLayer>> {
-        if (!document().settings().layerBasedSVGEngineEnabled())
-            return std::nullopt;
-
-        // Don't attempt to update anything during layout - the post-layout phase will invoke RenderLayer::updateLayerPosition(), if necessary.
-        if (document().view()->layoutContext().isInLayout())
-            return std::nullopt;
-
-        // If no layers are available, always use the renderer based repaint() logic.
-        if (!hasLayer())
-            return std::nullopt;
-
-        // Use the cheaper update mechanism for all SVG renderers -- in proper subtrees, that do not need layout themselves.
-        if (!isSVGLayerAwareRenderer() || needsLayout())
-            return std::nullopt;
-
-        return std::make_optional(protect(downcast<RenderLayerModelObject>(*this).layer()));
-    };
-
-    // LBSE: Instead of repainting the current boundaries, utilize RenderLayer::updateLayerPositionsAfterStyleChange() to repaint
-    // the old and the new repaint boundaries, if they differ -- instead of just the new boundaries.
-    if (auto layer = useUpdateLayerPositionsLogic()) {
-        (*layer.value()).setSelfAndDescendantsNeedPositionUpdate();
-        view().layoutContext().markForUpdateLayerPositionsAfterSVGTransformChange();
-        return;
-    }
-
-    repaint();
 }
 
 static RenderObject::BlockContentHeightType includeNonFixedHeight(const RenderObject& renderer)
@@ -2708,87 +2067,26 @@ void RenderElement::setPseudoElementRenderer(PseudoElementType type, RenderBlock
     ensureRareData().pseudoElementRenderers[pseudoElementRendererIndex(type)] = renderer;
 }
 
-Overflow RenderElement::effectiveOverflowX() const
+bool RenderElement::isSVGElementOrSVGViewportContainerHelper() const
 {
-    auto overflowX = style().overflowX();
-    if (paintContainmentApplies() && overflowX == Overflow::Visible)
-        return Overflow::Clip;
-    return overflowX;
+    return is<SVGElement>(element()) || is<RenderSVGViewportContainer>(*this);
 }
 
-Overflow RenderElement::effectiveOverflowY() const
+FloatSize RenderElement::determineSVGViewportSizeHelper() const
 {
-    auto overflowY = style().overflowY();
-    if (paintContainmentApplies() && overflowY == Overflow::Visible)
-        return Overflow::Clip;
-    return overflowY;
-}
+    RefPtr viewportElement = dynamicDowncast<SVGElement>(element());
 
-FloatRect RenderElement::referenceBoxRect(CSSBoxType boxType) const
-{
-    // CSS box model code is implemented in RenderBox::referenceBoxRect().
-
-    // For the legacy SVG engine, RenderElement is the only class that's
-    // present in the ancestor chain of all SVG renderers. In LBSE the
-    // common class is RenderLayerModelObject. Once the legacy SVG engine
-    // is removed this function should be moved to RenderLayerModelObject.
-    // As this method is used by both SVG engines, we need to place it
-    // here in RenderElement, as temporary solution.
-    if (!is<SVGElement>(element()) && !is<RenderSVGViewportContainer>(*this))
-        return { };
-
-    auto alignReferenceBox = [&](FloatRect referenceBox) {
-        // The CSS borderBoxRect() is defined to start at an origin of (0, 0).
-        // A possible shift of a CSS box (e.g. due to non-static position + top/left properties)
-        // does not effect the borderBoxRect() location. The location information
-        // is propagated upon paint time, e.g. via 'paintOffset' when calling RenderObject::paint(),
-        // or by altering the RenderLayer TransformationMatrix to include the 'offsetFromAncestor'
-        // right in the transformation matrix, when CSS transformations are present (see RenderLayer
-        // paintLayerByApplyingTransform() for details).
-        //
-        // To mimic the expectation for SVG, 'fill-box' must behave the same: if we'd include
-        // the 'referenceBox' location in the returned rect, we'd apply the (x, y) location
-        // information for the SVG renderer twice. We would shift the 'transform-origin' by (x, y)
-        // and at the same time alter the CTM in RenderLayer::paintLayerByApplyingTransform() by
-        // including a translation to the enclosing transformed ancestor ('offsetFromAncestor').
-        // Avoid that, and move by -nominalSVGLayoutLocation().
-        if (isSVGLayerAwareRenderer() && !isRenderSVGRoot() && document().settings().layerBasedSVGEngineEnabled())
-            referenceBox.moveBy(-downcast<RenderLayerModelObject>(*this).nominalSVGLayoutLocation());
-        return referenceBox;
-    };
-
-    auto determineSVGViewport = [&]() {
-        RefPtr viewportElement = downcast<SVGElement>(element());
-
-        // RenderSVGViewportContainer is the only possible anonymous renderer in the SVG tree.
-        if (!viewportElement && document().settings().layerBasedSVGEngineEnabled()) {
-            ASSERT(isAnonymous());
-            viewportElement = &downcast<RenderSVGViewportContainer>(*this).svgSVGElement();
-        }
-
-        // FIXME: [LBSE] Upstream: Cache the immutable SVGLengthContext per SVGElement, to avoid the repeated RenderSVGRoot size queries in determineViewport().
-        ASSERT(viewportElement);
-        auto viewportSize = SVGLengthContext(viewportElement.get()).viewportSize().value_or(FloatSize { });
-        return FloatRect { { }, viewportSize };
-    };
-
-    switch (boxType) {
-    case CSSBoxType::ContentBox:
-    case CSSBoxType::PaddingBox:
-    case CSSBoxType::FillBox:
-        return alignReferenceBox(objectBoundingBox());
-    case CSSBoxType::BoxMissing:
-    case CSSBoxType::BorderBox:
-    case CSSBoxType::HalfBorderBox:
-    case CSSBoxType::MarginBox:
-    case CSSBoxType::StrokeBox:
-        return alignReferenceBox(strokeBoundingBox());
-    case CSSBoxType::ViewBox:
-        return alignReferenceBox(determineSVGViewport());
+    // RenderSVGViewportContainer is the only possible anonymous renderer in the SVG tree.
+    if (!viewportElement && document().settings().layerBasedSVGEngineEnabled()) {
+        if (auto* container = dynamicDowncast<RenderSVGViewportContainer>(*this))
+            viewportElement = &container->svgSVGElement();
     }
 
-    ASSERT_NOT_REACHED();
-    return { };
+    if (!viewportElement)
+        return { };
+
+    // FIXME: [LBSE] Upstream: Cache the immutable SVGLengthContext per SVGElement, to avoid the repeated RenderSVGRoot size queries in determineViewport().
+    return SVGLengthContext(viewportElement.get()).viewportSize().value_or(FloatSize { });
 }
 
 bool RenderElement::hasEligibleContainmentForSizeQuery() const
@@ -2803,27 +2101,6 @@ bool RenderElement::hasEligibleContainmentForSizeQuery() const
         return true;
     ASSERT_NOT_REACHED();
     return false;
-}
-
-void RenderElement::clearNeedsLayoutForSkippedContent()
-{
-    for (CheckedRef descendant : descendantsOfTypePostOrder<RenderObject>(*this))
-        descendant->clearNeedsLayout(HadSkippedLayout::Yes);
-    clearNeedsLayout(HadSkippedLayout::Yes);
-}
-
-void RenderElement::layoutIfNeeded()
-{
-    if (!needsLayout())
-        return;
-    // FIXME: Replace this with ASSERT after fixing FC layout code not calling into child layout.
-    if (layoutContext().isSkippedContentForLayout(*this)) {
-        clearNeedsLayoutForSkippedContent();
-        return;
-    }
-    layout();
-    if (Style::AnchorPositionEvaluator::isAnchorPositioned(style()))
-        Style::AnchorPositionEvaluator::captureScrollSnapshots(downcast<RenderBox>(*this));
 }
 
 RenderHTMLCanvas* RenderElement::drawableCanvas() const

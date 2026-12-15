@@ -25,11 +25,14 @@
 
 #pragma once
 
-#include "ImageBuffer.h"
-#include "NativeImage.h"
-#include "RenderReplaced.h"
+#include <WebCore/ImageBuffer.h>
+#include <WebCore/NativeImage.h>
+#include <WebCore/RenderReplaced.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
+
+class LentGraphicsContext;
 
 class RenderViewTransitionCapture final : public RenderReplaced {
     WTF_MAKE_TZONE_ALLOCATED(RenderViewTransitionCapture);
@@ -40,7 +43,7 @@ public:
 
     void setImage(RefPtr<ImageBuffer>);
     void setDisplayOnlyImage(RefPtr<NativeImage>&&);
-    bool setCapturedSize(const LayoutSize&, const LayoutRect& overflowRect, const LayoutPoint& layerToLayoutOffset);
+    bool setCapturedSize(LayoutSize, LayoutRect overflowRect, LayoutPoint layerToLayoutOffset);
 
     void paintReplaced(PaintInfo&, const LayoutPoint& paintOffset) override;
     void intrinsicSizeChanged() override;
@@ -79,6 +82,32 @@ private:
 
     Node* nodeForHitTest() const override;
 
+    // FIXME: Remove explicit base-call wrappers once Swift supports qualified C++ base-class calls on foreign references.
+    void renderReplacedLayout()
+    {
+        RenderReplaced::layout();
+    }
+    void renderReplacedUpdateFromStyle()
+    {
+        RenderReplaced::updateFromStyle();
+    }
+    void renderReplacedSetIntrinsicSize(LayoutSize size)
+    {
+        RenderReplaced::setIntrinsicSize(size);
+    }
+
+    void paintReplacedBody(LentGraphicsContext, LayoutPoint paintOffset);
+
+    // FIXME: Move Style::ComputedStyle object-view-box/contain getters and GraphicsContext image-buffer drawing to Swift.
+    bool hasNoObjectViewBox() const;
+    bool hasPaintContainment() const;
+    void markHasNonVisibleOverflow()
+    {
+        setHasNonVisibleOverflow();
+    }
+    std::optional<FloatSize> oldImageLogicalSize() const;
+    void drawOldImageBuffer(NOESCAPE LentGraphicsContext, FloatRect dstRect, FloatRect srcRect) const;
+
     RefPtr<ImageBuffer> m_oldImage;
     RefPtr<NativeImage> m_oldDisplayOnlyImage;
     // The overflow rect that the captured image represents, in RenderLayer coordinates
@@ -95,7 +124,7 @@ private:
     // Scale factor between the intrinsic size and the replaced content rect size.
     FloatSize m_scale;
     bool m_isRootElementCapture;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderViewTransitionCapture.swift");
 
 } // namespace WebCore
 

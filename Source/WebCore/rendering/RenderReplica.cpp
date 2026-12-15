@@ -30,10 +30,10 @@
 #include "RenderReplica.h"
 
 #include "MaskPainter.h"
+#include "PaintInfo.h"
 #include "RenderBoxInlines.h"
 #include "RenderBoxModelObjectInlines.h"
 #include "RenderLayer.h"
-#include <wtf/StackStats.h>
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
@@ -52,14 +52,6 @@ RenderReplica::RenderReplica(Document& document, UniqueRef<Style::ComputedStyle>
 }
 
 RenderReplica::~RenderReplica() = default;
-    
-void RenderReplica::layout()
-{
-    StackStats::LayoutCheckPoint layoutCheckPoint;
-    setBorderBoxInContainer(parentBox()->borderBoxRect());
-    updateLayerTransform();
-    clearNeedsLayout();
-}
 
 std::pair<LayoutUnit, LayoutUnit> RenderReplica::computeIntrinsicLogicalWidthContributions()
 {
@@ -72,7 +64,7 @@ void RenderReplica::paint(PaintInfo& paintInfo, const LayoutPoint& paintOffset)
 {
     if (paintInfo.phase != PaintPhase::Foreground && paintInfo.phase != PaintPhase::Mask)
         return;
- 
+
     LayoutPoint adjustedPaintOffset = paintOffset + location();
 
     if (paintInfo.phase == PaintPhase::Foreground) {

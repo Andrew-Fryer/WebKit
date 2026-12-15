@@ -3489,7 +3489,11 @@ set(_webcore_swift_interop_sources_all_ports
 # The RenderLayer subsystem is Swift on every port (its C++ is deleted), as in WebCore.xcodeproj; the sources are added
 # to WebCore below.
 set(WebCore_RENDER_LAYER_SWIFT_SOURCES
+    rendering/LayerAncestorClippingStack.swift
+    rendering/RenderBox.swift
+    rendering/RenderBoxModelObject.swift
     rendering/RenderElementLayers.swift
+    rendering/RenderGeometryMap.swift
     rendering/RenderLayerAncestorWalks.swift
     rendering/RenderLayerBacking.swift
     rendering/RenderLayerBackingSVGAdditions.swift
@@ -3501,6 +3505,12 @@ set(WebCore_RENDER_LAYER_SWIFT_SOURCES
     rendering/RenderLayerSVGAdditions.swift
     rendering/RenderLayerScrollableArea.swift
     rendering/RenderLayerTree.swift
+    rendering/RenderMarquee.swift
+    rendering/RenderObject.swift
+    rendering/RenderReplica.swift
+    rendering/RenderTreeAsText.swift
+    rendering/RenderView.swift
+    rendering/RenderViewTransitionCapture.swift
     rendering/UniqueOwner.swift
 )
 # Members of the service worker server that are implemented only in Swift, on every port, as in WebCore.xcodeproj;

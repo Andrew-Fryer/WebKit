@@ -626,7 +626,7 @@ extension WebCore.RenderLayerCompositor {
 
     @inline(always)
     private func addToWillChangeAreaEstimate(
-        _ overlapMap: OverlapMapContext,
+        _ overlapMap: borrowing OverlapMapContext,
         _ layer: borrowing WebCore.RenderLayer,
         _ sharingState: inout BackingSharingState
     ) {
@@ -1082,6 +1082,7 @@ struct OverlapMapContainer {
     {
         assert(sourceScope.layer == destScope.layer)
         destScope.rectList.append(sourceScope.rectList)
+        destScope.children.reserveCapacity(destScope.children.count + sourceScope.children.count)
 
         for sourceChildScope in sourceScope.children {
             if let destChildIndex = destScope.childIndex(sourceChildScope.layer) {
@@ -1195,12 +1196,11 @@ final class CompositingOverlapMap {
 }
 
 // The overlap map and the geometry map a compositing update walks with.
-private struct OverlapMapContext: ~Escapable {
-    let geometryMap: WebCore.RenderGeometryMapView
+private struct OverlapMapContext {
+    var geometryMap: RenderGeometryMapStorage
     let map: CompositingOverlapMap
 
-    @_lifetime(copy geometryMap)
-    init(_ geometryMap: WebCore.RenderGeometryMapView, _ map: CompositingOverlapMap) {
+    init(_ geometryMap: RenderGeometryMapStorage, _ map: CompositingOverlapMap) {
         self.geometryMap = geometryMap
         self.map = map
     }
@@ -1224,10 +1224,11 @@ private struct OverlapMapContext: ~Escapable {
     func confirmSpeculativeCompositingContainer() { map.confirmSpeculativeCompositingContainer() }
     func maybePopSpeculativeCompositingContainer() -> Bool { map.maybePopSpeculativeCompositingContainer() }
 
-    func pushMappingsToAncestor(_ layer: WebCore.RenderLayer, _ ancestorLayer: WebCore.RenderLayer?, _ respectTransforms: Bool) {
+    @MainActor
+    mutating func pushMappingsToAncestor(_ layer: WebCore.RenderLayer, _ ancestorLayer: WebCore.RenderLayer?, _ respectTransforms: Bool) {
         geometryMap.pushMappingsToAncestor(layer, ancestorLayer, respectTransforms)
     }
-    func popMappingsToAncestor(_ ancestorLayer: WebCore.RenderLayer?) { geometryMap.popMappingsToAncestor(ancestorLayer) }
+    mutating func popMappingsToAncestor(_ ancestorLayer: WebCore.RenderLayer?) { geometryMap.popMappingsToAncestor(ancestorLayer) }
     func absoluteRect(_ rect: WebCore.FloatRect) -> WebCore.FloatRect { geometryMap.absoluteRect(rect) }
 }
 
@@ -1475,7 +1476,7 @@ private struct BackingSharingState {
     func backingProviderCandidateForLayer(
         _ layer: WebCore.RenderLayer,
         _ compositor: WebCore.RenderLayerCompositor,
-        _ overlapMap: OverlapMapContext,
+        _ overlapMap: borrowing OverlapMapContext,
         _ overlap: inout OverlapExtent
     ) -> Int? {
         if layer.hasReflection() {
@@ -1598,32 +1599,28 @@ private func canSkipComputeCompositingRequirementsForSubtree(_ layer: WebCore.Re
 }
 
 extension WebCore.RenderLayerCompositor {
-    @cxx
-    @implementation
-    public func computeCompositingRequirements(
-        _ rootLayer: WebCore.RenderLayer,
-        _ compositingAncestor: WebCore.RenderLayer,
-        _ geometryMap: WebCore.RenderGeometryMapView
-    ) {
-        computeCompositingRequirementsFromRoot(rootLayer, compositingAncestor, geometryMap)
-    }
-
+    @MainActor
     private func computeCompositingRequirementsFromRoot(
         _ rootLayer: WebCore.RenderLayer,
-        _ compositingAncestor: WebCore.RenderLayer,
-        _ geometryMap: WebCore.RenderGeometryMapView
+        _ compositingAncestor: WebCore.RenderLayer
     ) {
-        let overlapMap = OverlapMapContext(geometryMap, CompositingOverlapMap(rootLayer))
+        var overlapMap = OverlapMapContext(
+            RenderGeometryMapStorage(flags: WebCore.MapCoordinatesMode.UseTransforms.rawValue),
+            CompositingOverlapMap(rootLayer)
+        )
         var compositingState = CompositingState(compositingAncestor)
         var backingSharingState = BackingSharingState()
         beginWillChangeAreaEstimate(&backingSharingState.willChangeEstimate)
-        computeCompositingRequirements(nil, rootLayer, overlapMap, &compositingState, &backingSharingState)
+        computeCompositingRequirements(nil, rootLayer, &overlapMap, &compositingState, &backingSharingState)
         if willChangeAreaEstimateExceedsBudget(&backingSharingState.willChangeEstimate) {
             rootRenderLayer().setDescendantsNeedCompositingRequirementsTraversal()
-            let retryOverlapMap = OverlapMapContext(geometryMap, CompositingOverlapMap(rootLayer))
+            var retryOverlapMap = OverlapMapContext(
+                RenderGeometryMapStorage(flags: WebCore.MapCoordinatesMode.UseTransforms.rawValue),
+                CompositingOverlapMap(rootLayer)
+            )
             var retryCompositingState = CompositingState(compositingAncestor)
             var retryBackingSharingState = BackingSharingState()
-            computeCompositingRequirements(nil, rootLayer, retryOverlapMap, &retryCompositingState, &retryBackingSharingState)
+            computeCompositingRequirements(nil, rootLayer, &retryOverlapMap, &retryCompositingState, &retryBackingSharingState)
         }
     }
 
@@ -1681,10 +1678,11 @@ extension WebCore.RenderLayerCompositor {
         return false
     }
 
+    @MainActor
     private func computeCompositingRequirements(
         _ ancestorLayer: WebCore.RenderLayer?,
         _ layer: WebCore.RenderLayer,
-        _ overlapMap: OverlapMapContext,
+        _ overlapMap: inout OverlapMapContext,
         _ compositingState: inout CompositingState,
         _ backingSharingState: inout BackingSharingState
     ) {
@@ -1695,7 +1693,7 @@ extension WebCore.RenderLayerCompositor {
             && !compositingState.fullPaintOrderTraversalRequired
             && !compositingState.descendantsRequireCompositingUpdate
         {
-            traverseUnchangedSubtree(ancestorLayer, layer, overlapMap, &compositingState, &backingSharingState)
+            traverseUnchangedSubtree(ancestorLayer, layer, &overlapMap, &compositingState, &backingSharingState)
             return
         }
 
@@ -1865,7 +1863,7 @@ extension WebCore.RenderLayerCompositor {
                     var index = 0
                     while index < layer.paintOrderListCount(.Negative) {
                         let childLayer = layer.paintOrderListLayer(.Negative, index)
-                        computeCompositingRequirements(layer, childLayer, overlapMap, &currentState, &backingSharingState)
+                        computeCompositingRequirements(layer, childLayer, &overlapMap, &currentState, &backingSharingState)
 
                         // If we have to make a layer for this child, make one now so we can have a contents layer
                         // (since we need to ensure that the -ve z-order child renders underneath our contents).
@@ -1892,7 +1890,7 @@ extension WebCore.RenderLayerCompositor {
                     computeCompositingRequirements(
                         layer,
                         layer.paintOrderListLayer(.NormalFlow, index),
-                        overlapMap,
+                        &overlapMap,
                         &currentState,
                         &backingSharingState
                     )
@@ -1904,7 +1902,7 @@ extension WebCore.RenderLayerCompositor {
                     computeCompositingRequirements(
                         layer,
                         layer.paintOrderListLayer(.Positive, index),
-                        overlapMap,
+                        &overlapMap,
                         &currentState,
                         &backingSharingState
                     )
@@ -2032,7 +2030,7 @@ extension WebCore.RenderLayerCompositor {
 
             let layerContributesToOverlap = currentState.hasNonRootCompositedAncestor || currentState.backingSharingAncestor != nil
             updateOverlapMap(
-                overlapMap,
+                &overlapMap,
                 layer,
                 &layerExtent,
                 didPushOverlapContainer,
@@ -2049,10 +2047,11 @@ extension WebCore.RenderLayerCompositor {
     }
 
     // We have to traverse unchanged layers to fill in the overlap map.
+    @MainActor
     private func traverseUnchangedSubtree(
         _ ancestorLayer: WebCore.RenderLayer?,
         _ layer: WebCore.RenderLayer,
-        _ overlapMap: OverlapMapContext,
+        _ overlapMap: inout OverlapMapContext,
         _ compositingState: inout CompositingState,
         _ backingSharingState: inout BackingSharingState
     ) {
@@ -2132,7 +2131,7 @@ extension WebCore.RenderLayerCompositor {
                     traverseUnchangedSubtree(
                         layer,
                         layer.paintOrderListLayer(.Negative, index),
-                        overlapMap,
+                        &overlapMap,
                         &currentState,
                         &backingSharingState
                     )
@@ -2145,7 +2144,7 @@ extension WebCore.RenderLayerCompositor {
                     traverseUnchangedSubtree(
                         layer,
                         layer.paintOrderListLayer(.NormalFlow, index),
-                        overlapMap,
+                        &overlapMap,
                         &currentState,
                         &backingSharingState
                     )
@@ -2157,7 +2156,7 @@ extension WebCore.RenderLayerCompositor {
                     traverseUnchangedSubtree(
                         layer,
                         layer.paintOrderListLayer(.Positive, index),
-                        overlapMap,
+                        &overlapMap,
                         &currentState,
                         &backingSharingState
                     )
@@ -2181,7 +2180,7 @@ extension WebCore.RenderLayerCompositor {
             )
 
             let layerContributesToOverlap = currentState.hasNonRootCompositedAncestor || currentState.backingSharingAncestor != nil
-            updateOverlapMap(overlapMap, layer, &layerExtent, didPushOverlapContainer, layerContributesToOverlap)
+            updateOverlapMap(&overlapMap, layer, &layerExtent, didPushOverlapContainer, layerContributesToOverlap)
 
             overlapMap.popMappingsToAncestor(ancestorLayer)
 
@@ -2191,7 +2190,7 @@ extension WebCore.RenderLayerCompositor {
 
     private func updateBackingSharingBeforeDescendantTraversal(
         _ sharingState: inout BackingSharingState,
-        _ overlapMap: OverlapMapContext,
+        _ overlapMap: borrowing OverlapMapContext,
         _ layer: WebCore.RenderLayer,
         _ layerExtent: inout OverlapExtent,
         _ willBeComposited: Bool,
@@ -2224,7 +2223,7 @@ extension WebCore.RenderLayerCompositor {
 
     private func updateBackingSharingAfterDescendantTraversal(
         _ sharingState: inout BackingSharingState,
-        _ overlapMap: OverlapMapContext,
+        _ overlapMap: borrowing OverlapMapContext,
         _ layer: WebCore.RenderLayer,
         _ layerExtent: inout OverlapExtent,
         _ stackingContextAncestor: WebCore.RenderLayer?,
@@ -2284,7 +2283,7 @@ extension WebCore.RenderLayerCompositor {
 
     // MARK: Overlap
 
-    private func computeExtent(_ overlapMap: OverlapMapContext, _ layer: WebCore.RenderLayer, _ extent: inout OverlapExtent) {
+    private func computeExtent(_ overlapMap: borrowing OverlapMapContext, _ layer: WebCore.RenderLayer, _ extent: inout OverlapExtent) {
         if extent.extentComputed {
             return
         }
@@ -2381,7 +2380,7 @@ extension WebCore.RenderLayerCompositor {
     }
 
     fileprivate func computeClippedOverlapBounds(
-        _ overlapMap: OverlapMapContext,
+        _ overlapMap: borrowing OverlapMapContext,
         _ layer: WebCore.RenderLayer,
         _ extent: inout OverlapExtent
     ) -> WebCore.LayoutRect {
@@ -2424,7 +2423,7 @@ extension WebCore.RenderLayerCompositor {
         return clippedBounds
     }
 
-    private func addToOverlapMap(_ overlapMap: OverlapMapContext, _ layer: WebCore.RenderLayer, _ extent: inout OverlapExtent) {
+    private func addToOverlapMap(_ overlapMap: borrowing OverlapMapContext, _ layer: WebCore.RenderLayer, _ extent: inout OverlapExtent) {
         if layer.isRenderViewLayer() {
             return
         }
@@ -2441,8 +2440,9 @@ extension WebCore.RenderLayerCompositor {
     }
 
     // A null ancestorLayer is an indication that 'layer' has already been pushed.
+    @MainActor
     private func addDescendantsToOverlapMapRecursive(
-        _ overlapMap: OverlapMapContext,
+        _ overlapMap: inout OverlapMapContext,
         _ layer: WebCore.RenderLayer,
         _ ancestorLayer: WebCore.RenderLayer? = nil
     ) {
@@ -2460,19 +2460,19 @@ extension WebCore.RenderLayerCompositor {
         layer.withLayerListMutationForbidden {
             var index = 0
             while index < layer.paintOrderListCount(.Negative) {
-                addDescendantsToOverlapMapRecursive(overlapMap, layer.paintOrderListLayer(.Negative, index), layer)
+                addDescendantsToOverlapMapRecursive(&overlapMap, layer.paintOrderListLayer(.Negative, index), layer)
                 index += 1
             }
 
             index = 0
             while index < layer.paintOrderListCount(.NormalFlow) {
-                addDescendantsToOverlapMapRecursive(overlapMap, layer.paintOrderListLayer(.NormalFlow, index), layer)
+                addDescendantsToOverlapMapRecursive(&overlapMap, layer.paintOrderListLayer(.NormalFlow, index), layer)
                 index += 1
             }
 
             index = 0
             while index < layer.paintOrderListCount(.Positive) {
-                addDescendantsToOverlapMapRecursive(overlapMap, layer.paintOrderListLayer(.Positive, index), layer)
+                addDescendantsToOverlapMapRecursive(&overlapMap, layer.paintOrderListLayer(.Positive, index), layer)
                 index += 1
             }
 
@@ -2482,8 +2482,9 @@ extension WebCore.RenderLayerCompositor {
         }
     }
 
+    @MainActor
     private func updateOverlapMap(
-        _ overlapMap: OverlapMapContext,
+        _ overlapMap: inout OverlapMapContext,
         _ layer: WebCore.RenderLayer,
         _ layerExtent: inout OverlapExtent,
         _ didPushContainer: Bool,
@@ -2496,7 +2497,7 @@ extension WebCore.RenderLayerCompositor {
 
         if addDescendantsToOverlap {
             // If this is the first non-root layer to composite, we need to add all the descendants we already traversed to the overlap map.
-            addDescendantsToOverlapMapRecursive(overlapMap, layer)
+            addDescendantsToOverlapMapRecursive(&overlapMap, layer)
         }
 
         if didPushContainer {
@@ -2504,7 +2505,11 @@ extension WebCore.RenderLayerCompositor {
         }
     }
 
-    private func layerOverlaps(_ overlapMap: OverlapMapContext, _ layer: WebCore.RenderLayer, _ layerExtent: inout OverlapExtent) -> Bool {
+    private func layerOverlaps(
+        _ overlapMap: borrowing OverlapMapContext,
+        _ layer: WebCore.RenderLayer,
+        _ layerExtent: inout OverlapExtent
+    ) -> Bool {
         computeExtent(overlapMap, layer, &layerExtent)
         computeClippingScopes(layer, &layerExtent)
 
@@ -2533,7 +2538,9 @@ private func compositedDescendantFollowsStickyOffset(_ descendant: WebCore.Rende
 private func allCompositedDescendantsFollowStickyOffset(_ stickyLayer: WebCore.RenderLayer) -> Bool {
     // The sticky layer is a stacking context, so its paint-order lists reach every descendant layer, and
     // hasCompositingDescendant() (computed in paint order) lets the walk skip subtrees with nothing composited.
-    var stack: [WebCore.RenderLayer] = [stickyLayer]
+    var stack: [WebCore.RenderLayer] = []
+    stack.reserveCapacity(8)
+    stack.append(stickyLayer)
     while let layer = stack.popLast() {
         // The lists are rebuilt by the next compositing update; if they're dirty, don't skip.
         if layer.zOrderListsDirty() || layer.normalFlowListDirty() {
@@ -3140,6 +3147,7 @@ extension WebCore.RenderLayerCompositor {
     // The body of updateCompositingLayers(), which calls it inside a LayerFreeForbiddenScope. Returns true on a successful update.
     @cxx
     @implementation
+    @MainActor
     public func updateCompositingLayersInScope(_ updateType: WebCore.CompositingUpdateType, _ updateRootArg: WebCore.RenderLayer?) -> Bool {
         if updateType == .AfterStyleChange || updateType == .AfterLayout {
             cacheAcceleratedCompositingFlagsAfterLayout() // Some flags (e.g. forceCompositingMode) depend on layout.
@@ -3195,7 +3203,7 @@ extension WebCore.RenderLayerCompositor {
 
         // FIXME: optimize root-only update.
         if updateRoot.hasDescendantNeedingCompositingRequirementsTraversal() || updateRoot.needsCompositingRequirementsTraversal() {
-            computeCompositingRequirementsInGeometryMap(rootLayer, updateRoot)
+            computeCompositingRequirementsFromRoot(rootLayer, updateRoot)
         }
 
         updateLayerPositionsForTreeDebugging(updateRoot)
@@ -3559,6 +3567,7 @@ extension WebCore.RenderLayerCompositor {
         // Each overflow:scroll layer that clips one of the layers, with the last layer it clips.
         var overflowScrollToLastContainedLayerMap: [(overflowScrollLayer: WebCore.RenderLayer, lastContainedLayer: WebCore.RenderLayer)] =
             []
+        overflowScrollToLastContainedLayerMap.reserveCapacity(overflowScrollLayers.count)
 
         for clippedLayer in layersClippedByScrollers {
             let clippingBacking = clippedLayer.backing()!

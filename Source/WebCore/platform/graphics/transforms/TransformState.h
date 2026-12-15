@@ -25,11 +25,11 @@
 
 #pragma once
 
-#include "AffineTransform.h"
-#include "FloatPoint.h"
-#include "FloatQuad.h"
-#include "LayoutSize.h"
-#include "TransformationMatrix.h"
+#include <WebCore/AffineTransform.h>
+#include <WebCore/FloatPoint.h>
+#include <WebCore/FloatQuad.h>
+#include <WebCore/LayoutSize.h>
+#include <WebCore/TransformationMatrix.h>
 #include <optional>
 
 namespace WTF {

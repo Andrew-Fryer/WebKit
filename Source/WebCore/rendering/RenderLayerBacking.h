@@ -474,33 +474,18 @@ private:
     SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<GraphicsLayer>& graphicsLayerField(GraphicsLayerName);
     static bool isSameGraphicsLayer(const GraphicsLayer* a, const GraphicsLayer* b) { return a == b; }
     // The entries of the ancestor clipping stacks for Swift, by stack and index. An entry's layers have the backing as
-    // their client, like the backing's own, so C++ creates and drops them.
-public:
-    // Public for Embedded Swift, which serializes the Swift that uses it and cannot refer to a private C++ type there.
-    enum class ClippingStackLayerName : uint8_t { Clipping, Scrolling, ShapeMask };
-private:
-    bool hasClippingStack(ClippingStackName name) const { return clippingStack(name); }
-    size_t clippingStackSize(ClippingStackName) const;
-    bool clippingStackEntryIsOverflowScroll(ClippingStackName, size_t) const;
+    // their client, like the backing's own, so C++ creates them.
     bool clippingStackEntryNeedsShapeMask(ClippingStackName, size_t) const;
     LayoutRoundedRect clippingStackEntryClipRect(ClippingStackName, size_t, LayoutRect& boundsOut) const;
     RenderLayer* clippingStackEntryClippingLayer(ClippingStackName, size_t) const;
     void syncOverflowControlsHostClippingStackData();
-    GraphicsLayer* clippingStackEntryLayer(ClippingStackName, size_t, ClippingStackLayerName) const;
-    void createClippingStackEntryLayer(ClippingStackName, size_t, ClippingStackLayerName);
-    void unparentAndClearClippingStackEntryLayer(ClippingStackName, size_t, ClippingStackLayerName);
+    void createClippingStackEntryLayer(ClippingStackName, size_t, LayerAncestorClippingStack::LayerRole);
     // Drops the stack, after removing its scrolling nodes and layers.
     void clearClippingStack(ClippingStackName);
     // Drops the stack as it is.
     void destroyClippingStack(ClippingStackName name) { clippingStackField(name) = nullptr; }
-    void detachAncestorClippingStackFromScrollingCoordinator()
-    {
-        RELEASE_ASSERT(m_ancestorClippingStack);
-        m_ancestorClippingStack->detachFromScrollingCoordinator(compositor());
-    }
-    SWIFT_UNAVAILABLE_IN_SWIFT LayerAncestorClippingStack* clippingStack(ClippingStackName) const;
+    LayerAncestorClippingStack* clippingStack(ClippingStackName) const;
     SWIFT_UNAVAILABLE_IN_SWIFT std::unique_ptr<LayerAncestorClippingStack>& clippingStackField(ClippingStackName);
-    SWIFT_UNAVAILABLE_IN_SWIFT RefPtr<GraphicsLayer>& clippingStackEntryLayerField(ClippingStackName, size_t, ClippingStackLayerName) const;
 
     // The canvas, the style, the scrolling coordinator and chrome client calls, and another platform's layers, which
     // Swift cannot reach.

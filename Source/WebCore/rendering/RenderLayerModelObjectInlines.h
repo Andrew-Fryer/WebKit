@@ -24,8 +24,8 @@
 
 #pragma once
 
-#include "RenderElementInlines.h"
-#include "RenderLayerModelObject.h"
+#include <WebCore/RenderElementInlines.h>
+#include <WebCore/RenderLayerModelObject.h>
 
 namespace WebCore {
 

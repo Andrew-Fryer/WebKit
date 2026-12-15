@@ -1044,6 +1044,13 @@ public:
     TransformationMatrix* transform() const LIFETIME_BOUND { return m_transform.get(); }
     // The transform by value, for Swift, which reads no interior pointer.
     std::optional<TransformationMatrix> transformValue() const { return m_transform ? std::optional { *m_transform } : std::nullopt; }
+    bool copyTransformValue(TransformationMatrix& result) const
+    {
+        if (!m_transform)
+            return false;
+        result = *m_transform;
+        return true;
+    }
     // updateTransformFromStyle computes a transform according to the passed options (e.g. transform-origin baked in or excluded) and the given style.
     void updateTransformFromStyle(TransformationMatrix&, const Style::ComputedStyle&, OptionSet<Style::TransformResolverOption>) const;
     // currentTransform computes a transform which takes accelerated animations into account. The

@@ -43,10 +43,12 @@
 
 #pragma once
 
-#include "RenderStyleConstants.h"
-#include "Timer.h"
+#include <WebCore/RenderStyleConstants.h>
+#include <WebCore/Timer.h>
 #include <wtf/CheckedRef.h>
 #include <wtf/InlineWeakRef.h>
+#include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
@@ -59,7 +61,7 @@ class RenderMarquee final : public CanMakeCheckedPtr<RenderMarquee> {
     WTF_MAKE_NONCOPYABLE(RenderMarquee);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(RenderMarquee);
 public:
-    explicit RenderMarquee(RenderLayer*);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit RenderMarquee(RenderLayer*);
     ~RenderMarquee();
 
     NODELETE bool isHorizontal() const;
@@ -71,9 +73,28 @@ public:
     void updateMarqueeStyle();
     void updateMarqueePosition();
 
+    bool didBeginCheckedPtrDeletion() const
+    {
+        return !m_isAlive;
+    }
+
 private:
+    // FIXME: Move m_timer and m_layer to Swift when Timer and InlineWeakRef<RenderLayer> are owned by Swift.
+    RenderLayer* layerIfAlive() const;
+    bool isTimerActive() const;
+    void startTimerRepeatingMilliseconds(int milliseconds);
+    void stopTimer();
+
     int speed() const { return m_speed; }
     int marqueeSpeed() const;
+
+    // FIXME: Move marquee style getters and increment evaluation to Swift when Style::ComputedStyle marquee getters and Style::evaluate are callable from Swift.
+    MarqueeDirection styleMarqueeDirection() const;
+    MarqueeBehavior styleMarqueeBehavior() const;
+    bool isMarqueeIncrementNegative() const;
+    bool isMarqueeIncrementZero() const;
+    int marqueeRepetitionLoops() const;
+    int evaluateMarqueeIncrement(int clientSize) const;
 
     NODELETE MarqueeDirection direction() const;
 
@@ -83,10 +104,13 @@ private:
 
     void timerFired();
 
-    RenderLayer& layer() { return m_layer.get(); }
+    SWIFT_UNAVAILABLE_IN_SWIFT RenderLayer& layer()
+    {
+        return m_layer.get();
+    }
 
-    InlineWeakRef<RenderLayer> m_layer;
-    Timer m_timer;
+    SWIFT_UNAVAILABLE_IN_SWIFT InlineWeakRef<RenderLayer> m_layer;
+    SWIFT_UNAVAILABLE_IN_SWIFT Timer m_timer;
     int m_currentLoop { 0 };
     int m_totalLoops { 0 };
     int m_start { 0 };
@@ -96,6 +120,7 @@ private:
     bool m_reset { false };
     bool m_suspended { false };
     bool m_stopped { false };
-};
+    SWIFT_UNAVAILABLE_IN_SWIFT bool m_isAlive { true };
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/RenderMarquee.swift");
 
 } // namespace WebCore

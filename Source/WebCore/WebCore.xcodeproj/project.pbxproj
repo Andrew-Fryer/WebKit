@@ -841,6 +841,18 @@
 		2AA7FA88791D4E97903C2991 /* RenderLayerScrollableArea.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5F6699078554DD59B6B9944 /* RenderLayerScrollableArea.swift */; };
 		6FD46F5E3D1A4CE6B37C9F46 /* RenderLayerSVGAdditions.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCA9B22F8A1D41B6A0D9E699 /* RenderLayerSVGAdditions.swift */; };
 		9AB8AC29E7094142A8466E5E /* RenderElementLayers.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE529DB816954AC98AB8DA68 /* RenderElementLayers.swift */; };
+		E42AA877345D2E2731E3681F /* RenderCoreSwiftViews.h in Headers */ = {isa = PBXBuildFile; fileRef = 4F95CD523473330589CBADD2 /* RenderCoreSwiftViews.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		ADB84032E331D0107E95BA15 /* RenderLayerModelObjectInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = BC913ABD2EDF542D009E3349 /* RenderLayerModelObjectInlines.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		A227CEE03618B26AFA62F798 /* LayerAncestorClippingStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04C0D70B13898E48ED4E643 /* LayerAncestorClippingStack.swift */; };
+		A1E12EFB57EFF883CF3A9684 /* RenderBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71A6D24CA654A5AFF24FEEB /* RenderBox.swift */; };
+		1C55C066BA66ABB16A9687CC /* RenderBoxModelObject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 819790B41736D9F87D2EA889 /* RenderBoxModelObject.swift */; };
+		0552CDF453CB760F87A94F2F /* RenderGeometryMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE5E622219C7759A14BA5FC0 /* RenderGeometryMap.swift */; };
+		F4AC12D6CD0D2B00C3E1DB3A /* RenderMarquee.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1025F962ABE738B75FC6C181 /* RenderMarquee.swift */; };
+		1CC5ACE9A4028C25053F6A30 /* RenderObject.swift in Sources */ = {isa = PBXBuildFile; fileRef = F478D75D23541D2D20EA7550 /* RenderObject.swift */; };
+		B9947B02A8007D937FC6CFD1 /* RenderReplica.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E59E12E753A0CBB26D81A5 /* RenderReplica.swift */; };
+		9634F38CBCF9572687ECC08A /* RenderTreeAsText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 724B3693E94342958125D870 /* RenderTreeAsText.swift */; };
+		96B06563DBE8483B3CB3B610 /* RenderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04B8C88B5A7981D8377659F /* RenderView.swift */; };
+		E6B4608B54D211C1D1D1C511 /* RenderViewTransitionCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E7333D8ADF787FF1B15BBA8 /* RenderViewTransitionCapture.swift */; };
 		07E047C7305A9DB000DFCC4B /* WebCore-Swift.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E047C6305A9DB000DFCC4B /* WebCore-Swift.h */; };
 		07E2C0732C1396FE00BE6743 /* WritingToolsTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E2C0722C1396F600BE6743 /* WritingToolsTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		07E2C0772C13A9D100BE6743 /* WritingToolsController.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E2C0742C13A9D100BE6743 /* WritingToolsController.h */; };
@@ -977,7 +989,7 @@
 		0F54DD081881D5F5003EEDBB /* Touch.h in Headers */ = {isa = PBXBuildFile; fileRef = 0F54DD051881D5F5003EEDBB /* Touch.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0F54DD091881D5F5003EEDBB /* TouchEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 0F54DD061881D5F5003EEDBB /* TouchEvent.h */; };
 		0F54DD0A1881D5F5003EEDBB /* TouchList.h in Headers */ = {isa = PBXBuildFile; fileRef = 0F54DD071881D5F5003EEDBB /* TouchList.h */; };
-		0F56028F0E4B76580065B038 /* RenderMarquee.h in Headers */ = {isa = PBXBuildFile; fileRef = 0F56028D0E4B76580065B038 /* RenderMarquee.h */; };
+		0F56028F0E4B76580065B038 /* RenderMarquee.h in Headers */ = {isa = PBXBuildFile; fileRef = 0F56028D0E4B76580065B038 /* RenderMarquee.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0F580B0D0F12A2690051D689 /* GraphicsLayer.h in Headers */ = {isa = PBXBuildFile; fileRef = 0F580B0A0F12A2690051D689 /* GraphicsLayer.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0F580B0E0F12A2690051D689 /* GraphicsLayerClient.h in Headers */ = {isa = PBXBuildFile; fileRef = 0F580B0B0F12A2690051D689 /* GraphicsLayerClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0F580CFD0F12DE9B0051D689 /* RenderLayerCompositor.h in Headers */ = {isa = PBXBuildFile; fileRef = 0F580CF90F12DE9B0051D689 /* RenderLayerCompositor.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -2409,7 +2421,7 @@
 		491342E42B43FFEF00FEEF18 /* CSSSelectorEnums.h in Headers */ = {isa = PBXBuildFile; fileRef = 491342D92B43FAA700FEEF18 /* CSSSelectorEnums.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		493E5E0912D6420500020081 /* PlatformCALayerClient.h in Headers */ = {isa = PBXBuildFile; fileRef = 493E5E0812D6420500020081 /* PlatformCALayerClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		494265312B61F7EA000446D5 /* PseudoElementRequest.h in Headers */ = {isa = PBXBuildFile; fileRef = 494265302B61F7E9000446D5 /* PseudoElementRequest.h */; };
-		4945BFD413CF809000CC3B38 /* TransformState.h in Headers */ = {isa = PBXBuildFile; fileRef = 4945BFD213CF809000CC3B38 /* TransformState.h */; };
+		4945BFD413CF809000CC3B38 /* TransformState.h in Headers */ = {isa = PBXBuildFile; fileRef = 4945BFD213CF809000CC3B38 /* TransformState.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		49484FC2102CF23C00187DD3 /* CanvasGradient.h in Headers */ = {isa = PBXBuildFile; fileRef = 49484FB4102CF23C00187DD3 /* CanvasGradient.h */; };
 		49484FC5102CF23C00187DD3 /* CanvasPattern.h in Headers */ = {isa = PBXBuildFile; fileRef = 49484FB7102CF23C00187DD3 /* CanvasPattern.h */; };
 		49484FCB102CF23C00187DD3 /* CanvasRenderingContext2D.h in Headers */ = {isa = PBXBuildFile; fileRef = 49484FBD102CF23C00187DD3 /* CanvasRenderingContext2D.h */; };
@@ -4396,7 +4408,7 @@
 		9331BAB329EA415500137ED2 /* RenderElementInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = 9331BAB229EA415400137ED2 /* RenderElementInlines.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		9331BABB29EC801400137ED2 /* RenderBoxModelObjectInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = 9331BABA29EC801300137ED2 /* RenderBoxModelObjectInlines.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		9331BABF29EC853900137ED2 /* RenderBoxInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = 9331BABE29EC853800137ED2 /* RenderBoxInlines.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		9331BAC129EC8D9900137ED2 /* RenderBlockInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = 9331BAC029EC8D9800137ED2 /* RenderBlockInlines.h */; };
+		9331BAC129EC8D9900137ED2 /* RenderBlockInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = 9331BAC029EC8D9800137ED2 /* RenderBlockInlines.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		9331BAC329EC916C00137ED2 /* LayoutBoxInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = 9331BAC229EC916C00137ED2 /* LayoutBoxInlines.h */; };
 		9331BAC529EC95C100137ED2 /* InlineDisplayBoxInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = 9331BAC429EC95C000137ED2 /* InlineDisplayBoxInlines.h */; };
 		9331BAC729EC95E300137ED2 /* RenderBlockFlowInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = 9331BAC629EC95E000137ED2 /* RenderBlockFlowInlines.h */; };
@@ -5189,7 +5201,7 @@
 		A7D6B3490F61104500FF9FD1 /* WorkerFontLoadRequest.h in Headers */ = {isa = PBXBuildFile; fileRef = A7D6B3470F61104500FF9FD1 /* WorkerFontLoadRequest.h */; };
 		A7D8E64A28C80F2A0019F92F /* GraphicsClient.h in Headers */ = {isa = PBXBuildFile; fileRef = A7D8E64928C80F2A0019F92F /* GraphicsClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A7DBF8DE1276919C006B6008 /* TextCheckingHelper.h in Headers */ = {isa = PBXBuildFile; fileRef = A7DBF8DC1276919C006B6008 /* TextCheckingHelper.h */; };
-		A7F49C132B7D49B800C71519 /* RenderViewTransitionCapture.h in Headers */ = {isa = PBXBuildFile; fileRef = A7F49C122B7D49A000C71519 /* RenderViewTransitionCapture.h */; };
+		A7F49C132B7D49B800C71519 /* RenderViewTransitionCapture.h in Headers */ = {isa = PBXBuildFile; fileRef = A7F49C122B7D49A000C71519 /* RenderViewTransitionCapture.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A80E6CE60A1989CA007FB8C5 /* CSSPrimitiveValue.h in Headers */ = {isa = PBXBuildFile; fileRef = A80E6CBC0A1989CA007FB8C5 /* CSSPrimitiveValue.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A80E6CE90A1989CA007FB8C5 /* CSSValueList.h in Headers */ = {isa = PBXBuildFile; fileRef = A80E6CBF0A1989CA007FB8C5 /* CSSValueList.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A80E6CED0A1989CA007FB8C5 /* CSSFontValue.h in Headers */ = {isa = PBXBuildFile; fileRef = A80E6CC30A1989CA007FB8C5 /* CSSFontValue.h */; };
@@ -6203,7 +6215,7 @@
 		BCA55914263DBD79007F19B3 /* PixelFormat.h in Headers */ = {isa = PBXBuildFile; fileRef = BCA55912263DBD79007F19B3 /* PixelFormat.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BCA7639DFFFDC0D95066973F /* CSSBorderImageRepeat.h in Headers */ = {isa = PBXBuildFile; fileRef = BC0D73292FB6503000952D29 /* CSSBorderImageRepeat.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BCA83E500D7CE1E9003421A8 /* JSDataTransfer.h in Headers */ = {isa = PBXBuildFile; fileRef = BCA83E4E0D7CE1E9003421A8 /* JSDataTransfer.h */; };
-		BCA846D70DC67A350026C309 /* RenderReplica.h in Headers */ = {isa = PBXBuildFile; fileRef = BCA846D50DC67A350026C309 /* RenderReplica.h */; };
+		BCA846D70DC67A350026C309 /* RenderReplica.h in Headers */ = {isa = PBXBuildFile; fileRef = BCA846D50DC67A350026C309 /* RenderReplica.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BCA8C81E11E3D36900812FB7 /* BackForwardController.h in Headers */ = {isa = PBXBuildFile; fileRef = BCA8C81C11E3D36900812FB7 /* BackForwardController.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BCAA487014A052530088FAC4 /* PlatformEventFactoryMac.h in Headers */ = {isa = PBXBuildFile; fileRef = BCAA486E14A052530088FAC4 /* PlatformEventFactoryMac.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BCAB418213E356E800D8AAF3 /* Region.h in Headers */ = {isa = PBXBuildFile; fileRef = BCAB418013E356E800D8AAF3 /* Region.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -21795,6 +21807,17 @@
 		D5F6699078554DD59B6B9944 /* RenderLayerScrollableArea.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerScrollableArea.swift; sourceTree = "<group>"; };
 		DCA9B22F8A1D41B6A0D9E699 /* RenderLayerSVGAdditions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerSVGAdditions.swift; sourceTree = "<group>"; };
 		CE529DB816954AC98AB8DA68 /* RenderElementLayers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderElementLayers.swift; sourceTree = "<group>"; };
+		4F95CD523473330589CBADD2 /* RenderCoreSwiftViews.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = RenderCoreSwiftViews.h; sourceTree = "<group>"; };
+		A04C0D70B13898E48ED4E643 /* LayerAncestorClippingStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerAncestorClippingStack.swift; sourceTree = "<group>"; };
+		B71A6D24CA654A5AFF24FEEB /* RenderBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderBox.swift; sourceTree = "<group>"; };
+		819790B41736D9F87D2EA889 /* RenderBoxModelObject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderBoxModelObject.swift; sourceTree = "<group>"; };
+		FE5E622219C7759A14BA5FC0 /* RenderGeometryMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderGeometryMap.swift; sourceTree = "<group>"; };
+		1025F962ABE738B75FC6C181 /* RenderMarquee.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderMarquee.swift; sourceTree = "<group>"; };
+		F478D75D23541D2D20EA7550 /* RenderObject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderObject.swift; sourceTree = "<group>"; };
+		80E59E12E753A0CBB26D81A5 /* RenderReplica.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderReplica.swift; sourceTree = "<group>"; };
+		724B3693E94342958125D870 /* RenderTreeAsText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderTreeAsText.swift; sourceTree = "<group>"; };
+		C04B8C88B5A7981D8377659F /* RenderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderView.swift; sourceTree = "<group>"; };
+		8E7333D8ADF787FF1B15BBA8 /* RenderViewTransitionCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderViewTransitionCapture.swift; sourceTree = "<group>"; };
 		BCEA483B097D93020094C9E4 /* RenderLayer.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = RenderLayer.h; sourceTree = "<group>"; };
 		BCEA4840097D93020094C9E4 /* RenderObject.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = RenderObject.cpp; sourceTree = "<group>"; };
 		BCEA4841097D93020094C9E4 /* RenderObject.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = RenderObject.h; sourceTree = "<group>"; };
@@ -43856,6 +43879,7 @@
 				E47CEBC72706EF5100B8D8F5 /* InlineWalker.h */,
 				0FEC120B22BF2CC7004E9D35 /* LayerAncestorClippingStack.cpp */,
 				0FEC120922BF2CC7004E9D35 /* LayerAncestorClippingStack.h */,
+				A04C0D70B13898E48ED4E643 /* LayerAncestorClippingStack.swift */,
 				580371631A66F1D300BAF519 /* LayerFragment.h */,
 				9BD1F6811F046310001C9CDD /* LayoutDisallowedScope.cpp */,
 				9BD1F6801F0462B8001C9CDD /* LayoutDisallowedScope.h */,
@@ -43899,14 +43923,17 @@
 				9331BAC029EC8D9800137ED2 /* RenderBlockInlines.h */,
 				BCEA4822097D93020094C9E4 /* RenderBox.cpp */,
 				BCEA4823097D93020094C9E4 /* RenderBox.h */,
+				B71A6D24CA654A5AFF24FEEB /* RenderBox.swift */,
 				BCEB179B143379F50052EAE9 /* RenderBoxFragmentInfo.h */,
 				9331BABE29EC853800137ED2 /* RenderBoxInlines.h */,
 				BC96DB450F3A882200573CB3 /* RenderBoxModelObject.cpp */,
 				BC96DB420F3A880E00573CB3 /* RenderBoxModelObject.h */,
+				819790B41736D9F87D2EA889 /* RenderBoxModelObject.swift */,
 				9331BABA29EC801300137ED2 /* RenderBoxModelObjectInlines.h */,
 				BCEA4826097D93020094C9E4 /* RenderButton.cpp */,
 				BCEA4827097D93020094C9E4 /* RenderButton.h */,
 				B56579B41824D12A00E79F23 /* RenderChildIterator.h */,
+				4F95CD523473330589CBADD2 /* RenderCoreSwiftViews.h */,
 				9392F1430AD185FE00691BD4 /* RenderCounter.cpp */,
 				9392F1410AD185F400691BD4 /* RenderCounter.h */,
 				BCEA482E097D93020094C9E4 /* RenderDeprecatedFlexibleBox.cpp */,
@@ -43935,6 +43962,7 @@
 				A871DEC90A1530C700B12A68 /* RenderFrameSet.h */,
 				0F3F0E57157030C3006DA57F /* RenderGeometryMap.cpp */,
 				0F3F0E58157030C3006DA57F /* RenderGeometryMap.h */,
+				FE5E622219C7759A14BA5FC0 /* RenderGeometryMap.swift */,
 				BC128B00137C8D4600CAC845 /* RenderGrid.cpp */,
 				BC128A72137C867C00CAC845 /* RenderGrid.h */,
 				A5AA6E9B2C6A857D0037DB40 /* RenderGridLayoutState.cpp */,
@@ -43987,6 +44015,7 @@
 				A8EA7A4C0A191A5200A8EF5F /* RenderListItem.h */,
 				0F56028E0E4B76580065B038 /* RenderMarquee.cpp */,
 				0F56028D0E4B76580065B038 /* RenderMarquee.h */,
+				1025F962ABE738B75FC6C181 /* RenderMarquee.swift */,
 				E4C279560CF9741900E97B98 /* RenderMedia.cpp */,
 				E4C279570CF9741900E97B98 /* RenderMedia.h */,
 				CD4F79842EB442440031F5E4 /* RenderMediaInlines.h */,
@@ -44004,6 +44033,7 @@
 				BC1A7D9618FCB5B000421879 /* RenderMultiColumnSpannerPlaceholder.h */,
 				BCEA4840097D93020094C9E4 /* RenderObject.cpp */,
 				BCEA4841097D93020094C9E4 /* RenderObject.h */,
+				F478D75D23541D2D20EA7550 /* RenderObject.swift */,
 				CDFB9A6D2E707CA900AA1CD5 /* RenderObjectDocument.h */,
 				838867341D13BA59003697D0 /* RenderObjectEnums.h */,
 				9331BAB029EA399400137ED2 /* RenderObjectInlines.h */,
@@ -44017,6 +44047,7 @@
 				A871DFDF0A15376B00B12A68 /* RenderReplaced.h */,
 				BCA846D40DC67A350026C309 /* RenderReplica.cpp */,
 				BCA846D50DC67A350026C309 /* RenderReplica.h */,
+				80E59E12E753A0CBB26D81A5 /* RenderReplica.swift */,
 				BC3BE9900E9C1C7C00835588 /* RenderScrollbar.cpp */,
 				BC3BE9910E9C1C7C00835588 /* RenderScrollbar.h */,
 				BC3BE9AA0E9C242000835588 /* RenderScrollbarPart.cpp */,
@@ -44061,6 +44092,7 @@
 				BCEA484B097D93020094C9E4 /* RenderTheme.h */,
 				93955A4203D72932008635CE /* RenderTreeAsText.cpp */,
 				93955A4103D72932008635CE /* RenderTreeAsText.h */,
+				724B3693E94342958125D870 /* RenderTreeAsText.swift */,
 				1163F82324E5D59B000AB960 /* RenderTreeMutationDisallowedScope.cpp */,
 				1163F82124E5D59B000AB960 /* RenderTreeMutationDisallowedScope.h */,
 				EE6C530E2F8830E100C7B706 /* RenderTreeOrder.cpp */,
@@ -44070,8 +44102,10 @@
 				CD4F79822EB441CF0031F5E4 /* RenderVideoInlines.h */,
 				BCEA4828097D93020094C9E4 /* RenderView.cpp */,
 				BCEA4829097D93020094C9E4 /* RenderView.h */,
+				C04B8C88B5A7981D8377659F /* RenderView.swift */,
 				A7F49C142B7D500F00C71519 /* RenderViewTransitionCapture.cpp */,
 				A7F49C122B7D49A000C71519 /* RenderViewTransitionCapture.h */,
+				8E7333D8ADF787FF1B15BBA8 /* RenderViewTransitionCapture.swift */,
 				BE20507B18A458B10080647E /* RenderVTTCue.cpp */,
 				BE20507C18A458B10080647E /* RenderVTTCue.h */,
 				A871DFE10A15376B00B12A68 /* RenderWidget.cpp */,
@@ -50302,6 +50336,7 @@
 				9331BABB29EC801400137ED2 /* RenderBoxModelObjectInlines.h in Headers */,
 				BCEA4866097D93020094C9E4 /* RenderButton.h in Headers */,
 				B56579B51824D12A00E79F23 /* RenderChildIterator.h in Headers */,
+				E42AA877345D2E2731E3681F /* RenderCoreSwiftViews.h in Headers */,
 				9392F1420AD185F400691BD4 /* RenderCounter.h in Headers */,
 				BCEA486E097D93020094C9E4 /* RenderDeprecatedFlexibleBox.h in Headers */,
 				836DAA061CEAB80D00A2B707 /* RenderDescendantIterator.h in Headers */,
@@ -50336,6 +50371,7 @@
 				0F580CFD0F12DE9B0051D689 /* RenderLayerCompositor.h in Headers */,
 				9331BACF29EC9FFA00137ED2 /* RenderLayerInlines.h in Headers */,
 				3C244FEAA375AC633F88BE6F /* RenderLayerModelObject.h in Headers */,
+				ADB84032E331D0107E95BA15 /* RenderLayerModelObjectInlines.h in Headers */,
 				0F53FB84213B7A6400C40D34 /* RenderLayerScrollableArea.h in Headers */,
 				7B94B369F4A4487A804E59BD /* RenderLayerStyleInlines.h in Headers */,
 				9CBFA6F4E27C12C915C9256B /* RenderLayerSVGAdditionsInlines.h in Headers */,
@@ -53432,6 +53468,7 @@
 				AE9D0D864E151BAC3ECB750E /* JSDOMWindowConstructorAttributes.cpp in Sources */,
 				5C0A18000000000000000008 /* KeyboardScrollingAnimator.swift in Sources */,
 				935C477009AC4D7300A6AAB4 /* KeyEventMac.mm in Sources */,
+				A227CEE03618B26AFA62F798 /* LayerAncestorClippingStack.swift in Sources */,
 				CDA98E0B1603CD6000FEA3B1 /* LegacyCDM.cpp in Sources */,
 				F141FB3A4712B733347628D6 /* LegacyCDMPrivateAVFObjC.swift in Sources */,
 				CDE8B5EC1A69777300B4B66A /* LegacyCDMPrivateClearKey.cpp in Sources */,
@@ -53526,7 +53563,10 @@
 				3FA70E296FD58C1B5F656119 /* RangeResponseGenerator.swift in Sources */,
 				D0A79ED299B74E33A4B59AC9 /* ReferrerPolicy.swift in Sources */,
 				4F2A7C1E9B3D4E5F8A6C0D11 /* RegularExpressionSyntaxParser.swift in Sources */,
+				A1E12EFB57EFF883CF3A9684 /* RenderBox.swift in Sources */,
+				1C55C066BA66ABB16A9687CC /* RenderBoxModelObject.swift in Sources */,
 				9AB8AC29E7094142A8466E5E /* RenderElementLayers.swift in Sources */,
+				0552CDF453CB760F87A94F2F /* RenderGeometryMap.swift in Sources */,
 				5C8E2A41B7D94F06A3E1C9D2 /* RenderLayerAncestorWalks.swift in Sources */,
 				585E272FB5324DA88485EF04 /* RenderLayerBacking.swift in Sources */,
 				B645167C41B148DD8C124417 /* RenderLayerBackingSVGAdditions.swift in Sources */,
@@ -53539,6 +53579,12 @@
 				2AA7FA88791D4E97903C2991 /* RenderLayerScrollableArea.swift in Sources */,
 				6FD46F5E3D1A4CE6B37C9F46 /* RenderLayerSVGAdditions.swift in Sources */,
 				D892CF2398CC44A1BD6750C8 /* RenderLayerTree.swift in Sources */,
+				F4AC12D6CD0D2B00C3E1DB3A /* RenderMarquee.swift in Sources */,
+				1CC5ACE9A4028C25053F6A30 /* RenderObject.swift in Sources */,
+				B9947B02A8007D937FC6CFD1 /* RenderReplica.swift in Sources */,
+				9634F38CBCF9572687ECC08A /* RenderTreeAsText.swift in Sources */,
+				96B06563DBE8483B3CB3B610 /* RenderView.swift in Sources */,
+				E6B4608B54D211C1D1D1C511 /* RenderViewTransitionCapture.swift in Sources */,
 				5EDFB67C16D4423C90F5327F /* ResourceCryptographicDigest.swift in Sources */,
 				66832BEB727D4A6B860F7FF8 /* ResourceLoadInfo.swift in Sources */,
 				18BE65E6D82641EBAC813EFD /* ResourceMonitor.swift in Sources */,

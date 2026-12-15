@@ -28,71 +28,44 @@
 
 #include "BitmapImage.h"
 #include "BorderEdge.h"
-#include "BorderPainter.h"
 #include "BorderShape.h"
 #include "CachedImage.h"
-#include "ColorBlending.h"
 #include "Document.h"
-#include "FloatRoundedRect.h"
-#include "GeometryUtilities.h"
-#include "GraphicsContext.h"
 #include "HTMLImageElement.h"
-#include "HTMLNames.h"
 #include "ImageBuffer.h"
 #include "ImageQualityController.h"
 #include "ImageSizingContext.h"
 #include "InlineIteratorBoxInlines.h"
 #include "InlineIteratorInlineBox.h"
 #include "LayoutIntegrationLineLayout.h"
-#include "LocalFrame.h"
 #include "LocalFrameView.h"
-#include "Path.h"
 #include "PositionedLayoutConstraints.h"
 #include "RenderBlock.h"
 #include "RenderBoxInlines.h"
 #include "RenderBoxModelObjectInlines.h"
-#include "RenderChildIterator.h"
 #include "RenderElementInlines.h"
 #include "RenderElementStyleInlines.h"
-#include "RenderFlexibleBox.h"
 #include "RenderFragmentContainer.h"
 #include "RenderLayer.h"
-#include "RenderLayerBacking.h"
-#include "RenderLayerCompositor.h"
 #include "RenderLayerInlines.h"
-#include "RenderLayerScrollableArea.h"
 #include "RenderLayoutState.h"
 #include "RenderMultiColumnFlow.h"
 #include "RenderObjectInlines.h"
-#include "RenderReplaced.h"
-#include "RenderTable.h"
 #include "RenderText.h"
 #include "RenderTextFragment.h"
-#include "RenderTreeBuilder.h"
 #include "RenderView.h"
-#include "RenderWidget.h"
 #include "ScrollingConstraints.h"
-#include "Settings.h"
 #include "StyleImage.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
-#include "StylePrimitiveNumericTypes+EvaluationMinimum.h"
 #include "Styleable.h"
 #include "TextBoxPainter.h"
 #include "TransformState.h"
 #include "UsedStyleReferenceSize.h"
 #include <wtf/NeverDestroyed.h>
-#if ASSERT_ENABLED
 #include <wtf/SetForScope.h>
-#endif
 #include <wtf/TZoneMallocInlines.h>
 
-#if PLATFORM(IOS_FAMILY)
-#include <wtf/RuntimeApplicationChecks.h>
-#endif
-
 namespace WebCore {
-
-using namespace HTMLNames;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(RenderBoxModelObject);
 
@@ -124,31 +97,32 @@ NODELETE static FirstLetterRemainingTextMap& firstLetterRemainingTextMap()
     return map;
 }
 
-NODELETE static RenderObject* firstContentfulChild(const RenderBoxModelObject& renderer)
+NODELETE static RenderObject* firstContentfulChildImpl(const RenderBoxModelObject& renderer)
 {
-    for (auto& current : childrenOfType<RenderObject>(renderer)) {
-        if (current.isFloatingOrOutOfFlowPositioned())
+    auto* current = renderer.firstChild();
+    for (; current; current = current->nextSibling()) {
+        if (current->isFloatingOrOutOfFlowPositioned())
             continue;
-        if (auto* text = dynamicDowncast<RenderText>(current); text && text->containsOnlyCollapsibleWhitespace())
+        if (auto* text = dynamicDowncast<RenderText>(*current); text && text->containsOnlyCollapsibleWhitespace())
             continue;
-        if (current.isInlineBox()) {
-            if (auto* nested = firstContentfulChild(downcast<RenderBoxModelObject>(current)))
+        if (current->isInlineBox()) {
+            if (auto* nested = firstContentfulChildImpl(downcast<RenderBoxModelObject>(*current)))
                 return nested;
             continue;
         }
-        return const_cast<RenderObject*>(&current);
+        return current;
     }
     return { };
 }
 
 bool isEmptyInline(const RenderBoxModelObject& renderer)
 {
-    return !firstContentfulChild(renderer);
+    return !firstContentfulChildImpl(renderer);
 }
 
 RenderObject* firstContentfulChild(RenderBoxModelObject& renderer)
 {
-    return firstContentfulChild(const_cast<const RenderBoxModelObject&>(renderer));
+    return firstContentfulChildImpl(renderer);
 }
 
 void RenderBoxModelObject::styleWillChange(Style::Difference diff, const Style::ComputedStyle& newStyle)
@@ -280,7 +254,7 @@ void RenderBoxModelObject::updateFromStyle()
 {
     RenderLayerModelObject::updateFromStyle();
 
-    // Set the appropriate bits for a box model object.  Since all bits are cleared in styleWillChange,
+    // Set the appropriate bits for a box model object. Since all bits are cleared in styleWillChange,
     // we only check for bits that could possibly be set to true.
     const auto& styleToUse = style();
     setHasVisibleBoxDecorations(hasVisibleBoxDecorationStyle());
@@ -292,134 +266,50 @@ void RenderBoxModelObject::updateFromStyle()
         view().frameView().setHasFlippedBlockRenderers(true);
 }
 
-NODELETE static inline bool isOutOfFlowPositionedWithImplicitHeight(const RenderBoxModelObject& child)
+bool RenderBoxModelObject::isOutOfFlowWithImplicitHeight(const RenderBoxModelObject& child)
 {
     return child.isOutOfFlowPositioned() && !child.style().logicalTop().isAuto() && !child.style().logicalBottom().isAuto();
-}
-    
-RenderBlock* RenderBoxModelObject::containingBlockForAutoHeightDetectionGeneric(const auto& logicalHeight) const
-{
-    // For percentage heights: The percentage is calculated with respect to the
-    // height of the generated box's containing block. If the height of the
-    // containing block is not specified explicitly (i.e., it depends on content
-    // height), and this element is not absolutely positioned, the used height is
-    // calculated as if 'auto' was specified.
-    if (!logicalHeight.isPercentOrCalculated() || isOutOfFlowPositioned())
-        return nullptr;
-
-    // Anonymous block boxes are ignored when resolving percentage values that
-    // would refer to it: the closest non-anonymous ancestor box is used instead.
-    auto* ancestor = containingBlock();
-    while (ancestor && ancestor->shouldSkipForPercentageResolution())
-        ancestor = ancestor->containingBlock();
-    if (!ancestor) {
-        ASSERT_NOT_REACHED();
-        return nullptr;
-    }
-
-    // Matching RenderBox::percentageLogicalHeightIsResolvable() by
-    // ignoring table cell's attribute value, where it says that table cells
-    // violate what the CSS spec says to do with heights. Basically we don't care
-    // if the cell specified a height or not.
-    if (ancestor->isRenderTableCell())
-        return nullptr;
-
-    // Match RenderBox::availableLogicalHeightUsing by special casing the layout
-    // view. The available height is taken from the frame.
-    if (ancestor->isRenderView())
-        return nullptr;
-
-    if (isOutOfFlowPositionedWithImplicitHeight(*ancestor))
-        return nullptr;
-
-    return ancestor;
 }
 
 RenderBlock* RenderBoxModelObject::containingBlockForAutoHeightDetection(const Style::PreferredSize& logicalHeight) const
 {
-    return containingBlockForAutoHeightDetectionGeneric(logicalHeight);
+    if (!logicalHeight.isPercentOrCalculated())
+        return nullptr;
+    auto* block = containingBlockForAutoHeightDetectionImpl().renderer();
+    return downcast<RenderBlock>(block);
 }
 
 RenderBlock* RenderBoxModelObject::containingBlockForAutoHeightDetection(const Style::MinimumSize& logicalHeight) const
 {
-    return containingBlockForAutoHeightDetectionGeneric(logicalHeight);
+    if (!logicalHeight.isPercentOrCalculated())
+        return nullptr;
+    auto* block = containingBlockForAutoHeightDetectionImpl().renderer();
+    return downcast<RenderBlock>(block);
 }
 
 RenderBlock* RenderBoxModelObject::containingBlockForAutoHeightDetection(const Style::MaximumSize& logicalHeight) const
 {
-    return containingBlockForAutoHeightDetectionGeneric(logicalHeight);
+    if (!logicalHeight.isPercentOrCalculated())
+        return nullptr;
+    auto* block = containingBlockForAutoHeightDetectionImpl().renderer();
+    return downcast<RenderBlock>(block);
 }
 
 DecodingMode RenderBoxModelObject::decodingModeForImageDraw(const Image& image, const PaintInfo& paintInfo) const
 {
-    // Some document types force synchronous decoding.
-    if (document().isImageDocument())
-        return DecodingMode::Synchronous;
-
-    // A PaintBehavior may force synchronous decoding.
-    if (paintInfo.paintBehavior.contains(PaintBehavior::Snapshotting))
-        return DecodingMode::Synchronous;
-
-
-    auto* bitmapImage = dynamicDowncast<BitmapImage>(image);
-    if (!bitmapImage)
-        return DecodingMode::Synchronous;
-
-    auto defaultDecodingMode = [&]() -> DecodingMode {
-        if (paintInfo.paintBehavior.contains(PaintBehavior::ForceSynchronousImageDecode))
-            return DecodingMode::Synchronous;
-
-        // First tile paint.
-        if (paintInfo.paintBehavior.contains(PaintBehavior::DefaultAsynchronousImageDecode)) {
-            // No image has been painted in this element yet and it should not flicker with previous painting.
-            auto observer = bitmapImage->imageObserver();
-            bool mayOverlapOtherClients = observer && observer->numberOfClients() > 1 && bitmapImage->currentFrameDecodingOptions().decodingMode() == DecodingMode::Asynchronous;
-            if (element() && !element()->hasEverPaintedImages() && !mayOverlapOtherClients)
-                return DecodingMode::Asynchronous;
-        }
-
-        // FIXME: Calling isVisibleInViewport() is not cheap. Find a way to make this faster.
-        return isVisibleInViewport() ? DecodingMode::Synchronous : DecodingMode::Asynchronous;
-    };
-
-    if (RefPtr imgElement = dynamicDowncast<HTMLImageElement>(element())) {
-        // <img decoding="sync"> forces synchronous decoding.
-        if (imgElement->decodingMode() == DecodingMode::Synchronous)
-            return DecodingMode::Synchronous;
-
-        // <img decoding="async"> forces asynchronous decoding but make sure this
-        // will not cause flickering.
-        if (imgElement->decodingMode() == DecodingMode::Asynchronous) {
-            if (bitmapImage->isAsyncDecodingEnabledForTesting() || bitmapImage->isAnimated())
-                return DecodingMode::Asynchronous;
-
-            // Choose a decodingMode such that the image does not flicker.
-            return defaultDecodingMode();
-        }
-    }
-
-    // isAsyncDecodingEnabledForTesting() forces async image decoding regardless of the size.
-    if (bitmapImage->isAsyncDecodingEnabledForTesting())
-        return DecodingMode::Asynchronous;
-
-    // Animated image case.
-    if (bitmapImage->isAnimated()) {
-        if (bitmapImage->isLargeForDecoding() && settings().animatedImageAsyncDecodingEnabled())
-            return DecodingMode::Asynchronous;
-        return DecodingMode::Synchronous;
-    }
-
-    // Large image case.
-    if (!(bitmapImage->isLargeForDecoding() && settings().largeImageAsyncDecodingEnabled()))
-        return DecodingMode::Synchronous;
-
-    // Choose a decodingMode such that the image does not flicker.
-    return defaultDecodingMode();
+    RefPtr imgElement = dynamicDowncast<HTMLImageElement>(element());
+    return decodingModeForImageDrawBody(dynamicDowncast<BitmapImage>(&image), paintInfo.paintBehavior, imgElement ? imgElement->decodingMode() : DecodingMode::Auto);
 }
 
-#if ASSERT_ENABLED
-static void verifyDefiniteHeightConsistencyBetweenStyleAndContainingBlockChain(const RenderBox& containingBlock, bool hasDefiniteHeightByStyleOnly)
+bool RenderBoxModelObject::bitmapImageMayOverlapOtherClients(const BitmapImage& bitmapImage) const
 {
+    auto observer = bitmapImage.imageObserver();
+    return observer && observer->numberOfClients() > 1 && bitmapImage.currentFrameDecodingOptions().decodingMode() == DecodingMode::Asynchronous;
+}
+
+void RenderBoxModelObject::verifyDefiniteHeightConsistencyIfEnabled(const RenderBox& containingBlock, bool hasDefiniteHeightByStyleOnly) const
+{
+#if ASSERT_ENABLED
     // The fast path is more correct than the slow path for these cases.
     auto& logicalHeight = containingBlock.style().logicalHeight();
     if (is<RenderView>(containingBlock) || containingBlock.shouldComputeLogicalHeightFromAspectRatio() || containingBlock.stretchesToViewport() || logicalHeight.isStretch() || logicalHeight.isPercentOrCalculated() || logicalHeight.isIntrinsic())
@@ -432,151 +322,80 @@ static void verifyDefiniteHeightConsistencyBetweenStyleAndContainingBlockChain(c
     }
     auto containingBlockHasDefiniteHeight = !containingBlock.hasAutoHeightOrContainingBlockWithAutoHeight(RenderBox::UpdatePercentageHeightDescendants::No);
     ASSERT(hasDefiniteHeightByStyleOnly == containingBlockHasDefiniteHeight);
-}
+#else
+    UNUSED_PARAM(containingBlock);
+    UNUSED_PARAM(hasDefiniteHeightByStyleOnly);
 #endif
-
-LayoutSize RenderBoxModelObject::relativePositionOffset() const
-{
-    auto containingBlockSkippingAnonymous = [&] {
-        // This is a workaround for anonymous blocks interfering with percentage
-        // offset resolution. The proper fix is to not construct anonymous blocks in the
-        // first place (see webkit.org/b/307004).
-        auto* containingBlock = this->containingBlock();
-        while (containingBlock && containingBlock->isAnonymousBlock())
-            containingBlock = containingBlock->containingBlock();
-        return containingBlock;
-    };
-    auto* containingBlock = containingBlockSkippingAnonymous();
-
-    auto& style = this->style();
-    auto& left = style.left();
-    auto& right = style.right();
-    auto& top = style.top();
-    auto& bottom = style.bottom();
-
-    LayoutSize offset;
-    auto topFixed = top.tryFixed();
-    auto leftFixed = left.tryFixed();
-    if (topFixed && leftFixed && bottom.isAuto() && right.isAuto() && containingBlock->writingMode().isAnyLeftToRight()) {
-        offset.expand(leftFixed->resolveZoom(style.usedZoomForLength()), topFixed->resolveZoom(style.usedZoomForLength()));
-        return offset;
-    }
-
-    // Objects that shrink to avoid floats normally use available line width when computing containing block width. However
-    // in the case of relative positioning using percentages, we can't do this. The offset should always be resolved using the
-    // available width of the containing block. Therefore we don't use containingBlockLogicalWidthForContent() here, but instead explicitly
-    // call availableWidth on our containing block.
-    if (!left.isAuto() || !right.isAuto()) {
-        auto availableWidth = [&] {
-            auto* renderBox = dynamicDowncast<RenderBox>(*this);
-            if (!renderBox || !renderBox->isGridItem())
-                return containingBlock->contentBoxWidth();
-            // For grid items the containing block is the grid area, so offsets should be resolved against that.
-            auto containingBlockContentWidth = renderBox->gridAreaContentWidth(containingBlock->writingMode());
-            if (!containingBlockContentWidth || !*containingBlockContentWidth) {
-                ASSERT_NOT_REACHED();
-                return containingBlock->contentBoxWidth();
-            }
-            return **containingBlockContentWidth;
-        };
-        if (!left.isAuto()) {
-            if (!right.isAuto() && !containingBlock->writingMode().isAnyLeftToRight())
-                offset.setWidth(-Style::evaluate<LayoutUnit>(right, !right.isFixed() ? availableWidth() : 0_lu, style.usedZoomForLength()));
-            else
-                offset.expand(Style::evaluate<LayoutUnit>(left, !left.isFixed() ? availableWidth() : 0_lu, style.usedZoomForLength()), 0_lu);
-        } else if (!right.isAuto())
-            offset.expand(-Style::evaluate<LayoutUnit>(right, !right.isFixed() ? availableWidth() : 0_lu, style.usedZoomForLength()), 0_lu);
-    }
-
-    // If the containing block of a relatively positioned element does not
-    // specify a height, a percentage top or bottom offset should be resolved as
-    // auto. An exception to this is if the containing block has the WinIE quirk
-    // where <html> and <body> assume the size of the viewport. In this case,
-    // calculate the percent offset based on this height.
-    // See <https://bugs.webkit.org/show_bug.cgi?id=26396>.
-    // Another exception is a grid item, as the containing block is the grid area:
-    // https://drafts.csswg.org/css-grid/#grid-item-sizing
-    if (top.isAuto() && bottom.isAuto())
-        return offset;
-
-    auto containingBlockHasDefiniteHeight = containingBlock->hasDefiniteLogicalHeightForPercentageResolutionFromStyle();
-#if ASSERT_ENABLED
-    verifyDefiniteHeightConsistencyBetweenStyleAndContainingBlockChain(*containingBlock, containingBlockHasDefiniteHeight);
-#endif
-    auto availableHeight = [&] {
-        auto* renderBox = dynamicDowncast<RenderBox>(*this);
-        if (!renderBox || !renderBox->isGridItem())
-            return containingBlock->contentBoxHeight();
-        // For grid items the containing block is the grid area, so offsets should be resolved against that.
-        auto containingBlockContentHeight = renderBox->gridAreaContentHeight(containingBlock->style().writingMode());
-        if (!containingBlockContentHeight || !*containingBlockContentHeight) {
-            ASSERT_NOT_REACHED();
-            return containingBlock->contentBoxHeight();
-        }
-        return **containingBlockContentHeight;
-    };
-    if (!top.isAuto() && (!top.isPercentOrCalculated() || containingBlockHasDefiniteHeight)) {
-        // FIXME: The computation of the available height is repeated later for "bottom".
-        // We could refactor this and move it to some common code for both ifs, however moving it outside of the ifs
-        // is not possible as it'd cause performance regressions.
-        offset.expand(0_lu, Style::evaluate<LayoutUnit>(top, !top.isFixed() ? availableHeight() : 0_lu, style.usedZoomForLength()));
-    } else if (!bottom.isAuto() && (!bottom.isPercentOrCalculated() || containingBlockHasDefiniteHeight)) {
-        // FIXME: Check comment above for "top", it applies here too.
-        offset.expand(0_lu, -Style::evaluate<LayoutUnit>(bottom, !bottom.isFixed() ? availableHeight() : 0_lu, style.usedZoomForLength()));
-    }
-    return offset;
 }
 
-LayoutPoint RenderBoxModelObject::adjustedPositionRelativeToOffsetParent(const LayoutPoint& startPoint) const
+LayoutUnit RenderBoxModelObject::evaluateInsetLength(BoxSide side, LayoutUnit referenceSize) const
 {
-    // If the element is the HTML body element or doesn't have a parent
-    // return 0 and stop this algorithm.
-    if (isBody() || !parent())
-        return LayoutPoint();
-
-    LayoutPoint referencePoint = startPoint;
-    
-    // If the offsetParent of the element is null, or is the HTML body element,
-    // return the distance between the canvas origin and the left border edge 
-    // of the element and stop this algorithm.
-    if (CheckedPtr<const RenderBoxModelObject> offsetParent = this->offsetParent()) {
-        if (CheckedPtr renderBox = dynamicDowncast<RenderBox>(*offsetParent); renderBox && !offsetParent->isBody() && !is<RenderTable>(*offsetParent))
-            referencePoint.move(-renderBox->borderLeft(), -renderBox->borderTop());
-        else if (offsetParent->isInlineBox() && !isOutOfFlowPositioned()) {
-            // In-flow content is positioned relative to the inline formatting context root, while out-of-flow boxes are already positioned
-            // relative to the inline box.
-            auto topLeft = offsetParent->firstFragmentBorderBoxRect().location();
-            referencePoint.move(-topLeft.x(), -topLeft.y());
-        }
-
-        if (!isOutOfFlowPositioned() || enclosingFragmentedFlow()) {
-            if (isRelativelyPositioned())
-                referencePoint.move(relativePositionOffset());
-            else if (isStickilyPositioned())
-                referencePoint.move(stickyPositionOffset());
-            
-            CheckedPtr ancestor = parent();
-            while (ancestor != offsetParent.get()) {
-                // FIXME: What are we supposed to do inside SVG content?
-                
-                if (CheckedPtr renderMultiColumnFlow = dynamicDowncast<RenderMultiColumnFlow>(*ancestor)) {
-                    // Translate from the flow into the column the point falls in.
-                    if (CheckedPtr fragment = renderMultiColumnFlow->physicalTranslationFromFlowToFragment(referencePoint))
-                        referencePoint.moveBy(fragment->topLeftLocation());
-                } else if (!isOutOfFlowPositioned()) {
-                    if (CheckedPtr renderBox = dynamicDowncast<RenderBox>(*ancestor))
-                        referencePoint.moveBy(renderBox->topLeftLocation());
-                }
-                
-                ancestor = ancestor->parent();
-            }
-            
-            if (CheckedPtr renderBox = dynamicDowncast<RenderBox>(*offsetParent); renderBox && offsetParent->isBody() && !offsetParent->isPositioned())
-                referencePoint.moveBy(renderBox->topLeftLocation());
-        }
+    const auto& s = style();
+    switch (side) {
+    case BoxSide::Top:
+        return Style::evaluate<LayoutUnit>(s.top(), referenceSize, s.usedZoomForLength());
+    case BoxSide::Right:
+        return Style::evaluate<LayoutUnit>(s.right(), referenceSize, s.usedZoomForLength());
+    case BoxSide::Bottom:
+        return Style::evaluate<LayoutUnit>(s.bottom(), referenceSize, s.usedZoomForLength());
+    case BoxSide::Left:
+        return Style::evaluate<LayoutUnit>(s.left(), referenceSize, s.usedZoomForLength());
     }
+    ASSERT_NOT_REACHED();
+    return { };
+}
 
-    return referencePoint;
+float RenderBoxModelObject::evaluateInsetFloat(BoxSide side, float referenceSize) const
+{
+    const auto& s = style();
+    switch (side) {
+    case BoxSide::Top:
+        return Style::evaluate<float>(s.top(), referenceSize, s.usedZoomForLength());
+    case BoxSide::Right:
+        return Style::evaluate<float>(s.right(), referenceSize, s.usedZoomForLength());
+    case BoxSide::Bottom:
+        return Style::evaluate<float>(s.bottom(), referenceSize, s.usedZoomForLength());
+    case BoxSide::Left:
+        return Style::evaluate<float>(s.left(), referenceSize, s.usedZoomForLength());
+    }
+    ASSERT_NOT_REACHED();
+    return 0;
+}
+
+LayoutBoxExtent RenderBoxModelObject::stickyMinMargin(LayoutUnit maxWidth) const
+{
+    return {
+        usedStyle().marginTop(maxWidth).value_or(0_lu),
+        usedStyle().marginRight(maxWidth).value_or(0_lu),
+        usedStyle().marginBottom(maxWidth).value_or(0_lu),
+        usedStyle().marginLeft(maxWidth).value_or(0_lu)
+    };
+}
+
+LayoutUnit RenderBoxModelObject::gridAreaContentDimensionForRelativeOffset(const RenderBox& renderBox, bool isWidth, LayoutUnit fallback) const
+{
+    auto* containingBlock = this->containingBlock();
+    while (containingBlock && containingBlock->isAnonymousBlock())
+        containingBlock = containingBlock->containingBlock();
+    if (!containingBlock)
+        return fallback;
+    auto dim = isWidth
+        ? renderBox.gridAreaContentWidth(containingBlock->writingMode())
+        : renderBox.gridAreaContentHeight(containingBlock->style().writingMode());
+    if (!dim || !*dim) {
+        ASSERT_NOT_REACHED();
+        return fallback;
+    }
+    return **dim;
+}
+
+std::optional<LayoutPoint> RenderBoxModelObject::multiColumnFlowFragmentTopLeft(const RenderObject& renderer, LayoutPoint& referencePoint) const
+{
+    if (CheckedPtr flow = dynamicDowncast<RenderMultiColumnFlow>(renderer)) {
+        if (CheckedPtr fragment = flow->physicalTranslationFromFlowToFragment(referencePoint))
+            return fragment->topLeftLocation();
+    }
+    return std::nullopt;
 }
 
 std::pair<const RenderBox&, const RenderLayer*> RenderBoxModelObject::enclosingClippingBoxForStickyPosition() const
@@ -587,195 +406,21 @@ std::pair<const RenderBox&, const RenderLayer*> RenderBoxModelObject::enclosingC
     return { box, clipLayer };
 }
 
-void RenderBoxModelObject::computeStickyPositionConstraints(StickyPositionViewportConstraints& constraints, const FloatRect& constrainingRect) const
+void RenderBoxModelObject::applyStickyConstraintsData(StickyPositionViewportConstraints& constraints, const StickyConstraintsData& data, FloatRect constrainingRect)
 {
     constraints.setConstrainingRectAtLastLayout(constrainingRect);
-
-    // Do not use anonymous containing blocks to determine sticky constraints. We want the size
-    // of the first true containing block, because that is what imposes the limitation on the
-    // movement of stickily positioned items.
-    // Table rows are also skipped because a sticky cell should be constrained by its section
-    // (thead/tbody/tfoot), not by the individual row whose content box is the same height as the cell.
-    CheckedPtr containingBlock = this->containingBlock();
-    while (containingBlock && (!is<RenderBlock>(*containingBlock) || containingBlock->isAnonymousBlock() || containingBlock->isRenderTableRow()))
-        containingBlock = containingBlock->containingBlock();
-    ASSERT(containingBlock);
-
-    auto enclosingClipping = enclosingClippingBoxForStickyPosition();
-    CheckedRef enclosingClippingBox = enclosingClipping.first;
-    CheckedPtr enclosingClippingLayer = enclosingClipping.second;
-
-    LayoutRect containerContentRect;
-    if (!enclosingClippingLayer || (containingBlock != enclosingClippingBox.ptr())) {
-        // In this case either the scrolling element is the view or there is another containing block in
-        // the hierarchy between this stickily positioned item and its scrolling ancestor. In both cases,
-        // we use the content box rectangle of the containing block, which is what should constrain the
-        // movement.
-        containerContentRect = containingBlock->computedCSSContentBoxRect();
-    } else {
-        containerContentRect = containingBlock->layoutOverflowRect();
-        containerContentRect.contract(LayoutBoxExtent {
-            containingBlock->computedCSSPaddingTop(), containingBlock->computedCSSPaddingRight(),
-            containingBlock->computedCSSPaddingBottom(), containingBlock->computedCSSPaddingLeft() });
-    }
-
-    LayoutUnit maxWidth = containingBlock->contentBoxLogicalWidth();
-
-    // Sticky positioned element ignore any override logical width on the containing block (as they don't call
-    // containingBlockLogicalWidthForContent). It's unclear whether this is totally fine.
-    LayoutBoxExtent minMargin(
-        usedStyle().marginTop(maxWidth).value_or(0_lu),
-        usedStyle().marginRight(maxWidth).value_or(0_lu),
-        usedStyle().marginBottom(maxWidth).value_or(0_lu),
-        usedStyle().marginLeft(maxWidth).value_or(0_lu)
-    );
-
-    // Compute the container-relative area within which the sticky element is allowed to move.
-    containerContentRect.contract(minMargin);
-
-    // Finally compute container rect relative to the scrolling ancestor. We pass an empty
-    // mode here, because sticky positioning should ignore transforms.
-    FloatRect containerRectRelativeToScrollingAncestor = containingBlock->localToContainerQuad(FloatRect(containerContentRect), enclosingClippingBox.ptr(), { } /* ignore transforms */).boundingBox();
-    if (enclosingClippingLayer) {
-        FloatPoint containerLocationRelativeToScrollingAncestor = containerRectRelativeToScrollingAncestor.location() -
-            FloatSize(enclosingClippingBox->borderLeft() + enclosingClippingBox->paddingLeft(),
-            enclosingClippingBox->borderTop() + enclosingClippingBox->paddingTop());
-        if (enclosingClippingBox.ptr() != containingBlock) {
-            if (CheckedPtr scrollableArea = enclosingClippingLayer->scrollableArea())
-                containerLocationRelativeToScrollingAncestor += scrollableArea->scrollOffset();
-        }
-        containerRectRelativeToScrollingAncestor.setLocation(containerLocationRelativeToScrollingAncestor);
-    }
-    constraints.setContainingBlockRect(containerRectRelativeToScrollingAncestor);
-
-    // Now compute the sticky box rect, also relative to the scrolling ancestor.
-    auto stickyBoxRect = borderBoxRectInContainer();
-
-    // Ideally, it would be possible to call this->localToContainerQuad to determine the frame
-    // rectangle in the coordinate system of the scrolling ancestor, but localToContainerQuad
-    // itself depends on sticky positioning! Instead, start from the parent but first adjusting
-    // the rectangle for the writing mode of this stickily-positioned element. We also pass an
-    // empty mode here because sticky positioning should ignore transforms.
-    //
-    // FIXME: It would also be nice to not have to call localToContainerQuad again since we
-    // have already done a similar call to move from the containing block to the scrolling
-    // ancestor above, but localToContainerQuad takes care of a lot of complex situations
-    // involving inlines, tables, and transformations.
-    if (auto* parentBox = dynamicDowncast<RenderBox>(*parent()))
-        parentBox->blockStartRelativeToPhysical(stickyBoxRect);
-    auto stickyBoxRelativeToScrollingAncestor = protect(parent())->localToContainerQuad(FloatRect(stickyBoxRect), enclosingClippingBox.ptr(), { } /* ignore transforms */).boundingBox();
-
-    if (enclosingClippingLayer) {
-        stickyBoxRelativeToScrollingAncestor.move(-FloatSize(enclosingClippingBox->borderLeft() + enclosingClippingBox->paddingLeft(),
-            enclosingClippingBox->borderTop() + enclosingClippingBox->paddingTop()));
-
-        if (enclosingClippingBox.ptr() != parent()) {
-            if (CheckedPtr scrollableArea = enclosingClippingLayer->scrollableArea())
-                stickyBoxRelativeToScrollingAncestor.moveBy(scrollableArea->scrollOffset());
-        }
-    }
-    constraints.setStickyBoxRect(stickyBoxRelativeToScrollingAncestor);
-
-    if (!style().left().isAuto()) {
-        constraints.setLeftOffset(Style::evaluate<float>(style().left(), constrainingRect.width(), style().usedZoomForLength()));
-        constraints.addAnchorEdge(ViewportConstraints::AnchorEdgeLeft);
-    }
-
-    if (!style().right().isAuto()) {
-        constraints.setRightOffset(Style::evaluate<float>(style().right(), constrainingRect.width(), style().usedZoomForLength()));
-        constraints.addAnchorEdge(ViewportConstraints::AnchorEdgeRight);
-    }
-
-    if (!style().top().isAuto()) {
-        constraints.setTopOffset(Style::evaluate<float>(style().top(), constrainingRect.height(), style().usedZoomForLength()));
-        constraints.addAnchorEdge(ViewportConstraints::AnchorEdgeTop);
-    }
-
-    if (!style().bottom().isAuto()) {
-        constraints.setBottomOffset(Style::evaluate<float>(style().bottom(), constrainingRect.height(), style().usedZoomForLength()));
-        constraints.addAnchorEdge(ViewportConstraints::AnchorEdgeBottom);
-    }
-
-    if (constraints.hasAnchorEdge(ViewportConstraints::AnchorEdgeRight) && constraints.hasAnchorEdge(ViewportConstraints::AnchorEdgeLeft)) {
-        float availableSpace = constrainingRect.width() - constraints.leftOffset() - constraints.rightOffset();
-        if (constraints.stickyBoxRect().width() > availableSpace) {
-            float delta = constraints.stickyBoxRect().width() - availableSpace;
-            if (containingBlock->writingMode().isAnyLeftToRight())
-                constraints.setRightOffset(constraints.rightOffset() - delta);
-            else
-                constraints.setLeftOffset(constraints.leftOffset() - delta);
-        }
-    }
-
-    if (constraints.hasAnchorEdge(ViewportConstraints::AnchorEdgeBottom) && constraints.hasAnchorEdge(ViewportConstraints::AnchorEdgeTop)) {
-        float availableSpace = constrainingRect.height() - constraints.topOffset() - constraints.bottomOffset();
-        if (constraints.stickyBoxRect().height() > availableSpace) {
-            float delta = constraints.stickyBoxRect().height() - availableSpace;
-            if (containingBlock->writingMode().isAnyTopToBottom())
-                constraints.setBottomOffset(constraints.bottomOffset() - delta);
-            else
-                constraints.setTopOffset(constraints.topOffset() - delta);
-        }
-    }
+    constraints.setContainingBlockRect(data.containingBlockRect);
+    constraints.setStickyBoxRect(data.stickyBoxRect);
+    constraints.setLeftOffset(data.leftOffset);
+    constraints.setRightOffset(data.rightOffset);
+    constraints.setTopOffset(data.topOffset);
+    constraints.setBottomOffset(data.bottomOffset);
+    constraints.setAnchorEdges(data.anchorEdges);
 }
 
-FloatRect RenderBoxModelObject::constrainingRectForStickyPosition() const
+void RenderBoxModelObject::computeStickyPositionConstraints(StickyPositionViewportConstraints& constraints, const FloatRect& constrainingRect) const
 {
-    CheckedPtr enclosingClippingLayer = hasLayer() ? layer()->enclosingOverflowClipLayer(ExcludeSelf) : nullptr;
-
-    if (enclosingClippingLayer) {
-        RenderBox& enclosingClippingBox = downcast<RenderBox>(enclosingClippingLayer->renderer());
-        LayoutRect clipRect = enclosingClippingBox.overflowClipRect({ });
-        clipRect.contract(LayoutSize(enclosingClippingBox.paddingLeft() + enclosingClippingBox.paddingRight(),
-            enclosingClippingBox.paddingTop() + enclosingClippingBox.paddingBottom()));
-
-        FloatRect constrainingRect = enclosingClippingBox.localToContainerQuad(FloatRect(clipRect), protect(view()).ptr()).boundingBox();
-
-        CheckedPtr scrollableArea = enclosingClippingLayer->scrollableArea();
-        FloatPoint scrollOffset;
-        if (scrollableArea)
-            scrollOffset = FloatPoint() + scrollableArea->scrollOffset();
-
-        float scrollbarOffset = 0;
-        if (scrollableArea && enclosingClippingBox.hasLayer() && enclosingClippingBox.shouldPlaceVerticalScrollbarOnLeft())
-            scrollbarOffset = scrollableArea->verticalScrollbarWidth(OverlayScrollbarSizeRelevancy::IgnoreOverlayScrollbarSize, isHorizontalWritingMode());
-
-        constrainingRect.setLocation(FloatPoint(scrollOffset.x() + scrollbarOffset, scrollOffset.y()));
-        return constrainingRect;
-    }
-    
-    return protect(view().frameView())->rectForFixedPositionLayout();
-}
-
-LayoutSize RenderBoxModelObject::stickyPositionOffset() const
-{
-    FloatRect constrainingRect = constrainingRectForStickyPosition();
-    StickyPositionViewportConstraints constraints;
-    computeStickyPositionConstraints(constraints, constrainingRect);
-    
-    // The sticky offset is physical, so we can just return the delta computed in absolute coords (though it may be wrong with transforms).
-    return LayoutSize(constraints.computeStickyOffset(constrainingRect));
-}
-
-LayoutSize RenderBoxModelObject::offsetForInFlowPosition() const
-{
-    if (isRelativelyPositioned())
-        return relativePositionOffset();
-
-    if (isStickilyPositioned())
-        return stickyPositionOffset();
-
-    return LayoutSize();
-}
-
-LayoutUnit RenderBoxModelObject::offsetLeft() const
-{
-    return adjustedPositionRelativeToOffsetParent(firstFragmentBorderBoxRect().location()).x();
-}
-
-LayoutUnit RenderBoxModelObject::offsetTop() const
-{
-    return adjustedPositionRelativeToOffsetParent(firstFragmentBorderBoxRect().location()).y();
+    applyStickyConstraintsData(constraints, computeStickyPositionConstraintsData(constrainingRect), constrainingRect);
 }
 
 void RenderBoxModelObject::paintMaskForTextFillBox(GraphicsContext& context, const FloatRect& paintRect, const InlineIterator::InlineBoxIterator& inlineBox, const LayoutRect& scrolledPaintRect)
@@ -836,21 +481,6 @@ void RenderBoxModelObject::imageChanged(const Style::Image& image, const IntRect
     repaint();
 }
 
-bool RenderBoxModelObject::fixedBackgroundPaintsInLocalCoordinates() const
-{
-    if (!isDocumentElementRenderer())
-        return false;
-
-    if (view().frameView().paintBehavior().contains(PaintBehavior::FlattenCompositingLayers))
-        return false;
-
-    auto* rootLayer = view().layer();
-    if (!rootLayer || !rootLayer->isComposited())
-        return false;
-
-    return rootLayer->backing()->backgroundLayerPaintsFixedRootBackground();
-}
-
 bool RenderBoxModelObject::borderObscuresBackgroundEdge(const FloatSize& contextScale) const
 {
     auto edges = borderEdges(usedStyle(), document().deviceScaleFactor());
@@ -900,13 +530,6 @@ BorderShape RenderBoxModelObject::borderShapeForContentClipping(const LayoutRect
     return BorderShape::shapeForBorderRect(usedStyle(), borderBoxRect, contentBoxInsets, closedEdges);
 }
 
-LayoutUnit RenderBoxModelObject::containingBlockLogicalWidthForContent() const
-{
-    if (auto* containingBlock = this->containingBlock())
-        return containingBlock->contentBoxLogicalWidth();
-    return { };
-}
-
 RenderTextFragment* RenderBoxModelObject::firstLetterRemainingText() const
 {
     if (!isFirstLetter())
@@ -934,15 +557,7 @@ PositionWithAffinity RenderBoxModelObject::positionForPoint(const LayoutPoint& p
 
 void RenderBoxModelObject::mapAbsoluteToLocalPoint(OptionSet<MapCoordinatesMode> mode, TransformState& transformState) const
 {
-    CheckedPtr container = this->container();
-    if (!container)
-        return;
-    
-    container->mapAbsoluteToLocalPoint(mode, transformState);
-
-    LayoutSize containerOffset = offsetFromContainer(*container, LayoutPoint());
-
-    pushOntoTransformState(transformState, mode, nullptr, container, containerOffset, false);
+    runMapAbsoluteToLocalPoint(mode, transformState);
 }
 
 bool RenderBoxModelObject::hasRunningAcceleratedAnimations() const
@@ -1056,21 +671,8 @@ TrackedRendererListHashSet* RenderBoxModelObject::outOfFlowBoxes() const
     return outOfFlowDescendantsMap().positionedRenderers(*this);
 }
 
-void RenderBoxModelObject::addOutOfFlowBox(RenderBox& outOfFlowBox)
+void RenderBoxModelObject::addOutOfFlowDescendantToMap(RenderBox& outOfFlowBox) const
 {
-    ASSERT(outOfFlowBox.isOutOfFlowPositioned());
-    ASSERT(!isAnonymousBlock());
-
-    outOfFlowBox.clearGridAreaContentSize();
-
-    if (outOfFlowBox.isRenderFragmentedFlow())
-        return;
-    // FIXME: Find out if we can do this as part of outOfFlowBox.setChildNeedsLayout(MarkingBehavior::OnlyThis)
-    if (outOfFlowBox.needsLayout()) {
-        // We should turn this bit on only while in layout.
-        ASSERT(outOfFlowChildNeedsLayout() || view().frameView().layoutContext().isInLayout());
-        setOutOfFlowChildNeedsLayoutBit(true);
-    }
     outOfFlowDescendantsMap().addDescendant(*this, outOfFlowBox);
 }
 
@@ -1150,39 +752,11 @@ bool RenderBoxModelObject::requiresLayer() const
 
 void RenderBoxModelObject::removeOutOfFlowBoxesIfNeededOnStyleChange(const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle)
 {
-    // Only a block keeps a list of out-of-flow boxes, so any other box has its descendants on the nearest non-anonymous block.
-    CheckedPtr containingBlockForOutOfFlowBoxes = nearestNonAnonymousContainingBlockIncludingSelf();
-    if (!containingBlockForOutOfFlowBoxes)
-        return;
-
-    auto wasContainingBlockForFixedContent = canContainFixedPositionObjects(&oldStyle);
-    auto wasContainingBlockForAbsoluteContent = canContainAbsolutelyPositionedObjects(&oldStyle);
-    auto isContainingBlockForFixedContent = canContainFixedPositionObjects(&newStyle);
-    auto isContainingBlockForAbsoluteContent = canContainAbsolutelyPositionedObjects(&newStyle);
-
-    // FIXME: If an inline becomes a containing block, but that block was already one (or vice-versa),
-    // then we don't really need to remove the out-of-flows from it only for them to be re-added
-    // to the same spot. We would need to correctly mark for layout instead though.
-
-    if ((wasContainingBlockForFixedContent && !isContainingBlockForFixedContent) || (wasContainingBlockForAbsoluteContent && !isContainingBlockForAbsoluteContent)) {
-        // We are no longer the containing block for out-of-flow descendants.
-        containingBlockForOutOfFlowBoxes->removeOutOfFlowBoxes(nullptr, ContainingBlockState::NewContainingBlock);
-    }
-
-    if (!wasContainingBlockForFixedContent && isContainingBlockForFixedContent) {
-        // We are a new containing block for all out-of-flow boxes. Find first ancestor that has our fixed positioned boxes and remove them.
-        // They will be inserted into our positioned objects list during their static position layout.
-        if (CheckedPtr containingBlock = RenderObject::containingBlockForPositionType(PositionType::Fixed, *this))
-            containingBlock->removeOutOfFlowBoxes(this, ContainingBlockState::NewContainingBlock);
-    }
-
-    if (!wasContainingBlockForAbsoluteContent && isContainingBlockForAbsoluteContent) {
-        // We are a new containing block for absolute positioning.
-        // Remove our absolutely positioned descendants from their current containing block.
-        // They will be inserted into our positioned objects list during layout.
-        if (CheckedPtr containingBlock = RenderObject::containingBlockForPositionType(PositionType::Absolute, *this))
-            containingBlock->removeOutOfFlowBoxes(this, ContainingBlockState::NewContainingBlock);
-    }
+    removeOutOfFlowBoxesIfNeededOnStyleChangeBody(
+        canContainFixedPositionObjects(&oldStyle),
+        canContainAbsolutelyPositionedObjects(&oldStyle),
+        canContainFixedPositionObjects(&newStyle),
+        canContainAbsolutelyPositionedObjects(&newStyle));
 }
 
 const RenderElement* RenderBoxModelObject::pushMappingToContainer(const RenderLayerModelObject* ancestorToStopAt, RenderGeometryMap& geometryMap) const
@@ -1198,19 +772,35 @@ const RenderElement* RenderBoxModelObject::pushMappingToContainer(const RenderLa
     return ancestorSkipped ? ancestorToStopAt : container;
 }
 
-auto RenderBoxModelObject::computeVisibleRectsUsingPaintOffset(const RepaintRects& rects) const -> RepaintRects
+bool RenderBoxModelObject::isInLayout() const
 {
-    auto adjustedRects = rects;
+    return view().frameView().layoutContext().isInLayout();
+}
+
+LayoutSize RenderBoxModelObject::layoutStatePaintOffset() const
+{
     auto* layoutState = view().frameView().layoutContext().layoutState();
+    return layoutState ? layoutState->paintOffset() : LayoutSize();
+}
 
-    // We can't trust the bits on RenderObject, because this might be called while re-resolving style.
-    if (style().hasInFlowPosition() && layer())
-        adjustedRects.move(layer()->offsetForInFlowPosition());
+std::optional<LayoutRect> RenderBoxModelObject::layoutStateClipRect() const
+{
+    auto* layoutState = view().frameView().layoutContext().layoutState();
+    return (layoutState && layoutState->isClipped()) ? std::optional<LayoutRect>(layoutState->clipRect()) : std::nullopt;
+}
 
-    adjustedRects.move(layoutState->paintOffset());
-    if (layoutState->isClipped())
-        adjustedRects.clippedOverflowRect.intersect(layoutState->clipRect());
-    return adjustedRects;
+LayoutRect RenderBoxModelObject::firstFragmentBorderBoxRect() const
+{
+    if (CheckedPtr lineLayout = LayoutIntegration::LineLayout::containing(*this))
+        return lineLayout->firstInlineBoxRect(*this);
+    return { };
+}
+
+LayoutRect RenderBoxModelObject::blockStartRelativeFirstFragmentBorderBoxRect() const
+{
+    if (CheckedPtr lineLayout = LayoutIntegration::LineLayout::containing(*this))
+        return lineLayout->blockStartRelativeFirstInlineBoxRect(*this);
+    return { };
 }
 
 LayoutUnit RenderBoxModelObject::marginTop() const
@@ -1253,32 +843,6 @@ LayoutUnit RenderBoxModelObject::marginEnd(const WritingMode writingMode) const
     return usedStyle().marginEnd(writingMode, ReferenceSize::ContainingBlockLogicalWidth).value_or(0_lu);
 }
 
-LayoutRect RenderBoxModelObject::firstFragmentBorderBoxRect() const
-{
-    if (CheckedPtr lineLayout = LayoutIntegration::LineLayout::containing(*this))
-        return lineLayout->firstInlineBoxRect(*this);
-    return { };
-}
-
-LayoutRect RenderBoxModelObject::blockStartRelativeFirstFragmentBorderBoxRect() const
-{
-    if (CheckedPtr lineLayout = LayoutIntegration::LineLayout::containing(*this))
-        return lineLayout->blockStartRelativeFirstInlineBoxRect(*this);
-    return { };
-}
-
-LayoutPoint RenderBoxModelObject::blockStartRelativeToPhysicalForChild(const RenderBox& child, const LayoutPoint& point) const
-{
-    if (!writingMode().isBlockFlipped())
-        return point;
-
-    // An inline box positions the out-of-flow boxes it contains relative to the border box of its first fragment.
-    auto borderBoxSize = blockStartRelativeFirstFragmentBorderBoxRect().size();
-    if (isHorizontalWritingMode())
-        return LayoutPoint(point.x(), point.y() + borderBoxSize.height() - child.borderBoxHeight() - (2 * child.y()));
-    return LayoutPoint(point.x() + borderBoxSize.width() - child.borderBoxWidth() - (2 * child.x()), point.y());
-}
-
 LayoutUnit RenderBoxModelObject::paddingBoxLogicalWidth() const
 {
     if (!LayoutIntegration::LineLayout::containing(*this))
@@ -1311,71 +875,11 @@ LayoutUnit RenderBoxModelObject::paddingBoxLogicalHeight() const
     return logicalHeight;
 }
 
-// An inline box is only ever the containing block of out-of-flow boxes, so its geometry here is that of the containing block
-// rectangle it forms (see paddingBoxLogicalWidth() and paddingBoxLogicalHeight()).
-LayoutUnit RenderBoxModelObject::paddingBoxWidth() const
-{
-    ASSERT(isInlineBox());
-    return isHorizontalWritingMode() ? paddingBoxLogicalWidth() : paddingBoxLogicalHeight();
-}
-
-LayoutUnit RenderBoxModelObject::paddingBoxHeight() const
-{
-    ASSERT(isInlineBox());
-    return isHorizontalWritingMode() ? paddingBoxLogicalHeight() : paddingBoxLogicalWidth();
-}
-
-LayoutUnit RenderBoxModelObject::contentBoxLogicalWidth() const
-{
-    ASSERT(isInlineBox());
-    return std::max(0_lu, paddingBoxLogicalWidth() - paddingStart() - paddingEnd());
-}
-
-LayoutUnit RenderBoxModelObject::contentBoxLogicalHeight() const
-{
-    ASSERT(isInlineBox());
-    return std::max(0_lu, paddingBoxLogicalHeight() - paddingBefore() - paddingAfter());
-}
-
-LayoutUnit RenderBoxModelObject::contentBoxWidth() const
-{
-    return isHorizontalWritingMode() ? contentBoxLogicalWidth() : contentBoxLogicalHeight();
-}
-
-LayoutUnit RenderBoxModelObject::contentBoxHeight() const
-{
-    return isHorizontalWritingMode() ? contentBoxLogicalHeight() : contentBoxLogicalWidth();
-}
-
-LayoutSize RenderBoxModelObject::contentBoxSize() const
-{
-    return { contentBoxWidth(), contentBoxHeight() };
-}
-
-LayoutUnit RenderBoxModelObject::availableLogicalHeight(AvailableLogicalHeightType heightType) const
-{
-    ASSERT(isInlineBox());
-    if (heightType == AvailableLogicalHeightType::ExcludeMarginBorderPadding)
-        return contentBoxLogicalHeight();
-    return paddingBoxLogicalHeight() + borderBefore() + borderAfter();
-}
-
 std::optional<LayoutUnit> RenderBoxModelObject::availableLogicalHeightForPercentageComputation() const
 {
     ASSERT(isInlineBox());
     // Percentages of out-of-flow boxes resolve against the padding box of their containing block.
     return paddingBoxLogicalHeight();
-}
-
-bool RenderBoxModelObject::hasDefiniteLogicalHeight() const
-{
-    return (bool)availableLogicalHeightForPercentageComputation();
-}
-
-bool RenderBoxModelObject::hasDefiniteLogicalHeightForPercentageResolutionFromStyle() const
-{
-    ASSERT(isInlineBox());
-    return true;
 }
 
 void RenderBoxModelObject::absoluteQuads(Vector<FloatQuad>& quads, bool* wasFixed) const
@@ -1384,92 +888,21 @@ void RenderBoxModelObject::absoluteQuads(Vector<FloatQuad>& quads, bool* wasFixe
         quads.append(localToAbsoluteQuad(rect, MapCoordinatesMode::UseTransforms, wasFixed));
 }
 
-LayoutSize RenderBoxModelObject::offsetFromContainer(const RenderElement& container, const LayoutPoint&, bool* offsetDependsOnPoint) const
+LayoutSize RenderBoxModelObject::offsetFromContainer(const RenderElement& container, const LayoutPoint& point, bool* offsetDependsOnPoint) const
 {
-    ASSERT(&container == this->container() || is<RenderFragmentContainer>(container));
-
-    LayoutSize offset;
-    if (isInFlowPositioned())
-        offset += offsetForInFlowPosition();
-
-    if (auto* boxContainer = dynamicDowncast<RenderBox>(container))
-        offset -= toLayoutSize(boxContainer->scrollPosition());
-
     if (offsetDependsOnPoint)
         *offsetDependsOnPoint |= (is<RenderBox>(container) && container.writingMode().isBlockFlipped()) || is<RenderFragmentedFlow>(container);
-
-    return offset;
+    return offsetFromContainerBody(container, point);
 }
 
 void RenderBoxModelObject::mapLocalToContainer(const RenderLayerModelObject* ancestorContainer, TransformState& transformState, OptionSet<MapCoordinatesMode> mode, bool* wasFixed) const
 {
-    if (ancestorContainer == this)
-        return;
-
-    CheckedPtr box = dynamicDowncast<RenderBox>(*this);
-
-    if (!ancestorContainer && view().frameView().layoutContext().isPaintOffsetCacheEnabled()) {
-        auto* layoutState = view().frameView().layoutContext().layoutState();
-        auto offset = layoutState->paintOffset();
-        if (box)
-            offset += box->locationOffset();
-        if (style().hasInFlowPosition() && layer())
-            offset += layer()->offsetForInFlowPosition();
-        transformState.move(offset);
-        return;
-    }
-
-    bool containerSkipped;
-    RenderElement* container = this->container(ancestorContainer, containerSkipped);
-    if (!container)
-        return;
-
-    bool isFixedPos = isFixedPositioned();
-    // If this box has a transform, it acts as a fixed position container for fixed descendants,
-    // and may itself also be fixed position. So propagate 'fixed' up only if this box is fixed position.
-    if (isFixedPos)
-        mode.add(MapCoordinatesMode::IsFixed);
-    else if (mode.contains(MapCoordinatesMode::IsFixed) && canContainFixedPositionObjects())
-        mode.remove(MapCoordinatesMode::IsFixed);
-
-    if (wasFixed)
-        *wasFixed = mode.contains(MapCoordinatesMode::IsFixed);
-
-    if (!box && mode.contains(MapCoordinatesMode::ApplyContainerFlip)) {
-        // A box's own location is already flipped, so only a box without one has to flip here.
-        if (CheckedPtr boxContainer = dynamicDowncast<RenderBox>(*container)) {
-            if (container->writingMode().isBlockFlipped()) {
-                LayoutPoint centerPoint(transformState.mappedPoint());
-                transformState.move(boxContainer->blockStartRelativeToPhysical(centerPoint) - centerPoint);
-            }
-            mode.remove(MapCoordinatesMode::ApplyContainerFlip);
-        }
-    }
-
-    auto containerOffset = offsetFromContainer(*container, LayoutPoint(transformState.mappedPoint()));
-
-    if (mode.contains(MapCoordinatesMode::IgnoreStickyOffsets) && isStickilyPositioned())
-        containerOffset -= stickyPositionOffset();
-
-    // Clamp overscroll if requested, so we don't layout into it.
-    if (mode.contains(MapCoordinatesMode::ClampOverscroll)) {
-        if (CheckedPtr boxContainer = dynamicDowncast<RenderBox>(container); boxContainer && boxContainer->hasPotentiallyScrollableOverflow())
-            containerOffset += boxContainer->scrollPosition() - boxContainer->constrainedScrollPosition();
-    }
-
-    pushOntoTransformState(transformState, mode, ancestorContainer, container, containerOffset, containerSkipped);
-    if (containerSkipped)
-        return;
-
-    if (box)
-        mode.remove(MapCoordinatesMode::ApplyContainerFlip);
-
-    container->mapLocalToContainer(ancestorContainer, transformState, mode, wasFixed);
+    runMapLocalToContainer(ancestorContainer, transformState, mode, wasFixed);
 }
 
 LayoutRect RenderBoxModelObject::borderBoxRectInContainer() const
 {
-    auto boundingBoxOfFragments = [&]() -> IntRect {
+    auto boundingBoxOfFragments = [&] -> IntRect {
         if (auto* layout = LayoutIntegration::LineLayout::containing(*this)) {
             if (!layout->contains(*this)) {
                 // Repaint may be issued on subtrees during content mutation with newly inserted renderers
@@ -1492,6 +925,7 @@ LayoutRect RenderBoxModelObject::borderBoxRectInContainer() const
 
     return boundingBoxOfFragments();
 }
+
 auto RenderBoxModelObject::localRectsForRepaint(RepaintOutlineBounds) const -> RepaintRects
 {
     // RepaintOutlineBounds is unused for inlines.
@@ -1517,18 +951,6 @@ auto RenderBoxModelObject::localRectsForRepaint(RepaintOutlineBounds) const -> R
     auto repaintRect = visualOverflowRect();
     repaintRect.inflate(LayoutUnit { usedStyle().outlineSize() });
     return { repaintRect };
-}
-
-
-LayoutRect RenderBoxModelObject::rectWithOutlineForRepaint(const RenderLayerModelObject* repaintContainer, LayoutUnit outlineWidth) const
-{
-    auto rect = RenderLayerModelObject::rectWithOutlineForRepaint(repaintContainer, outlineWidth);
-    if (!isInlineBox())
-        return rect;
-
-    for (auto& child : childrenOfType<RenderElement>(*this))
-        rect.unite(child.rectWithOutlineForRepaint(repaintContainer, outlineWidth));
-    return rect;
 }
 
 LayoutRect RenderBoxModelObject::visualOverflowRect() const
@@ -1561,112 +983,19 @@ void RenderBoxModelObject::boundingRects(Vector<LayoutRect>& rects, const Layout
 
 auto RenderBoxModelObject::computeVisibleRectsInContainer(const RepaintRects& rects, const RenderLayerModelObject* container, const VisibleRectContext& context, VisibleRectState state) const -> std::optional<RepaintRects>
 {
-    // The rect we compute at each step is shifted by our x/y offset in the parent container's coordinate space.
-    // Only when we cross a writing mode boundary will we have to possibly call blockStartRelativeToPhysical (to convert into a more appropriate
-    // offset corner for the enclosing container). This allows for a fully RL or BT document to repaint
-    // properly even during layout, since the rect remains block-start relative all the way until the end.
-    //
-    // RenderView::computeVisibleRectInContainer then converts the rect to physical coordinates. We also convert to
-    // physical when we hit a repaint container boundary. Therefore the final rect returned is always in the
-    // physical coordinate space of the container.
-    CheckedPtr box = dynamicDowncast<RenderBox>(*this);
-    auto& styleToUse = style();
+    return runComputeVisibleRectsInContainer(rects, container, context, state);
+}
 
-    // Paint offset cache is only valid for root-relative, non-fixed position repainting
-    if (view().frameView().layoutContext().isPaintOffsetCacheEnabled() && !container && styleToUse.position() != PositionType::Fixed && !context.options.contains(VisibleRectContext::Option::UseEdgeInclusiveIntersection))
-        return computeVisibleRectsUsingPaintOffset(rects);
-
-    auto adjustedRects = rects;
-    if (box && hasReflection())
-        adjustedRects.unite(RepaintRects { box->reflectedRect(adjustedRects.clippedOverflowRect) });
-
-    if (container == this) {
-        if (box) {
-            if (container->writingMode().isBlockFlipped())
-                box->blockStartRelativeToPhysical(adjustedRects);
-            if (state.descendantNeedsEnclosingIntRect)
-                adjustedRects.encloseToIntRects();
-        }
-        return adjustedRects;
-    }
-
-    bool containerIsSkipped;
-    auto* localContainer = this->container(container, containerIsSkipped);
-    if (!localContainer)
-        return adjustedRects;
-
-    auto locationOffset = LayoutSize { };
-    if (box) {
-        if (isWritingModeRoot()) {
-            if (!isOutOfFlowPositioned() || !state.dirtyRectWasConvertedToPhysical) {
-                box->blockStartRelativeToPhysical(adjustedRects);
-                state.dirtyRectWasConvertedToPhysical = true;
-            }
-        }
-
-        locationOffset = box->locationOffset();
-
-        // FIXME: This is needed as long as RenderWidget snaps to integral size/position.
-        // is<RenderReplaced>() is a fast bit check, is<RenderWidget>() is a virtual function call.
-        if (is<RenderReplaced>(*this) && is<RenderWidget>(*this)) {
-            auto flooredLocationOffset = LayoutSize { flooredIntSize(locationOffset) };
-            adjustedRects.expand(locationOffset - flooredLocationOffset);
-            locationOffset = flooredLocationOffset;
-            state.descendantNeedsEnclosingIntRect = true;
-        } else if (auto* columnFlow = dynamicDowncast<RenderMultiColumnFlow>(*this)) {
-            // We won't normally run this code. Only when the container is null (i.e., we're trying
-            // to get the rect in view coordinates) will we come in here, since normally container
-            // will be set and we'll stop at the flow thread. This case is mainly hit by the check for whether
-            // or not images should animate.
-            // FIXME: Just as with offsetFromContainer, we aren't really handling objects that span multiple columns properly.
-            LayoutPoint physicalPoint(box->blockStartRelativeToPhysical(adjustedRects.clippedOverflowRect.location()));
-            if (auto* fragment = columnFlow->physicalTranslationFromFlowToFragment((physicalPoint))) {
-                adjustedRects.clippedOverflowRect.setLocation(fragment->physicalToBlockStartRelative(physicalPoint));
-                return fragment->computeVisibleRectsInContainer(adjustedRects, container, context, state);
-            }
-        }
-
-        // We are now in our parent container's coordinate space. Apply our transform to obtain a bounding box
-        // in the parent's coordinate space that encloses us.
-        if (hasLayer() && layer()->isTransformed()) {
-            state.hasPositionFixedDescendant = styleToUse.position() == PositionType::Fixed;
-            adjustedRects.transform(protect(layer())->currentTransform(), document().deviceScaleFactor());
-        } else if (styleToUse.position() == PositionType::Fixed)
-            state.hasPositionFixedDescendant = true;
-    }
-
-    adjustedRects.move(locationOffset);
-
-    if (styleToUse.hasOutOfFlowPosition() && localContainer->isInlineBox())
-        adjustedRects.move(toLayoutSize(downcast<RenderBoxModelObject>(*localContainer).blockStartRelativeFirstFragmentBorderBoxRect().location()));
-    else if (styleToUse.hasInFlowPosition() && layer()) {
-        // Apply the in-flow position offset when invalidating a rectangle. The layer
-        // is translated, but the renderer isn't, so we need to do this to get the
-        // right dirty rect. Since this is called from RenderObject::setStyle, the in-flow position
-        // flag on the RenderObject has been cleared, so use the one on the style().
-        adjustedRects.move(layer()->offsetForInFlowPosition());
-    }
-
-    if (localContainer->hasNonVisibleOverflow()) {
-        auto containerContext = context;
-        if (!box) {
-            // FIXME: Respect the value of context.options.
-            containerContext.options.add(VisibleRectContext::Option::ApplyCompositedContainerScrolls);
-        }
-        bool isEmpty = !downcast<RenderLayerModelObject>(*localContainer).applyCachedClipAndScrollPosition(adjustedRects, container, containerContext);
-        if (isEmpty) {
-            if (context.options.contains(VisibleRectContext::Option::UseEdgeInclusiveIntersection))
-                return std::nullopt;
-            return adjustedRects;
+const RenderBox* RenderBoxModelObject::translateMultiColumnFlowVisibleRectLocation(const RenderBox& box, LayoutPoint& rectLocation) const
+{
+    if (auto* columnFlow = dynamicDowncast<RenderMultiColumnFlow>(*this)) {
+        LayoutPoint physicalPoint(box.blockStartRelativeToPhysical(rectLocation));
+        if (auto* fragment = columnFlow->physicalTranslationFromFlowToFragment(physicalPoint)) {
+            rectLocation = fragment->physicalToBlockStartRelative(physicalPoint);
+            return fragment;
         }
     }
-
-    if (containerIsSkipped) {
-        // If the container is below localContainer, then we need to map the rect into container's coordinates.
-        adjustedRects.move(-container->offsetFromAncestorContainer(*localContainer));
-        return adjustedRects;
-    }
-    return localContainer->computeVisibleRectsInContainer(adjustedRects, container, context, state);
+    return nullptr;
 }
 
 } // namespace WebCore
