@@ -38,7 +38,7 @@ namespace WebCore {
 
 class WebGL2RenderingContext;
 
-class SWIFT_PRIVATE_FILEID("WebCore/WebGLVertexArrayObject.swift") WebGLVertexArrayObject final : public WebGLVertexArrayObjectBase {
+class WebGLVertexArrayObject final : public WebGLVertexArrayObjectBase {
 public:
     NODELETE static Ref<WebGLVertexArrayObject> createLost();
     static Ref<WebGLVertexArrayObject> create(WebGLRenderingContextBase&, Type);
@@ -46,7 +46,7 @@ public:
 private:
     WebGLVertexArrayObject(WebGLRenderingContextBase&, PlatformGLObject, Type);
     WebGLVertexArrayObject();
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) final;
     ArrayObjectType arrayObjectType() const final { return ArrayObjectType::Object; }
 };
 

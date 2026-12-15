@@ -36,7 +36,7 @@ class AbstractLocker;
 
 namespace WebCore {
 
-class SWIFT_PRIVATE_FILEID("WebCore/WebGLQuery.swift") WebGLQuery final : public WebGLObject {
+class WebGLQuery final : public WebGLObject {
 public:
     NODELETE static Ref<WebGLQuery> createLost();
     static Ref<WebGLQuery> create(WebGLRenderingContextBase&);
@@ -53,7 +53,7 @@ public:
 private:
     WebGLQuery(WebGLRenderingContextBase&, PlatformGLObject);
     WebGLQuery();
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) override;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
 
     bool m_isResultAvailable { false };
     GCGLenum m_target { 0 };

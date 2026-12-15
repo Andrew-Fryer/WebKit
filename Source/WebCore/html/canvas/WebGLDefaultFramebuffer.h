@@ -38,7 +38,7 @@ namespace WebCore {
 class IntRect;
 
 // Implementation for the WebGL context default framebuffer.
-class SWIFT_PRIVATE_FILEID("WebCore/WebGLDefaultFramebuffer.swift") WebGLDefaultFramebuffer {
+class WebGLDefaultFramebuffer {
     WTF_MAKE_TZONE_ALLOCATED(WebGLDefaultFramebuffer);
     WTF_MAKE_NONCOPYABLE(WebGLDefaultFramebuffer);
 public:
@@ -63,7 +63,9 @@ public:
     // For default-FB reads (readPixels, copyTexImage, etc.): when antialias is in
     // effect, resolves the requested rect into the result FBO and binds the GL read
     // framebuffer to 0 so the read sees the resolved color.
-    [[nodiscard]] std::optional<ScopedWebGLRestoreFramebuffer> prepareForReadWhenBound(std::optional<IntRect> = std::nullopt);
+    // When this returns true, the caller must call the context's rebindFramebuffers() once
+    // the read is done.
+    [[nodiscard]] bool prepareForReadWhenBound(std::optional<IntRect> = std::nullopt);
 
     bool hasStencil() const
     {

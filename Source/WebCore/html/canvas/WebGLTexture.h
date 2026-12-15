@@ -53,7 +53,7 @@ protected:
     WebGLTexture(WebGLRenderingContextBase&, PlatformGLObject);
     WebGLTexture();
 
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) override;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
     int mapTargetToIndex(GCGLenum) const;
 
     GCGLenum m_target { 0 };

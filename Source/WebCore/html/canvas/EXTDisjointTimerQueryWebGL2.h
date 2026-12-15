@@ -42,6 +42,10 @@ public:
     static bool supported(GraphicsContextGL&);
 
     void queryCounterEXT(ScriptExecutionContext&, WebGLQuery&, GCGLenum target);
+
+private:
+    // Returns whether the counter was queried, for queryCounterEXT to make its result available from a microtask.
+    bool queryCounterEXTBody(WebGLQuery&, GCGLenum target);
 };
 
 } // namespace WebCore

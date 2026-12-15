@@ -62,39 +62,9 @@ WebGLTexture::~WebGLTexture()
     runDestructor();
 }
 
-void WebGLTexture::didBind(GCGLenum target)
-{
-    if (!object())
-        return;
-    // Target is finalized the first time bindTexture() is called.
-    if (m_target)
-        return;
-    m_target = target;
-}
-
-void WebGLTexture::deleteObjectImpl(const AbstractLocker&, GraphicsContextGL* context3d, PlatformGLObject object)
+void WebGLTexture::deleteObjectImpl(WebGLObjectGraphLockHeld, GraphicsContextGL* context3d, PlatformGLObject object)
 {
     context3d->deleteTexture(object);
-}
-
-GCGLint WebGLTexture::computeLevelCount(GCGLsizei width, GCGLsizei height)
-{
-    // return 1 + log2Floor(std::max(width, height));
-    GCGLsizei n = std::max(width, height);
-    if (n <= 0)
-        return 0;
-    GCGLint log = 0;
-    GCGLsizei value = n;
-    for (int ii = 4; ii >= 0; --ii) {
-        int shift = (1 << ii);
-        GCGLsizei x = (value >> shift);
-        if (x) {
-            value = x;
-            log += shift;
-        }
-    }
-    ASSERT(value == 1);
-    return log + 1;
 }
 
 }

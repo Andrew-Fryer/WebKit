@@ -25,20 +25,21 @@
 import os
 #endif
 
-// The WebGL log channel's release messages.
-enum GLLog {
+/// The WebGL log channel.
+public enum GLLog {
 #if canImport(os)
     private static let channel = os.Logger(subsystem: "com.apple.WebKit", category: "WebGL")
 #endif
 
+    // The channel's release messages.
     static func webGL(_ message: Swift.String) {
 #if canImport(os)
         channel.log("\(message, privacy: .public)")
 #endif
     }
 
-    // The WebGL log channel's debug messages, which are only in builds with assertions.
-    static func debug(_ message: @autoclosure () -> Swift.String) {
+    /// The channel's debug messages, which are only in builds with assertions.
+    public static func debug(_ message: @autoclosure () -> Swift.String) {
 #if canImport(os) && ASSERT_ENABLED
         let text = message()
         channel.debug("\(text, privacy: .public)")

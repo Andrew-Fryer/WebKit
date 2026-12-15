@@ -62,7 +62,7 @@ WebGLQuery::WebGLQuery(WebGLRenderingContextBase& context, PlatformGLObject obje
 
 WebGLQuery::WebGLQuery() = default;
 
-void WebGLQuery::deleteObjectImpl(const AbstractLocker&, GraphicsContextGL* context3d, PlatformGLObject object)
+void WebGLQuery::deleteObjectImpl(WebGLObjectGraphLockHeld, GraphicsContextGL* context3d, PlatformGLObject object)
 {
     context3d->deleteQuery(object);
 }

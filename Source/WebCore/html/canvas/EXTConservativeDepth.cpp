@@ -42,11 +42,6 @@ EXTConservativeDepth::EXTConservativeDepth(WebGLRenderingContextBase& context)
 
 EXTConservativeDepth::~EXTConservativeDepth() = default;
 
-bool EXTConservativeDepth::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_conservative_depth);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

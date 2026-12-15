@@ -41,11 +41,6 @@ EXTFloatBlend::EXTFloatBlend(WebGLRenderingContextBase& context)
 }
 
 EXTFloatBlend::~EXTFloatBlend() = default;
-
-bool EXTFloatBlend::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_float_blend);
-}
     
 } // namespace WebCore
 

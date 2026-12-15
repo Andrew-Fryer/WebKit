@@ -44,11 +44,6 @@ OESVertexArrayObject::OESVertexArrayObject(WebGLRenderingContext& context)
 
 OESVertexArrayObject::~OESVertexArrayObject() = default;
 
-bool OESVertexArrayObject::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_vertex_array_object);
-}
-
 Ref<WebGLVertexArrayObjectOES> OESVertexArrayObject::createVertexArrayOES()
 {
     if (isContextLost())
@@ -64,31 +59,7 @@ void OESVertexArrayObject::deleteVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES
 
     Locker locker { context->objectGraphLock() };
 
-    if (!arrayObject)
-        return;
-
-    if (!arrayObject->validate(context.get())) {
-        context->synthesizeGLError(GraphicsContextGL::INVALID_OPERATION, "delete"_s, "object does not belong to this context"_s);
-        return;
-    }
-
-    if (arrayObject->isDeleted())
-        return;
-
-    if (!arrayObject->isDefaultObject() && arrayObject.get() == context->m_boundVertexArrayObject)
-        context->setBoundVertexArrayObject(locker, nullptr);
-
-    arrayObject->deleteObject(locker, protect(context->graphicsContextGL()));
-}
-
-GCGLboolean OESVertexArrayObject::isVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES> arrayObject)
-{
-    if (isContextLost())
-        return false;
-    Ref context = this->context();
-    if (!context->validateIsWebGLObject(arrayObject))
-        return false;
-    return protect(context->graphicsContextGL())->isVertexArray(arrayObject->object());
+    deleteVertexArrayOESBody(WebGLObjectGraphLockHeld { locker, context->objectGraphLock() }, arrayObject.get());
 }
 
 void OESVertexArrayObject::bindVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES> arrayObject)
@@ -96,20 +67,10 @@ void OESVertexArrayObject::bindVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES> 
     if (isContextLost())
         return;
     Ref context = this->context();
+
     Locker locker { context->objectGraphLock() };
 
-    // Checks for already deleted objects and objects from other contexts. 
-    if (!context->validateNullableWebGLObject("bindVertexArrayOES"_s, arrayObject))
-        return;
-
-    Ref contextGL = *context->graphicsContextGL();
-    if (arrayObject && !arrayObject->isDefaultObject() && arrayObject->object()) {
-        contextGL->bindVertexArray(arrayObject->object());
-        context->setBoundVertexArrayObject(locker, WTF::move(arrayObject));
-    } else {
-        contextGL->bindVertexArray(0);
-        context->setBoundVertexArrayObject(locker, nullptr);
-    }
+    bindVertexArrayOESBody(WebGLObjectGraphLockHeld { locker, context->objectGraphLock() }, arrayObject.get());
 }
 
 } // namespace WebCore

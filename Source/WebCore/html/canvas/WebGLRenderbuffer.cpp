@@ -64,7 +64,7 @@ WebGLRenderbuffer::WebGLRenderbuffer(WebGLRenderingContextBase& context, Platfor
 
 WebGLRenderbuffer::WebGLRenderbuffer() = default;
 
-void WebGLRenderbuffer::deleteObjectImpl(const AbstractLocker&, GraphicsContextGL* context3d, PlatformGLObject object)
+void WebGLRenderbuffer::deleteObjectImpl(WebGLObjectGraphLockHeld, GraphicsContextGL* context3d, PlatformGLObject object)
 {
     context3d->deleteRenderbuffer(object);
 }

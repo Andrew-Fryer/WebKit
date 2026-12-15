@@ -3916,6 +3916,81 @@ if (NOT USE_HEADER_MAPS)
     endif ()
 endif ()
 
+# The Swift side of each C++ file whose members the WebGL port moves to Swift, named for it and beside it, and
+# GraphicsContextGLANGLE's members that only call WebCoreWebGL. Every port compiles these.
+if (ENABLE_WEBGL)
+    set(_webcore_webgl_swift_sources
+        ${WEBCORE_DIR}/html/canvas/ANGLEInstancedArrays.swift
+        ${WEBCORE_DIR}/html/canvas/EXTBlendMinMax.swift
+        ${WEBCORE_DIR}/html/canvas/EXTClipControl.swift
+        ${WEBCORE_DIR}/html/canvas/EXTColorBufferFloat.swift
+        ${WEBCORE_DIR}/html/canvas/EXTColorBufferHalfFloat.swift
+        ${WEBCORE_DIR}/html/canvas/EXTConservativeDepth.swift
+        ${WEBCORE_DIR}/html/canvas/EXTDepthClamp.swift
+        ${WEBCORE_DIR}/html/canvas/EXTDisjointTimerQuery.swift
+        ${WEBCORE_DIR}/html/canvas/EXTDisjointTimerQueryWebGL2.swift
+        ${WEBCORE_DIR}/html/canvas/EXTFloatBlend.swift
+        ${WEBCORE_DIR}/html/canvas/EXTFragDepth.swift
+        ${WEBCORE_DIR}/html/canvas/EXTPolygonOffsetClamp.swift
+        ${WEBCORE_DIR}/html/canvas/EXTRenderSnorm.swift
+        ${WEBCORE_DIR}/html/canvas/EXTShaderTextureLOD.swift
+        ${WEBCORE_DIR}/html/canvas/EXTTextureCompressionBPTC.swift
+        ${WEBCORE_DIR}/html/canvas/EXTTextureCompressionRGTC.swift
+        ${WEBCORE_DIR}/html/canvas/EXTTextureFilterAnisotropic.swift
+        ${WEBCORE_DIR}/html/canvas/EXTTextureMirrorClampToEdge.swift
+        ${WEBCORE_DIR}/html/canvas/EXTTextureNorm16.swift
+        ${WEBCORE_DIR}/html/canvas/EXTsRGB.swift
+        ${WEBCORE_DIR}/html/canvas/KHRParallelShaderCompile.swift
+        ${WEBCORE_DIR}/html/canvas/NVShaderNoperspectiveInterpolation.swift
+        ${WEBCORE_DIR}/html/canvas/OESDrawBuffersIndexed.swift
+        ${WEBCORE_DIR}/html/canvas/OESElementIndexUint.swift
+        ${WEBCORE_DIR}/html/canvas/OESFBORenderMipmap.swift
+        ${WEBCORE_DIR}/html/canvas/OESSampleVariables.swift
+        ${WEBCORE_DIR}/html/canvas/OESShaderMultisampleInterpolation.swift
+        ${WEBCORE_DIR}/html/canvas/OESStandardDerivatives.swift
+        ${WEBCORE_DIR}/html/canvas/OESTextureFloat.swift
+        ${WEBCORE_DIR}/html/canvas/OESTextureFloatLinear.swift
+        ${WEBCORE_DIR}/html/canvas/OESTextureHalfFloat.swift
+        ${WEBCORE_DIR}/html/canvas/OESTextureHalfFloatLinear.swift
+        ${WEBCORE_DIR}/html/canvas/OESVertexArrayObject.swift
+        ${WEBCORE_DIR}/html/canvas/WebGL2RenderingContext.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLBlendFuncExtended.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLClipCullDistance.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLColorBufferFloat.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLCompressedTextureASTC.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLCompressedTextureETC.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLCompressedTextureETC1.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLCompressedTexturePVRTC.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLCompressedTextureS3TC.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLCompressedTextureS3TCsRGB.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLDebugShaders.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLDepthTexture.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLDrawBuffers.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLDrawInstancedBaseVertexBaseInstance.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLFramebuffer.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLLoseContext.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLMultiDraw.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLMultiDrawInstancedBaseVertexBaseInstance.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLObject.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLPolygonMode.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLProgram.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLProvokingVertex.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLRenderSharedExponent.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLRenderingContextBase.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLShaderPrecisionFormat.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLStencilTexturing.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLSync.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLTexture.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLTransformFeedback.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLUniformLocation.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLUtilities.swift
+        ${WEBCORE_DIR}/html/canvas/WebGLVertexArrayObjectBase.swift
+        ${WEBCORE_DIR}/platform/graphics/GraphicsContextGL.swift
+        ${WEBCORE_DIR}/platform/graphics/GraphicsContextGLImageExtractor.swift
+        ${WEBCORE_DIR}/platform/graphics/angle/GraphicsContextGLANGLE.swift
+    )
+endif ()
+
 if (APPLE)
     target_sources(WebCore PRIVATE
         ${WEBCORE_DIR}/contentextensions/CombinedURLFilters.swift
@@ -4578,10 +4653,11 @@ if (APPLE)
         # The WebGL island's Swift module, in WebCore.framework, linked whole.
         add_subdirectory(platform/graphics/angle/swift)
         target_link_libraries(WebCore PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,WebCoreWebGL>")
-        # GraphicsContextGLANGLE's members that only call the island, and GraphicsContextGLCocoa's surface members.
+        # The shared WebGL Swift sources, and GraphicsContextGLCocoa's surface members.
         target_sources(WebCore PRIVATE
-            ${WEBCORE_DIR}/platform/graphics/angle/GraphicsContextGLANGLE.swift
-            ${WEBCORE_DIR}/platform/graphics/cocoa/GraphicsContextGLCocoa.swift)
+            ${_webcore_webgl_swift_sources}
+            ${WEBCORE_DIR}/platform/graphics/cocoa/GraphicsContextGLCocoa.swift
+            ${WEBCORE_DIR}/platform/graphics/cocoa/WebProcessGraphicsContextGLCocoa.swift)
         webkit_target_add_swift_options(WebCore
             "-I${WebCoreWebGL_SWIFT_MODULE_DIR}"
             "-Xcc -I${WebCoreWebGL_INTEROP_MODULE_DIR}")
@@ -4829,8 +4905,7 @@ else ()
         # types and conformances.
         add_subdirectory(platform/graphics/angle/swift)
         target_link_libraries(WebCore PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,WebCoreWebGL>")
-        # GraphicsContextGLANGLE's members that only call WebCoreWebGL.
-        target_sources(WebCore PRIVATE ${WEBCORE_DIR}/platform/graphics/angle/GraphicsContextGLANGLE.swift)
+        target_sources(WebCore PRIVATE ${_webcore_webgl_swift_sources})
         # The images that link WebCore's objects link the archive whole, above: an ELF object's auto-link of it
         # (WEBKIT_LINK_SWIFT_RUNTIME) would put it on the link line a second time, ahead of the whole one.
         webkit_target_add_swift_options(WebCore
@@ -4846,6 +4921,89 @@ else ()
             platform/graphics/egl/GraphicsContextGLEGL.cpp
         )
         list(APPEND _webcore_swift_core_submodules platform/graphics/angle/GraphicsContextGLANGLE.h)
+        # Their headers, which each Swift file imports as WebCore_Private.Core.<Name>. The Apple ports need no list: their
+        # WebCore_Private.modulemap's umbrella is PrivateHeaders.
+        list(APPEND _webcore_swift_core_submodules
+            html/canvas/ANGLEInstancedArrays.h
+            html/canvas/EXTBlendMinMax.h
+            html/canvas/EXTClipControl.h
+            html/canvas/EXTColorBufferFloat.h
+            html/canvas/EXTColorBufferHalfFloat.h
+            html/canvas/EXTConservativeDepth.h
+            html/canvas/EXTDepthClamp.h
+            html/canvas/EXTDisjointTimerQuery.h
+            html/canvas/EXTDisjointTimerQueryWebGL2.h
+            html/canvas/EXTFloatBlend.h
+            html/canvas/EXTFragDepth.h
+            html/canvas/EXTPolygonOffsetClamp.h
+            html/canvas/EXTRenderSnorm.h
+            html/canvas/EXTShaderTextureLOD.h
+            html/canvas/EXTTextureCompressionBPTC.h
+            html/canvas/EXTTextureCompressionRGTC.h
+            html/canvas/EXTTextureFilterAnisotropic.h
+            html/canvas/EXTTextureMirrorClampToEdge.h
+            html/canvas/EXTTextureNorm16.h
+            html/canvas/EXTsRGB.h
+            html/canvas/KHRParallelShaderCompile.h
+            html/canvas/NVShaderNoperspectiveInterpolation.h
+            html/canvas/OESDrawBuffersIndexed.h
+            html/canvas/OESElementIndexUint.h
+            html/canvas/OESFBORenderMipmap.h
+            html/canvas/OESSampleVariables.h
+            html/canvas/OESShaderMultisampleInterpolation.h
+            html/canvas/OESStandardDerivatives.h
+            html/canvas/OESTextureFloat.h
+            html/canvas/OESTextureFloatLinear.h
+            html/canvas/OESTextureHalfFloat.h
+            html/canvas/OESTextureHalfFloatLinear.h
+            html/canvas/OESVertexArrayObject.h
+            html/canvas/WebGL2RenderingContext.h
+            html/canvas/WebGLBlendFuncExtended.h
+            html/canvas/WebGLBuffer.h
+            html/canvas/WebGLClipCullDistance.h
+            html/canvas/WebGLColorBufferFloat.h
+            html/canvas/WebGLCompressedTextureASTC.h
+            html/canvas/WebGLCompressedTextureETC.h
+            html/canvas/WebGLCompressedTextureETC1.h
+            html/canvas/WebGLCompressedTexturePVRTC.h
+            html/canvas/WebGLCompressedTextureS3TC.h
+            html/canvas/WebGLCompressedTextureS3TCsRGB.h
+            html/canvas/WebGLCopyElementImageConfig.h
+            html/canvas/WebGLDebugShaders.h
+            html/canvas/WebGLDefaultFramebuffer.h
+            html/canvas/WebGLDepthTexture.h
+            html/canvas/WebGLDrawBuffers.h
+            html/canvas/WebGLDrawInstancedBaseVertexBaseInstance.h
+            html/canvas/WebGLFramebuffer.h
+            html/canvas/WebGLLoseContext.h
+            html/canvas/WebGLMultiDraw.h
+            html/canvas/WebGLMultiDrawInstancedBaseVertexBaseInstance.h
+            html/canvas/WebGLObject.h
+            html/canvas/WebGLPolygonMode.h
+            html/canvas/WebGLProgram.h
+            html/canvas/WebGLProvokingVertex.h
+            html/canvas/WebGLQuery.h
+            html/canvas/WebGLRenderSharedExponent.h
+            html/canvas/WebGLRenderbuffer.h
+            html/canvas/WebGLRenderingContext.h
+            html/canvas/WebGLRenderingContextBase.h
+            html/canvas/WebGLSampler.h
+            html/canvas/WebGLShader.h
+            html/canvas/WebGLShaderPrecisionFormat.h
+            html/canvas/WebGLStencilTexturing.h
+            html/canvas/WebGLSync.h
+            html/canvas/WebGLTexture.h
+            html/canvas/WebGLTimerQueryEXT.h
+            html/canvas/WebGLTransformFeedback.h
+            html/canvas/WebGLUniformLocation.h
+            html/canvas/WebGLUtilities.h
+            html/canvas/WebGLVertexArrayObject.h
+            html/canvas/WebGLVertexArrayObjectBase.h
+            html/canvas/WebGLVertexArrayObjectOES.h
+
+            platform/graphics/GraphicsContextGL.h
+            platform/graphics/GraphicsContextGLImageExtractor.h
+        )
     endif ()
 
     list(APPEND WebCore_SWIFT_INTEROP_SOURCES html/parser/HTMLDocumentParserFastPath.cpp)

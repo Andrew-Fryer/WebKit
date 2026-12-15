@@ -44,11 +44,6 @@ WebGLDrawInstancedBaseVertexBaseInstance::WebGLDrawInstancedBaseVertexBaseInstan
 
 WebGLDrawInstancedBaseVertexBaseInstance::~WebGLDrawInstancedBaseVertexBaseInstance() = default;
 
-bool WebGLDrawInstancedBaseVertexBaseInstance::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::ANGLE_base_vertex_base_instance);
-}
-
 void WebGLDrawInstancedBaseVertexBaseInstance::drawArraysInstancedBaseInstanceWEBGL(GCGLenum mode, GCGLint first, GCGLsizei count, GCGLsizei instanceCount, GCGLuint baseInstance)
 {
     if (isContextLost())

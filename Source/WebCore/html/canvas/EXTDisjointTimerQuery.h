@@ -51,6 +51,10 @@ public:
     void queryCounterEXT(ScriptExecutionContext&, WebGLTimerQueryEXT&, GCGLenum target);
     WebGLAny getQueryEXT(GCGLenum target, GCGLenum pname);
     WebGLAny getQueryObjectEXT(WebGLTimerQueryEXT&, GCGLenum pname);
+
+private:
+    // Returns whether the counter was queried, for queryCounterEXT to make its result available from a microtask.
+    bool queryCounterEXTBody(WebGLTimerQueryEXT&, GCGLenum target);
 };
 
 } // namespace WebCore

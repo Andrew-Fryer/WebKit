@@ -42,11 +42,6 @@ OESFBORenderMipmap::OESFBORenderMipmap(WebGLRenderingContextBase& context)
 
 OESFBORenderMipmap::~OESFBORenderMipmap() = default;
 
-bool OESFBORenderMipmap::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_fbo_render_mipmap);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

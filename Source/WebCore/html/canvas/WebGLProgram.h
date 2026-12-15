@@ -85,6 +85,10 @@ public:
 
     bool attachShader(const AbstractLocker&, WebGLShader&);
     bool detachShader(const AbstractLocker&, WebGLShader&);
+    // Their Swift definitions begin with checkObjectGraphLock(held); attachShaderBody's then calls
+    // shader.checkLinkableUnder(held).
+    bool attachShaderBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLShader&);
+    bool detachShaderBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLShader&);
     
     void setRequiredTransformFeedbackBufferCount(int count)
     {
@@ -100,7 +104,10 @@ private:
     WebGLProgram(WebGLRenderingContextBase&, PlatformGLObject);
     WebGLProgram(WebGLRenderingContextBase&);
 
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) override;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
+    // deleteObjectImpl's body, which it forwards to with the context deleteObjectBody makes sure is not null. Its Swift
+    // definition begins with checkObjectGraphLock(held).
+    void deleteObjectImplBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL&, PlatformGLObject);
 
     void updateLinkStatus();
 

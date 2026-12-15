@@ -42,11 +42,6 @@ EXTTextureFilterAnisotropic::EXTTextureFilterAnisotropic(WebGLRenderingContextBa
 
 EXTTextureFilterAnisotropic::~EXTTextureFilterAnisotropic() = default;
 
-bool EXTTextureFilterAnisotropic::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_texture_filter_anisotropic);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

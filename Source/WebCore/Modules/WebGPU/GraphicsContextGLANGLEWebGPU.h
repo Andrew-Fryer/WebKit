@@ -57,7 +57,7 @@ public:
     // GraphicsContextGL overrides.
     RefPtr<GraphicsLayerContentsDisplayDelegate> layerContentsDisplayDelegate() final;
     void prepareForDisplay() final;
-    void setDrawingBufferColorSpace(const ColorSpace&) final;
+    void setDrawingBufferColorSpace(ColorSpace) final;
 #if ENABLE(MEDIA_STREAM) || ENABLE(WEB_CODECS)
     RefPtr<VideoFrame> surfaceBufferToVideoFrame(SurfaceBuffer) final;
 #endif

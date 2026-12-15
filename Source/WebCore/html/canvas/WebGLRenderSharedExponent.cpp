@@ -42,11 +42,6 @@ WebGLRenderSharedExponent::WebGLRenderSharedExponent(WebGLRenderingContextBase& 
 
 WebGLRenderSharedExponent::~WebGLRenderSharedExponent() = default;
 
-bool WebGLRenderSharedExponent::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::QCOM_render_shared_exponent);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

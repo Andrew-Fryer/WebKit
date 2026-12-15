@@ -57,17 +57,6 @@ namespace WebKit {
 
 using namespace WebCore;
 
-namespace {
-
-std::optional<size_t> estimatedMemoryCostFromIPC(std::optional<uint64_t> memoryCost)
-{
-    if (!memoryCost || *memoryCost > std::numeric_limits<size_t>::max())
-        return std::nullopt;
-    return static_cast<size_t>(*memoryCost);
-}
-
-}
-
 RefPtr<RemoteGraphicsContextGLProxy> RemoteGraphicsContextGLProxy::create(const WebCore::GraphicsContextGLAttributes& attributes, WebPage& page)
 {
     return RemoteGraphicsContextGLProxy::create(attributes, protect(page.ensureRemoteRenderingBackendProxy()), RunLoop::mainSingleton());
@@ -121,12 +110,6 @@ void RemoteGraphicsContextGLProxy::initializeIPC(Ref<IPC::StreamClientConnection
 
 }
 
-bool RemoteGraphicsContextGLProxy::supportsExtension(GCGLExtension extension)
-{
-    waitUntilInitialized();
-    return GraphicsContextGL::supportsExtension(extension);
-}
-
 bool RemoteGraphicsContextGLProxy::enableExtension(GCGLExtension extension)
 {
     if (m_knownActiveExtensions.contains(extension))
@@ -141,6 +124,13 @@ bool RemoteGraphicsContextGLProxy::enableExtension(GCGLExtension extension)
             markContextLost();
     }
     return true;
+}
+
+std::optional<size_t> RemoteGraphicsContextGLProxy::estimatedMemoryCostFromIPC(RemoteGraphicsContextGLMemoryCost memoryCost)
+{
+    if (!memoryCost || *memoryCost > std::numeric_limits<size_t>::max())
+        return std::nullopt;
+    return static_cast<size_t>(*memoryCost);
 }
 
 void RemoteGraphicsContextGLProxy::initialize(const RemoteGraphicsContextGLInitializationState& initializationState)
@@ -162,20 +152,6 @@ void RemoteGraphicsContextGLProxy::initialize(const RemoteGraphicsContextGLIniti
     m_max3DTextureSize = initializationState.max3DTextureSize;
     m_maxArrayTextureLayers = initializationState.maxArrayTextureLayers;
     m_estimatedMemoryCost = estimatedMemoryCostFromIPC(initializationState.estimatedMemoryCost);
-}
-
-void RemoteGraphicsContextGLProxy::reshape(int width, int height)
-{
-    if (isContextLost())
-        return;
-    if (m_currentWidth == width && m_currentHeight == height)
-        return;
-    m_hasPreparedForDisplay = false;
-    m_currentWidth = width;
-    m_currentHeight = height;
-    auto sendResult = send(Messages::RemoteGraphicsContextGLCompanion::Reshape(width, height));
-    if (sendResult != IPC::Error::NoError)
-        markContextLost();
 }
 
 RefPtr<NativeImage> RemoteGraphicsContextGLProxy::copyNativeImage(SurfaceBuffer buffer)
@@ -309,24 +285,6 @@ RefPtr<NativeImage> RemoteGraphicsContextGLProxy::videoFrameToNativeImage(WebCor
 }
 #endif
 
-GCGLErrorCodeSet RemoteGraphicsContextGLProxy::getErrors()
-{
-    if (!isContextLost()) {
-        auto sendResult = sendSync(Messages::RemoteGraphicsContextGL::GetErrors());
-        if (!sendResult.succeeded())
-            markContextLost();
-        auto [returnValue] = sendResult.takeReplyOr(0);
-        // The reply is the error set's bits, which the IPC decoder used to check.
-        auto errors = GCGLErrorCodeSet::fromRaw(returnValue);
-        if (!isValidOptionSet(errors)) {
-            markContextLost();
-            return { };
-        }
-        return errors;
-    }
-    return { };
-}
-
 std::optional<size_t> RemoteGraphicsContextGLProxy::estimatedMemoryCost()
 {
     if (isContextLost())
@@ -334,238 +292,64 @@ std::optional<size_t> RemoteGraphicsContextGLProxy::estimatedMemoryCost()
     return m_estimatedMemoryCost;
 }
 
-void RemoteGraphicsContextGLProxy::simulateEventForTesting(SimulatedEventForTesting event)
-{
-    if (!isContextLost()) {
-        auto sendResult = send(Messages::RemoteGraphicsContextGLCompanion::SimulateEventForTesting(event));
-        if (sendResult != IPC::Error::NoError)
-            markContextLost();
-    }
-}
-
 void RemoteGraphicsContextGLProxy::getBufferSubData(GCGLenum target, GCGLintptr offset, std::span<uint8_t> data NOESCAPE)
 {
-    if (isContextLost())
-        return;
-
-    if (data.empty())
-        return;
-
-    static constexpr size_t getBufferSubDataInlineSizeLimit = 64 * KB; // NOTE: when changing, change the value in RemoteGraphicsContextGL too.
-    static constexpr size_t getBufferSubDataSharedMemorySizeLimit = 100 * MB;
-
-    if (data.size() > getBufferSubDataInlineSizeLimit) {
-        RefPtr<SharedMemory> replyBuffer = SharedMemory::allocate(std::min(data.size(), getBufferSubDataSharedMemorySizeLimit));
-        if (!replyBuffer)
-            goto inlineCase;
-        while (!data.empty()) {
-            auto handle = replyBuffer->createHandle(SharedMemory::Protection::ReadWrite);
-            if (!handle)
-                goto inlineCase;
-            auto transferSize = std::min(data.size(), getBufferSubDataSharedMemorySizeLimit);
-            auto sendResult = sendSync(Messages::RemoteGraphicsContextGLCompanion::GetBufferSubDataSharedMemory(target, offset, transferSize, WTF::move(*handle)));
-            if (!sendResult.succeeded()) {
-                markContextLost();
-                return;
-            }
-            auto [valid] = sendResult.takeReply();
-            if (!valid)
-                return;
-            std::ranges::copy(replyBuffer->span().subspan(0, transferSize), data.begin());
-            skip(data, transferSize);
-            offset += transferSize;
-        }
-        return;
-    }
-inlineCase:
-    while (data.size()) {
-        auto transferSize = std::min(data.size(), getBufferSubDataInlineSizeLimit);
-        auto sendResult = sendSync(Messages::RemoteGraphicsContextGLCompanion::GetBufferSubDataInline(target, offset, transferSize));
-        if (!sendResult.succeeded()) {
-            markContextLost();
-            return;
-        }
-        auto [inlineBuffer] = sendResult.takeReply();
-        if (inlineBuffer.empty())
-            return;
-        RELEASE_ASSERT(transferSize == inlineBuffer.size());
-        std::ranges::copy(inlineBuffer, data.begin());
-        skip(data, transferSize);
-        offset += transferSize;
-    }
+    getBufferSubDataBody(target, offset, WebCore::GCGLLentMutableBytes { data });
 }
 
 void RemoteGraphicsContextGLProxy::readPixels(IntRect rect, GCGLenum format, GCGLenum type, std::span<uint8_t> dataStore NOESCAPE, GCGLint alignment, GCGLint rowLength, GCGLboolean packReverseRowOrder)
 {
-    if (isContextLost())
-        return;
-    // The structure of `dataStore` is defined by rect, format, type, alignment, rowLength.
-    // We know that `rect.position() < { 0, 0 }` is out of bounds, and thus should not be touched.
-    // ANGLE will return which of the pixels > 0 are out of bounds, and thus should not be touched.
-    // Alignment, rowLength - width should not be touched.
-    // Each `dataStore` row is [oob1*][image][oob2*][remaining rowLength*][alignment*] == dataStoreRowBytes.
-    // GPUP reply row is [image][oob2*].
-    // The calculations here are all non-overflowing, as the caller has validated that.
-
-    unsigned bytesPerGroup = computeBytesPerGroup(format, type);
-    unsigned dataStoreWidth = rowLength > 0 ? rowLength : rect.width();
-    unsigned dataStoreRowBytes = roundUpToMultipleOf(alignment, dataStoreWidth * bytesPerGroup);
-
-    IntSize bottomLeftOutOfBounds;
-    if (rect.x() < 0) {
-        bottomLeftOutOfBounds.setWidth(-rect.x());
-        rect.shiftXEdgeTo(0);
-    }
-    if (rect.y() < 0) {
-        bottomLeftOutOfBounds.setHeight(-rect.y());
-        rect.shiftYEdgeTo(0);
-    }
-
-    unsigned replyRowBytes = rect.width() * bytesPerGroup;
-    unsigned replyImageBytes = rect.height() * replyRowBytes;
-
-    if (!rect.isEmpty() && !bottomLeftOutOfBounds.isZero()) {
-        // Will not overflow, because rect.size() * { dataStoreRowBytes, bytesPerGroup } is validated and it will fit to the uint32_t.
-        // bottomLeftOutOfBounds must be smaller than rect.size() in case adjusted rect is non-empty.
-        unsigned skipRowBytes = bottomLeftOutOfBounds.width() * bytesPerGroup;
-        skip(dataStore, dataStoreRowBytes * bottomLeftOutOfBounds.height() + skipRowBytes);
-    }
-
-    static constexpr size_t readPixelsInlineSizeLimit = 64 * KB; // NOTE: when changing, change the value in RemoteGraphicsContextGL too.
-
-    auto copyToData = [&](std::span<const uint8_t> replyData, IntSize readArea) {
-        if (readArea.isEmpty())
-            return;
-        unsigned copyRowBytes = readArea.width() * bytesPerGroup;
-        copyRows(replyRowBytes, replyData, dataStoreRowBytes, dataStore, readArea.height(), copyRowBytes);
-    };
-
-    if (replyImageBytes > readPixelsInlineSizeLimit) {
-        RefPtr<SharedMemory> replyBuffer = SharedMemory::allocate(replyImageBytes);
-        if (!replyBuffer)
-            goto inlineCase;
-        auto handle = replyBuffer->createHandle(SharedMemory::Protection::ReadWrite);
-        if (!handle)
-            goto inlineCase;
-        auto sendResult = sendSync(Messages::RemoteGraphicsContextGLCompanion::ReadPixelsSharedMemory(rect, format, type, packReverseRowOrder, WTF::move(*handle)));
-        if (!sendResult.succeeded()) {
-            markContextLost();
-            return;
-        }
-        auto [readArea] = sendResult.takeReply();
-        if (!readArea)
-            return;
-        copyToData(replyBuffer->span(), *readArea);
-        return;
-    }
-inlineCase:
-    auto sendResult = sendSync(Messages::RemoteGraphicsContextGLCompanion::ReadPixelsInline(rect, format, type, packReverseRowOrder));
-    if (!sendResult.succeeded()) {
-        markContextLost();
-        return;
-    }
-    auto [readArea, inlineReply] = sendResult.takeReply();
-    if (!readArea)
-        return;
-    copyToData(inlineReply, *readArea);
+    readPixelsBody(rect, format, type, WebCore::GCGLLentMutableBytes { dataStore }, alignment, rowLength, packReverseRowOrder);
 }
 
 void RemoteGraphicsContextGLProxy::multiDrawArraysANGLE(GCGLenum mode, GCGLSpanTuple<const GCGLint, const GCGLsizei> firstsAndCounts)
 {
-    if (!isContextLost()) {
-        auto sendResult = send(Messages::RemoteGraphicsContextGL::MultiDrawArraysANGLE(mode, firstsAndCounts.span<0>(), firstsAndCounts.span<1>()));
-        if (sendResult != IPC::Error::NoError)
-            markContextLost();
-    }
+    multiDrawArraysANGLEBody(mode, WebCore::GCGLLentInt32s { firstsAndCounts.span<0>() }, WebCore::GCGLLentInt32s { firstsAndCounts.span<1>() });
 }
 
 void RemoteGraphicsContextGLProxy::multiDrawArraysInstancedANGLE(GCGLenum mode, GCGLSpanTuple<const GCGLint, const GCGLsizei, const GCGLsizei> firstsCountsAndInstanceCounts)
 {
-    if (!isContextLost()) {
-        auto sendResult = send(Messages::RemoteGraphicsContextGL::MultiDrawArraysInstancedANGLE(mode, firstsCountsAndInstanceCounts.span<0>(), firstsCountsAndInstanceCounts.span<1>(), firstsCountsAndInstanceCounts.span<2>()));
-        if (sendResult != IPC::Error::NoError)
-            markContextLost();
-    }
+    multiDrawArraysInstancedANGLEBody(mode, WebCore::GCGLLentInt32s { firstsCountsAndInstanceCounts.span<0>() }, WebCore::GCGLLentInt32s { firstsCountsAndInstanceCounts.span<1>() }, WebCore::GCGLLentInt32s { firstsCountsAndInstanceCounts.span<2>() });
 }
 
 void RemoteGraphicsContextGLProxy::multiDrawElementsANGLE(GCGLenum mode, GCGLSpanTuple<const GCGLsizei, const GCGLsizei> countsAndOffsets, GCGLenum type)
 {
-    if (!isContextLost()) {
-        auto sendResult = send(Messages::RemoteGraphicsContextGL::MultiDrawElementsANGLE(mode, countsAndOffsets.span<0>(), countsAndOffsets.span<1>(), type));
-        if (sendResult != IPC::Error::NoError)
-            markContextLost();
-    }
+    multiDrawElementsANGLEBody(mode, WebCore::GCGLLentInt32s { countsAndOffsets.span<0>() }, WebCore::GCGLLentInt32s { countsAndOffsets.span<1>() }, type);
 }
 
 void RemoteGraphicsContextGLProxy::multiDrawElementsInstancedANGLE(GCGLenum mode, GCGLSpanTuple<const GCGLsizei, const GCGLsizei, const GCGLsizei> countsOffsetsAndInstanceCounts, GCGLenum type)
 {
-    if (!isContextLost()) {
-        auto sendResult = send(Messages::RemoteGraphicsContextGL::MultiDrawElementsInstancedANGLE(mode, countsOffsetsAndInstanceCounts.span<0>(), countsOffsetsAndInstanceCounts.span<1>(), countsOffsetsAndInstanceCounts.span<2>(), type));
-        if (sendResult != IPC::Error::NoError)
-            markContextLost();
-    }
+    multiDrawElementsInstancedANGLEBody(mode, WebCore::GCGLLentInt32s { countsOffsetsAndInstanceCounts.span<0>() }, WebCore::GCGLLentInt32s { countsOffsetsAndInstanceCounts.span<1>() }, WebCore::GCGLLentInt32s { countsOffsetsAndInstanceCounts.span<2>() }, type);
 }
 
 void RemoteGraphicsContextGLProxy::multiDrawArraysInstancedBaseInstanceANGLE(GCGLenum mode, GCGLSpanTuple<const GCGLint, const GCGLsizei, const GCGLsizei, const GCGLuint> firstsCountsInstanceCountsAndBaseInstances)
 {
-    if (!isContextLost()) {
-        auto sendResult = send(Messages::RemoteGraphicsContextGL::MultiDrawArraysInstancedBaseInstanceANGLE(mode, firstsCountsInstanceCountsAndBaseInstances.span<0>(), firstsCountsInstanceCountsAndBaseInstances.span<1>(), firstsCountsInstanceCountsAndBaseInstances.span<2>(), firstsCountsInstanceCountsAndBaseInstances.span<3>()));
-        if (sendResult != IPC::Error::NoError)
-            markContextLost();
-    }
+    multiDrawArraysInstancedBaseInstanceANGLEBody(mode, WebCore::GCGLLentInt32s { firstsCountsInstanceCountsAndBaseInstances.span<0>() }, WebCore::GCGLLentInt32s { firstsCountsInstanceCountsAndBaseInstances.span<1>() }, WebCore::GCGLLentInt32s { firstsCountsInstanceCountsAndBaseInstances.span<2>() }, WebCore::GCGLLentUInt32s { firstsCountsInstanceCountsAndBaseInstances.span<3>() });
 }
 
 void RemoteGraphicsContextGLProxy::multiDrawElementsInstancedBaseVertexBaseInstanceANGLE(GCGLenum mode, GCGLSpanTuple<const GCGLsizei, const GCGLsizei, const GCGLsizei, const GCGLint, const GCGLuint> countsOffsetsInstanceCountsBaseVerticesAndBaseInstances, GCGLenum type)
 {
-    if (!isContextLost()) {
-        auto sendResult = send(Messages::RemoteGraphicsContextGL::MultiDrawElementsInstancedBaseVertexBaseInstanceANGLE(mode, countsOffsetsInstanceCountsBaseVerticesAndBaseInstances.span<0>(), countsOffsetsInstanceCountsBaseVerticesAndBaseInstances.span<1>(), countsOffsetsInstanceCountsBaseVerticesAndBaseInstances.span<2>(), countsOffsetsInstanceCountsBaseVerticesAndBaseInstances.span<3>(), countsOffsetsInstanceCountsBaseVerticesAndBaseInstances.span<4>(), type));
-        if (sendResult != IPC::Error::NoError)
-            markContextLost();
-    }
+    multiDrawElementsInstancedBaseVertexBaseInstanceANGLEBody(mode, WebCore::GCGLLentInt32s { countsOffsetsInstanceCountsBaseVerticesAndBaseInstances.span<0>() }, WebCore::GCGLLentInt32s { countsOffsetsInstanceCountsBaseVerticesAndBaseInstances.span<1>() }, WebCore::GCGLLentInt32s { countsOffsetsInstanceCountsBaseVerticesAndBaseInstances.span<2>() }, WebCore::GCGLLentInt32s { countsOffsetsInstanceCountsBaseVerticesAndBaseInstances.span<3>() }, WebCore::GCGLLentUInt32s { countsOffsetsInstanceCountsBaseVerticesAndBaseInstances.span<4>() }, type);
 }
 
 void RemoteGraphicsContextGLProxy::drawBuffers(std::span<const GCGLenum> bufs NOESCAPE)
 {
-    if (isContextLost())
-        return;
-    auto sendResult = send(Messages::RemoteGraphicsContextGL::DrawBuffers(bufs));
-    if (sendResult != IPC::Error::NoError) {
-        markContextLost();
-        return;
-    }
+    drawBuffersBody(WebCore::GCGLLentUInt32s { bufs });
 }
 
 void RemoteGraphicsContextGLProxy::drawBuffersEXT(std::span<const GCGLenum> bufs NOESCAPE)
 {
-    if (isContextLost())
-        return;
-    auto sendResult = send(Messages::RemoteGraphicsContextGL::DrawBuffersEXT(bufs));
-    if (sendResult != IPC::Error::NoError) {
-        markContextLost();
-        return;
-    }
+    drawBuffersEXTBody(WebCore::GCGLLentUInt32s { bufs });
 }
 
 void RemoteGraphicsContextGLProxy::invalidateFramebuffer(GCGLenum target, std::span<const GCGLenum> attachments NOESCAPE)
 {
-    if (isContextLost())
-        return;
-    auto sendResult = send(Messages::RemoteGraphicsContextGL::InvalidateFramebuffer(target, attachments));
-    if (sendResult != IPC::Error::NoError) {
-        markContextLost();
-        return;
-    }
+    invalidateFramebufferBody(target, WebCore::GCGLLentUInt32s { attachments });
 }
 
 void RemoteGraphicsContextGLProxy::invalidateSubFramebuffer(GCGLenum target, std::span<const GCGLenum> attachments NOESCAPE, GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height)
 {
-    if (isContextLost())
-        return;
-    auto sendResult = send(Messages::RemoteGraphicsContextGL::InvalidateSubFramebuffer(target, attachments, x, y, width, height));
-    if (sendResult != IPC::Error::NoError) {
-        markContextLost();
-        return;
-    }
+    invalidateSubFramebufferBody(target, WebCore::GCGLLentUInt32s { attachments }, x, y, width, height);
 }
 
 #if ENABLE(WEBXR)
@@ -581,63 +365,12 @@ void RemoteGraphicsContextGLProxy::framebufferDiscard(GCGLenum target, std::span
 }
 #endif
 
-void RemoteGraphicsContextGLProxy::setDrawingBufferColorSpace(const WebCore::ColorSpace& colorSpace)
-{
-    if (isContextLost())
-        return;
-    auto sendResult = send(Messages::RemoteGraphicsContextGLCompanion::SetDrawingBufferColorSpace(colorSpace));
-    if (sendResult != IPC::Error::NoError) {
-        markContextLost();
-        return;
-    }
-    m_drawingBufferColorSpace = colorSpace;
-}
-
-void RemoteGraphicsContextGLProxy::wasCreated(std::optional<RemoteGraphicsContextGLInitializationState>&& initializationState)
-{
-    if (isContextLost())
-        return;
-    if (!initializationState) {
-        markContextLost();
-        return;
-    }
-    ASSERT(!m_didInitialize);
-    m_didInitialize = true;
-    initialize(initializationState.value());
-}
-
-void RemoteGraphicsContextGLProxy::wasLost()
-{
-    if (isContextLost())
-        return;
-    markContextLost();
-}
-
 void RemoteGraphicsContextGLProxy::addDebugMessage(GCGLenum type, GCGLenum id, GCGLenum severity, std::span<const char8_t> message)
 {
     if (isContextLost())
         return;
     if (m_client)
         m_client->addDebugMessage(type, id, severity, message);
-}
-
-void RemoteGraphicsContextGLProxy::memoryCostChanged(std::optional<uint64_t> memoryCost)
-{
-    if (isContextLost())
-        return;
-
-    auto estimatedMemoryCost = estimatedMemoryCostFromIPC(memoryCost);
-    if (estimatedMemoryCost == m_estimatedMemoryCost)
-        return;
-
-    m_estimatedMemoryCost = estimatedMemoryCost;
-    didChangeMemoryCost();
-}
-
-void RemoteGraphicsContextGLProxy::markContextLost()
-{
-    disconnectGpuProcessIfNeeded();
-    forceContextLost();
 }
 
 bool RemoteGraphicsContextGLProxy::handleMessageToRemovedDestination(IPC::Connection&, IPC::Decoder& decoder)
@@ -662,13 +395,6 @@ void RemoteGraphicsContextGLProxy::waitUntilInitialized()
         return;
     if (protect(m_streamConnection)->waitForAndDispatchImmediately<Messages::RemoteGraphicsContextGLProxy::WasCreated>(m_identifier) == IPC::Error::NoError)
         return;
-    markContextLost();
-}
-
-void RemoteGraphicsContextGLProxy::didClose(IPC::Connection&)
-{
-    ASSERT(!isContextLost());
-    abandonGpuProcess();
     markContextLost();
 }
 
@@ -699,10 +425,89 @@ void RemoteGraphicsContextGLProxy::disconnectGpuProcessIfNeeded()
     ASSERT(isContextLost());
 }
 
-uint32_t RemoteGraphicsContextGLProxy::createObjectName()
+// FIXME: Remove once the generated senders take their spans as not escaping and Swift can call them from a Span safely.
+namespace RemoteGraphicsContextGLProxySpanSenders {
+
+bool sendMultiDrawArraysANGLE(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, GCGLenum mode, std::span<const GCGLint> firsts NOESCAPE, std::span<const GCGLsizei> counts NOESCAPE)
 {
-    return ++m_nextObjectName;
+    return connection.send(Messages::RemoteGraphicsContextGL::MultiDrawArraysANGLE(mode, firsts, counts), identifier) == IPC::Error::NoError;
 }
+
+bool sendMultiDrawArraysInstancedANGLE(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, GCGLenum mode, std::span<const GCGLint> firsts NOESCAPE, std::span<const GCGLsizei> counts NOESCAPE, std::span<const GCGLsizei> instanceCounts NOESCAPE)
+{
+    return connection.send(Messages::RemoteGraphicsContextGL::MultiDrawArraysInstancedANGLE(mode, firsts, counts, instanceCounts), identifier) == IPC::Error::NoError;
+}
+
+bool sendMultiDrawElementsANGLE(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, GCGLenum mode, std::span<const GCGLsizei> counts NOESCAPE, std::span<const GCGLsizei> offsets NOESCAPE, GCGLenum type)
+{
+    return connection.send(Messages::RemoteGraphicsContextGL::MultiDrawElementsANGLE(mode, counts, offsets, type), identifier) == IPC::Error::NoError;
+}
+
+bool sendMultiDrawElementsInstancedANGLE(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, GCGLenum mode, std::span<const GCGLsizei> counts NOESCAPE, std::span<const GCGLsizei> offsets NOESCAPE, std::span<const GCGLsizei> instanceCounts NOESCAPE, GCGLenum type)
+{
+    return connection.send(Messages::RemoteGraphicsContextGL::MultiDrawElementsInstancedANGLE(mode, counts, offsets, instanceCounts, type), identifier) == IPC::Error::NoError;
+}
+
+bool sendMultiDrawArraysInstancedBaseInstanceANGLE(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, GCGLenum mode, std::span<const GCGLint> firsts NOESCAPE, std::span<const GCGLsizei> counts NOESCAPE, std::span<const GCGLsizei> instanceCounts NOESCAPE, std::span<const GCGLuint> baseInstances NOESCAPE)
+{
+    return connection.send(Messages::RemoteGraphicsContextGL::MultiDrawArraysInstancedBaseInstanceANGLE(mode, firsts, counts, instanceCounts, baseInstances), identifier) == IPC::Error::NoError;
+}
+
+bool sendMultiDrawElementsInstancedBaseVertexBaseInstanceANGLE(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, GCGLenum mode, std::span<const GCGLsizei> counts NOESCAPE, std::span<const GCGLsizei> offsets NOESCAPE, std::span<const GCGLsizei> instanceCounts NOESCAPE, std::span<const GCGLint> baseVertices NOESCAPE, std::span<const GCGLuint> baseInstances NOESCAPE, GCGLenum type)
+{
+    return connection.send(Messages::RemoteGraphicsContextGL::MultiDrawElementsInstancedBaseVertexBaseInstanceANGLE(mode, counts, offsets, instanceCounts, baseVertices, baseInstances, type), identifier) == IPC::Error::NoError;
+}
+
+bool sendDrawBuffers(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, std::span<const GCGLenum> bufs NOESCAPE)
+{
+    return connection.send(Messages::RemoteGraphicsContextGL::DrawBuffers(bufs), identifier) == IPC::Error::NoError;
+}
+
+bool sendDrawBuffersEXT(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, std::span<const GCGLenum> bufs NOESCAPE)
+{
+    return connection.send(Messages::RemoteGraphicsContextGL::DrawBuffersEXT(bufs), identifier) == IPC::Error::NoError;
+}
+
+bool sendInvalidateFramebuffer(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, GCGLenum target, std::span<const GCGLenum> attachments NOESCAPE)
+{
+    return connection.send(Messages::RemoteGraphicsContextGL::InvalidateFramebuffer(target, attachments), identifier) == IPC::Error::NoError;
+}
+
+bool sendInvalidateSubFramebuffer(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, GCGLenum target, std::span<const GCGLenum> attachments NOESCAPE, GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height)
+{
+    return connection.send(Messages::RemoteGraphicsContextGL::InvalidateSubFramebuffer(target, attachments, x, y, width, height), identifier) == IPC::Error::NoError;
+}
+
+GetBufferSubDataInlineResult sendGetBufferSubDataInline(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, GCGLenum target, uint64_t offset, std::span<uint8_t> data NOESCAPE, size_t dataOffset, size_t dataSize)
+{
+    auto sendResult = connection.sendSync(Messages::RemoteGraphicsContextGLCompanion::GetBufferSubDataInline(target, offset, dataSize), identifier);
+    if (!sendResult.succeeded())
+        return { };
+    auto [inlineBuffer] = sendResult.takeReply();
+    if (inlineBuffer.empty())
+        return { true, false };
+    RELEASE_ASSERT(dataSize == inlineBuffer.size());
+    std::ranges::copy(inlineBuffer, data.subspan(dataOffset, dataSize).begin());
+    return { true, true };
+}
+
+bool sendReadPixelsInline(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, const IntRect& rect, GCGLenum format, GCGLenum type, bool packReverseRowOrder, unsigned bytesPerGroup, std::span<uint8_t> data NOESCAPE, size_t dataOffset, unsigned dataRowBytes)
+{
+    auto sendResult = connection.sendSync(Messages::RemoteGraphicsContextGLCompanion::ReadPixelsInline(rect, format, type, packReverseRowOrder), identifier);
+    if (!sendResult.succeeded())
+        return false;
+    auto [readArea, inlineReply] = sendResult.takeReply();
+    if (readArea && !readArea->isEmpty())
+        WebCore::copyRows(rect.width() * bytesPerGroup, inlineReply, dataRowBytes, data.subspan(dataOffset), readArea->height(), readArea->width() * bytesPerGroup);
+    return true;
+}
+
+void copyRowsFromSharedMemory(const SharedMemory& source, unsigned sourceRowBytes, std::span<uint8_t> data NOESCAPE, size_t dataOffset, unsigned dataRowBytes, unsigned rows, unsigned rowBytes)
+{
+    WebCore::copyRows(sourceRowBytes, source.span(), dataRowBytes, data.subspan(dataOffset), rows, rowBytes);
+}
+
+} // namespace RemoteGraphicsContextGLProxySpanSenders
 
 } // namespace WebKit
 

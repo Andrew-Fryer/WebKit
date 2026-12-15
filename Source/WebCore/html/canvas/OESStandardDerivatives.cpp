@@ -42,11 +42,6 @@ OESStandardDerivatives::OESStandardDerivatives(WebGLRenderingContextBase& contex
 
 OESStandardDerivatives::~OESStandardDerivatives() = default;
 
-bool OESStandardDerivatives::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_standard_derivatives);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

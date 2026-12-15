@@ -75,15 +75,14 @@ private func yuvSampleRangeHint(_ pixelFormat: OSType) -> EGLint? {
         return EGL_YUV_NARROW_RANGE_EXT
     case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
         return EGL_YUV_FULL_RANGE_EXT
-    default:
 #if HAVE_COREVIDEO_COMPRESSED_PIXEL_FORMAT_TYPES
-        if pixelFormat == ANGLECocoa.agx420YpCbCr8BiPlanarVideoRange() {
-            return EGL_YUV_NARROW_RANGE_EXT
-        }
-        if pixelFormat == ANGLECocoa.agx420YpCbCr8BiPlanarFullRange() {
-            return EGL_YUV_FULL_RANGE_EXT
-        }
+    // The compressed '420v' and '420f'. ANGLECocoaShims.mm asserts that these are the AGX SPI codes.
+    case kCVPixelFormatType_Lossless_420YpCbCr8BiPlanarVideoRange:
+        return EGL_YUV_NARROW_RANGE_EXT
+    case kCVPixelFormatType_Lossless_420YpCbCr8BiPlanarFullRange:
+        return EGL_YUV_FULL_RANGE_EXT
 #endif
+    default:
         return nil
     }
 }

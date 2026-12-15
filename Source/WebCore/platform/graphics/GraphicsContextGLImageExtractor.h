@@ -57,6 +57,9 @@ public:
     // Each platform must provide an implementation of this method to deallocate or release resources
     // associated with the image if needed.
     ~GraphicsContextGLImageExtractor();
+    // So that Swift imports the extractor, as a noncopyable type.
+    // FIXME: Remove once Swift imports a type with no copy or move constructor.
+    GraphicsContextGLImageExtractor(GraphicsContextGLImageExtractor&&) = default;
 
     bool extractSucceeded() { return m_extractSucceeded; }
     std::span<const uint8_t> imagePixelData() LIFETIME_BOUND { return m_imagePixelData; }
@@ -74,7 +77,12 @@ private:
     // The alpha op that converts contents of sourceAlphaPremultiplication to the premultiplication
     // the upload needs. Contents without a meaningful alpha channel must use AlphaOp::DoNothing
     // instead, as the alpha values would not be usable for either conversion.
-    NODELETE static AlphaOp alphaOpForPremultiplication(std::optional<AlphaPremultiplication> sourceAlphaPremultiplication, bool premultiplyAlpha);
+    NODELETE static AlphaOp alphaOpForPremultiplication(AlphaPremultiplication sourceAlphaPremultiplication, bool premultiplyAlpha);
+
+    // Returns whether uploading an image in format reads the alpha of the image. Implemented in Swift: its caller, the
+    // constructor, stays C++.
+    // FIXME: Remove the declaration once the constructor moves to Swift, which calls it there.
+    NODELETE static bool formatUsesAlpha(GCGLenum format);
 
 #if USE(CG)
     bool makeAlphaChannelOpaque(size_t sourceBytesPerRow, bool pixelsAreConvertedRGBA8);

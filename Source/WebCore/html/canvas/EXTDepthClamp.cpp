@@ -42,11 +42,6 @@ EXTDepthClamp::EXTDepthClamp(WebGLRenderingContextBase& context)
 
 EXTDepthClamp::~EXTDepthClamp() = default;
 
-bool EXTDepthClamp::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_depth_clamp);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

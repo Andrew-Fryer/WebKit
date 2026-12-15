@@ -46,11 +46,6 @@ OESTextureHalfFloat::OESTextureHalfFloat(WebGLRenderingContextBase& context)
 
 OESTextureHalfFloat::~OESTextureHalfFloat() = default;
 
-bool OESTextureHalfFloat::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_texture_half_float);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

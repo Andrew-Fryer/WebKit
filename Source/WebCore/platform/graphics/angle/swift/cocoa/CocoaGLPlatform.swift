@@ -103,26 +103,37 @@ public final class CocoaGLPlatform: GLContextPlatform {
     private var spareDrawingBuffers: [CocoaGLSpareBuffer] = []
 
     // Makes the display and the context, and the context current. isValid() is false if it couldn't.
-    public init(contextID: UInt64, isWebGL2: Bool, alpha: Bool, powerPreference: UInt8, windowGPUID: UInt64, xrCompatible: Bool, ownershipIdentity: UInt32, maximumSurfaceWidth: Int32, maximumSurfaceHeight: Int32, surfaceFactory: any CocoaGLSurfaceFactory) {
+    init(
+        contextID: UInt64,
+        isWebGL2: Bool,
+        alpha: Bool,
+        powerPreference: UInt8,
+        windowGPUID: UInt64,
+        xrCompatible: Bool,
+        ownershipIdentity: UInt32,
+        maximumSurfaceWidth: Int32,
+        maximumSurfaceHeight: Int32,
+        surfaceFactory: any CocoaGLSurfaceFactory
+    ) {
         self.contextID = contextID
         self.surfaceFactory = surfaceFactory
         self.attributes = CocoaGLContextAttributes(isWebGL2: isWebGL2, alpha: alpha, powerPreference: powerPreference, windowGPUID: windowGPUID, xrCompatible: xrCompatible, ownershipIdentity: ownershipIdentity, maximumSurfaceWidth: maximumSurfaceWidth, maximumSurfaceHeight: maximumSurfaceHeight)
         initializeContext()
     }
 
-    public func isValid() -> Bool {
+    func isValid() -> Bool {
         isInitialized
     }
 
-    public func platformDisplay() -> ANGLEDisplay {
+    func platformDisplay() -> ANGLEDisplay {
         display
     }
 
-    public func platformConfig() -> ANGLEConfig {
+    func platformConfig() -> ANGLEConfig {
         config
     }
 
-    public func platformContext() -> ANGLEContext {
+    func platformContext() -> ANGLEContext {
         eglContext
     }
 
@@ -250,7 +261,7 @@ public final class CocoaGLPlatform: GLContextPlatform {
         }
     }
 
-    public static func isDisplayInitializedForTesting(_ display: ANGLEDisplay) -> Bool {
+    static func isDisplayInitializedForTesting(_ display: ANGLEDisplay) -> Bool {
         !ANGLECocoa.queryString(display, EGL_VENDOR).empty()
     }
 
@@ -322,7 +333,7 @@ public final class CocoaGLPlatform: GLContextPlatform {
     }
 
     // For a platform that no GLContext was made with.
-    public func destroyWithoutContext() {
+    func destroyWithoutContext() {
         destroyContextAndReleaseDisplay()
     }
 
@@ -511,6 +522,90 @@ public final class CocoaGLPlatform: GLContextPlatform {
     // As the kernel has it.
     public func volatileSpareDrawingBufferCountForTesting() -> Int {
         spareDrawingBuffers.count(where: { ANGLECocoa.isVolatile($0.surface) })
+    }
+
+    // Pbuffers of IOSurfaces from outside the platform, on its display and config. Only the surface handle leaves:
+    // the display and the config stay here.
+
+    /// A pbuffer of the IOSurface's plane, bound with eglBindTexImage to the current context's texture of target, or
+    /// a null surface if it could not be made or bound.
+    ///
+    /// usageHint holds EGL_IOSURFACE_*_HINT_ANGLE bits. The caller
+    /// gives a non-null surface back to destroyPbufferAndDetachIOSurface().
+    /// A null surface also when internalFormat and type do not describe the plane's elements: ANGLE only warns when
+    /// they do not, and then makes a texture of other dimensions in bytes than the plane's.
+    public func createPbufferAndAttachIOSurface(
+        _ surface: IOSurfaceRef?,
+        width: GLsizei,
+        height: GLsizei,
+        plane: GLuint,
+        target: GLenum,
+        internalFormat: GLenum,
+        type: GLenum,
+        usageHint: EGLint
+    ) -> ANGLESurface {
+        guard let surface, Self.ioSurfacePlaneMatches(surface, plane: plane, internalFormat: internalFormat, type: type) else {
+            return ANGLESurface()
+        }
+        let pbuffer = ANGLECocoa.createIOSurfacePbuffer(
+            display,
+            config,
+            surface,
+            width,
+            height,
+            plane,
+            target,
+            internalFormat,
+            type,
+            usageHint
+        )
+        if pbuffer.isNull() {
+            return ANGLESurface()
+        }
+        if !ANGLECocoa.bindTexImage(display, pbuffer) {
+            _ = ANGLE.destroySurface(display, pbuffer)
+            return ANGLESurface()
+        }
+        return pbuffer
+    }
+
+    /// Releases the texture image of a pbuffer from createPbufferAndAttachIOSurface() and destroys the pbuffer.
+    public func destroyPbufferAndDetachIOSurface(_ pbuffer: ANGLESurface) {
+        _ = ANGLECocoa.releaseTexImage(display, pbuffer)
+        _ = ANGLE.destroySurface(display, pbuffer)
+    }
+
+    // Whether internalFormat and type are a pair ANGLE makes IOSurface pbuffers of, with as many bytes per element as
+    // the plane has, and one pixel per element: the pairs and sizes of kIOSurfaceFormats in ANGLE's IOSurfaceSurfaceMtl.mm. ANGLE takes GL_RGB
+    // only on a 'BGRA' or an 'RGBA' surface, whose format it then uses without the alpha.
+    private static func ioSurfacePlaneMatches(_ surface: IOSurfaceRef, plane: GLuint, internalFormat: GLenum, type: GLenum) -> Bool {
+        let bytesPerElement: Int
+        switch (internalFormat, type) {
+        case (GLenum(GL_RED), GLenum(GL_UNSIGNED_BYTE)):
+            bytesPerElement = 1
+        case (GLenum(GL_RED), GLenum(GL_UNSIGNED_SHORT)), (GLenum(GL_RG), GLenum(GL_UNSIGNED_BYTE)):
+            bytesPerElement = 2
+        case (GLenum(GL_RG), GLenum(GL_UNSIGNED_SHORT)), (GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE)),
+            (GLenum(GL_BGRA_EXT), GLenum(GL_UNSIGNED_BYTE)), (GLenum(GL_RGB10_A2), GLenum(GL_UNSIGNED_INT_2_10_10_10_REV)):
+            bytesPerElement = 4
+        case (GLenum(GL_RGB), GLenum(GL_UNSIGNED_BYTE)):
+            let pixelFormat = IOSurfaceGetPixelFormat(surface)
+            guard pixelFormat == kCVPixelFormatType_32BGRA || pixelFormat == kCVPixelFormatType_32RGBA else {
+                return false
+            }
+            bytesPerElement = 4
+        case (GLenum(GL_RGBA), GLenum(GL_HALF_FLOAT)):
+            bytesPerElement = 8
+        default:
+            return false
+        }
+        // ANGLE sizes the texture by bytes per element where the plane has more than one pixel per element.
+        guard IOSurfaceGetElementWidthOfPlane(surface, Int(plane)) == 1,
+            IOSurfaceGetElementHeightOfPlane(surface, Int(plane)) == 1
+        else {
+            return false
+        }
+        return IOSurfaceGetBytesPerElementOfPlane(surface, Int(plane)) == bytesPerElement
     }
 
     // Display.

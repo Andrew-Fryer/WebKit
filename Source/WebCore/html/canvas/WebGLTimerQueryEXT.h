@@ -36,7 +36,7 @@ class AbstractLocker;
 
 namespace WebCore {
 
-class SWIFT_PRIVATE_FILEID("WebCore/WebGLTimerQueryEXT.swift") WebGLTimerQueryEXT final : public WebGLObject {
+class WebGLTimerQueryEXT final : public WebGLObject {
 public:
     NODELETE static Ref<WebGLTimerQueryEXT> createLost();
     static Ref<WebGLTimerQueryEXT> create(WebGLRenderingContextBase&);
@@ -54,7 +54,7 @@ public:
 private:
     WebGLTimerQueryEXT(WebGLRenderingContextBase&, PlatformGLObject);
     WebGLTimerQueryEXT();
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) override;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
 
     bool m_isResultAvailable { false };
     GCGLenum m_target { 0 };

@@ -30,16 +30,10 @@
 #include "GraphicsTypesGL.h"
 #include "IntSize.h"
 
-typedef struct __IOSurface *IOSurfaceRef;
 @protocol MTLSharedEvent;
 @protocol MTLRasterizationRateMap;
 
 namespace WebCore {
-
-// Returns a handle which, if non-null, must be released with destroyPbufferAndDetachIOSurface().
-void* createPbufferAndAttachIOSurface(GCGLDisplay, GCGLConfig, GCGLenum target, GCGLint usageHint, GCGLenum internalFormat, GCGLsizei width, GCGLsizei height, GCGLenum type, IOSurfaceRef, GCGLuint plane);
-
-void destroyPbufferAndDetachIOSurface(GCGLDisplay, void* handle);
 
 RetainPtr<id<MTLRasterizationRateMap>> newRasterizationRateMap(GCGLDisplay, IntSize, IntSize, IntSize, std::span<const float>, std::span<const float>, std::span<const float>);
 

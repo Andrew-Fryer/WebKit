@@ -159,6 +159,8 @@
 		D26686F38CC423C339CF6F9E /* PageInspectorTargetProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41FBA512761588DFCAFBD948 /* PageInspectorTargetProxy.swift */; };
 		D661702A54CBE076A50A7CDE /* InspectorPassthroughChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13C8D974FF6A794A791C92A6 /* InspectorPassthroughChannel.swift */; };
 		D90F34D0F0427B190E19C573 /* BidiPermissionsAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD8A9AB0B4C944635E254A57 /* BidiPermissionsAgent.swift */; };
+		616B4896A8ED9A0A502F8E11 /* RemoteGraphicsContextGLProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F1B036D469511BEF8FCEB69 /* RemoteGraphicsContextGLProxy.swift */; };
+		9D58461745F52AEA9F0E880B /* RemoteGraphicsContextGLShims.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6AA045DBEF8EF79CE19EA25 /* RemoteGraphicsContextGLShims.swift */; };
 		D94A0CB32963988E08E39998 /* RemoteCDMInstanceSessionProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12464BCBBDD4E0073147E8AA /* RemoteCDMInstanceSessionProxyMessageReceiver.swift */; };
 		C1F221367DC80B2D11331F6F /* RemoteCDMInstanceSessionProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7865354959E4AC16E9D51955 /* RemoteCDMInstanceSessionProxy.swift */; };
 		E2405DD21C4A3059D9EF95D1 /* DebuggerPauseCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 568656CA8D10B93A86108581 /* DebuggerPauseCoordinator.swift */; };
@@ -168,6 +170,7 @@
 		ED008DD6F1C84C7E8A20F925 /* StateTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = A824ABC5B47A4428A79175F2 /* StateTable.swift */; };
 		F178E8D1C3A52E637A064F19 /* FrameInspectorTargetProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABECD649DF87ED114691118D /* FrameInspectorTargetProxy.swift */; };
 		F1C1B4724FE0CF56C40ADFF5 /* BidiScriptAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 243C8CBF73143CA9AF84286B /* BidiScriptAgent.swift */; };
+		F156AB1336277BDE7DBE1E3E /* RemoteGraphicsContextGLProxyCocoa.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F2B157B367876B838C119FA /* RemoteGraphicsContextGLProxyCocoa.swift */; };
 		F402B3F402DFBD93CABE6F75 /* RemoteCDMInstanceProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AF050E0BDE46A34DDA9D8B2 /* RemoteCDMInstanceProxyMessageReceiver.swift */; };
 		CA678D5B4DF7D49ECD183D58 /* RemoteCDMInstanceProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0671F99062299038E0C08EF2 /* RemoteCDMInstanceProxy.swift */; };
 		367C194497AF283FC69D36AD /* RemoteCDMProxyMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1E1F5AC7DF3C6BE07B1F44 /* RemoteCDMProxyMessageReceiver.swift */; };
@@ -3967,6 +3970,9 @@
 		7AB6C7B4E97274C13C8A36EE /* InspectorTargetProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorTargetProxy.swift; sourceTree = "<group>"; };
 		856746B56121EC4430923537 /* InspectorBackendSyncState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorBackendSyncState.swift; sourceTree = "<group>"; };
 		905097EAE1E341D29D17229A /* InspectorCookieStoreHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorCookieStoreHelpers.swift; sourceTree = "<group>"; };
+		0F1B036D469511BEF8FCEB69 /* RemoteGraphicsContextGLProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteGraphicsContextGLProxy.swift; sourceTree = "<group>"; };
+		69C2FB24836F960B2F1DC011 /* RemoteGraphicsContextGLProxyCocoa.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RemoteGraphicsContextGLProxyCocoa.h; sourceTree = "<group>"; };
+		6F2B157B367876B838C119FA /* RemoteGraphicsContextGLProxyCocoa.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteGraphicsContextGLProxyCocoa.swift; sourceTree = "<group>"; };
 		A824ABC5B47A4428A79175F2 /* StateTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StateTable.swift; sourceTree = "<group>"; };
 		ABECD649DF87ED114691118D /* FrameInspectorTargetProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameInspectorTargetProxy.swift; sourceTree = "<group>"; };
 		B0EADEF197A17F79F9F42578 /* WebInspectorBackendProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInspectorBackendProxy.swift; sourceTree = "<group>"; };
@@ -3988,6 +3994,7 @@
 		EACDD744D8A0B1BAF02043F0 /* WebInspectorUIProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInspectorUIProxy.swift; sourceTree = "<group>"; };
 		EFEED63B50DF238BDF2B7F46 /* RemoteWebInspectorUIProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteWebInspectorUIProxy.swift; sourceTree = "<group>"; };
 		F219D7ED8657B078BD1E4917 /* WebAutomationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAutomationSession.swift; sourceTree = "<group>"; };
+		E6AA045DBEF8EF79CE19EA25 /* RemoteGraphicsContextGLShims.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteGraphicsContextGLShims.swift; sourceTree = "<group>"; };
 		F8911EBFEE157E4B9BA12AD7 /* RemoteAudioHardwareListenerProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteAudioHardwareListenerProxy.swift; sourceTree = "<group>"; };
 		12464BCBBDD4E0073147E8AA /* RemoteCDMInstanceSessionProxyMessageReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteCDMInstanceSessionProxyMessageReceiver.swift; sourceTree = "<group>"; };
 		7865354959E4AC16E9D51955 /* RemoteCDMInstanceSessionProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteCDMInstanceSessionProxy.swift; sourceTree = "<group>"; };
@@ -15862,6 +15869,7 @@
 				7BDC88012E705C5600C7A37F /* RemoteGradientIdentifier.h */,
 				7B904165254AFDEA006EEB8C /* RemoteGraphicsContextGLProxy.cpp */,
 				7B904166254AFDEB006EEB8C /* RemoteGraphicsContextGLProxy.h */,
+				0F1B036D469511BEF8FCEB69 /* RemoteGraphicsContextGLProxy.swift */,
 				7B904167254AFE17006EEB8C /* RemoteGraphicsContextGLProxy.messages.in */,
 				7BE726572574F67200E85D98 /* RemoteGraphicsContextGLProxyFunctionsGenerated.cpp */,
 				F48BB8DE26F9635D001C1C40 /* RemoteGraphicsContextProxy.cpp */,
@@ -15917,6 +15925,7 @@
 				AF190BCF124FC13948137C46 /* RemoteGraphicsContextGLResourcesFunctionsGenerated.h */,
 				4C1A2E7F9B3D5A6C8E0F1B2D /* RemoteGraphicsContextGLShims.cpp */,
 				4C1A2E7F9B3D5A6C8E0F1B2E /* RemoteGraphicsContextGLShims.h */,
+				E6AA045DBEF8EF79CE19EA25 /* RemoteGraphicsContextGLShims.swift */,
 				7B43C1292D79B0EA00B119F7 /* RemoteGraphicsContextIdentifier.h */,
 				72440D33287CCC0500FADBC4 /* RemoteImageBuffer.cpp */,
 				55AD09422408A02E00DE4D2F /* RemoteImageBuffer.h */,
@@ -16448,6 +16457,8 @@
 				7B22007029B625020034C826 /* ImageBufferShareableMappedIOSurfaceBitmapBackend.cpp */,
 				7B22007129B625020034C826 /* ImageBufferShareableMappedIOSurfaceBitmapBackend.h */,
 				7B16191227198AA900C40EAC /* RemoteGraphicsContextGLProxyCocoa.mm */,
+				69C2FB24836F960B2F1DC011 /* RemoteGraphicsContextGLProxyCocoa.h */,
+				6F2B157B367876B838C119FA /* RemoteGraphicsContextGLProxyCocoa.swift */,
 			);
 			path = cocoa;
 			sourceTree = "<group>";
@@ -24067,6 +24078,7 @@
 				AFB0321E8D617EF936DC2651 /* RemoteGraphicsContextGL.swift in Sources */,
 				ECA02C19728F92852198F01F /* RemoteGraphicsContextGLFunctionsGenerated.swift in Sources */,
 				44BA5474555233023B0DFBE8 /* RemoteGraphicsContextGLMessageReceiver.swift in Sources */,
+				9D58461745F52AEA9F0E880B /* RemoteGraphicsContextGLShims.swift in Sources */,
 				C4C87E469CD7577EA70907C4 /* RemoteImageBuffer.swift in Sources */,
 				BC11B55BC1A7C3A27D37071D /* RemoteImageBufferMessageReceiver.swift in Sources */,
 				9D0AABBDFDC4EEEADB99073F /* RemoteImageBufferSet.swift in Sources */,
@@ -24720,6 +24732,8 @@
 				391354283A329006A6914D42 /* RemoteComputePassEncoderProxy.swift in Sources */,
 				20EC8E78898481BA2650C918 /* RemoteComputePipelineProxy.swift in Sources */,
 				43819E6B537CCD4A2321D831 /* RemoteExternalTextureProxy.swift in Sources */,
+				616B4896A8ED9A0A502F8E11 /* RemoteGraphicsContextGLProxy.swift in Sources */,
+				F156AB1336277BDE7DBE1E3E /* RemoteGraphicsContextGLProxyCocoa.swift in Sources */,
 				DA60C63C0B77E41F514E7F17 /* RemotePipelineLayoutProxy.swift in Sources */,
 				F3F31E1450A3971BFC49E61C /* RemotePresentationContextProxy.swift in Sources */,
 				0A9F9EBB2A9AB01A2AA1D3D9 /* RemoteQuerySetProxy.swift in Sources */,

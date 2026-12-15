@@ -33,7 +33,7 @@
 
 namespace WebCore {
 
-class SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderbuffer.swift") WebGLRenderbuffer final : public WebGLObject {
+class WebGLRenderbuffer final : public WebGLObject {
 public:
     virtual ~WebGLRenderbuffer();
 
@@ -67,7 +67,7 @@ private:
     WebGLRenderbuffer(WebGLRenderingContextBase&, PlatformGLObject);
     WebGLRenderbuffer();
 
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) override;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
 
     GCGLenum m_internalFormat { GraphicsContextGL::RGBA4 };
     GCGLsizei m_width { 0 };

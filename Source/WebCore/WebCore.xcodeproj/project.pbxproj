@@ -59,21 +59,87 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		0098BB352CA63F9600408808 /* WebGLCompressedTextureETC1.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC7EA95959C86C3AD6151709 /* WebGLCompressedTextureETC1.swift */; };
+		00B7B28095254BA2210A7351 /* OESSampleVariables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 571D68B6A3377EDD6EADD430 /* OESSampleVariables.swift */; };
 		07BC5B78AD7546129C684921 /* WebGLCopyElementImageConfig.h in Headers */ = {isa = PBXBuildFile; fileRef = 72242943301ADA9800856621 /* WebGLCopyElementImageConfig.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		0AC4AD2CF4117EFA16CF876C /* EXTPolygonOffsetClamp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C52F334490AB2E1FE062D07 /* EXTPolygonOffsetClamp.swift */; };
+		0C1FE8138BD2936E1FE862AE /* OESElementIndexUint.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1BBACF68CD1CF4FEEE377EE /* OESElementIndexUint.swift */; };
 		0E8D4B645F4B4ABFABC57BD5 /* KHRParallelShaderCompile.h in Headers */ = {isa = PBXBuildFile; fileRef = A3BF7EF4256C8D720044BC75 /* KHRParallelShaderCompile.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		0FA36FB5B4FC1C584D2D099E /* EXTDisjointTimerQuery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60C060EA2917900518D394D3 /* EXTDisjointTimerQuery.swift */; };
+		12AC492654BB9E595CA38399 /* EXTShaderTextureLOD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57F029D633BCA48650F87712 /* EXTShaderTextureLOD.swift */; };
+		14B4C9B227BD6DF6BAB87ACF /* WebGLProgram.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CDB056A073E4D7AF03031E7 /* WebGLProgram.swift */; };
+		17F562684F84F4606C3A279A /* WebProcessGraphicsContextGLCocoa.swift in Sources */ = {isa = PBXBuildFile; fileRef = 604414303C5D0F89E0FA8303 /* WebProcessGraphicsContextGLCocoa.swift */; };
+		1A8705003519DC81ABBDCB49 /* WebGLLoseContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = F322DD2AEFF350FAC8B20CF5 /* WebGLLoseContext.swift */; };
 		1DA8EBA903784CCDBA471295 /* EXTFloatBlend.h in Headers */ = {isa = PBXBuildFile; fileRef = A37049DA251D4B8E009BA1B3 /* EXTFloatBlend.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		1E334EDFF17E8694129070AF /* WebGLCompressedTextureETC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4584F159994786E8BB8DDA3E /* WebGLCompressedTextureETC.swift */; };
+		24D14149BFC03C250162507D /* EXTColorBufferHalfFloat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E953EC22673B6377557BAD6 /* EXTColorBufferHalfFloat.swift */; };
+		26CC88922FF0E6710A0BA5F8 /* EXTsRGB.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27E0FEE705394171BF8D52C /* EXTsRGB.swift */; };
+		279A688CE20364AC3E683AEE /* KHRParallelShaderCompile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 161DF508652042005209135E /* KHRParallelShaderCompile.swift */; };
+		2D0E6AE7671E3AC595DA950D /* EXTTextureMirrorClampToEdge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21DA429F917AC2AB3F52165E /* EXTTextureMirrorClampToEdge.swift */; };
 		302B2938536B42F99B2A39B2 /* WebGLColorBufferFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E5388DB2458AE1A0076AE03 /* WebGLColorBufferFloat.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		30BD114EC6D223EA705D5168 /* WebGLSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C1E2F482E1518755A74372 /* WebGLSync.swift */; };
+		330E8FA3CEA4F7A8A34991D6 /* GraphicsContextGL.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB4B106252EEF613E4E1AB84 /* GraphicsContextGL.swift */; };
+		34A9880E126F10D643B30FA1 /* EXTConservativeDepth.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEF9DE59F6C227DAD3DD311A /* EXTConservativeDepth.swift */; };
+		37AFBD52735F903B8420B10A /* EXTFloatBlend.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACEEAA00F8840B4B0B5A1931 /* EXTFloatBlend.swift */; };
 		3C6667A25BCB410EA6CAEC82 /* WebGLCompressedTextureS3TCsRGB.h in Headers */ = {isa = PBXBuildFile; fileRef = A33C9F9124F835AA000F0845 /* WebGLCompressedTextureS3TCsRGB.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		3E5E0B8CC0585EE4E7721BA2 /* WebGLDepthTexture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 145652170B28F7739A38A410 /* WebGLDepthTexture.swift */; };
+		451E693F59435B9BD266786E /* WebGLTexture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F22E999CA6B0F0B83AF487 /* WebGLTexture.swift */; };
+		49CADC0B8F925B1B88973C4E /* WebGLBlendFuncExtended.swift in Sources */ = {isa = PBXBuildFile; fileRef = C029837E36CC0866E0A7D666 /* WebGLBlendFuncExtended.swift */; };
+		49DBA84EE751CF47A8368C3B /* EXTTextureCompressionBPTC.swift in Sources */ = {isa = PBXBuildFile; fileRef = F29E7C24C8969E63FAB6A74E /* EXTTextureCompressionBPTC.swift */; };
+		4ADFF077397D6DEE56764AD0 /* WebGLCompressedTextureASTC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3304FB1CF28E56AA938D7100 /* WebGLCompressedTextureASTC.swift */; };
+		4D11E0DCF94BCDB011DCCB40 /* WebGLCompressedTexturePVRTC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 729DD5E7F5082D5BE150A865 /* WebGLCompressedTexturePVRTC.swift */; };
+		5083D6798C7F1B624253D625 /* OESTextureFloatLinear.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3680946A061E56ED50467FEC /* OESTextureFloatLinear.swift */; };
+		51BD5377F6B7D7C4BB782B0D /* EXTFragDepth.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D8818A0CE01E8D0C67E2E5 /* EXTFragDepth.swift */; };
 		52E078E90BDB4E5098CE488F /* EXTsRGB.h in Headers */ = {isa = PBXBuildFile; fileRef = 727AFED21A2EA6A0000442E8 /* EXTsRGB.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		55AB0F1B137149FEAAE87D43 /* EXTColorBufferHalfFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E5388DE2458AE1C0076AE03 /* EXTColorBufferHalfFloat.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		56870B0DC862463EA2D7B0A0 /* GPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D8ED687358143A3AF6FDDF6 /* GPU.swift */; };
 		585AA06D68DB41CB8FA1CBEC /* EXTColorBufferFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E5388DC2458AE1B0076AE03 /* EXTColorBufferFloat.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		58F694BC2A0FB1810194D634 /* EXTDepthClamp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C9AE786B40D82CE5A73B3BA /* EXTDepthClamp.swift */; };
+		67DFB026E1ED730DC19AF8AF /* OESTextureHalfFloat.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA476DD8C17B2CF8CB467F6F /* OESTextureHalfFloat.swift */; };
+		6BBB15591A52265B76C333E9 /* WebGLFramebuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D55A4CD2B893D3530BB219F /* WebGLFramebuffer.swift */; };
+		712BAE803BBF6E0DDACDE7CF /* EXTTextureCompressionRGTC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E735E9C0C4716D7446CDEE8 /* EXTTextureCompressionRGTC.swift */; };
+		736F12CC6558A24D930FB817 /* EXTTextureNorm16.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71A65D96A56458592F7950DF /* EXTTextureNorm16.swift */; };
+		74F52027A157E44063232B5C /* WebGLUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE502ABFDD0C56F52409141A /* WebGLUtilities.swift */; };
+		74FB3A3DBCC8651D0CD784CF /* WebGLShaderPrecisionFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE68EEBD5FA4466612F848ED /* WebGLShaderPrecisionFormat.swift */; };
+		7696579C6F794FE302AF8A25 /* WebGLColorBufferFloat.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7071B5F2A49B58F4FD35736 /* WebGLColorBufferFloat.swift */; };
+		76D3CF593D90828ECC6675B6 /* WebGLDrawInstancedBaseVertexBaseInstance.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC38EE3FDA8A27EC8CD75AEF /* WebGLDrawInstancedBaseVertexBaseInstance.swift */; };
+		781EC47DBB857ECEFA231B80 /* EXTClipControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FCE08CF7B87A1152FE61CE2 /* EXTClipControl.swift */; };
+		7EC85D6CEDC06DEEBB0F41CB /* WebGLVertexArrayObjectBase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3A906FB96FA9C861BD48965 /* WebGLVertexArrayObjectBase.swift */; };
+		7FA163E875E29E84EAF95BD1 /* OESFBORenderMipmap.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4F42F41E575E4AE97B0895A /* OESFBORenderMipmap.swift */; };
 		80910AFBF23548E6A09C0968 /* EXTFragDepth.h in Headers */ = {isa = PBXBuildFile; fileRef = 72F1ADA01A3904C300014E18 /* EXTFragDepth.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		834C9E179A3266C4CDA0D095 /* WebGLCompressedTextureS3TC.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52E48CFCF15D0EFAF6EF6C1 /* WebGLCompressedTextureS3TC.swift */; };
+		848887EDDD65E0E66B1A782B /* EXTRenderSnorm.swift in Sources */ = {isa = PBXBuildFile; fileRef = D548750145BBDBA22ACF9F35 /* EXTRenderSnorm.swift */; };
+		854164FED123F9697F0678D8 /* EXTDisjointTimerQueryWebGL2.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDD5B7536B952D6FD6C03A6 /* EXTDisjointTimerQueryWebGL2.swift */; };
+		92474A0AB84D1865DE45894A /* OESTextureFloat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E526411FDF8A7FD30E38052 /* OESTextureFloat.swift */; };
+		94FFF95DC547AA1FCB99C254 /* WebGLMultiDraw.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A9C50878013A9378058E2D /* WebGLMultiDraw.swift */; };
+		955674848AAB2FC380760C6C /* EXTTextureFilterAnisotropic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 446BDE5A08D820C8D2F4B942 /* EXTTextureFilterAnisotropic.swift */; };
+		9CC032565F45AFB6DBC58C08 /* OESDrawBuffersIndexed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86DF5B6C1B1BF55CB3A3DACC /* OESDrawBuffersIndexed.swift */; };
+		AB8D4FCD396A3618BC7A4AEF /* NVShaderNoperspectiveInterpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAC0D687B14CC70C23ECA69 /* NVShaderNoperspectiveInterpolation.swift */; };
 		AFC24EC451984B209103AD49 /* EXTBlendMinMax.h in Headers */ = {isa = PBXBuildFile; fileRef = 724ED32A1A3A7E5400F5F13C /* EXTBlendMinMax.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		B938D3B71B00E088DD5AFDA0 /* WebGLPolygonMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E1F83D31A374DA903CD934 /* WebGLPolygonMode.swift */; };
 		BB5138916E61426296D45DC0 /* WebGLDefaultFramebuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B97D1542AEA4C6B00471B82 /* WebGLDefaultFramebuffer.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		BE0DE4D03314AC488E900444 /* WebProcessGraphicsContextGLCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = E2F04413629A1520183BFCB4 /* WebProcessGraphicsContextGLCocoa.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		C35F7524EBFEB194AB90DE96 /* WebGLProvokingVertex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EFBE11A3F1147667E6A9D92 /* WebGLProvokingVertex.swift */; };
+		C6A673BECA1B74A32D7FDED4 /* OESVertexArrayObject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C1C8168DFF242A1572C550A /* OESVertexArrayObject.swift */; };
 		C83631CA5C994E81B933E9D6 /* GPUAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54F96D69E6254CE28315C0E5 /* GPUAdapter.swift */; };
+		C8C48E613B4F90520671B879 /* EXTBlendMinMax.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57CC5FD4F32B1202B9132F12 /* EXTBlendMinMax.swift */; };
+		C9F41E10AC30C9B0C1C7C27D /* ANGLEInstancedArrays.swift in Sources */ = {isa = PBXBuildFile; fileRef = FADD67326C8A0ED0E67F7CE2 /* ANGLEInstancedArrays.swift */; };
 		CA90C946D3FE40D78D319632 /* OESFBORenderMipmap.h in Headers */ = {isa = PBXBuildFile; fileRef = A37A42D0251EB99600F75AFF /* OESFBORenderMipmap.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		D025BA08BE738E97A2F998B4 /* WebGLStencilTexturing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0B019AA6DE25518D741004 /* WebGLStencilTexturing.swift */; };
+		D0A99C484E473C21C61F5A4D /* OESShaderMultisampleInterpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB5F118AD2CA9D841D7BF2AB /* OESShaderMultisampleInterpolation.swift */; };
+		D342D5126208B03D7342CEC0 /* WebGLUniformLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBCBD1F7294BA68A59681D63 /* WebGLUniformLocation.swift */; };
+		D627B941AEBD8015EE445E3B /* WebGLRenderSharedExponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B94F5DB74998F0D0AA5A357 /* WebGLRenderSharedExponent.swift */; };
+		D6FB96A8FEA3AF46ECE33CAF /* WebGLClipCullDistance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 300E9505B28B8BF711C784F7 /* WebGLClipCullDistance.swift */; };
+		DAE765B77C05E225FCFBD502 /* WebGLDebugShaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 354CFE63370842C432343B69 /* WebGLDebugShaders.swift */; };
+		DC260F3E46F2E769B22906EE /* WebGLRenderingContextBase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F2D0E9D4F79F7F13CD7D1E /* WebGLRenderingContextBase.swift */; };
+		DC6894D5988E80DF75FBE638 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCFFDF39F51058B2477D1E45 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.swift */; };
 		DD06995268E94DD7BDD7DEF0 /* WebGLUtilities.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B8F26892AF5368500F7AAD2 /* WebGLUtilities.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		DE35DCC6A84BD6FC788B2B3B /* EXTColorBufferFloat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAD0FCD52B439CDCB71EEF4D /* EXTColorBufferFloat.swift */; };
+		DF852E01CCA19DDA9F6B73D3 /* OESTextureHalfFloatLinear.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7704FD4B0C6AD48E5EB2F5E /* OESTextureHalfFloatLinear.swift */; };
+		E34E987E0C80A54D050229E9 /* WebGLObject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1166EFE319B31FD1F9DD49CA /* WebGLObject.swift */; };
+		E41CEC5F715A191ABA880143 /* WebGL2RenderingContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10675407E2FC9915A3DC2DDC /* WebGL2RenderingContext.swift */; };
+		E4BA5E946488B44AB6E47F00 /* OESStandardDerivatives.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A2DF8293F5500DC7F76EF1 /* OESStandardDerivatives.swift */; };
+		E66E23FA50F5B9C3E1132391 /* GraphicsContextGLImageExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23CC667D65A1B1643148F2A8 /* GraphicsContextGLImageExtractor.swift */; };
 		ED37846927194EB58FE17F62 /* GPUBindGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8720E0EFBB904A988C36340A /* GPUBindGroup.swift */; };
 		08C8C3BE9A364C7F8E2605E6 /* GPUBindGroupLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B464962273654B4F8E0B9708 /* GPUBindGroupLayout.swift */; };
 		2110051F9F8E4F65966FD256 /* GPUBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C82B06865654D90BC1F90FF /* GPUBuffer.swift */; };
@@ -147,6 +213,8 @@
 		36240E91C62140A88D5715CF /* GPUPipelineError.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7C32A4F78570086DB6F /* GPUPipelineError.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		9F6CA844001941E18763A258 /* GPUOutOfMemoryError.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7ED2A4F78640086DB6F /* GPUOutOfMemoryError.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8242A6582DD34F2CB2E0286D /* GPUOrigin3DDict.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A7632A4F783A0086DB6F /* GPUOrigin3DDict.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		F943A31BB0794FE394073CB2 /* WebGLCompressedTextureS3TCsRGB.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B49C18BBEE89C15570ABB8F /* WebGLCompressedTextureS3TCsRGB.swift */; };
+		FCFEFFEADA8051E6D91B28A7 /* WebGLDrawBuffers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A28A3275FDC580142AF2118 /* WebGLDrawBuffers.swift */; };
 		FE58114C7FAA4B03AC2204BA /* GPUOrigin2DDict.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A76F2A4F783E0086DB6F /* GPUOrigin2DDict.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0ABC1959AD5B4A49AC32A264 /* GPUObjectDescriptorBase.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A74A2A4F782E0086DB6F /* GPUObjectDescriptorBase.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E3F942F80E7F4225B75A4974 /* GPUMapMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 1C66A8022A4F786A0086DB6F /* GPUMapMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -2368,6 +2436,8 @@
 		5A1F00000000000000000006 /* HTMLEntityParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1F00000000000000000005 /* HTMLEntityParser.swift */; };
 		5A1F00000000000000000008 /* HTMLTokenizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1F00000000000000000007 /* HTMLTokenizer.swift */; };
 		5A1F0000000000000000000A /* HTMLTreeBuilderSwiftSupport.h in Headers */ = {isa = PBXBuildFile; fileRef = 5A1F00000000000000000009 /* HTMLTreeBuilderSwiftSupport.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8F34FA46A12BC358A5F95447 /* WebGLSwiftSupport.h in Headers */ = {isa = PBXBuildFile; fileRef = 3E1A32C6B10F6016A7D657B3 /* WebGLSwiftSupport.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		E1938CF7CCDE62C162921F01 /* DisplayBufferDisplayDelegate.h in Headers */ = {isa = PBXBuildFile; fileRef = 3C9749149AC687D005472DE6 /* DisplayBufferDisplayDelegate.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5A1F0000000000000000000C /* HTMLTreeBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000000B /* HTMLTreeBuilder.swift */; };
 		5A1F0000000000000000000E /* HTMLElementStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000000D /* HTMLElementStack.swift */; };
 		5A1F00000000000000000010 /* HTMLConstructionSite.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000000F /* HTMLConstructionSite.swift */; };
@@ -6179,6 +6249,7 @@
 		BC8C1C072EF4A21300A2FD9B /* StyleComputedStyle+GettersInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = BC8C1BEF2EF4731F00A2FD9B /* StyleComputedStyle+GettersInlines.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BC8C1C0C2EF4A24E00A2FD9B /* StyleComputedStyleProperties+GettersInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = BC8C1C092EF4A23A00A2FD9B /* StyleComputedStyleProperties+GettersInlines.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FAFDF6855D2A8FE415D94955 /* Scheduler.h in Headers */ = {isa = PBXBuildFile; fileRef = F882D6696650A45AA65EE687 /* Scheduler.h */; };
+		FED5E7C6B6E89360AE699676 /* WebGLTransformFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26B31A51489317D76B0D1EE3 /* WebGLTransformFeedback.swift */; };
 		FEEDFACE000000000000B001 /* UsedStyle.h in Headers */ = {isa = PBXBuildFile; fileRef = FEEDFACE000000000000A001 /* UsedStyle.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FEEDFACE000000000000B007 /* UsedStyleReferenceSize.h in Headers */ = {isa = PBXBuildFile; fileRef = FEEDFACE000000000000A007 /* UsedStyleReferenceSize.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FEEDFACE000000000000B003 /* UsedStyleProperties.h in Headers */ = {isa = PBXBuildFile; fileRef = FEEDFACE000000000000A003 /* UsedStyleProperties.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -8634,23 +8705,85 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		02C1E2F482E1518755A74372 /* WebGLSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLSync.swift; sourceTree = "<group>"; };
+		09F22E999CA6B0F0B83AF487 /* WebGLTexture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLTexture.swift; sourceTree = "<group>"; };
+		10675407E2FC9915A3DC2DDC /* WebGL2RenderingContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGL2RenderingContext.swift; sourceTree = "<group>"; };
+		1166EFE319B31FD1F9DD49CA /* WebGLObject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLObject.swift; sourceTree = "<group>"; };
+		145652170B28F7739A38A410 /* WebGLDepthTexture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLDepthTexture.swift; sourceTree = "<group>"; };
+		161DF508652042005209135E /* KHRParallelShaderCompile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KHRParallelShaderCompile.swift; sourceTree = "<group>"; };
+		1B94F5DB74998F0D0AA5A357 /* WebGLRenderSharedExponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLRenderSharedExponent.swift; sourceTree = "<group>"; };
+		1D55A4CD2B893D3530BB219F /* WebGLFramebuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLFramebuffer.swift; sourceTree = "<group>"; };
+		21DA429F917AC2AB3F52165E /* EXTTextureMirrorClampToEdge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTTextureMirrorClampToEdge.swift; sourceTree = "<group>"; };
+		23CC667D65A1B1643148F2A8 /* GraphicsContextGLImageExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphicsContextGLImageExtractor.swift; sourceTree = "<group>"; };
+		26B31A51489317D76B0D1EE3 /* WebGLTransformFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLTransformFeedback.swift; sourceTree = "<group>"; };
+		300E9505B28B8BF711C784F7 /* WebGLClipCullDistance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLClipCullDistance.swift; sourceTree = "<group>"; };
+		3304FB1CF28E56AA938D7100 /* WebGLCompressedTextureASTC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLCompressedTextureASTC.swift; sourceTree = "<group>"; };
+		354CFE63370842C432343B69 /* WebGLDebugShaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLDebugShaders.swift; sourceTree = "<group>"; };
+		3680946A061E56ED50467FEC /* OESTextureFloatLinear.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OESTextureFloatLinear.swift; sourceTree = "<group>"; };
+		446BDE5A08D820C8D2F4B942 /* EXTTextureFilterAnisotropic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTTextureFilterAnisotropic.swift; sourceTree = "<group>"; };
+		4584F159994786E8BB8DDA3E /* WebGLCompressedTextureETC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLCompressedTextureETC.swift; sourceTree = "<group>"; };
+		571D68B6A3377EDD6EADD430 /* OESSampleVariables.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OESSampleVariables.swift; sourceTree = "<group>"; };
+		57CC5FD4F32B1202B9132F12 /* EXTBlendMinMax.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTBlendMinMax.swift; sourceTree = "<group>"; };
+		57F029D633BCA48650F87712 /* EXTShaderTextureLOD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTShaderTextureLOD.swift; sourceTree = "<group>"; };
+		5C0B019AA6DE25518D741004 /* WebGLStencilTexturing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLStencilTexturing.swift; sourceTree = "<group>"; };
+		5E526411FDF8A7FD30E38052 /* OESTextureFloat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OESTextureFloat.swift; sourceTree = "<group>"; };
+		604414303C5D0F89E0FA8303 /* WebProcessGraphicsContextGLCocoa.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebProcessGraphicsContextGLCocoa.swift; sourceTree = "<group>"; };
+		60C060EA2917900518D394D3 /* EXTDisjointTimerQuery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTDisjointTimerQuery.swift; sourceTree = "<group>"; };
+		64A9C50878013A9378058E2D /* WebGLMultiDraw.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLMultiDraw.swift; sourceTree = "<group>"; };
 		666BF828E7FF1F26C532E90A /* SpatialMediaFragment.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = SpatialMediaFragment.cpp; sourceTree = "<group>"; };
+		6C1C8168DFF242A1572C550A /* OESVertexArrayObject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OESVertexArrayObject.swift; sourceTree = "<group>"; };
+		6C52F334490AB2E1FE062D07 /* EXTPolygonOffsetClamp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTPolygonOffsetClamp.swift; sourceTree = "<group>"; };
 		6D8ED687358143A3AF6FDDF6 /* GPU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPU.swift; sourceTree = "<group>"; };
 		54F96D69E6254CE28315C0E5 /* GPUAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUAdapter.swift; sourceTree = "<group>"; };
+		6E735E9C0C4716D7446CDEE8 /* EXTTextureCompressionRGTC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTTextureCompressionRGTC.swift; sourceTree = "<group>"; };
+		71A65D96A56458592F7950DF /* EXTTextureNorm16.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTTextureNorm16.swift; sourceTree = "<group>"; };
+		729DD5E7F5082D5BE150A865 /* WebGLCompressedTexturePVRTC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLCompressedTexturePVRTC.swift; sourceTree = "<group>"; };
+		7A28A3275FDC580142AF2118 /* WebGLDrawBuffers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLDrawBuffers.swift; sourceTree = "<group>"; };
+		7C9AE786B40D82CE5A73B3BA /* EXTDepthClamp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTDepthClamp.swift; sourceTree = "<group>"; };
+		7E953EC22673B6377557BAD6 /* EXTColorBufferHalfFloat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTColorBufferHalfFloat.swift; sourceTree = "<group>"; };
+		7FCE08CF7B87A1152FE61CE2 /* EXTClipControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTClipControl.swift; sourceTree = "<group>"; };
+		86DF5B6C1B1BF55CB3A3DACC /* OESDrawBuffersIndexed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OESDrawBuffersIndexed.swift; sourceTree = "<group>"; };
 		8720E0EFBB904A988C36340A /* GPUBindGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUBindGroup.swift; sourceTree = "<group>"; };
+		8B49C18BBEE89C15570ABB8F /* WebGLCompressedTextureS3TCsRGB.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLCompressedTextureS3TCsRGB.swift; sourceTree = "<group>"; };
+		9CDB056A073E4D7AF03031E7 /* WebGLProgram.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLProgram.swift; sourceTree = "<group>"; };
+		9EFBE11A3F1147667E6A9D92 /* WebGLProvokingVertex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLProvokingVertex.swift; sourceTree = "<group>"; };
+		A3A906FB96FA9C861BD48965 /* WebGLVertexArrayObjectBase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLVertexArrayObjectBase.swift; sourceTree = "<group>"; };
+		A7704FD4B0C6AD48E5EB2F5E /* OESTextureHalfFloatLinear.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OESTextureHalfFloatLinear.swift; sourceTree = "<group>"; };
+		A7F2D0E9D4F79F7F13CD7D1E /* WebGLRenderingContextBase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLRenderingContextBase.swift; sourceTree = "<group>"; };
+		AAD0FCD52B439CDCB71EEF4D /* EXTColorBufferFloat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTColorBufferFloat.swift; sourceTree = "<group>"; };
+		AB5F118AD2CA9D841D7BF2AB /* OESShaderMultisampleInterpolation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OESShaderMultisampleInterpolation.swift; sourceTree = "<group>"; };
+		ACEEAA00F8840B4B0B5A1931 /* EXTFloatBlend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTFloatBlend.swift; sourceTree = "<group>"; };
+		ADDD5B7536B952D6FD6C03A6 /* EXTDisjointTimerQueryWebGL2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTDisjointTimerQueryWebGL2.swift; sourceTree = "<group>"; };
 		B464962273654B4F8E0B9708 /* GPUBindGroupLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUBindGroupLayout.swift; sourceTree = "<group>"; };
 		3C82B06865654D90BC1F90FF /* GPUBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUBuffer.swift; sourceTree = "<group>"; };
+		BB4B106252EEF613E4E1AB84 /* GraphicsContextGL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphicsContextGL.swift; sourceTree = "<group>"; };
+		BC38EE3FDA8A27EC8CD75AEF /* WebGLDrawInstancedBaseVertexBaseInstance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLDrawInstancedBaseVertexBaseInstance.swift; sourceTree = "<group>"; };
+		BCAC0D687B14CC70C23ECA69 /* NVShaderNoperspectiveInterpolation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NVShaderNoperspectiveInterpolation.swift; sourceTree = "<group>"; };
+		C029837E36CC0866E0A7D666 /* WebGLBlendFuncExtended.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLBlendFuncExtended.swift; sourceTree = "<group>"; };
+		C27E0FEE705394171BF8D52C /* EXTsRGB.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTsRGB.swift; sourceTree = "<group>"; };
+		C2D8818A0CE01E8D0C67E2E5 /* EXTFragDepth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTFragDepth.swift; sourceTree = "<group>"; };
+		CBCBD1F7294BA68A59681D63 /* WebGLUniformLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLUniformLocation.swift; sourceTree = "<group>"; };
+		CCFFDF39F51058B2477D1E45 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLMultiDrawInstancedBaseVertexBaseInstance.swift; sourceTree = "<group>"; };
 		D13C967CC028451BA4339487 /* GPUCommandEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUCommandEncoder.swift; sourceTree = "<group>"; };
 		27FC3ED5453946AFBBE0A7DF /* GPUCompilationInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUCompilationInfo.swift; sourceTree = "<group>"; };
 		BDC6390FDB00441BA8123017 /* GPUCompilationMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUCompilationMessage.swift; sourceTree = "<group>"; };
 		1D05DE28C04242CE8805B96C /* GPUCompositorIntegration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUCompositorIntegration.swift; sourceTree = "<group>"; };
 		1156C2A37FA040B59FDC35DC /* GPUComputePassEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUComputePassEncoder.swift; sourceTree = "<group>"; };
 		736748CA12ED43A5B87A0D9F /* GPUDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUDevice.swift; sourceTree = "<group>"; };
+		D1A2DF8293F5500DC7F76EF1 /* OESStandardDerivatives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OESStandardDerivatives.swift; sourceTree = "<group>"; };
+		D1BBACF68CD1CF4FEEE377EE /* OESElementIndexUint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OESElementIndexUint.swift; sourceTree = "<group>"; };
+		D548750145BBDBA22ACF9F35 /* EXTRenderSnorm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTRenderSnorm.swift; sourceTree = "<group>"; };
 		D86057E404804908937366AB /* GPUDeviceLostInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUDeviceLostInfo.swift; sourceTree = "<group>"; };
 		793926DB170B4F3AA5A026C1 /* GPUExternalTexture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUExternalTexture.swift; sourceTree = "<group>"; };
 		413ABA6ECAEB40C6A7A3BF8E /* GPUPipelineLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUPipelineLayout.swift; sourceTree = "<group>"; };
+		DE68EEBD5FA4466612F848ED /* WebGLShaderPrecisionFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLShaderPrecisionFormat.swift; sourceTree = "<group>"; };
+		E2E1F83D31A374DA903CD934 /* WebGLPolygonMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLPolygonMode.swift; sourceTree = "<group>"; };
+		E2F04413629A1520183BFCB4 /* WebProcessGraphicsContextGLCocoa.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebProcessGraphicsContextGLCocoa.h; sourceTree = "<group>"; };
+		E4F42F41E575E4AE97B0895A /* OESFBORenderMipmap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OESFBORenderMipmap.swift; sourceTree = "<group>"; };
+		E52E48CFCF15D0EFAF6EF6C1 /* WebGLCompressedTextureS3TC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLCompressedTextureS3TC.swift; sourceTree = "<group>"; };
 		E9AA52E520924B36BA1C5411 /* GPUPipelineStates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUPipelineStates.swift; sourceTree = "<group>"; };
 		29688D21D5A74CA2A5B06564 /* GPUPresentationContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUPresentationContext.swift; sourceTree = "<group>"; };
+		EA476DD8C17B2CF8CB467F6F /* OESTextureHalfFloat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OESTextureHalfFloat.swift; sourceTree = "<group>"; };
 		EAC19A1589904357BF9970B1 /* GPUQuerySet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUQuerySet.swift; sourceTree = "<group>"; };
 		C4F916E1C63142CA9F255948 /* GPUQueue+ExternalImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUQueue+ExternalImage.swift"; sourceTree = "<group>"; };
 		E6130BB49029417B999EDDC1 /* GPUQueue+PixelKernels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUQueue+PixelKernels.swift"; sourceTree = "<group>"; };
@@ -8690,13 +8823,17 @@
 		DC3D85B02BAD915A9307F45D /* TaskPriority.idl */ = {isa = PBXFileReference; lastKnownFileType = text; path = TaskPriority.idl; sourceTree = "<group>"; };
 		4BE8E5348381473998DF5815 /* HTMLMicrosyntaxCodeUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLMicrosyntaxCodeUnit.swift; sourceTree = "<group>"; };
 		5991B7A70123413BA01AB9D9 /* HTMLParserIdioms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLParserIdioms.swift; sourceTree = "<group>"; };
+		EC7EA95959C86C3AD6151709 /* WebGLCompressedTextureETC1.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLCompressedTextureETC1.swift; sourceTree = "<group>"; };
+		F29E7C24C8969E63FAB6A74E /* EXTTextureCompressionBPTC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTTextureCompressionBPTC.swift; sourceTree = "<group>"; };
 		F2DB713EC26D4B198703CBCC /* HTMLSrcsetParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLSrcsetParser.swift; sourceTree = "<group>"; };
 		B0C0E8353D0C4CB299ADE390 /* HTMLMetaCharsetParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLMetaCharsetParser.swift; sourceTree = "<group>"; };
 		045164937F2D414EBB314C40 /* DateComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateComponents.swift; sourceTree = "<group>"; };
 		8F20F3E86F6E403183C0DAF8 /* HTMLMicrosyntaxesSwiftTypes.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = HTMLMicrosyntaxesSwiftTypes.h; sourceTree = "<group>"; };
+		F322DD2AEFF350FAC8B20CF5 /* WebGLLoseContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLLoseContext.swift; sourceTree = "<group>"; };
 		F4545C832C4D153807E9E90E /* RasterDrawingOptions.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = RasterDrawingOptions.cpp; sourceTree = "<group>"; };
 		BDCDA9A73BA6C7EE1597E72B /* FilterEffectView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FilterEffectView.h; sourceTree = "<group>"; };
 		4F1398459A92E646A990CF98 /* FilterEffectView.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = FilterEffectView.cpp; sourceTree = "<group>"; };
+		F7071B5F2A49B58F4FD35736 /* WebGLColorBufferFloat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLColorBufferFloat.swift; sourceTree = "<group>"; };
 		F933F399ADDF994469C752A3 /* CSSFilterRendererView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSSFilterRendererView.h; sourceTree = "<group>"; };
 		9C1866E6942EFB83FB5AF688 /* CSSFilterRendererView.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = CSSFilterRendererView.cpp; sourceTree = "<group>"; };
 		3227AB52B52BE1076973335C /* SVGFilterRendererView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SVGFilterRendererView.h; sourceTree = "<group>"; };
@@ -8887,6 +9024,7 @@
 		07221B9017CEC32700848E51 /* UserMediaRequest.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = UserMediaRequest.cpp; sourceTree = "<group>"; };
 		07221B9117CEC32700848E51 /* UserMediaRequest.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = UserMediaRequest.h; sourceTree = "<group>"; };
 		07221B9917CF0AD400848E51 /* MediaConstraints.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MediaConstraints.h; sourceTree = "<group>"; };
+		FADD67326C8A0ED0E67F7CE2 /* ANGLEInstancedArrays.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ANGLEInstancedArrays.swift; sourceTree = "<group>"; };
 		FCA3402B720A30AB09860FDE /* MediaConstraintsEvaluation.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaConstraintsEvaluation.h; sourceTree = "<group>"; };
 		BD0030F64ADF16E36A002B78 /* CaptureSourceDecisions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CaptureSourceDecisions.h; sourceTree = "<group>"; };
 		13E9E6B64A1F7042103BDE61 /* MediaConstraintsSwiftBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MediaConstraintsSwiftBridge.h; sourceTree = "<group>"; };
@@ -12900,6 +13038,8 @@
 		5A1F00000000000000000005 /* HTMLEntityParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLEntityParser.swift; sourceTree = "<group>"; };
 		5A1F00000000000000000007 /* HTMLTokenizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLTokenizer.swift; sourceTree = "<group>"; };
 		5A1F00000000000000000009 /* HTMLTreeBuilderSwiftSupport.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HTMLTreeBuilderSwiftSupport.h; sourceTree = "<group>"; };
+		3E1A32C6B10F6016A7D657B3 /* WebGLSwiftSupport.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebGLSwiftSupport.h; sourceTree = "<group>"; };
+		3C9749149AC687D005472DE6 /* DisplayBufferDisplayDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DisplayBufferDisplayDelegate.h; sourceTree = "<group>"; };
 		5A1F0000000000000000000B /* HTMLTreeBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLTreeBuilder.swift; sourceTree = "<group>"; };
 		5A1F0000000000000000000D /* HTMLElementStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLElementStack.swift; sourceTree = "<group>"; };
 		5A1F0000000000000000000F /* HTMLConstructionSite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLConstructionSite.swift; sourceTree = "<group>"; };
@@ -15226,6 +15366,7 @@
 		7199B94A2551F0E100494A57 /* StyleContentAlignmentData.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = StyleContentAlignmentData.cpp; sourceTree = "<group>"; };
 		7199B94F2552103E00494A57 /* StyleSelfAlignmentData.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = StyleSelfAlignmentData.cpp; sourceTree = "<group>"; };
 		F882D6696650A45AA65EE687 /* Scheduler.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Scheduler.h; sourceTree = "<group>"; };
+		FE502ABFDD0C56F52409141A /* WebGLUtilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebGLUtilities.swift; sourceTree = "<group>"; };
 		FEEDFACE000000000000A005 /* UsedStyle.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = UsedStyle.cpp; sourceTree = "<group>"; };
 		7199F81E26FE15C000C627C2 /* close-button.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "close-button.js"; sourceTree = "<group>"; };
 		7199F82226FE161F00C627C2 /* close-support.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "close-support.js"; sourceTree = "<group>"; };
@@ -21815,6 +21956,7 @@
 		BCEA483A097D93020094C9E4 /* RenderLayer.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; path = RenderLayer.cpp; sourceTree = "<group>"; };
 		9E6890CAB6984C8DADA47FC5 /* RenderLayerTree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerTree.swift; sourceTree = "<group>"; };
 		AA0A3754B8E64B93891FB7D2 /* RenderLayerModelObjectLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerModelObjectLayer.swift; sourceTree = "<group>"; };
+		FEF9DE59F6C227DAD3DD311A /* EXTConservativeDepth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EXTConservativeDepth.swift; sourceTree = "<group>"; };
 		FF47DB70303E419DBF9493F4 /* RenderLayerOwners.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerOwners.swift; sourceTree = "<group>"; };
 		7D3F9B12E6A84C51B0D2E8F4 /* RenderLayerAncestorWalks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerAncestorWalks.swift; sourceTree = "<group>"; };
 		8A2C5E9F17D34B06C9E8F1A2 /* RenderLayerPaintOrderLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderLayerPaintOrderLists.swift; sourceTree = "<group>"; };
@@ -29577,6 +29719,7 @@
 			children = (
 				31A795C11888B72400382F90 /* ANGLEInstancedArrays.cpp */,
 				31A795C21888B72400382F90 /* ANGLEInstancedArrays.h */,
+				FADD67326C8A0ED0E67F7CE2 /* ANGLEInstancedArrays.swift */,
 				31A795C31888B72400382F90 /* ANGLEInstancedArrays.idl */,
 				7C193BAA1F5E0EB10088F3E6 /* CanvasCompositing.idl */,
 				7C193BB61F5E0EB90088F3E6 /* CanvasDirection.h */,
@@ -29661,60 +29804,79 @@
 				7C193BB81F5E0EBA0088F3E6 /* CanvasUserInterface.idl */,
 				724ED3291A3A7E5400F5F13C /* EXTBlendMinMax.cpp */,
 				724ED32A1A3A7E5400F5F13C /* EXTBlendMinMax.h */,
+				57CC5FD4F32B1202B9132F12 /* EXTBlendMinMax.swift */,
 				724ED32B1A3A7E5400F5F13C /* EXTBlendMinMax.idl */,
 				8AA642062A672CAB00A84D49 /* EXTClipControl.cpp */,
 				8AA642072A672CAC00A84D49 /* EXTClipControl.h */,
+				7FCE08CF7B87A1152FE61CE2 /* EXTClipControl.swift */,
 				8AA642052A672CAB00A84D49 /* EXTClipControl.idl */,
 				6E5388DD2458AE1B0076AE03 /* EXTColorBufferFloat.cpp */,
 				6E5388DC2458AE1B0076AE03 /* EXTColorBufferFloat.h */,
+				AAD0FCD52B439CDCB71EEF4D /* EXTColorBufferFloat.swift */,
 				6E5388D82458AE180076AE03 /* EXTColorBufferFloat.idl */,
 				6E5388DA2458AE190076AE03 /* EXTColorBufferHalfFloat.cpp */,
 				6E5388DE2458AE1C0076AE03 /* EXTColorBufferHalfFloat.h */,
+				7E953EC22673B6377557BAD6 /* EXTColorBufferHalfFloat.swift */,
 				6E5388DF2458AE1C0076AE03 /* EXTColorBufferHalfFloat.idl */,
 				8A8F211C2A69DD8F00B7D214 /* EXTConservativeDepth.cpp */,
 				8A8F211B2A69DD8F00B7D214 /* EXTConservativeDepth.h */,
+				FEF9DE59F6C227DAD3DD311A /* EXTConservativeDepth.swift */,
 				8A8F211A2A69DD8F00B7D214 /* EXTConservativeDepth.idl */,
 				8A00EEC82A680139006A53A2 /* EXTDepthClamp.cpp */,
 				8A00EEC72A680139006A53A2 /* EXTDepthClamp.h */,
+				7C9AE786B40D82CE5A73B3BA /* EXTDepthClamp.swift */,
 				8A00EEC92A68013A006A53A2 /* EXTDepthClamp.idl */,
 				8A3017E72998325200261006 /* EXTDisjointTimerQuery.cpp */,
 				8A3017E82998325D00261006 /* EXTDisjointTimerQuery.h */,
+				60C060EA2917900518D394D3 /* EXTDisjointTimerQuery.swift */,
 				8A3017E92998326600261006 /* EXTDisjointTimerQuery.idl */,
 				8A44EC8A299D8C02002D50E5 /* EXTDisjointTimerQueryWebGL2.cpp */,
 				8A44EC8B299D8C0B002D50E5 /* EXTDisjointTimerQueryWebGL2.h */,
+				ADDD5B7536B952D6FD6C03A6 /* EXTDisjointTimerQueryWebGL2.swift */,
 				8A44EC8C299D8C15002D50E5 /* EXTDisjointTimerQueryWebGL2.idl */,
 				A37049DB251D4B8F009BA1B3 /* EXTFloatBlend.cpp */,
 				A37049DA251D4B8E009BA1B3 /* EXTFloatBlend.h */,
+				ACEEAA00F8840B4B0B5A1931 /* EXTFloatBlend.swift */,
 				A37049D8251D4B8E009BA1B3 /* EXTFloatBlend.idl */,
 				72F1AD9F1A3904C300014E18 /* EXTFragDepth.cpp */,
 				72F1ADA01A3904C300014E18 /* EXTFragDepth.h */,
+				C2D8818A0CE01E8D0C67E2E5 /* EXTFragDepth.swift */,
 				72F1ADA11A3904C300014E18 /* EXTFragDepth.idl */,
 				8ACAA391299184CB0075D05C /* EXTPolygonOffsetClamp.cpp */,
 				8ACAA393299184CC0075D05C /* EXTPolygonOffsetClamp.h */,
+				6C52F334490AB2E1FE062D07 /* EXTPolygonOffsetClamp.swift */,
 				8ACAA392299184CC0075D05C /* EXTPolygonOffsetClamp.idl */,
 				8A1476972A7284450019051E /* EXTRenderSnorm.cpp */,
 				8A1476982A7284460019051E /* EXTRenderSnorm.h */,
+				D548750145BBDBA22ACF9F35 /* EXTRenderSnorm.swift */,
 				8A1476992A7284470019051E /* EXTRenderSnorm.idl */,
 				5C4304AD191AC908000E2BC0 /* EXTShaderTextureLOD.cpp */,
 				5C4304AE191AC908000E2BC0 /* EXTShaderTextureLOD.h */,
+				57F029D633BCA48650F87712 /* EXTShaderTextureLOD.swift */,
 				5C4304AF191AC908000E2BC0 /* EXTShaderTextureLOD.idl */,
 				727AFED11A2EA6A0000442E8 /* EXTsRGB.cpp */,
 				727AFED21A2EA6A0000442E8 /* EXTsRGB.h */,
+				C27E0FEE705394171BF8D52C /* EXTsRGB.swift */,
 				727AFED31A2EA6A0000442E8 /* EXTsRGB.idl */,
 				8A3FE12E283BD69E000BD5DD /* EXTTextureCompressionBPTC.cpp */,
 				8A3FE12D283BD69D000BD5DD /* EXTTextureCompressionBPTC.h */,
+				F29E7C24C8969E63FAB6A74E /* EXTTextureCompressionBPTC.swift */,
 				8A3FE12F283BD69E000BD5DD /* EXTTextureCompressionBPTC.idl */,
 				A37A42E02527B49C00F75AFF /* EXTTextureCompressionRGTC.cpp */,
 				A37A42E22527B49D00F75AFF /* EXTTextureCompressionRGTC.h */,
+				6E735E9C0C4716D7446CDEE8 /* EXTTextureCompressionRGTC.swift */,
 				A37A42E32527B49E00F75AFF /* EXTTextureCompressionRGTC.idl */,
 				7728694B14F8882500F484DC /* EXTTextureFilterAnisotropic.cpp */,
 				7728694C14F8882500F484DC /* EXTTextureFilterAnisotropic.h */,
+				446BDE5A08D820C8D2F4B942 /* EXTTextureFilterAnisotropic.swift */,
 				7728694D14F8882500F484DC /* EXTTextureFilterAnisotropic.idl */,
 				8AA9BACC2A73DA06001F6766 /* EXTTextureMirrorClampToEdge.cpp */,
 				8AA9BACE2A73DA07001F6766 /* EXTTextureMirrorClampToEdge.h */,
+				21DA429F917AC2AB3F52165E /* EXTTextureMirrorClampToEdge.swift */,
 				8AA9BACD2A73DA07001F6766 /* EXTTextureMirrorClampToEdge.idl */,
 				8A054531283CF13F00F498E7 /* EXTTextureNorm16.cpp */,
 				8A054532283CF13F00F498E7 /* EXTTextureNorm16.h */,
+				71A65D96A56458592F7950DF /* EXTTextureNorm16.swift */,
 				8A054530283CF13E00F498E7 /* EXTTextureNorm16.idl */,
 				0F16BED92304F05300B4A167 /* GPUBasedCanvasRenderingContext.cpp */,
 				311518FB1E78C15F00EC514A /* GPUBasedCanvasRenderingContext.h */,
@@ -29732,42 +29894,55 @@
 				7C193BA81F5E0EAF0088F3E6 /* ImageSmoothingQuality.idl */,
 				A3BF7EF2256C8D720044BC75 /* KHRParallelShaderCompile.cpp */,
 				A3BF7EF4256C8D720044BC75 /* KHRParallelShaderCompile.h */,
+				161DF508652042005209135E /* KHRParallelShaderCompile.swift */,
 				A3BF7EF5256C8D740044BC75 /* KHRParallelShaderCompile.idl */,
 				8AE7A4412A6A6D1600614A30 /* NVShaderNoperspectiveInterpolation.cpp */,
 				8AE7A4422A6A6D1600614A30 /* NVShaderNoperspectiveInterpolation.h */,
+				BCAC0D687B14CC70C23ECA69 /* NVShaderNoperspectiveInterpolation.swift */,
 				8AE7A4432A6A6D1600614A30 /* NVShaderNoperspectiveInterpolation.idl */,
 				8AAAC5CC284013D700D08AE5 /* OESDrawBuffersIndexed.cpp */,
 				8AAAC5CA284013D600D08AE5 /* OESDrawBuffersIndexed.h */,
+				86DF5B6C1B1BF55CB3A3DACC /* OESDrawBuffersIndexed.swift */,
 				8AAAC5CB284013D700D08AE5 /* OESDrawBuffersIndexed.idl */,
 				7E5D7A73161D3F8F00896C34 /* OESElementIndexUint.cpp */,
 				7E5D7A74161D3F8F00896C34 /* OESElementIndexUint.h */,
+				D1BBACF68CD1CF4FEEE377EE /* OESElementIndexUint.swift */,
 				E176580C180DF3A0005A96D1 /* OESElementIndexUint.idl */,
 				A37A42CE251EB99600F75AFF /* OESFBORenderMipmap.cpp */,
 				A37A42D0251EB99600F75AFF /* OESFBORenderMipmap.h */,
+				E4F42F41E575E4AE97B0895A /* OESFBORenderMipmap.swift */,
 				A37A42D1251EB99700F75AFF /* OESFBORenderMipmap.idl */,
 				8A283E082A6A808E00954A79 /* OESSampleVariables.cpp */,
 				8A283E092A6A808E00954A79 /* OESSampleVariables.h */,
+				571D68B6A3377EDD6EADD430 /* OESSampleVariables.swift */,
 				8A283E072A6A808D00954A79 /* OESSampleVariables.idl */,
 				8A8490E72A6A92F30016FC5B /* OESShaderMultisampleInterpolation.cpp */,
 				8A8490E62A6A92F30016FC5B /* OESShaderMultisampleInterpolation.h */,
+				AB5F118AD2CA9D841D7BF2AB /* OESShaderMultisampleInterpolation.swift */,
 				8A8490E82A6A92F40016FC5B /* OESShaderMultisampleInterpolation.idl */,
 				9001773D12E0347800648462 /* OESStandardDerivatives.cpp */,
 				9001773E12E0347800648462 /* OESStandardDerivatives.h */,
+				D1A2DF8293F5500DC7F76EF1 /* OESStandardDerivatives.swift */,
 				9001773F12E0347800648462 /* OESStandardDerivatives.idl */,
 				6EBF0E4512A8926100DB1709 /* OESTextureFloat.cpp */,
 				6EBF0E4612A8926100DB1709 /* OESTextureFloat.h */,
+				5E526411FDF8A7FD30E38052 /* OESTextureFloat.swift */,
 				6EBF0E4712A8926100DB1709 /* OESTextureFloat.idl */,
 				3146FE6518442087001A937C /* OESTextureFloatLinear.cpp */,
 				3146FE6618442087001A937C /* OESTextureFloatLinear.h */,
+				3680946A061E56ED50467FEC /* OESTextureFloatLinear.swift */,
 				3146FE6718442087001A937C /* OESTextureFloatLinear.idl */,
 				A31C4E4C16E02AA6002F7957 /* OESTextureHalfFloat.cpp */,
 				A31C4E4E16E02AB4002F7957 /* OESTextureHalfFloat.h */,
+				EA476DD8C17B2CF8CB467F6F /* OESTextureHalfFloat.swift */,
 				A31C4E5016E02AC5002F7957 /* OESTextureHalfFloat.idl */,
 				31078CC21880A6A6008099DC /* OESTextureHalfFloatLinear.cpp */,
 				31078CC31880A6A6008099DC /* OESTextureHalfFloatLinear.h */,
+				A7704FD4B0C6AD48E5EB2F5E /* OESTextureHalfFloatLinear.swift */,
 				31078CC41880A6A6008099DC /* OESTextureHalfFloatLinear.idl */,
 				77A17A6E12F28182004E02F6 /* OESVertexArrayObject.cpp */,
 				77A17A6F12F28182004E02F6 /* OESVertexArrayObject.h */,
+				6C1C8168DFF242A1572C550A /* OESVertexArrayObject.swift */,
 				77A17A7012F28182004E02F6 /* OESVertexArrayObject.idl */,
 				3140C51D1FDF151A00D2A873 /* OffscreenCanvasRenderingContext2D.cpp */,
 				3140C51E1FDF151A00D2A873 /* OffscreenCanvasRenderingContext2D.h */,
@@ -29790,39 +29965,49 @@
 				729E39483066D74800AFE142 /* UpdateElementGeometryOptions.idl */,
 				D3F3D35B1A69A5060059FC2B /* WebGL2RenderingContext.cpp */,
 				D3F3D35C1A69A5060059FC2B /* WebGL2RenderingContext.h */,
+				10675407E2FC9915A3DC2DDC /* WebGL2RenderingContext.swift */,
 				D3F3D35D1A69A5060059FC2B /* WebGL2RenderingContext.idl */,
 				A7D20F6B107F438B00A80392 /* WebGLActiveInfo.h */,
 				A7D20F3B107F373800A80392 /* WebGLActiveInfo.idl */,
 				6E47E65F10B7944B00B186C8 /* WebGLAny.h */,
 				8A4E921D2A9D34F5006DC607 /* WebGLBlendFuncExtended.cpp */,
 				8A4E921F2A9D34F6006DC607 /* WebGLBlendFuncExtended.h */,
+				C029837E36CC0866E0A7D666 /* WebGLBlendFuncExtended.swift */,
 				8A4E921E2A9D34F5006DC607 /* WebGLBlendFuncExtended.idl */,
 				49C7B9A81042D32E0009D447 /* WebGLBuffer.cpp */,
 				49C7B9A91042D32E0009D447 /* WebGLBuffer.h */,
 				49C7B9AA1042D32E0009D447 /* WebGLBuffer.idl */,
 				8A1330EE2981C5E200A47DCB /* WebGLClipCullDistance.cpp */,
 				8A1330EF2981C5E200A47DCB /* WebGLClipCullDistance.h */,
+				300E9505B28B8BF711C784F7 /* WebGLClipCullDistance.swift */,
 				8A1330ED2981C5E100A47DCB /* WebGLClipCullDistance.idl */,
 				6E5388E02458AE1D0076AE03 /* WebGLColorBufferFloat.cpp */,
 				6E5388DB2458AE1A0076AE03 /* WebGLColorBufferFloat.h */,
+				F7071B5F2A49B58F4FD35736 /* WebGLColorBufferFloat.swift */,
 				6E5388E12458AE1D0076AE03 /* WebGLColorBufferFloat.idl */,
 				D0A20D562092A0A600E0C259 /* WebGLCompressedTextureASTC.cpp */,
 				D0A20D542092A0A600E0C259 /* WebGLCompressedTextureASTC.h */,
+				3304FB1CF28E56AA938D7100 /* WebGLCompressedTextureASTC.swift */,
 				D036DD8D208FFC0C00F9F4B2 /* WebGLCompressedTextureASTC.idl */,
 				6E8ACDE923345CAF0024AAF5 /* WebGLCompressedTextureETC.cpp */,
 				6E8ACDEB23345CAF0024AAF5 /* WebGLCompressedTextureETC.h */,
+				4584F159994786E8BB8DDA3E /* WebGLCompressedTextureETC.swift */,
 				6E8ACDEC23345CB00024AAF5 /* WebGLCompressedTextureETC.idl */,
 				6E0B90682321A68D006223B2 /* WebGLCompressedTextureETC1.cpp */,
 				6E0B90652321A68C006223B2 /* WebGLCompressedTextureETC1.h */,
+				EC7EA95959C86C3AD6151709 /* WebGLCompressedTextureETC1.swift */,
 				6E0B90672321A68C006223B2 /* WebGLCompressedTextureETC1.idl */,
 				7E66E23117E6EB6C00F7E7FF /* WebGLCompressedTexturePVRTC.cpp */,
 				7E66E23217E6EB6C00F7E7FF /* WebGLCompressedTexturePVRTC.h */,
+				729DD5E7F5082D5BE150A865 /* WebGLCompressedTexturePVRTC.swift */,
 				7EA30F6217EFD62700257D0B /* WebGLCompressedTexturePVRTC.idl */,
 				6E3FAE8C14733FDB00E42306 /* WebGLCompressedTextureS3TC.cpp */,
 				6E3FAE8D14733FDB00E42306 /* WebGLCompressedTextureS3TC.h */,
+				E52E48CFCF15D0EFAF6EF6C1 /* WebGLCompressedTextureS3TC.swift */,
 				6E3FAE9014733FEA00E42306 /* WebGLCompressedTextureS3TC.idl */,
 				A33C9F9324F835AB000F0845 /* WebGLCompressedTextureS3TCsRGB.cpp */,
 				A33C9F9124F835AA000F0845 /* WebGLCompressedTextureS3TCsRGB.h */,
+				8B49C18BBEE89C15570ABB8F /* WebGLCompressedTextureS3TCsRGB.swift */,
 				A33C9F9424F835AB000F0845 /* WebGLCompressedTextureS3TCsRGB.idl */,
 				6E4E91AA10F7FB3100A2779C /* WebGLContextAttributes.h */,
 				6E4E91AB10F7FB3100A2779C /* WebGLContextAttributes.idl */,
@@ -29837,42 +30022,54 @@
 				A0EE0DF0144F824300F80B0D /* WebGLDebugRendererInfo.idl */,
 				A0EE0DF3144F825500F80B0D /* WebGLDebugShaders.cpp */,
 				A0EE0DF4144F825500F80B0D /* WebGLDebugShaders.h */,
+				354CFE63370842C432343B69 /* WebGLDebugShaders.swift */,
 				A0EE0DEF144F823200F80B0D /* WebGLDebugShaders.idl */,
 				7B97D1552AEA4C6B00471B82 /* WebGLDefaultFramebuffer.cpp */,
 				7B97D1542AEA4C6B00471B82 /* WebGLDefaultFramebuffer.h */,
 				6E3FAE8C14733FDB00E42307 /* WebGLDepthTexture.cpp */,
 				6E3FAE8D14733FDB00E42307 /* WebGLDepthTexture.h */,
+				145652170B28F7739A38A410 /* WebGLDepthTexture.swift */,
 				6E3FAE9014733FEA00E42307 /* WebGLDepthTexture.idl */,
 				5B30695A18B3D3450099D5E8 /* WebGLDrawBuffers.cpp */,
 				5B30695B18B3D3450099D5E8 /* WebGLDrawBuffers.h */,
+				7A28A3275FDC580142AF2118 /* WebGLDrawBuffers.swift */,
 				5B30695C18B3D3450099D5E8 /* WebGLDrawBuffers.idl */,
 				8ACE88D4285C8F660082C0FC /* WebGLDrawInstancedBaseVertexBaseInstance.cpp */,
 				8ACE88D5285C8F660082C0FC /* WebGLDrawInstancedBaseVertexBaseInstance.h */,
+				BC38EE3FDA8A27EC8CD75AEF /* WebGLDrawInstancedBaseVertexBaseInstance.swift */,
 				8ACE88D6285C8F660082C0FC /* WebGLDrawInstancedBaseVertexBaseInstance.idl */,
 				6EBF0E5312A8929800DB1709 /* WebGLExtension.h */,
 				7BDB82532A8E0379008E54DC /* WebGLExtensionAny.h */,
 				49C7B9AE1042D32E0009D447 /* WebGLFramebuffer.cpp */,
 				49C7B9AF1042D32E0009D447 /* WebGLFramebuffer.h */,
+				1D55A4CD2B893D3530BB219F /* WebGLFramebuffer.swift */,
 				49C7B9B01042D32E0009D447 /* WebGLFramebuffer.idl */,
 				93F1D5B712D532C400832BEC /* WebGLLoseContext.cpp */,
 				93F1D5B812D532C400832BEC /* WebGLLoseContext.h */,
+				F322DD2AEFF350FAC8B20CF5 /* WebGLLoseContext.swift */,
 				93F1D5B912D532C400832BEC /* WebGLLoseContext.idl */,
 				6EC362D525B4C53D00937F85 /* WebGLMultiDraw.cpp */,
 				6EC362D725B4C53E00937F85 /* WebGLMultiDraw.h */,
+				64A9C50878013A9378058E2D /* WebGLMultiDraw.swift */,
 				6EC362D825B4C53E00937F85 /* WebGLMultiDraw.idl */,
 				8A462DED28633D6400AB2080 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.cpp */,
 				8A462DEB28633D6200AB2080 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.h */,
+				CCFFDF39F51058B2477D1E45 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.swift */,
 				8A462DEC28633D6300AB2080 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.idl */,
 				49C7B9B41042D32F0009D447 /* WebGLObject.cpp */,
 				49C7B9B51042D32F0009D447 /* WebGLObject.h */,
+				1166EFE319B31FD1F9DD49CA /* WebGLObject.swift */,
 				8A7CEE412A67C84E001DF74E /* WebGLPolygonMode.cpp */,
 				8A7CEE432A67C84F001DF74E /* WebGLPolygonMode.h */,
+				E2E1F83D31A374DA903CD934 /* WebGLPolygonMode.swift */,
 				8A7CEE422A67C84F001DF74E /* WebGLPolygonMode.idl */,
 				49C7B9B61042D32F0009D447 /* WebGLProgram.cpp */,
 				49C7B9B71042D32F0009D447 /* WebGLProgram.h */,
+				9CDB056A073E4D7AF03031E7 /* WebGLProgram.swift */,
 				49C7B9B81042D32F0009D447 /* WebGLProgram.idl */,
 				8ACAED3A28B8160300F215BA /* WebGLProvokingVertex.cpp */,
 				8ACAED3B28B8160300F215BA /* WebGLProvokingVertex.h */,
+				9EFBE11A3F1147667E6A9D92 /* WebGLProvokingVertex.swift */,
 				8ACAED3928B8160300F215BA /* WebGLProvokingVertex.idl */,
 				6F995A171A7078B100A735F4 /* WebGLQuery.cpp */,
 				6F995A181A7078B100A735F4 /* WebGLQuery.h */,
@@ -29885,9 +30082,11 @@
 				49C7B9C11042D32F0009D447 /* WebGLRenderingContext.idl */,
 				D3F3D35E1A69A5060059FC2B /* WebGLRenderingContextBase.cpp */,
 				D3F3D35F1A69A5060059FC2B /* WebGLRenderingContextBase.h */,
+				A7F2D0E9D4F79F7F13CD7D1E /* WebGLRenderingContextBase.swift */,
 				D3F3D3601A69A5060059FC2B /* WebGLRenderingContextBase.idl */,
 				8A5356702A72C9FC00A267EC /* WebGLRenderSharedExponent.cpp */,
 				8A53566E2A72C9FB00A267EC /* WebGLRenderSharedExponent.h */,
+				1B94F5DB74998F0D0AA5A357 /* WebGLRenderSharedExponent.swift */,
 				8A53566F2A72C9FC00A267EC /* WebGLRenderSharedExponent.idl */,
 				6F995A191A7078B100A735F4 /* WebGLSampler.cpp */,
 				6F995A1A1A7078B100A735F4 /* WebGLSampler.h */,
@@ -29897,32 +30096,41 @@
 				49C7B9C41042D32F0009D447 /* WebGLShader.idl */,
 				A08CF153152B77B3009C5775 /* WebGLShaderPrecisionFormat.cpp */,
 				A07D3357152B632D001B6393 /* WebGLShaderPrecisionFormat.h */,
+				DE68EEBD5FA4466612F848ED /* WebGLShaderPrecisionFormat.swift */,
 				A07D3359152B633E001B6393 /* WebGLShaderPrecisionFormat.idl */,
 				8A497DF72A76D62D002F2791 /* WebGLStencilTexturing.cpp */,
 				8A497DF92A76D62E002F2791 /* WebGLStencilTexturing.h */,
+				5C0B019AA6DE25518D741004 /* WebGLStencilTexturing.swift */,
+				3E1A32C6B10F6016A7D657B3 /* WebGLSwiftSupport.h */,
 				8A497DF82A76D62D002F2791 /* WebGLStencilTexturing.idl */,
 				6F995A131A70756200A735F4 /* WebGLSync.cpp */,
 				6F995A141A70756200A735F4 /* WebGLSync.h */,
+				02C1E2F482E1518755A74372 /* WebGLSync.swift */,
 				6F995A0B1A7070E600A735F4 /* WebGLSync.idl */,
 				49C7B9C51042D32F0009D447 /* WebGLTexture.cpp */,
 				49C7B9C61042D32F0009D447 /* WebGLTexture.h */,
+				09F22E999CA6B0F0B83AF487 /* WebGLTexture.swift */,
 				49C7B9C71042D32F0009D447 /* WebGLTexture.idl */,
 				8A3017DA299830E600261006 /* WebGLTimerQueryEXT.cpp */,
 				8A3017DB299830E700261006 /* WebGLTimerQueryEXT.h */,
 				8A3017DC299830E700261006 /* WebGLTimerQueryEXT.idl */,
 				6F995A1B1A7078B100A735F4 /* WebGLTransformFeedback.cpp */,
 				6F995A1C1A7078B100A735F4 /* WebGLTransformFeedback.h */,
+				26B31A51489317D76B0D1EE3 /* WebGLTransformFeedback.swift */,
 				6F995A0C1A7070E600A735F4 /* WebGLTransformFeedback.idl */,
 				0C3F1F5710C8871200D72CE1 /* WebGLUniformLocation.cpp */,
 				0C3F1F5810C8871200D72CE1 /* WebGLUniformLocation.h */,
+				CBCBD1F7294BA68A59681D63 /* WebGLUniformLocation.swift */,
 				0C3F1F5910C8871200D72CE1 /* WebGLUniformLocation.idl */,
 				7B8F268A2AF5368500F7AAD2 /* WebGLUtilities.cpp */,
 				7B8F26892AF5368500F7AAD2 /* WebGLUtilities.h */,
+				FE502ABFDD0C56F52409141A /* WebGLUtilities.swift */,
 				6F995A1D1A7078B100A735F4 /* WebGLVertexArrayObject.cpp */,
 				6F995A1E1A7078B100A735F4 /* WebGLVertexArrayObject.h */,
 				6F995A0D1A7070E600A735F4 /* WebGLVertexArrayObject.idl */,
 				6F222B751AB52D8A0094651A /* WebGLVertexArrayObjectBase.cpp */,
 				6F222B741AB52D640094651A /* WebGLVertexArrayObjectBase.h */,
+				A3A906FB96FA9C861BD48965 /* WebGLVertexArrayObjectBase.swift */,
 				77A17A7412F28642004E02F6 /* WebGLVertexArrayObjectOES.cpp */,
 				77A17A7512F28642004E02F6 /* WebGLVertexArrayObjectOES.h */,
 				77A17A7612F28642004E02F6 /* WebGLVertexArrayObjectOES.idl */,
@@ -38216,11 +38424,13 @@
 				B2A015930AF6CD53006BCE0E /* GraphicsContext.h */,
 				313DE86D23A96966008FC47B /* GraphicsContextGL.cpp */,
 				313DE86F23A96967008FC47B /* GraphicsContextGL.h */,
+				BB4B106252EEF613E4E1AB84 /* GraphicsContextGL.swift */,
 				3ABD156B297A340000AF9D76 /* GraphicsContextGLActiveInfo.h */,
 				7C330A011DF8FAC600D3395C /* GraphicsContextGLAttributes.h */,
 				3ABD1569297A289200AF9D76 /* GraphicsContextGLEnums.h */,
 				7BB34A47253776C700029D08 /* GraphicsContextGLImageExtractor.cpp */,
 				7BB34A45253776C600029D08 /* GraphicsContextGLImageExtractor.h */,
+				23CC667D65A1B1643148F2A8 /* GraphicsContextGLImageExtractor.swift */,
 				722AF2DD27E1C2050078D997 /* GraphicsContextState.cpp */,
 				722AF2DC27E1C2050078D997 /* GraphicsContextState.h */,
 				722AF2DB27E1C2040078D997 /* GraphicsContextStateSaver.h */,
@@ -38613,6 +38823,7 @@
 				F48D2AA42159740D00C6752B /* ColorCocoa.mm */,
 				72BDED102F8D9F9700199F64 /* CVPixelBufferUtilities.cpp */,
 				72BDED0F2F8D9F9700199F64 /* CVPixelBufferUtilities.h */,
+				3C9749149AC687D005472DE6 /* DisplayBufferDisplayDelegate.h */,
 				2DABFA7E2B216C68001C33D7 /* DynamicContentScalingDisplayList.h */,
 				B275354C0B053814002CE64F /* FloatRectCocoa.mm */,
 				1C16B86C284D73EF00318FEC /* FontCacheCocoa.mm */,
@@ -38635,6 +38846,8 @@
 				7BDDA31D274F9DA50038659E /* GraphicsContextGLCocoa.h */,
 				7BDDA31C274F9DA40038659E /* GraphicsContextGLCocoa.mm */,
 				B8D4F2A06C3E5F7A9B0C1D2E /* GraphicsContextGLCocoa.swift */,
+				E2F04413629A1520183BFCB4 /* WebProcessGraphicsContextGLCocoa.h */,
+				604414303C5D0F89E0FA8303 /* WebProcessGraphicsContextGLCocoa.swift */,
 				51F084492D3E1D0700F85E0A /* H264UtilitiesCocoa.h */,
 				51F0844A2D3E1D0700F85E0A /* H264UtilitiesCocoa.mm */,
 				CDA595962146DF7800A84185 /* HEVCUtilitiesCocoa.h */,
@@ -47309,6 +47522,7 @@
 				93D6B7A82551D41F0058DD3A /* DummySpeechRecognitionProvider.h in Headers */,
 				93085DF826E822C7000EC6A7 /* DummyStorageProvider.h in Headers */,
 				2DABFA7F2B216C68001C33D7 /* DynamicContentScalingDisplayList.h in Headers */,
+				E1938CF7CCDE62C162921F01 /* DisplayBufferDisplayDelegate.h in Headers */,
 				2D5C6FA42B59BEDD00888CDC /* DynamicContentScalingResourceCache.h in Headers */,
 				2DD797E82ABD17A200EAB71A /* DynamicContentScalingTypes.h in Headers */,
 				FD6ED2C8136B8E66003CF072 /* DynamicsCompressor.h in Headers */,
@@ -52224,6 +52438,7 @@
 				49C7B9E31042D32F0009D447 /* WebGLShader.h in Headers */,
 				A07D3358152B632D001B6393 /* WebGLShaderPrecisionFormat.h in Headers */,
 				8A497DFA2A76D641002F2791 /* WebGLStencilTexturing.h in Headers */,
+				8F34FA46A12BC358A5F95447 /* WebGLSwiftSupport.h in Headers */,
 				6F995A161A70756200A735F4 /* WebGLSync.h in Headers */,
 				49C7B9E61042D32F0009D447 /* WebGLTexture.h in Headers */,
 				8A3017F3299833A200261006 /* WebGLTimerQueryEXT.h in Headers */,
@@ -52300,6 +52515,7 @@
 				0709D7931AE5557E004E42F8 /* WebMediaSessionManagerMac.h in Headers */,
 				7AFD16C42C63EB6A00B51D1A /* WebNSAttributedStringExtras.h in Headers */,
 				CD5896E21CD2B15100B3BCC8 /* WebPlaybackControlsManager.h in Headers */,
+				BE0DE4D03314AC488E900444 /* WebProcessGraphicsContextGLCocoa.h in Headers */,
 				9A9FA6F02896E9EB0055A13B /* WebRTCProvider.h in Headers */,
 				A178A0072B7FFC4900C26789 /* WebSampleBufferVideoRendering.h in Headers */,
 				1CAF34810A6C405200ABE06E /* WebScriptObject.h in Headers */,
@@ -53145,6 +53361,7 @@
 				71BF4C3229B098A8008344FC /* AcceleratedEffectStack.cpp in Sources */,
 				A9787CB41F5F5C6600C551C6 /* AccessibilityMediaHelpers.cpp in Sources */,
 				8D375ACFE3484823971E2318 /* ANGLECocoaShims.mm in Sources */,
+				C9F41E10AC30C9B0C1C7C27D /* ANGLEInstancedArrays.swift in Sources */,
 				7BE37F7D27BB86CD007A6CD3 /* ANGLEUtilities.cpp in Sources */,
 				7BE37F7C27BB86B8007A6CD3 /* ANGLEUtilitiesCocoa.mm in Sources */,
 				4614665A8FB982FD5C9CFB4D /* AnnexB.swift in Sources */,
@@ -53362,6 +53579,25 @@
 				DCDC6165505D8231123FAC1A /* DisplayCaptureSource.swift in Sources */,
 				76777DF7AE454D3FB48A262F /* DocumentIsolationPolicy.swift in Sources */,
 				0749E9512E275A23009B912B /* EditingHTMLConverter.mm in Sources */,
+				C8C48E613B4F90520671B879 /* EXTBlendMinMax.swift in Sources */,
+				781EC47DBB857ECEFA231B80 /* EXTClipControl.swift in Sources */,
+				DE35DCC6A84BD6FC788B2B3B /* EXTColorBufferFloat.swift in Sources */,
+				24D14149BFC03C250162507D /* EXTColorBufferHalfFloat.swift in Sources */,
+				34A9880E126F10D643B30FA1 /* EXTConservativeDepth.swift in Sources */,
+				58F694BC2A0FB1810194D634 /* EXTDepthClamp.swift in Sources */,
+				0FA36FB5B4FC1C584D2D099E /* EXTDisjointTimerQuery.swift in Sources */,
+				854164FED123F9697F0678D8 /* EXTDisjointTimerQueryWebGL2.swift in Sources */,
+				37AFBD52735F903B8420B10A /* EXTFloatBlend.swift in Sources */,
+				51BD5377F6B7D7C4BB782B0D /* EXTFragDepth.swift in Sources */,
+				0AC4AD2CF4117EFA16CF876C /* EXTPolygonOffsetClamp.swift in Sources */,
+				848887EDDD65E0E66B1A782B /* EXTRenderSnorm.swift in Sources */,
+				12AC492654BB9E595CA38399 /* EXTShaderTextureLOD.swift in Sources */,
+				26CC88922FF0E6710A0BA5F8 /* EXTsRGB.swift in Sources */,
+				49DBA84EE751CF47A8368C3B /* EXTTextureCompressionBPTC.swift in Sources */,
+				712BAE803BBF6E0DDACDE7CF /* EXTTextureCompressionRGTC.swift in Sources */,
+				955674848AAB2FC380760C6C /* EXTTextureFilterAnisotropic.swift in Sources */,
+				2D0E6AE7671E3AC595DA950D /* EXTTextureMirrorClampToEdge.swift in Sources */,
+				736F12CC6558A24D930FB817 /* EXTTextureNorm16.swift in Sources */,
 				C692924099778690E1A10A7F /* FEBlendCoreImageApplier.swift in Sources */,
 				06F918D8AAA5C08CDD4ECCB2 /* FEBlendSoftwareApplier.swift in Sources */,
 				B9F6776EB2C0E6B3A62C2385 /* FEColorMatrixCoreImageApplier.swift in Sources */,
@@ -53452,11 +53688,13 @@
 				9AC999EB611744808FC6139A /* GPUTextureView.swift in Sources */,
 				B725ED1076854224BC7ACD79 /* GPUUncapturedErrorEvent.swift in Sources */,
 				1DAA8D4EDD3E4186AECD94A8 /* GPUVertexFormat.swift in Sources */,
+				330E8FA3CEA4F7A8A34991D6 /* GraphicsContextGL.swift in Sources */,
 				6E72F54E229DCD1000B3E151 /* GraphicsContextGLANGLE.cpp in Sources */,
 				4C42D65D82E11655A2D53802 /* GraphicsContextGLANGLE.swift in Sources */,
 				CC3DD34388D2523C90ACCA50 /* GraphicsContextGLANGLEWebGPU.cpp in Sources */,
 				7BE37F7A27BB86AB007A6CD3 /* GraphicsContextGLCocoa.mm in Sources */,
 				A7C3E19F5B2D4E6F8A9B0C1D /* GraphicsContextGLCocoa.swift in Sources */,
+				E66E23FA50F5B9C3E1132391 /* GraphicsContextGLImageExtractor.swift in Sources */,
 				197517565C5615893EA685B3 /* H264Utilities.swift in Sources */,
 				7A1C3E5B9D2F4A6C8E0B1D21 /* HashTableSlots.swift in Sources */,
 				B1416F72350D05D960F8308D /* HEVCBitstreamParser.swift in Sources */,
@@ -53508,6 +53746,7 @@
 				5C0A18000000000000000008 /* KeyboardScrollingAnimator.swift in Sources */,
 				935C477009AC4D7300A6AAB4 /* KeyEventMac.mm in Sources */,
 				A227CEE03618B26AFA62F798 /* LayerAncestorClippingStack.swift in Sources */,
+				279A688CE20364AC3E683AEE /* KHRParallelShaderCompile.swift in Sources */,
 				CDA98E0B1603CD6000FEA3B1 /* LegacyCDM.cpp in Sources */,
 				F141FB3A4712B733347628D6 /* LegacyCDMPrivateAVFObjC.swift in Sources */,
 				CDE8B5EC1A69777300B4B66A /* LegacyCDMPrivateClearKey.cpp in Sources */,
@@ -53569,11 +53808,23 @@
 				49C0861725A84FD2BBB32A54 /* NFAToDFA.swift in Sources */,
 				0749E9522E275A2B009B912B /* NodeHTMLConverter.mm in Sources */,
 				329C0C2528BD96EB00F187D2 /* NodeName.cpp in Sources */,
+				AB8D4FCD396A3618BC7A4AEF /* NVShaderNoperspectiveInterpolation.swift in Sources */,
 				1A569D130D7E2B82007C3983 /* objc_class.mm in Sources */,
 				1A569D160D7E2B82007C3983 /* objc_instance.mm in Sources */,
 				1A569D180D7E2B82007C3983 /* objc_runtime.mm in Sources */,
 				1A569D1A0D7E2B82007C3983 /* objc_utility.mm in Sources */,
 				E16982601134636A00894115 /* ObjCRuntimeObject.mm in Sources */,
+				9CC032565F45AFB6DBC58C08 /* OESDrawBuffersIndexed.swift in Sources */,
+				0C1FE8138BD2936E1FE862AE /* OESElementIndexUint.swift in Sources */,
+				7FA163E875E29E84EAF95BD1 /* OESFBORenderMipmap.swift in Sources */,
+				00B7B28095254BA2210A7351 /* OESSampleVariables.swift in Sources */,
+				D0A99C484E473C21C61F5A4D /* OESShaderMultisampleInterpolation.swift in Sources */,
+				E4BA5E946488B44AB6E47F00 /* OESStandardDerivatives.swift in Sources */,
+				92474A0AB84D1865DE45894A /* OESTextureFloat.swift in Sources */,
+				5083D6798C7F1B624253D625 /* OESTextureFloatLinear.swift in Sources */,
+				67DFB026E1ED730DC19AF8AF /* OESTextureHalfFloat.swift in Sources */,
+				DF852E01CCA19DDA9F6B73D3 /* OESTextureHalfFloatLinear.swift in Sources */,
+				C6A673BECA1B74A32D7FDED4 /* OESVertexArrayObject.swift in Sources */,
 				07E4BDC32A3A6191000D5509 /* OpacityCaretAnimator.cpp in Sources */,
 				52B52D513D8444DB8EA0AD94 /* OrderedIntegerSet.swift in Sources */,
 				6476B79621A44D0FA3A59B86 /* OriginAgentClusterPolicy.swift in Sources */,
@@ -54503,6 +54754,38 @@
 				1CCD81502231F83E0065FC2B /* WebCoreResourceHandleAsOperationQueueDelegate.mm in Sources */,
 				93F19B0708245E59001E9ABC /* WebCoreView.mm in Sources */,
 				CECDC93D21F2973200976BD1 /* WebEvent.mm in Sources */,
+				E41CEC5F715A191ABA880143 /* WebGL2RenderingContext.swift in Sources */,
+				49CADC0B8F925B1B88973C4E /* WebGLBlendFuncExtended.swift in Sources */,
+				D6FB96A8FEA3AF46ECE33CAF /* WebGLClipCullDistance.swift in Sources */,
+				7696579C6F794FE302AF8A25 /* WebGLColorBufferFloat.swift in Sources */,
+				4ADFF077397D6DEE56764AD0 /* WebGLCompressedTextureASTC.swift in Sources */,
+				1E334EDFF17E8694129070AF /* WebGLCompressedTextureETC.swift in Sources */,
+				0098BB352CA63F9600408808 /* WebGLCompressedTextureETC1.swift in Sources */,
+				4D11E0DCF94BCDB011DCCB40 /* WebGLCompressedTexturePVRTC.swift in Sources */,
+				834C9E179A3266C4CDA0D095 /* WebGLCompressedTextureS3TC.swift in Sources */,
+				F943A31BB0794FE394073CB2 /* WebGLCompressedTextureS3TCsRGB.swift in Sources */,
+				DAE765B77C05E225FCFBD502 /* WebGLDebugShaders.swift in Sources */,
+				3E5E0B8CC0585EE4E7721BA2 /* WebGLDepthTexture.swift in Sources */,
+				FCFEFFEADA8051E6D91B28A7 /* WebGLDrawBuffers.swift in Sources */,
+				76D3CF593D90828ECC6675B6 /* WebGLDrawInstancedBaseVertexBaseInstance.swift in Sources */,
+				6BBB15591A52265B76C333E9 /* WebGLFramebuffer.swift in Sources */,
+				1A8705003519DC81ABBDCB49 /* WebGLLoseContext.swift in Sources */,
+				94FFF95DC547AA1FCB99C254 /* WebGLMultiDraw.swift in Sources */,
+				DC6894D5988E80DF75FBE638 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.swift in Sources */,
+				E34E987E0C80A54D050229E9 /* WebGLObject.swift in Sources */,
+				B938D3B71B00E088DD5AFDA0 /* WebGLPolygonMode.swift in Sources */,
+				14B4C9B227BD6DF6BAB87ACF /* WebGLProgram.swift in Sources */,
+				C35F7524EBFEB194AB90DE96 /* WebGLProvokingVertex.swift in Sources */,
+				DC260F3E46F2E769B22906EE /* WebGLRenderingContextBase.swift in Sources */,
+				D627B941AEBD8015EE445E3B /* WebGLRenderSharedExponent.swift in Sources */,
+				74FB3A3DBCC8651D0CD784CF /* WebGLShaderPrecisionFormat.swift in Sources */,
+				D025BA08BE738E97A2F998B4 /* WebGLStencilTexturing.swift in Sources */,
+				30BD114EC6D223EA705D5168 /* WebGLSync.swift in Sources */,
+				451E693F59435B9BD266786E /* WebGLTexture.swift in Sources */,
+				FED5E7C6B6E89360AE699676 /* WebGLTransformFeedback.swift in Sources */,
+				D342D5126208B03D7342CEC0 /* WebGLUniformLocation.swift in Sources */,
+				74F52027A157E44063232B5C /* WebGLUtilities.swift in Sources */,
+				7EC85D6CEDC06DEEBB0F41CB /* WebGLVertexArrayObjectBase.swift in Sources */,
 				F48223101E3869B80066FC79 /* WebItemProviderPasteboard.mm in Sources */,
 				1A1414B513A0F0500019996C /* WebKitFontFamilyNames.cpp in Sources */,
 				2D0621441DA639B600A7FB26 /* WebKitMediaKeyMessageEvent.cpp in Sources */,
@@ -54511,6 +54794,7 @@
 				2D06214F1DA63A9100A7FB26 /* WebKitMediaKeySession.cpp in Sources */,
 				7C48A6D0191C9D6500026674 /* WebKitNamespace.cpp in Sources */,
 				07F5CFF62582A52900662EF5 /* WebMAudioUtilitiesCocoa.mm in Sources */,
+				17F562684F84F4606C3A279A /* WebProcessGraphicsContextGLCocoa.swift in Sources */,
 				1CAF34820A6C405200ABE06E /* WebScriptObject.mm in Sources */,
 				CECDC93C21F2972900976BD1 /* WebVideoFullscreenControllerAVKit.mm in Sources */,
 				6D60E113583D4A2CB354455E /* WellKnownOriginList.swift in Sources */,

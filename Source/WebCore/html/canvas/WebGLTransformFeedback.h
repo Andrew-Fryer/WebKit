@@ -62,7 +62,7 @@ public:
     // These are the indexed bind points for transform feedback buffers.
     // Returns false if index is out of range and the caller should
     // synthesize a GL error.
-    void setBoundIndexedTransformFeedbackBuffer(const AbstractLocker&, GCGLuint index, RefPtr<WebGLBuffer>);
+    void setBoundIndexedTransformFeedbackBuffer(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLuint index, RefPtr<WebGLBuffer>);
     bool getBoundIndexedTransformFeedbackBuffer(GCGLuint index, RefPtr<WebGLBuffer>& outBuffer);
     bool hasBoundIndexedTransformFeedbackBuffer(const WebGLBuffer* buffer) { return m_boundIndexedTransformFeedbackBuffers.contains(buffer); }
 
@@ -71,9 +71,11 @@ public:
     void didBind() { m_hasEverBeenBound = true; }
 
     WebGLProgram* program() const { return m_program.get(); }
-    void setProgram(const AbstractLocker&, WebGLProgram&);
+    void setProgram(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLProgram&);
 
     void unbindBuffer(const AbstractLocker&, WebGLBuffer&);
+    // Its Swift definition begins with checkObjectGraphLock(held).
+    void unbindBufferBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLBuffer&);
 
     NODELETE bool hasEnoughBuffers(GCGLuint numRequired) const;
 
@@ -86,7 +88,7 @@ private:
     WebGLTransformFeedback(WebGL2RenderingContext&, PlatformGLObject);
     WebGLTransformFeedback();
 
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) override;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
 
     bool m_active { false };
     bool m_paused { false };

@@ -42,11 +42,6 @@ OESTextureHalfFloatLinear::OESTextureHalfFloatLinear(WebGLRenderingContextBase& 
 
 OESTextureHalfFloatLinear::~OESTextureHalfFloatLinear() = default;
 
-bool OESTextureHalfFloatLinear::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_texture_half_float_linear);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

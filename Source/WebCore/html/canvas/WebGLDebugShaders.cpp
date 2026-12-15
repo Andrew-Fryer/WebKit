@@ -44,21 +44,6 @@ WebGLDebugShaders::WebGLDebugShaders(WebGLRenderingContextBase& context)
 
 WebGLDebugShaders::~WebGLDebugShaders() = default;
 
-bool WebGLDebugShaders::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::ANGLE_translated_shader_source);
-}
-
-String WebGLDebugShaders::getTranslatedShaderSource(WebGLShader& shader)
-{
-    if (isContextLost())
-        return String();
-    Ref context = this->context();
-    if (!context->validateWebGLObject("getTranslatedShaderSource"_s, shader))
-        return emptyString();
-    return String::fromUTF8(protect(context->graphicsContextGL())->getTranslatedShaderSourceANGLE(shader.object()).span());
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

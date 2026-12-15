@@ -42,11 +42,6 @@ WebGLDepthTexture::WebGLDepthTexture(WebGLRenderingContextBase& context)
 
 WebGLDepthTexture::~WebGLDepthTexture() = default;
 
-bool WebGLDepthTexture::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_depth_texture);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

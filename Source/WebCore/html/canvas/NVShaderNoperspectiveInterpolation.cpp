@@ -42,11 +42,6 @@ NVShaderNoperspectiveInterpolation::NVShaderNoperspectiveInterpolation(WebGLRend
 
 NVShaderNoperspectiveInterpolation::~NVShaderNoperspectiveInterpolation() = default;
 
-bool NVShaderNoperspectiveInterpolation::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::NV_shader_noperspective_interpolation);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

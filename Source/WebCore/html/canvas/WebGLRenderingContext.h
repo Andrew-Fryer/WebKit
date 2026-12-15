@@ -63,6 +63,15 @@ private:
     using WebGLRenderingContextBase::WebGLRenderingContextBase;
     void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
     void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
+
+    // EXTDisjointTimerQuery's bodies, which reach m_activeQuery. Each that takes a WebGLObjectGraphLockHeld begins
+    // with checkObjectGraphLock(held) in Swift; EXTDisjointTimerQuery's C++ members take the lock and make held.
+    void deleteQueryEXTBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLTimerQueryEXT*);
+    void beginQueryEXTBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLenum target, WebGLTimerQueryEXT&);
+    // Ends the active query and returns it, for the entry to make its result available from a microtask, or null
+    // after an error.
+    RefPtr<WebGLTimerQueryEXT> endQueryEXTBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLenum target);
+    WebGLAny getQueryObjectEXTBody(WebGLTimerQueryEXT&, GCGLenum pname);
 };
 
 NODELETE WebCoreOpaqueRoot root(const WebGLExtension<WebGLRenderingContext>*);

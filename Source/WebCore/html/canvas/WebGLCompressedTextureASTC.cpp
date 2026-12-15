@@ -88,12 +88,6 @@ Vector<String> WebGLCompressedTextureASTC::getSupportedProfiles()
     return result;
 }
 
-bool WebGLCompressedTextureASTC::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::KHR_texture_compression_astc_hdr)
-        || context.supportsExtension(GCGLExtension::KHR_texture_compression_astc_ldr);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

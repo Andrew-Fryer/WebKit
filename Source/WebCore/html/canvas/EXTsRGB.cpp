@@ -42,11 +42,6 @@ EXTsRGB::EXTsRGB(WebGLRenderingContextBase& context)
 
 EXTsRGB::~EXTsRGB() = default;
 
-bool EXTsRGB::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_sRGB);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

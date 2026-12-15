@@ -48,6 +48,17 @@
 // Used by generate-gpup-webgl
 #define IPC_ENABLED_BY_AND_MESSAGE_CHECK(x, y)
 
+// Swift imports a function that takes a SWIFT_VIEW type by value as unsafe unless the argument is noescape. Clang warns
+// that noescape is ignored on an argument that is not a pointer, so only Swift's importer sees it. A WebCore header's
+// macro is not visible here through the module, so this header defines its own.
+#if !defined(WEBGL_NOESCAPE_VIEW)
+#if defined(__swift__)
+#define WEBGL_NOESCAPE_VIEW [[clang::noescape]] // NOLINT: check-webkit-style does not understand annotations.
+#else
+#define WEBGL_NOESCAPE_VIEW
+#endif
+#endif
+
 // The receiver of the messages that take IPC handles or the context's C++ objects: RemoteGraphicsContextGL, the Swift
 // receiver of every message, on Cocoa, and its C++ companion, RemoteGraphicsContextGLResources, elsewhere.
 namespace Messages {
@@ -61,6 +72,9 @@ namespace RemoteGraphicsContextGLCompanion = RemoteGraphicsContextGLResources;
 namespace WebKit {
 
 struct RemoteGraphicsContextGLInitializationState;
+// The optional arguments of the messages RemoteGraphicsContextGLProxy receives, which Swift names through these.
+using OptionalRemoteGraphicsContextGLInitializationState = std::optional<RemoteGraphicsContextGLInitializationState>;
+using RemoteGraphicsContextGLMemoryCost = std::optional<uint64_t>;
 class RemoteSharedResourceCacheProxy;
 #if ENABLE(VIDEO)
 class RemoteVideoFrameObjectHeapProxy;
@@ -134,7 +148,7 @@ public:
 #if ENABLE(WEBXR)
     void framebufferDiscard(GCGLenum target, std::span<const GCGLenum> attachments) final;
 #endif
-    void setDrawingBufferColorSpace(const WebCore::ColorSpace&) final;
+    void setDrawingBufferColorSpace(WebCore::ColorSpace) final;
 
     // Functions with a generated implementation. This list is used by generate-gpup-webgl script.
     void activeTexture(GCGLenum texture) final;
@@ -405,6 +419,12 @@ public:
 
     NODELETE static bool handleMessageToRemovedDestination(IPC::Connection&, IPC::Decoder&);
 
+    // A send the generated CxxStreamSenders cannot make, for the Swift that sends the others.
+#if PLATFORM(COCOA)
+    // Sends the semaphore and the memory of the writer's shared video frame as it needs them.
+    std::optional<SharedVideoFrame> writeSharedVideoFrame(WebCore::VideoFrame&);
+#endif
+
 protected:
     explicit RemoteGraphicsContextGLProxy(const WebCore::GraphicsContextGLAttributes&, RemoteRenderingBackendProxy&);
 
@@ -429,16 +449,37 @@ private:
     static Ref<RemoteGraphicsContextGLProxy> platformCreate(const WebCore::GraphicsContextGLAttributes&, RemoteRenderingBackendProxy&);
     void initializeIPC(Ref<IPC::StreamClientConnection>&&, RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&, SerialFunctionDispatcher&);
     // Messages to be received.
-    void wasCreated(std::optional<RemoteGraphicsContextGLInitializationState>&&);
+    void wasCreated(OptionalRemoteGraphicsContextGLInitializationState);
     void wasLost();
     void addDebugMessage(GCGLenum, GCGLenum, GCGLenum, std::span<const char8_t> message);
-    void memoryCostChanged(std::optional<uint64_t>);
+    void memoryCostChanged(RemoteGraphicsContextGLMemoryCost);
 
+    // C++, as it sets two of GraphicsContextGL's members, which Swift cannot set from here.
+    // FIXME: Move initialize to Swift when a Swift body of a subclass can assign its C++ base class's fields.
     NODELETE void initialize(const RemoteGraphicsContextGLInitializationState&);
+    // GraphicsContextGL's own supportsExtension, for the Swift override.
+    // FIXME: Remove when a Swift override can call the C++ base class's implementation.
+    bool baseSupportsExtension(WebCore::GCGLExtension extension) { return WebCore::GraphicsContextGL::supportsExtension(extension); }
+    // The memory cost the GPU process reports, when a size_t holds it.
+    static std::optional<size_t> estimatedMemoryCostFromIPC(RemoteGraphicsContextGLMemoryCost);
     void waitUntilInitialized();
     void disconnectGpuProcessIfNeeded();
     void abandonGpuProcess();
     NODELETE uint32_t createObjectName();
+
+    // Swift bodies of the span-taking members above; each member lends its spans for the call.
+    void getBufferSubDataBody(unsigned target, intptr_t offset, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentMutableBytes data);
+    void readPixelsBody(WebCore::IntRect, unsigned format, unsigned type, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentMutableBytes data, int alignment, int rowLength, bool packReverseRowOrder);
+    void multiDrawArraysANGLEBody(unsigned mode, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s firsts, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s counts);
+    void multiDrawArraysInstancedANGLEBody(unsigned mode, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s firsts, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s counts, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s instanceCounts);
+    void multiDrawElementsANGLEBody(unsigned mode, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s counts, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s offsets, unsigned type);
+    void multiDrawElementsInstancedANGLEBody(unsigned mode, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s counts, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s offsets, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s instanceCounts, unsigned type);
+    void multiDrawArraysInstancedBaseInstanceANGLEBody(unsigned mode, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s firsts, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s counts, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s instanceCounts, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentUInt32s baseInstances);
+    void multiDrawElementsInstancedBaseVertexBaseInstanceANGLEBody(unsigned mode, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s counts, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s offsets, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s instanceCounts, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentInt32s baseVertices, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentUInt32s baseInstances, unsigned type);
+    void drawBuffersBody(WEBGL_NOESCAPE_VIEW WebCore::GCGLLentUInt32s bufs);
+    void drawBuffersEXTBody(WEBGL_NOESCAPE_VIEW WebCore::GCGLLentUInt32s bufs);
+    void invalidateFramebufferBody(unsigned target, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentUInt32s attachments);
+    void invalidateSubFramebufferBody(unsigned target, WEBGL_NOESCAPE_VIEW WebCore::GCGLLentUInt32s attachments, int x, int y, int width, int height);
 
     WeakPtr<GPUProcessConnection> m_gpuProcessConnection; // Only main thread use.
     RefPtr<IPC::StreamClientConnection> m_streamConnection;
@@ -505,6 +546,39 @@ static_assert(sizeof(GCGLsizeiptr) <= sizeof(uint64_t));
 static_assert(sizeof(GCGLvoidptr) <= sizeof(uint64_t));
 static_assert(sizeof(GCGLsync) <= sizeof(uint64_t) && sizeof(GCGLsync) == sizeof(intptr_t));
 // End of list used by generate-gpup-webgl script.
+
+// FIXME: Remove once the generated senders take their spans as not escaping and Swift can call them from a Span safely.
+// Senders of the span-taking messages, for RemoteGraphicsContextGLProxy's Swift bodies. Each sends the message that
+// RemoteGraphicsContextGLProxy::send() sends, and is true when the stream took it. They take their spans by value, as
+// not escaping, and return bool, so Swift calls them from a Span safely: Swift makes no safe overload for a member of
+// RemoteGraphicsContextGLProxy (a foreign reference type) or for a function returning IPC::Error.
+namespace RemoteGraphicsContextGLProxySpanSenders {
+bool sendMultiDrawArraysANGLE(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, GCGLenum mode, std::span<const GCGLint> firsts NOESCAPE, std::span<const GCGLsizei> counts NOESCAPE);
+bool sendMultiDrawArraysInstancedANGLE(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, GCGLenum mode, std::span<const GCGLint> firsts NOESCAPE, std::span<const GCGLsizei> counts NOESCAPE, std::span<const GCGLsizei> instanceCounts NOESCAPE);
+bool sendMultiDrawElementsANGLE(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, GCGLenum mode, std::span<const GCGLsizei> counts NOESCAPE, std::span<const GCGLsizei> offsets NOESCAPE, GCGLenum type);
+bool sendMultiDrawElementsInstancedANGLE(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, GCGLenum mode, std::span<const GCGLsizei> counts NOESCAPE, std::span<const GCGLsizei> offsets NOESCAPE, std::span<const GCGLsizei> instanceCounts NOESCAPE, GCGLenum type);
+bool sendMultiDrawArraysInstancedBaseInstanceANGLE(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, GCGLenum mode, std::span<const GCGLint> firsts NOESCAPE, std::span<const GCGLsizei> counts NOESCAPE, std::span<const GCGLsizei> instanceCounts NOESCAPE, std::span<const GCGLuint> baseInstances NOESCAPE);
+bool sendMultiDrawElementsInstancedBaseVertexBaseInstanceANGLE(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, GCGLenum mode, std::span<const GCGLsizei> counts NOESCAPE, std::span<const GCGLsizei> offsets NOESCAPE, std::span<const GCGLsizei> instanceCounts NOESCAPE, std::span<const GCGLint> baseVertices NOESCAPE, std::span<const GCGLuint> baseInstances NOESCAPE, GCGLenum type);
+bool sendDrawBuffers(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, std::span<const GCGLenum> bufs NOESCAPE);
+bool sendDrawBuffersEXT(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, std::span<const GCGLenum> bufs NOESCAPE);
+bool sendInvalidateFramebuffer(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, GCGLenum target, std::span<const GCGLenum> attachments NOESCAPE);
+bool sendInvalidateSubFramebuffer(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, GCGLenum target, std::span<const GCGLenum> attachments NOESCAPE, GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height);
+
+// The replies of the inline reads do not own their bytes, so each sender copies its reply into data from dataOffset before
+// the reply ends. Each is false, or its succeeded is, when the message or its reply failed; valid is false when the GPU
+// process read nothing, which ends the read.
+struct GetBufferSubDataInlineResult {
+    bool succeeded { false };
+    bool valid { false };
+};
+GetBufferSubDataInlineResult sendGetBufferSubDataInline(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, GCGLenum target, uint64_t offset, std::span<uint8_t> data NOESCAPE, size_t dataOffset, size_t dataSize);
+// Copies the reply's rows of its read area into data's rows, dataRowBytes apart.
+bool sendReadPixelsInline(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, const WebCore::IntRect&, GCGLenum format, GCGLenum type, bool packReverseRowOrder, unsigned bytesPerGroup, std::span<uint8_t> data NOESCAPE, size_t dataOffset, unsigned dataRowBytes);
+// Copies rows rows of rowBytes bytes, sourceRowBytes apart in source, into data from dataOffset, dataRowBytes apart: Swift
+// cannot hold the span of shared memory.
+// FIXME: Remove when Swift can borrow the span of a SharedMemory.
+void copyRowsFromSharedMemory(const WebCore::SharedMemory& source, unsigned sourceRowBytes, std::span<uint8_t> data NOESCAPE, size_t dataOffset, unsigned dataRowBytes, unsigned rows, unsigned rowBytes);
+} // namespace RemoteGraphicsContextGLProxySpanSenders
 
 } // namespace WebKit
 

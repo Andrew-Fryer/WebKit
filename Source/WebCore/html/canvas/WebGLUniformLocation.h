@@ -30,10 +30,11 @@
 
 #include "WebGLProgram.h"
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
-class WebGLUniformLocation final : public RefCounted<WebGLUniformLocation> {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLUniformLocation.swift") WebGLUniformLocation final : public RefCounted<WebGLUniformLocation> {
 public:
     NODELETE static Ref<WebGLUniformLocation> create(WebGLProgram&, GCGLint location);
     NODELETE RefPtr<WebGLProgram> program() const;

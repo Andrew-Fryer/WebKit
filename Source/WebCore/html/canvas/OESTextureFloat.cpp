@@ -50,11 +50,6 @@ OESTextureFloat::OESTextureFloat(WebGLRenderingContextBase& context)
 
 OESTextureFloat::~OESTextureFloat() = default;
 
-bool OESTextureFloat::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_texture_float);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

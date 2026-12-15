@@ -155,17 +155,13 @@ public:
     ANGLEActiveVariableCount activeAttribCount(GLuint) const;
     ANGLEActiveUniformInfo activeUniform(GLuint, GLuint, GLLentMutableBytes) const;
     GLint activeUniformBlockNameLength(GLuint) const;
-    GLint getInteger(GLenum) const;
     ANGLEActiveVariableCount activeUniformCount(GLuint) const;
     bool activeUniformLocations(GLuint, GLLentBytes, GLint, GLLentMutableInts) const;
-    void addErrors(uint8_t) const;
     uint32_t addExternalImage(ANGLEImage) const;
     uint32_t addExternalSync(ANGLEEGLSync) const;
     void bindAttribLocation(GLuint, GLuint, GLLentBytes) const;
-    void bindExternalImage(GLenum, uint32_t) const;
     void bufferData(GLenum, GLLentBytes, GLenum) const;
     void bufferSubData(GLenum, GLintptr, GLLentBytes) const;
-    void clampMaxInternalFramebufferSize(int32_t, int32_t) const;
     void clearActiveVariables() const;
     void clearBufferfv(GLenum, GLint, GLLentFloats) const;
     void clearBufferiv(GLenum, GLint, GLLentInts) const;
@@ -191,7 +187,6 @@ public:
     void getActiveUniformBlockiv(GLuint, GLuint, GLenum, GLLentMutableInts) const;
     void getBooleanv(GLenum, GLLentMutableBytes) const;
     bool getBufferSubData(GLenum, GLintptr, GLLentMutableBytes) const;
-    uint8_t getErrors() const;
     void getFloatv(GLenum, GLLentMutableFloats) const;
     GLint getFragDataLocation(GLuint, GLLentBytes) const;
     void getIntegeri_v(GLenum, GLuint, GLLentMutableInts) const;
@@ -214,8 +209,6 @@ public:
     GLboolean isSync(uint64_t) const;
     uint64_t knownActiveExtensions() const;
     bool makeCurrentForPlatform() const;
-    ANGLEInt2 maxDrawingBufferSize() const;
-    ANGLEInt2 maxViewportDims() const;
     void multiDrawArraysANGLE(GLenum, GLLentInts, GLLentInts, GLsizei) const;
     void multiDrawArraysInstancedANGLE(GLenum, GLLentInts, GLLentInts, GLLentInts, GLsizei) const;
     void multiDrawArraysInstancedBaseInstanceANGLE(GLenum, GLLentInts, GLLentInts, GLLentInts, GLLentUnsignedInts, GLsizei) const;
@@ -224,15 +217,12 @@ public:
     void multiDrawElementsInstancedBaseVertexBaseInstanceANGLE(GLenum, GLLentInts, GLLentInts, GLLentInts, GLLentInts, GLLentUnsignedInts, GLenum, GLsizei) const;
     GLint programInfoLogLength(GLuint) const;
     void readPixels(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, GLLentMutableBytes, GLint, GLint, GLboolean) const;
-    void readPixelsBufferObject(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, GLintptr, GLint, GLint) const;
     bool readPixelsForPaintResults(GLLentMutableBytes, int32_t, int32_t) const;
     ANGLEReadPixelsStatus readPixelsWithStatus(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, GLboolean, GLLentMutableBytes) const;
     bool readRenderingResults(GLLentMutableBytes, int32_t, int32_t) const;
     uint64_t requestableExtensions() const;
-    void reshape(int32_t, int32_t) const;
     GLint shaderInfoLogLength(GLuint) const;
     void shaderSource(GLuint, GLLentBytes) const;
-    void simulateEventForTesting(uint8_t) const;
     void texImage2D(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLenum, GLenum, GLLentBytes) const;
     void texImage3D(GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, GLLentBytes) const;
     void texSubImage2D(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, GLLentBytes) const;
@@ -268,20 +258,14 @@ public:
     void vertexAttribI4uiv(GLuint, GLuint, GLuint, GLuint, GLuint) const;
     void waitSync(uint64_t, GLbitfield, GLint64) const;
     void willDestroyPlatform() const;
-    static void forgetCurrentContext();
     static bool makeCurrent(ANGLEDisplay, ANGLEContext);
     static bool reportsDebugMessage(GLenum, GLuint);
 #if defined(__APPLE__)
     void destroyPlatformWithoutContext() const;
-    bool hasSpareDrawingBuffersInUse() const;
     bool isPlatformValid() const;
     ANGLEConfig platformConfig() const;
     ANGLEContext platformContext() const;
     ANGLEDisplay platformDisplay() const;
-    void releaseIdleSpareDrawingBuffers() const;
-    intptr_t spareDrawingBufferCountForTesting() const;
-    intptr_t volatileSpareDrawingBufferCountForTesting() const;
-    void waitUntilWorkScheduled() const;
     void didPrepareForDisplay() const;
     bool readCompositedResults(GLLentMutableBytes, int32_t, int32_t) const;
     bool willPrepareForDisplay() const;
@@ -290,9 +274,6 @@ public:
 
 #if defined(__APPLE__) && ENABLE(VIDEO)
     uint8_t copyVideoFrameToTexture(CVPixelBufferRef, uint8_t, GLuint, GLenum, GLint, GLenum, GLenum, bool, bool) const;
-#endif
-#if defined(__APPLE__) && ENABLE(WEBXR)
-    bool enableRequiredWebXRExtensions() const;
 #endif
 
     const uintptr_t shell;

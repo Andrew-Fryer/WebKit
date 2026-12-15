@@ -53,11 +53,6 @@ WebGLCompressedTextureETC::WebGLCompressedTextureETC(WebGLRenderingContextBase& 
 
 WebGLCompressedTextureETC::~WebGLCompressedTextureETC() = default;
 
-bool WebGLCompressedTextureETC::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::ANGLE_compressed_texture_etc);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

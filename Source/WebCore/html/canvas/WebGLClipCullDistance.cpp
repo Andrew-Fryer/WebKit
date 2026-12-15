@@ -42,11 +42,6 @@ WebGLClipCullDistance::WebGLClipCullDistance(WebGLRenderingContextBase& context)
 
 WebGLClipCullDistance::~WebGLClipCullDistance() = default;
 
-bool WebGLClipCullDistance::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::ANGLE_clip_cull_distance);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

@@ -38,7 +38,12 @@ public final class GLShell {
         islandContext
     }
 #if WTF_PLATFORM_COCOA
+    // Internal, as islandContext is; use `platform`.
     var cocoaPlatform: CocoaGLPlatform?
+    /// The Cocoa platform, once createCocoaPlatform() has made it.
+    public var platform: CocoaGLPlatform? {
+        cocoaPlatform
+    }
 #endif
 
     init() {
@@ -206,12 +211,6 @@ extension WebCore.GLIslandCalls {
 
     @cxx
     @implementation
-    public func getInteger(_ pname: GLenum) -> GLint {
-        context.getInteger(pname)
-    }
-
-    @cxx
-    @implementation
     public func activeUniformCount(_ program: GLuint) -> ANGLEActiveVariableCount {
         context.activeUniformCount(program)
     }
@@ -220,12 +219,6 @@ extension WebCore.GLIslandCalls {
     @implementation
     public func activeUniformLocations(_ program: GLuint, _ name: WebCore.GLLentBytes, _ nameLength: GLint, _ locations: WebCore.GLLentMutableInts) -> Bool {
         context.activeUniformLocations(program, name, nameLength, locations)
-    }
-
-    @cxx
-    @implementation
-    public func addErrors(_ errors: UInt8) {
-        context.addErrors(errors)
     }
 
     @cxx
@@ -248,12 +241,6 @@ extension WebCore.GLIslandCalls {
 
     @cxx
     @implementation
-    public func bindExternalImage(_ target: GLenum, _ image: UInt32) {
-        context.bindExternalImage(target, image)
-    }
-
-    @cxx
-    @implementation
     public func bufferData(_ target: GLenum, _ data: WebCore.GLLentBytes, _ usage: GLenum) {
         context.bufferData(target, data, usage)
     }
@@ -262,12 +249,6 @@ extension WebCore.GLIslandCalls {
     @implementation
     public func bufferSubData(_ target: GLenum, _ offset: GLintptr, _ data: WebCore.GLLentBytes) {
         context.bufferSubData(target, offset, data)
-    }
-
-    @cxx
-    @implementation
-    public func clampMaxInternalFramebufferSize(_ width: Int32, _ height: Int32) {
-        context.clampMaxInternalFramebufferSize(width, height)
     }
 
     @cxx
@@ -422,12 +403,6 @@ extension WebCore.GLIslandCalls {
 
     @cxx
     @implementation
-    public func getErrors() -> UInt8 {
-        context.getErrors()
-    }
-
-    @cxx
-    @implementation
     public func getFloatv(_ pname: GLenum, _ value: WebCore.GLLentMutableFloats) {
         context.getFloatv(pname, value)
     }
@@ -560,18 +535,6 @@ extension WebCore.GLIslandCalls {
 
     @cxx
     @implementation
-    public func maxDrawingBufferSize() -> ANGLEInt2 {
-        context.maxDrawingBufferSize()
-    }
-
-    @cxx
-    @implementation
-    public func maxViewportDims() -> ANGLEInt2 {
-        context.maxViewportDims()
-    }
-
-    @cxx
-    @implementation
     public func multiDrawArraysANGLE(_ mode: GLenum, _ firsts: WebCore.GLLentInts, _ counts: WebCore.GLLentInts, _ drawCount: GLsizei) {
         context.multiDrawArraysANGLE(mode, firsts, counts, drawCount)
     }
@@ -620,12 +583,6 @@ extension WebCore.GLIslandCalls {
 
     @cxx
     @implementation
-    public func readPixelsBufferObject(_ x: GLint, _ y: GLint, _ width: GLsizei, _ height: GLsizei, _ format: GLenum, _ type: GLenum, _ offset: GLintptr, _ alignment: GLint, _ rowLength: GLint) {
-        context.readPixelsBufferObject(x, y, width, height, format, type, offset, alignment, rowLength)
-    }
-
-    @cxx
-    @implementation
     public func readPixelsForPaintResults(_ pixels: WebCore.GLLentMutableBytes, _ width: Int32, _ height: Int32) -> Bool {
         context.readPixelsForPaintResults(pixels, width, height)
     }
@@ -650,12 +607,6 @@ extension WebCore.GLIslandCalls {
 
     @cxx
     @implementation
-    public func reshape(_ width: Int32, _ height: Int32) {
-        context.reshape(width, height)
-    }
-
-    @cxx
-    @implementation
     public func shaderInfoLogLength(_ shader: GLuint) -> GLint {
         context.shaderInfoLogLength(shader)
     }
@@ -664,12 +615,6 @@ extension WebCore.GLIslandCalls {
     @implementation
     public func shaderSource(_ shader: GLuint, _ source: WebCore.GLLentBytes) {
         context.shaderSource(shader, source)
-    }
-
-    @cxx
-    @implementation
-    public func simulateEventForTesting(_ event: UInt8) {
-        context.simulateEventForTesting(event)
     }
 
     @cxx
@@ -884,12 +829,6 @@ extension WebCore.GLIslandCalls {
 
     @cxx
     @implementation
-    public static func forgetCurrentContext() {
-        GLContext.forgetCurrentContext()
-    }
-
-    @cxx
-    @implementation
     public static func makeCurrent(_ display: ANGLEDisplay, _ context: ANGLEContext) -> Bool {
         GLContext.makeCurrent(display, context)
     }
@@ -905,12 +844,6 @@ extension WebCore.GLIslandCalls {
     @implementation
     public func destroyPlatformWithoutContext() {
         cocoaPlatform.destroyWithoutContext()
-    }
-
-    @cxx
-    @implementation
-    public func hasSpareDrawingBuffersInUse() -> Bool {
-        cocoaPlatform.hasSpareDrawingBuffersInUse()
     }
 
     @cxx
@@ -935,30 +868,6 @@ extension WebCore.GLIslandCalls {
     @implementation
     public func platformDisplay() -> ANGLEDisplay {
         cocoaPlatform.platformDisplay()
-    }
-
-    @cxx
-    @implementation
-    public func releaseIdleSpareDrawingBuffers() {
-        cocoaPlatform.releaseIdleSpareDrawingBuffers()
-    }
-
-    @cxx
-    @implementation
-    public func spareDrawingBufferCountForTesting() -> Int {
-        cocoaPlatform.spareDrawingBufferCountForTesting()
-    }
-
-    @cxx
-    @implementation
-    public func volatileSpareDrawingBufferCountForTesting() -> Int {
-        cocoaPlatform.volatileSpareDrawingBufferCountForTesting()
-    }
-
-    @cxx
-    @implementation
-    public func waitUntilWorkScheduled() {
-        cocoaPlatform.waitUntilWorkScheduled()
     }
 
     @cxx
@@ -994,14 +903,6 @@ extension WebCore.GLIslandCalls {
             return GLVideoUploadOutcome.unsupported.rawValue
         }
         return context.copyVideoFrameToTexture(frame, orientation, texture, target, level, internalFormat, type, unpackFlipY, unpackPremultiplyAlpha)
-    }
-
-#endif
-#if WTF_PLATFORM_COCOA && ENABLE_WEBXR
-    @cxx
-    @implementation
-    public func enableRequiredWebXRExtensions() -> Bool {
-        context.enableRequiredWebXRExtensions()
     }
 
 #endif

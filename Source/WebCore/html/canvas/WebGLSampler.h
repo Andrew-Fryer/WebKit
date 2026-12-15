@@ -36,7 +36,7 @@ class AbstractLocker;
 
 namespace WebCore {
 
-class SWIFT_PRIVATE_FILEID("WebCore/WebGLSampler.swift") WebGLSampler final : public WebGLObject {
+class WebGLSampler final : public WebGLObject {
 public:
     NODELETE static Ref<WebGLSampler> createLost();
     static Ref<WebGLSampler> create(WebGLRenderingContextBase&);
@@ -47,7 +47,7 @@ public:
 private:
     WebGLSampler(WebGLRenderingContextBase&, PlatformGLObject);
     WebGLSampler();
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) final;
 };
 
 } // namespace WebCore

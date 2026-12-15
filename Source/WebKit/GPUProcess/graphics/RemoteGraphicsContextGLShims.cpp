@@ -116,13 +116,6 @@ void RemoteGraphicsContextGLClient::addDebugMessage(GCGLenum type, GCGLenum id, 
     m_owner->connection().send(Messages::RemoteGraphicsContextGLProxy::addDebugMessage(type, id, severity, message), m_identifier);
 }
 
-void RemoteGraphicsContextGLClient::didChangeMemoryCost()
-{
-    if (std::exchange(m_memoryCostChanged, true))
-        return;
-    m_owner->scheduleWork();
-}
-
 void releaseWebGLThreadResources()
 {
     remoteGraphicsContextGLStreamWorkQueueSingleton().dispatch([] {

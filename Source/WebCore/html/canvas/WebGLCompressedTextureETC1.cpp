@@ -44,11 +44,6 @@ WebGLCompressedTextureETC1::WebGLCompressedTextureETC1(WebGLRenderingContextBase
 
 WebGLCompressedTextureETC1::~WebGLCompressedTextureETC1() = default;
 
-bool WebGLCompressedTextureETC1::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_compressed_ETC1_RGB8_texture);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

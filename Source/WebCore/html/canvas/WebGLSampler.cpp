@@ -62,7 +62,7 @@ WebGLSampler::WebGLSampler(WebGLRenderingContextBase& context, PlatformGLObject 
 
 WebGLSampler::WebGLSampler() = default;
 
-void WebGLSampler::deleteObjectImpl(const AbstractLocker&, GraphicsContextGL* context3d, PlatformGLObject object)
+void WebGLSampler::deleteObjectImpl(WebGLObjectGraphLockHeld, GraphicsContextGL* context3d, PlatformGLObject object)
 {
     context3d->deleteSampler(object);
 }

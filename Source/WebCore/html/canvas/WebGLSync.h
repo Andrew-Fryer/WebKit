@@ -50,7 +50,7 @@ private:
     WebGLSync(WebGLRenderingContextBase&, GCGLsync);
     WebGLSync();
 
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) override;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
 
     bool m_allowCacheUpdate = { false };
     GCGLint m_syncStatus = { GraphicsContextGL::UNSIGNALED };

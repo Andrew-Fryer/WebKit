@@ -63,6 +63,8 @@
 #include "HTMLPreloadScanner.h"
 #include "TextResourceDecoder.h"
 
+// The WebGL contexts' Swift: the downcasts and WebGLAny factories its entry points' signatures and calls name.
+#include "WebGLSwiftSupport.h"
 // The image decoders are Swift where they are built: the CMake ports that do not decode through ImageIO.
 #if !PLATFORM(COCOA)
 #include "ImageDecoderSwiftTypes.h"

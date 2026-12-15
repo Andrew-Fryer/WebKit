@@ -31,6 +31,7 @@
 #include <WebCore/WebGLBuffer.h>
 #include <WebCore/WebGLObject.h>
 #include <optional>
+#include <wtf/SwiftBridging.h>
 
 namespace JSC {
 class AbstractSlotVisitor;
@@ -44,7 +45,7 @@ namespace WebCore {
 
 class WebCoreOpaqueRoot;
 
-class WebGLVertexArrayObjectBase : public WebGLObject {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLVertexArrayObjectBase.swift") WebGLVertexArrayObjectBase : public WebGLObject {
 public:
     enum class Type { Default, User };
 
@@ -72,12 +73,20 @@ public:
 
     WebGLBuffer* getElementArrayBuffer() const { return m_boundElementArrayBuffer.get(); }
     void setElementArrayBuffer(const AbstractLocker&, RefPtr<WebGLBuffer>);
+    // Its Swift definition begins with checkObjectGraphLock(held), then calls checkLinkableUnder(held) on the buffer
+    // if it is not null.
+    void setElementArrayBufferBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, RefPtr<WebGLBuffer>);
 
     NODELETE void setVertexAttribEnabled(int index, bool flag);
     const VertexAttribState& getVertexAttribState(int index) LIFETIME_BOUND { return m_vertexAttribState[index]; }
     void setVertexAttribState(const AbstractLocker&, GCGLuint, GCGLsizei, GCGLint, GCGLenum, GCGLboolean, GCGLsizei, GCGLintptr, bool, RefPtr<WebGLBuffer>);
+    // Its Swift definition begins with checkObjectGraphLock(held), then calls checkLinkableUnder(held) on the buffer
+    // if it is not null.
+    void setVertexAttribStateBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLuint, GCGLsizei, GCGLint, GCGLenum, GCGLboolean, GCGLsizei, GCGLintptr, bool, RefPtr<WebGLBuffer>);
     bool hasArrayBuffer(WebGLBuffer* buffer) { return m_vertexAttribState.containsIf([&](auto& item) { return item.bufferBinding == buffer; }); }
     void unbindBuffer(const AbstractLocker&, WebGLBuffer&);
+    // Its Swift definition begins with checkObjectGraphLock(held).
+    void unbindBufferBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLBuffer&);
 
     NODELETE void setVertexAttribDivisor(GCGLuint index, GCGLuint divisor);
 
@@ -95,7 +104,10 @@ protected:
     WebGLVertexArrayObjectBase(WebGLRenderingContextBase&, PlatformGLObject, Type);
     WebGLVertexArrayObjectBase();
 
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) override = 0;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override = 0;
+    // The body of both subclasses' deleteObjectImpl, which they forward to with the context deleteObjectBody makes sure
+    // is not null. Its Swift definition begins with checkObjectGraphLock(held).
+    void deleteObjectImplBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL&, PlatformGLObject);
 
     const Type m_type;
     bool m_hasEverBeenBound { false };

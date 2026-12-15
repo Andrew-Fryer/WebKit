@@ -42,11 +42,6 @@ WebGLBlendFuncExtended::WebGLBlendFuncExtended(WebGLRenderingContextBase& contex
 
 WebGLBlendFuncExtended::~WebGLBlendFuncExtended() = default;
 
-bool WebGLBlendFuncExtended::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_blend_func_extended);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

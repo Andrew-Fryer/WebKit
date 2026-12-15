@@ -46,6 +46,11 @@ public:
     void deleteVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES>);
     GCGLboolean isVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES>);
     void bindVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES>);
+
+private:
+    // Each begins with checkObjectGraphLock(held) in Swift; the C++ members above take the lock and make held.
+    void deleteVertexArrayOESBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLVertexArrayObjectOES*);
+    void bindVertexArrayOESBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLVertexArrayObjectOES*);
 };
 
 } // namespace WebCore

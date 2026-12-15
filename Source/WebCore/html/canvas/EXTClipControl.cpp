@@ -42,18 +42,6 @@ EXTClipControl::EXTClipControl(WebGLRenderingContextBase& context)
 
 EXTClipControl::~EXTClipControl() = default;
 
-bool EXTClipControl::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_clip_control);
-}
-
-void EXTClipControl::clipControlEXT(GCGLenum origin, GCGLenum depth)
-{
-    if (isContextLost())
-        return;
-    protect(context()->graphicsContextGL())->clipControlEXT(origin, depth);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

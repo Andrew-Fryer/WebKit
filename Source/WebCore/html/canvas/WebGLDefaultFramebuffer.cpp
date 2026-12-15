@@ -134,11 +134,11 @@ void WebGLDefaultFramebuffer::resolveColorIntoResult(std::optional<IntRect> rect
         GraphicsContextGL::COLOR_BUFFER_BIT, GraphicsContextGL::NEAREST);
 }
 
-std::optional<ScopedWebGLRestoreFramebuffer> WebGLDefaultFramebuffer::prepareForReadWhenBound(std::optional<IntRect> rect)
+bool WebGLDefaultFramebuffer::prepareForReadWhenBound(std::optional<IntRect> rect)
 {
     Ref context = m_context.get();
     if (!m_fbo || !context->attributes().antialias)
-        return std::nullopt;
+        return false;
     Ref gl = *context->graphicsContextGL();
     ScopedDisableScissorTest scopedScissor { context };
     ScopedDisableDither scopedDither { context };
@@ -149,7 +149,7 @@ std::optional<ScopedWebGLRestoreFramebuffer> WebGLDefaultFramebuffer::prepareFor
         srcRect.x(), srcRect.y(), srcRect.maxX(), srcRect.maxY(),
         GraphicsContextGL::COLOR_BUFFER_BIT, GraphicsContextGL::NEAREST);
     gl->bindFramebuffer(GraphicsContextGL::READ_FRAMEBUFFER, 0);
-    return ScopedWebGLRestoreFramebuffer { context };
+    return true;
 }
 
 void WebGLDefaultFramebuffer::setSize(IntSize size)

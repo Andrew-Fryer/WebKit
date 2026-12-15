@@ -49,69 +49,17 @@ WebGLVertexArrayObjectBase::WebGLVertexArrayObjectBase()
 
 void WebGLVertexArrayObjectBase::setElementArrayBuffer(const AbstractLocker& locker, RefPtr<WebGLBuffer> buffer)
 {
-    if (buffer)
-        buffer->onAttached();
-    if (RefPtr boundElementArrayBuffer = m_boundElementArrayBuffer.get())
-        boundElementArrayBuffer->onDetached(locker, protect(graphicsContextGL()));
-    m_boundElementArrayBuffer = buffer;
-    
-}
-void WebGLVertexArrayObjectBase::setVertexAttribEnabled(int index, bool flag)
-{
-    auto& state = m_vertexAttribState[index];
-    if (state.enabled == flag)
-        return;
-    state.enabled = flag;
-    if (!state.validateBinding())
-        m_allEnabledAttribBuffersBoundCache = false;
-    else
-        m_allEnabledAttribBuffersBoundCache.reset();
+    setElementArrayBufferBody(lockHeld(locker), WTF::move(buffer));
 }
 
 void WebGLVertexArrayObjectBase::setVertexAttribState(const AbstractLocker& locker, GCGLuint index, GCGLsizei bytesPerElement, GCGLint size, GCGLenum type, GCGLboolean normalized, GCGLsizei stride, GCGLintptr offset, bool isInteger, RefPtr<WebGLBuffer> buffer)
 {
-    auto& state = m_vertexAttribState[index];
-    bool bindingWasValid = state.validateBinding();
-    if (buffer)
-        buffer->onAttached();
-    if (RefPtr bufferBinding = state.bufferBinding.get())
-        bufferBinding->onDetached(locker, protect(graphicsContextGL()));
-    state.bufferBinding = buffer;
-    if (!state.validateBinding())
-        m_allEnabledAttribBuffersBoundCache = false;
-    else if (!bindingWasValid)
-        m_allEnabledAttribBuffersBoundCache.reset();
-    state.bytesPerElement = bytesPerElement;
-    state.size = size;
-    state.type = type;
-    state.normalized = normalized;
-    state.stride = stride ? stride : bytesPerElement;
-    state.originalStride = stride;
-    state.offset = offset;
-    state.isInteger = isInteger;
+    setVertexAttribStateBody(lockHeld(locker), index, bytesPerElement, size, type, normalized, stride, offset, isInteger, WTF::move(buffer));
 }
 
 void WebGLVertexArrayObjectBase::unbindBuffer(const AbstractLocker& locker, WebGLBuffer& buffer)
 {
-    RefPtr gl = graphicsContextGL();
-    if (RefPtr boundElementArrayBuffer = m_boundElementArrayBuffer.get(); boundElementArrayBuffer == &buffer) {
-        boundElementArrayBuffer->onDetached(locker, gl.get());
-        m_boundElementArrayBuffer = nullptr;
-    }
-    
-    for (auto& state : m_vertexAttribState) {
-        if (state.bufferBinding == &buffer) {
-            buffer.onDetached(locker, gl.get());
-            state.bufferBinding = nullptr;
-            if (!state.validateBinding())
-                m_allEnabledAttribBuffersBoundCache = false;
-        }
-    }
-}
-
-void WebGLVertexArrayObjectBase::setVertexAttribDivisor(GCGLuint index, GCGLuint divisor)
-{
-    m_vertexAttribState[index].divisor = divisor;
+    unbindBufferBody(lockHeld(locker), buffer);
 }
 
 void WebGLVertexArrayObjectBase::addMembersToOpaqueRoots(const AbstractLocker&, JSC::AbstractSlotVisitor& visitor)
@@ -119,20 +67,6 @@ void WebGLVertexArrayObjectBase::addMembersToOpaqueRoots(const AbstractLocker&, 
     SUPPRESS_UNCOUNTED_ARG addWebCoreOpaqueRoot(visitor, m_boundElementArrayBuffer.get());
     for (auto& state : m_vertexAttribState)
         SUPPRESS_UNCOUNTED_ARG addWebCoreOpaqueRoot(visitor, state.bufferBinding.get());
-}
-
-bool WebGLVertexArrayObjectBase::areAllEnabledAttribBuffersBound()
-{
-    if (!m_allEnabledAttribBuffersBoundCache) {
-        m_allEnabledAttribBuffersBoundCache = [&] {
-            for (const auto& state : m_vertexAttribState) {
-                if (!state.validateBinding())
-                    return false;
-            }
-            return true;
-        }();
-    }
-    return *m_allEnabledAttribBuffersBoundCache;
 }
 
 WebCoreOpaqueRoot root(WebGLVertexArrayObjectBase* array)

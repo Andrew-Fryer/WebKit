@@ -47,11 +47,6 @@ EXTTextureCompressionBPTC::EXTTextureCompressionBPTC(WebGLRenderingContextBase& 
 
 EXTTextureCompressionBPTC::~EXTTextureCompressionBPTC() = default;
 
-bool EXTTextureCompressionBPTC::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_texture_compression_bptc);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

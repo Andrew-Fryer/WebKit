@@ -50,13 +50,6 @@ WebGLCompressedTextureS3TC::WebGLCompressedTextureS3TC(WebGLRenderingContextBase
 
 WebGLCompressedTextureS3TC::~WebGLCompressedTextureS3TC() = default;
 
-bool WebGLCompressedTextureS3TC::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_texture_compression_dxt1)
-        && context.supportsExtension(GCGLExtension::ANGLE_texture_compression_dxt3)
-        && context.supportsExtension(GCGLExtension::ANGLE_texture_compression_dxt5);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

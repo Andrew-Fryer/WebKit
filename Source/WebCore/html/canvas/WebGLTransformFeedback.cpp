@@ -66,21 +66,9 @@ WebGLTransformFeedback::WebGLTransformFeedback(WebGL2RenderingContext& context, 
 
 WebGLTransformFeedback::WebGLTransformFeedback() = default;
 
-void WebGLTransformFeedback::deleteObjectImpl(const AbstractLocker&, GraphicsContextGL* context3d, PlatformGLObject object)
+void WebGLTransformFeedback::deleteObjectImpl(WebGLObjectGraphLockHeld, GraphicsContextGL* context3d, PlatformGLObject object)
 {
     context3d->deleteTransformFeedback(object);
-}
-
-void WebGLTransformFeedback::setProgram(const AbstractLocker&, WebGLProgram& program)
-{
-    m_program = program;
-    m_programLinkCount = program.getLinkCount();
-}
-
-void WebGLTransformFeedback::setBoundIndexedTransformFeedbackBuffer(const AbstractLocker&, GCGLuint index, RefPtr<WebGLBuffer> buffer)
-{
-    ASSERT(index < m_boundIndexedTransformFeedbackBuffers.size());
-    m_boundIndexedTransformFeedbackBuffers[index] = buffer;
 }
 
 bool WebGLTransformFeedback::getBoundIndexedTransformFeedbackBuffer(GCGLuint index, RefPtr<WebGLBuffer>& outBuffer)
@@ -88,17 +76,6 @@ bool WebGLTransformFeedback::getBoundIndexedTransformFeedbackBuffer(GCGLuint ind
     if (index >= m_boundIndexedTransformFeedbackBuffers.size())
         return false;
     outBuffer = m_boundIndexedTransformFeedbackBuffers[index];
-    return true;
-}
-
-bool WebGLTransformFeedback::hasEnoughBuffers(GCGLuint numRequired) const
-{
-    if (numRequired > m_boundIndexedTransformFeedbackBuffers.size())
-        return false;
-    for (GCGLuint i = 0; i < numRequired; i++) {
-        if (!m_boundIndexedTransformFeedbackBuffers[i].get())
-            return false;
-    }
     return true;
 }
 
@@ -112,17 +89,9 @@ void WebGLTransformFeedback::addMembersToOpaqueRoots(const AbstractLocker& locke
         SUPPRESS_UNCOUNTED_ARG m_program->addMembersToOpaqueRoots(locker, visitor);
 }
 
-void WebGLTransformFeedback::unbindBuffer(const AbstractLocker&, WebGLBuffer& buffer)
+void WebGLTransformFeedback::unbindBuffer(const AbstractLocker& locker, WebGLBuffer& buffer)
 {
-    for (auto& boundBuffer : m_boundIndexedTransformFeedbackBuffers) {
-        if (boundBuffer == &buffer)
-            boundBuffer = nullptr;
-    }
-}
-
-bool WebGLTransformFeedback::validateProgramForResume(RefPtr<WebGLProgram> program) const
-{
-    return program && m_program == program && program->getLinkCount() == m_programLinkCount;
+    unbindBufferBody(lockHeld(locker), buffer);
 }
 
 }

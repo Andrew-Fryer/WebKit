@@ -42,11 +42,6 @@ EXTFragDepth::EXTFragDepth(WebGLRenderingContextBase& context)
 
 EXTFragDepth::~EXTFragDepth() = default;
 
-bool EXTFragDepth::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_frag_depth);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

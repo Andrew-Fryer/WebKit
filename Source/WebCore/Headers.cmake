@@ -1797,6 +1797,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     html/canvas/WebGLShader.h
     html/canvas/WebGLShaderPrecisionFormat.h
     html/canvas/WebGLStencilTexturing.h
+    html/canvas/WebGLSwiftSupport.h
     html/canvas/WebGLSync.h
     html/canvas/WebGLTexture.h
     html/canvas/WebGLTimerQueryEXT.h

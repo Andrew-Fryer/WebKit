@@ -84,37 +84,6 @@ ScopedRestoreReadFramebufferBinding::~ScopedRestoreReadFramebufferBinding()
         GL_BindFramebuffer(m_framebufferTarget, m_bindingValue);
 }
 
-ScopedPixelStorageMode::ScopedPixelStorageMode(GCGLenum name, bool condition)
-    : m_name(condition ? name : 0)
-{
-    if (m_name)
-        GL_GetIntegerv(m_name, &m_originalValue);
-}
-
-ScopedPixelStorageMode::ScopedPixelStorageMode(GCGLenum name, GCGLint value, bool condition)
-    : m_name(condition ? name : 0)
-{
-    if (m_name) {
-        GL_GetIntegerv(m_name, &m_originalValue);
-        pixelStore(value);
-    }
-}
-
-ScopedPixelStorageMode::~ScopedPixelStorageMode()
-{
-    if (m_name && m_valueChanged)
-        GL_PixelStorei(m_name, m_originalValue);
-}
-
-void ScopedPixelStorageMode::pixelStore(GCGLint value)
-{
-    ASSERT(m_name);
-    if (!m_valueChanged && m_originalValue == value)
-        return;
-    GL_PixelStorei(m_name, value);
-    m_valueChanged = m_originalValue != value;
-}
-
 ScopedTexture::ScopedTexture()
 {
     GL_GenTextures(1, &m_object);
@@ -139,28 +108,6 @@ ScopedScratchReadFramebufferBinding::ScopedScratchReadFramebufferBinding(bool is
     : m_binding(isForWebGL2, restoreValue, m_framebuffer)
 {
     GL_FramebufferTexture2D(m_binding.framebufferTarget(), GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-}
-
-ScopedGLCapability::ScopedGLCapability(GCGLenum capability, bool enable)
-    : m_capability(capability)
-    , m_original(GL_IsEnabled(m_capability) == enable ? std::nullopt : std::optional<bool>(!enable))
-{
-    if (!m_original)
-        return;
-    if (enable)
-        GL_Enable(m_capability);
-    else
-        GL_Disable(m_capability);
-}
-
-ScopedGLCapability::~ScopedGLCapability()
-{
-    if (!m_original)
-        return;
-    if (*m_original)
-        GL_Enable(m_capability);
-    else
-        GL_Disable(m_capability);
 }
 
 }

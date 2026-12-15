@@ -67,7 +67,7 @@ WebGLSync::WebGLSync()
 {
 }
 
-void WebGLSync::deleteObjectImpl(const AbstractLocker&, GraphicsContextGL* context3d, PlatformGLObject)
+void WebGLSync::deleteObjectImpl(WebGLObjectGraphLockHeld, GraphicsContextGL* context3d, PlatformGLObject)
 {
     context3d->deleteSync(m_sync);
     m_sync = nullptr;
@@ -82,27 +82,6 @@ void WebGLSync::updateCache(WebGLRenderingContextBase& context)
     m_syncStatus = protect(context.graphicsContextGL())->getSynci(m_sync, GraphicsContextGL::SYNC_STATUS);
     if (m_syncStatus == GraphicsContextGL::UNSIGNALED)
         scheduleAllowCacheUpdate(context);
-}
-
-GCGLint WebGLSync::getCachedResult(GCGLenum pname) const
-{
-    switch (pname) {
-    case GraphicsContextGL::OBJECT_TYPE:
-        return GraphicsContextGL::SYNC_FENCE;
-    case GraphicsContextGL::SYNC_STATUS:
-        return m_syncStatus;
-    case GraphicsContextGL::SYNC_CONDITION:
-        return GraphicsContextGL::SYNC_GPU_COMMANDS_COMPLETE;
-    case GraphicsContextGL::SYNC_FLAGS:
-        return 0;
-    }
-    ASSERT_NOT_REACHED();
-    return 0;
-}
-
-bool WebGLSync::isSignaled() const
-{
-    return m_syncStatus == GraphicsContextGL::SIGNALED;
 }
 
 void WebGLSync::scheduleAllowCacheUpdate(WebGLRenderingContextBase& context)

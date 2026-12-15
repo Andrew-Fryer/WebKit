@@ -2305,7 +2305,7 @@ if (SWIFT_REQUIRED AND APPLE)
 endif ()
 
 # Each compiles to nothing unless ENABLE_GPU_PROCESS and ENABLE_WEBGL are set. The GPU process's WebGL receiver is Swift's
-# on every port that builds Swift.
+# on every port that builds Swift, and so is the web process's proxy of it.
 if (SWIFT_REQUIRED)
     set_source_files_properties(
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteGraphicsContextGLMessageReceiver.swift
@@ -2314,6 +2314,15 @@ if (SWIFT_REQUIRED)
         ${WEBKIT_DIR}/GPUProcess/graphics/RemoteGraphicsContextGL.swift
         ${WEBKIT_DIR}/GPUProcess/graphics/RemoteGraphicsContextGLFunctionsGenerated.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteGraphicsContextGLMessageReceiver.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/RemoteGraphicsContextGLProxy.swift
+    )
+endif ()
+
+# Each compiles to nothing unless ENABLE_GPU_PROCESS and ENABLE_WEBGL are set. These two are the Cocoa ports' only.
+if (SWIFT_REQUIRED AND APPLE)
+    list(APPEND WebKit_SOURCES
+        ${WEBKIT_DIR}/GPUProcess/graphics/RemoteGraphicsContextGLShims.swift
+        ${WEBKIT_DIR}/WebProcess/GPU/graphics/cocoa/RemoteGraphicsContextGLProxyCocoa.swift
     )
 endif ()
 

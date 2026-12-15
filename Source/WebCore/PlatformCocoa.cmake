@@ -1249,6 +1249,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/cocoa/CMUtilities.h
     platform/graphics/cocoa/CVPixelBufferUtilities.h
     platform/graphics/cocoa/ColorCocoa.h
+    platform/graphics/cocoa/DisplayBufferDisplayDelegate.h
     platform/graphics/cocoa/DynamicContentScalingDisplayList.h
     platform/graphics/cocoa/FontCacheCoreText.h
     platform/graphics/cocoa/FontCascadeCocoaInlines.h
@@ -1282,6 +1283,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/cocoa/WebCoreDecompressionSession.h
     platform/graphics/cocoa/WebLayer.h
     platform/graphics/cocoa/WebMAudioUtilitiesCocoa.h
+    platform/graphics/cocoa/WebProcessGraphicsContextGLCocoa.h
 
     platform/graphics/cv/CVUtilities.h
     platform/graphics/cv/ImageRotationSessionVT.h

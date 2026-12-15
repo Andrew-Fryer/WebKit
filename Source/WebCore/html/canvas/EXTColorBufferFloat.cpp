@@ -47,11 +47,6 @@ EXTColorBufferFloat::EXTColorBufferFloat(WebGLRenderingContextBase& context)
 
 EXTColorBufferFloat::~EXTColorBufferFloat() = default;
 
-bool EXTColorBufferFloat::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_color_buffer_float);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

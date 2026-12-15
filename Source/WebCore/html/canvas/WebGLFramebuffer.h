@@ -29,6 +29,7 @@
 
 #include <WebCore/GraphicsContextGL.h>
 #include <WebCore/WebGLObject.h>
+#include <WebCore/WebGLTexture.h>
 #include <wtf/HashMap.h>
 #include <wtf/RefCounted.h>
 #include <wtf/SwiftBridging.h>
@@ -76,6 +77,13 @@ public:
     using AttachmentEntry = Variant<RefPtr<WebGLRenderbuffer>, TextureAttachment, TextureLayerAttachment>;
 
     void setAttachmentForBoundFramebuffer(GCGLenum target, GCGLenum attachment, AttachmentEntry);
+    void setAttachmentForBoundFramebuffer(GCGLenum target, GCGLenum attachment, TextureLayerAttachment layerAttachment)
+    {
+        RELEASE_ASSERT(object() && context() && graphicsContextGL() && isBound(target));
+        if (layerAttachment.texture)
+            RELEASE_ASSERT(layerAttachment.texture->validate(*context()));
+        setAttachmentForBoundFramebuffer(target, attachment, AttachmentEntry { WTF::move(layerAttachment) });
+    }
 
     // Below are nonnull. RefPtr instead of Ref due to call site object identity
     // purposes, call site uses i.e pointer operator==.
@@ -88,7 +96,14 @@ public:
     void didBind() { m_hasEverBeenBound = true; }
 
     // Set draw buffers for this framebuffer. ANGLE handles filtering internally.
-    void drawBuffers(Vector<GCGLenum> bufs);
+    // FIXME: Move drawBuffers to Swift when an @implementation can take a consuming Vector parameter, which it refuses today.
+    void drawBuffers(Vector<GCGLenum> bufs)
+    {
+        m_drawBuffers = WTF::move(bufs);
+        drawBuffersBody();
+    }
+    // Passes m_drawBuffers to the context, as drawBuffers or drawBuffersEXT.
+    void drawBuffersBody();
 
     NODELETE GCGLenum getDrawBuffer(GCGLenum);
 
@@ -123,13 +138,16 @@ private:
     WebGLFramebuffer(WebGLRenderingContextBase&, PlatformGLObject, Type);
     WebGLFramebuffer();
 
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) override;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
 
     // If a given attachment point for the currently bound framebuffer is not null, remove the attached object.
     void removeAttachmentFromBoundFramebuffer(const AbstractLocker&, GCGLenum target, GCGLenum attachment);
 
     // Check if the framebuffer is currently bound to the given target.
     NODELETE bool isBound(GCGLenum target) const;
+    // The context's isWebGL2, for Swift: that member is on a base class of the context that Swift does not import.
+    // FIXME: Remove isContextWebGL2 when Swift imports the members of the context's base class that declares isWebGL2.
+    NODELETE bool isContextWebGL2() const;
 
     void setAttachmentInternal(GCGLenum attachment, AttachmentEntry);
     // If a given attachment point for the currently bound framebuffer is not

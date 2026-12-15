@@ -42,18 +42,6 @@ EXTPolygonOffsetClamp::EXTPolygonOffsetClamp(WebGLRenderingContextBase& context)
 
 EXTPolygonOffsetClamp::~EXTPolygonOffsetClamp() = default;
 
-bool EXTPolygonOffsetClamp::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_polygon_offset_clamp);
-}
-
-void EXTPolygonOffsetClamp::polygonOffsetClampEXT(GCGLfloat factor, GCGLfloat units, GCGLfloat clamp)
-{
-    if (isContextLost())
-        return;
-    protect(context()->graphicsContextGL())->polygonOffsetClampEXT(factor, units, clamp);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

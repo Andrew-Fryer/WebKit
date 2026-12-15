@@ -60,7 +60,7 @@ WebGLTimerQueryEXT::WebGLTimerQueryEXT(WebGLRenderingContextBase& context, Platf
 
 WebGLTimerQueryEXT::WebGLTimerQueryEXT() = default;
 
-void WebGLTimerQueryEXT::deleteObjectImpl(const AbstractLocker&, GraphicsContextGL* context3d, PlatformGLObject object)
+void WebGLTimerQueryEXT::deleteObjectImpl(WebGLObjectGraphLockHeld, GraphicsContextGL* context3d, PlatformGLObject object)
 {
     context3d->deleteQueryEXT(object);
 }

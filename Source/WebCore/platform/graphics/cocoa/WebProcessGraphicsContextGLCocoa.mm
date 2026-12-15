@@ -27,6 +27,9 @@
 #import "config.h"
 
 #if ENABLE(WEBGL)
+#import "WebProcessGraphicsContextGLCocoa.h"
+
+#import "DisplayBufferDisplayDelegate.h"
 #import "GraphicsContextGLCocoa.h" // NOLINT
 #import "GraphicsLayer.h"
 #import "GraphicsLayerContentsDisplayDelegate.h"
@@ -40,112 +43,52 @@
 
 namespace WebCore {
 
-namespace {
-
-class DisplayBufferFence final : public PlatformCALayerDelegatedContentsFence {
-    WTF_MAKE_TZONE_ALLOCATED(DisplayBufferFence);
-    WTF_MAKE_NONCOPYABLE(DisplayBufferFence);
-public:
-    static RefPtr<DisplayBufferFence> create()
-    {
-        return adoptRef(new DisplayBufferFence);
-    }
-
-    bool waitFor(Seconds timeout) final
-    {
-        Locker locker { m_lock };
-        auto absoluteTime = MonotonicTime::timePointFromNow(timeout);
-        return m_condition.waitUntil(m_lock, absoluteTime, [&] {
-            assertIsHeld(m_lock);
-            return m_isSet;
-        });
-    }
-
-    void signalAll()
-    {
-        Locker locker { m_lock };
-        if (m_isSet)
-            return;
-        m_isSet = true;
-        m_condition.notifyAll();
-    }
-
-private:
-    DisplayBufferFence() = default;
-    Lock m_lock;
-    bool m_isSet WTF_GUARDED_BY_LOCK(m_lock) { false };
-    Condition m_condition;
-};
-
 WTF_MAKE_TZONE_ALLOCATED_IMPL(DisplayBufferFence);
 
-class DisplayBufferDisplayDelegate final : public GraphicsLayerContentsDisplayDelegate {
-public:
-    NODELETE static Ref<DisplayBufferDisplayDelegate> create(bool isOpaque)
-    {
-        return adoptRef(*new DisplayBufferDisplayDelegate(isOpaque));
-    }
-
-    // GraphicsLayerContentsDisplayDelegate overrides.
-    void prepareToDelegateDisplay(PlatformCALayer& layer) final
-    {
-        layer.setOpaque(m_isOpaque);
-    }
-
-    void display(PlatformCALayer& layer) final
-    {
-        if (m_displayBuffer)
-            layer.setDelegatedContents({ *m_displayBuffer, m_finishedFence });
-        else
-            layer.clearContents();
-    }
-
-    GraphicsLayer::CompositingCoordinatesOrientation orientation() const final
-    {
-        return GraphicsLayer::CompositingCoordinatesOrientation::BottomUp;
-    }
-
-    void setDisplayBuffer(IOSurfaceRef displayBuffer, RefPtr<DisplayBufferFence> finishedFence)
-    {
-        if (!displayBuffer) {
-            m_finishedFence = nullptr;
-            m_displayBuffer.reset();
-            return;
-        }
-        if (m_displayBuffer && displayBuffer == m_displayBuffer->surface())
-            return;
-        m_displayBuffer = IOSurface::createFromSurface(protect(displayBuffer).get(), { });
-        m_finishedFence = WTF::move(finishedFence);
-    }
-
-private:
-    DisplayBufferDisplayDelegate(bool isOpaque)
-        : m_isOpaque(isOpaque)
-    {
-    }
-
-    std::unique_ptr<IOSurface> m_displayBuffer;
-    RefPtr<DisplayBufferFence> m_finishedFence;
-    const bool m_isOpaque;
-};
-
-// GraphicsContextGL type that is used when WebGL is run in-process in WebContent process.
-class WebProcessGraphicsContextGLCocoa final : public GraphicsContextGLCocoa
+bool DisplayBufferFence::waitFor(Seconds timeout)
 {
-    WTF_MAKE_TZONE_ALLOCATED(WebProcessGraphicsContextGLCocoa);
-public:
-    ~WebProcessGraphicsContextGLCocoa();
+    Locker locker { m_lock };
+    auto absoluteTime = MonotonicTime::timePointFromNow(timeout);
+    return m_condition.waitUntil(m_lock, absoluteTime, [&] {
+        assertIsHeld(m_lock);
+        return m_isSet;
+    });
+}
 
-    // GraphicsContextGLCocoa overrides.
-    RefPtr<GraphicsLayerContentsDisplayDelegate> layerContentsDisplayDelegate() final { return m_layerContentsDisplayDelegate.ptr(); }
-    void prepareForDisplay() final;
-private:
-    WebProcessGraphicsContextGLCocoa(GraphicsContextGLAttributes&&);
-    const Ref<DisplayBufferDisplayDelegate> m_layerContentsDisplayDelegate;
+void DisplayBufferFence::signalAll()
+{
+    Locker locker { m_lock };
+    if (m_isSet)
+        return;
+    m_isSet = true;
+    m_condition.notifyAll();
+}
 
-    friend RefPtr<GraphicsContextGL> WebCore::createWebProcessGraphicsContextGL(const GraphicsContextGLAttributes&);
-    friend class GraphicsContextGLOpenGL;
-};
+void DisplayBufferDisplayDelegate::prepareToDelegateDisplay(PlatformCALayer& layer)
+{
+    layer.setOpaque(m_isOpaque);
+}
+
+void DisplayBufferDisplayDelegate::display(PlatformCALayer& layer)
+{
+    if (m_displayBuffer)
+        layer.setDelegatedContents({ *m_displayBuffer, m_finishedFence });
+    else
+        layer.clearContents();
+}
+
+void DisplayBufferDisplayDelegate::setDisplayBuffer(IOSurfaceRef displayBuffer, RefPtr<DisplayBufferFence> finishedFence)
+{
+    if (!displayBuffer) {
+        m_finishedFence = nullptr;
+        m_displayBuffer.reset();
+        return;
+    }
+    if (m_displayBuffer && displayBuffer == m_displayBuffer->surface())
+        return;
+    m_displayBuffer = IOSurface::createFromSurface(protect(displayBuffer).get(), { });
+    m_finishedFence = WTF::move(finishedFence);
+}
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(WebProcessGraphicsContextGLCocoa);
 
@@ -169,8 +112,6 @@ void WebProcessGraphicsContextGLCocoa::prepareForDisplay()
     // Here we trust that compositor does not advance too far with multiple frames.
     IOSurface* displayBuffer = displayBufferSurface();
     m_layerContentsDisplayDelegate->setDisplayBuffer(displayBuffer ? displayBuffer->surface() : nullptr, WTF::move(finishedFence));
-}
-
 }
 
 RefPtr<GraphicsContextGL> createWebProcessGraphicsContextGL(const GraphicsContextGLAttributes& attributes)

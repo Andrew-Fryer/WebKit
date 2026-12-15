@@ -46,7 +46,8 @@ bool GraphicsContextGLImageExtractor::extractImage(std::optional<AlphaPremultipl
 
     // Cairo surfaces do not record whether the alpha is premultiplied, so the caller states it.
     // CAIRO_FORMAT_ARGB32, the only format extracted below, always has a meaningful alpha channel.
-    m_alphaOp = alphaOpForPremultiplication(sourceAlphaPremultiplication, premultiplyAlpha);
+    // Contents that were decoded for this upload already hold the premultiplication it asked for.
+    m_alphaOp = sourceAlphaPremultiplication ? alphaOpForPremultiplication(*sourceAlphaPremultiplication, premultiplyAlpha) : AlphaOp::DoNothing;
 
     // if m_imageSurface is not an image, extract a copy of the surface
     if (m_imageSurface && cairo_surface_get_type(m_imageSurface.get()) != CAIRO_SURFACE_TYPE_IMAGE) {

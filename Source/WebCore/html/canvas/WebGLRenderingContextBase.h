@@ -173,7 +173,7 @@ using WebGLCanvas = Variant<
 #endif
 >;
 
-// Typed-array elements or bytes a C++ forwarder lends to a Swift member for one call. Swift reads them with no
+// Typed-array elements or bytes a C++ member lends to a Swift member for one call. Swift reads them with no
 // `unsafe`, as long as it spells the type: `let values: Span<Float> = data.span()`.
 struct SWIFT_VIEW WebGLLentFloats {
     std::span<const GCGLfloat> values;
@@ -313,7 +313,7 @@ public:
 
     void hint(GCGLenum target, GCGLenum mode);
     GCGLboolean isBuffer(RefPtr<WebGLBuffer>);
-    NODELETE bool isContextLost() const;
+    NODELETE bool isContextLost() const { return m_contextLostState.has_value(); }
     GCGLboolean isEnabled(GCGLenum cap);
     GCGLboolean isFramebuffer(RefPtr<WebGLFramebuffer>);
     GCGLboolean isProgram(RefPtr<WebGLProgram>);
@@ -520,6 +520,11 @@ public:
 
     NODELETE bool isContextUnrecoverablyLost() const;
 
+    // Whether WEBGL_draw_buffers is enabled, for WebGLFramebuffer's Swift, which cannot read m_webglDrawBuffers
+    // though WebGLFramebuffer is a friend.
+    // FIXME: Remove when Swift can read the protected members of a C++ class that befriends the caller.
+    bool hasWebGLDrawBuffers() const { return !!m_webglDrawBuffers; }
+
     // Instanced Array helper functions.
     void drawArraysInstanced(GCGLenum mode, GCGLint first, GCGLsizei count, GCGLsizei primcount);
     void drawElementsInstanced(GCGLenum mode, GCGLsizei count, GCGLenum type, long long offset, GCGLsizei primcount);
@@ -548,6 +553,10 @@ public:
     // the latched objects to find the current one, which would be
     // prohibitively expensive.
     NODELETE Lock& objectGraphLock() LIFETIME_BOUND WTF_RETURNS_LOCK(m_objectGraphLock);
+
+    // Crashes unless held names this context's object graph lock. The extensions' Swift bodies, which own no
+    // WebGLObject, call it on their context first.
+    void checkObjectGraphLock(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held) const { RELEASE_ASSERT(&held.lock() == &m_objectGraphLock); }
 
     // Returns the ordinal number of when the context was last active (drew, read pixels).
     uint64_t activeOrdinal() const { return m_activeOrdinal; }
@@ -698,6 +707,13 @@ protected:
     WebGLBindingPoint<WebGLVertexArrayObjectBase> m_boundVertexArrayObject;
 
     void setBoundVertexArrayObject(const AbstractLocker&, RefPtr<WebGLVertexArrayObjectBase>);
+    void setBoundVertexArrayObject(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, WebGLVertexArrayObjectBase* arrayObject)
+    {
+        checkObjectGraphLock(held);
+        if (arrayObject)
+            arrayObject->checkLinkableUnder(held);
+        setBoundVertexArrayObject(held.locker(), RefPtr { arrayObject });
+    }
 
     class VertexAttribValue {
     public:
@@ -1061,7 +1077,10 @@ protected:
     NODELETE virtual WebGLFramebuffer* getFramebufferBinding(GCGLenum target);
     // Resolves and redirects the read if the default framebuffer is bound for reading and its
     // contents need to be resolved first.
-    [[nodiscard]] std::optional<ScopedWebGLRestoreFramebuffer> prepareDefaultFramebufferForReadIfBound(std::optional<IntRect> = std::nullopt);
+    [[nodiscard]] std::optional<ScopedWebGLRestoreFramebuffer> prepareDefaultFramebufferForReadIfBound(std::optional<IntRect> = std::nullopt) SWIFT_UNAVAILABLE_IN_SWIFT;
+    // prepareDefaultFramebufferForReadIfBound, leaving the restore to the caller: when this returns true, the
+    // caller must call rebindFramebuffers() once the read is done.
+    [[nodiscard]] bool prepareDefaultFramebufferForReadIfBoundWithoutRestore(std::optional<IntRect> = std::nullopt);
     // True when the default framebuffer is the source of reads, i.e. no framebuffer is bound for
     // reading. WebGL 2 has a separate read framebuffer binding.
     virtual bool isDefaultFramebufferBoundForRead() const { return !m_framebufferBinding; }
@@ -1111,6 +1130,7 @@ protected:
     // Helper function for delete* (deleteBuffer, deleteProgram, etc) functions.
     // Return false if caller should return without further processing.
     bool deleteObject(const AbstractLocker&, RefPtr<WebGLObject>);
+    bool deleteObject(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, WebGLObject* object) { checkObjectGraphLock(held); return deleteObject(held.locker(), RefPtr { object }); }
 
     // Helper function to validate the target for bufferData and
     // getBufferParameter.
@@ -1130,6 +1150,15 @@ protected:
     NODELETE IntSize clampedCanvasSize();
 
     void setFramebuffer(const AbstractLocker&, GCGLenum, RefPtr<WebGLFramebuffer>);
+    void setFramebuffer(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld held, GCGLenum target, RefPtr<WebGLFramebuffer> buffer)
+    {
+        checkObjectGraphLock(held);
+        RELEASE_ASSERT(!isContextLost() && graphicsContextGL());
+        RELEASE_ASSERT(buffer || m_defaultFramebuffer);
+        if (buffer)
+            buffer->checkLinkableUnder(held);
+        setFramebuffer(held.locker(), target, WTF::move(buffer));
+    }
 
     // Check if EXT_draw_buffers extension is supported and if it satisfies the WebGL requirements.
     bool supportsDrawBuffers();

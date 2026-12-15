@@ -24,6 +24,7 @@
 
 #if ENABLE_WEBGL
 
+internal import WebCoreANGLE
 internal import WebCoreWebGL
 public import WebCore_Private.Core.GraphicsContextGLANGLE
 
@@ -37,67 +38,248 @@ extension WebCore.GraphicsContextGLANGLE {
         unsafe GLShell.fromReference(islandShell()).context!
     }
 
+    /// Makes the island context current for the platform.
     @cxx
     @implementation
-    func makeContextCurrent() -> Bool {
+    public func makeContextCurrent() -> Bool {
         // Safety: islandShell() is the reference made in the constructor, which only the destructor releases.
         unsafe GLShell.fromReference(islandShell()).context?.makeCurrentForPlatform() ?? false
     }
 
+    /// Nothing: the island context is made in initialize().
     @cxx
     @implementation
-    func checkGPUStatus() {
+    public func createIslandContext() {}
+
+    /// The default: nothing to initialize, so it succeeds.
+    @cxx
+    @implementation
+    public func platformInitializeExtensions() -> Bool {
+        true
+    }
+
+    /// The default: nothing to initialize, so it succeeds.
+    @cxx
+    @implementation
+    public func platformInitialize() -> Bool {
+        true
+    }
+
+    /// The default: nothing to do when the context becomes current.
+    @cxx
+    @implementation
+    public func platformDidMakeCurrent() {}
+
+    /// The default: nothing to prepare.
+    @cxx
+    @implementation
+    public func prepareTexture() {}
+
+    /// The default: no texture content is tracked.
+    @cxx
+    @implementation
+    public func invalidateKnownTextureContent(_ texture: GCGLuint) {}
+
+    /// Clamps the largest internal framebuffer the island allocates.
+    @cxx
+    @implementation
+    public func clampMaxInternalFramebufferSize(_ size: WebCore.IntSize) {
+        island.clampMaxInternalFramebufferSize(size.width(), size.height())
+    }
+
+    /// Records the error, for getErrors() to return.
+    @cxx
+    @implementation
+    public func addError(_ errorCode: GCGLErrorCode) {
+        island.addErrors(errorCode.rawValue)
+    }
+
+    @cxx
+    @implementation
+    public override func getErrors() -> GCGLErrorCodeSet {
+        GCGLErrorCodeSet.fromRaw(island.getErrors())
+    }
+
+    @cxx
+    @implementation
+    public override func maxCombinedTextureImageUnits() -> GCGLint {
+        island.getInteger(GLenum(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS))
+    }
+
+    @cxx
+    @implementation
+    public override func maxVertexAttribs() -> GCGLint {
+        island.getInteger(GLenum(GL_MAX_VERTEX_ATTRIBS))
+    }
+
+    @cxx
+    @implementation
+    public override func maxTextureSize() -> GCGLint {
+        island.getInteger(GLenum(GL_MAX_TEXTURE_SIZE))
+    }
+
+    @cxx
+    @implementation
+    public override func maxCubeMapTextureSize() -> GCGLint {
+        island.getInteger(GLenum(GL_MAX_CUBE_MAP_TEXTURE_SIZE))
+    }
+
+    @cxx
+    @implementation
+    public override func maxRenderbufferSize() -> GCGLint {
+        island.getInteger(GLenum(GL_MAX_RENDERBUFFER_SIZE))
+    }
+
+    @cxx
+    @implementation
+    public override func maxSamples() -> GCGLint {
+        island.getInteger(GLenum(GL_MAX_SAMPLES))
+    }
+
+    @cxx
+    @implementation
+    public override func maxTransformFeedbackSeparateAttribs() -> GCGLint {
+        island.getInteger(GLenum(GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS))
+    }
+
+    @cxx
+    @implementation
+    public override func maxUniformBufferBindings() -> GCGLint {
+        island.getInteger(GLenum(GL_MAX_UNIFORM_BUFFER_BINDINGS))
+    }
+
+    @cxx
+    @implementation
+    public override func uniformBufferOffsetAlignment() -> GCGLint {
+        island.getInteger(GLenum(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT))
+    }
+
+    @cxx
+    @implementation
+    public override func max3DTextureSize() -> GCGLint {
+        island.getInteger(GLenum(GL_MAX_3D_TEXTURE_SIZE))
+    }
+
+    @cxx
+    @implementation
+    public override func maxArrayTextureLayers() -> GCGLint {
+        island.getInteger(GLenum(GL_MAX_ARRAY_TEXTURE_LAYERS))
+    }
+
+    @cxx
+    @implementation
+    public override func maxViewportDims() -> WebCore.GCGLIntPair {
+        let dims = island.maxViewportDims()
+        var result = WebCore.GCGLIntPair()
+        result[0] = dims.x
+        result[1] = dims.y
+        return result
+    }
+
+    @cxx
+    @implementation
+    public override func maxDrawingBufferSize() -> WebCore.GCGLIntPair {
+        let size = island.maxDrawingBufferSize()
+        var result = WebCore.GCGLIntPair()
+        result[0] = size.x
+        result[1] = size.y
+        return result
+    }
+
+    /// Forgets which context is current on this thread, so the next call makes its context current again.
+    @cxx
+    @implementation
+    public static func platformReleaseThreadResources() {
+        GLContext.forgetCurrentContext()
+    }
+
+    @cxx
+    @implementation
+    public override func readPixelsBufferObject(
+        _ rect: WebCore.IntRect,
+        _ format: GCGLenum,
+        _ type: GCGLenum,
+        _ offset: GCGLintptr,
+        _ alignment: GCGLint,
+        _ rowLength: GCGLint
+    ) {
+        island.readPixelsBufferObject(rect.x(), rect.y(), rect.width(), rect.height(), format, type, offset, alignment, rowLength)
+    }
+
+    @cxx
+    @implementation
+    public override func reshape(_ width: Int32, _ height: Int32) {
+        island.reshape(width, height)
+    }
+
+    @cxx
+    @implementation
+    public override func simulateEventForTesting(_ event: WebCore.GraphicsContextGLSimulatedEventForTesting) {
+        island.simulateEventForTesting(event.rawValue)
+    }
+
+    /// Has the island check whether the GPU is still usable.
+    @cxx
+    @implementation
+    public func checkGPUStatus() {
         island.checkGPUStatusForPlatform()
     }
 
+    /// The drawing buffer's texture.
     @cxx
     @implementation
-    func drawingBufferTexture() -> GCGLuint {
+    public func drawingBufferTexture() -> GCGLuint {
         island.drawingBufferTexture()
     }
 
+    /// Sets the drawing buffer's texture.
     @cxx
     @implementation
-    func setDrawingBufferTexture(_ texture: GCGLuint) {
+    public func setDrawingBufferTexture(_ texture: GCGLuint) {
         island.setDrawingBufferTexture(texture)
     }
 
     #if ENABLE_WEBXR
-    // The file descriptor of a duplicate of the sync's native fence, or -1.
+    /// The file descriptor of a duplicate of the sync's native fence, or -1.
     @cxx
     @implementation
-    func exportExternalSyncFileDescriptor(_ sync: GCGLExternalSync) -> Int32 {
+    public func exportExternalSyncFileDescriptor(_ sync: GCGLExternalSync) -> Int32 {
         island.exportExternalSyncFileDescriptor(sync)
     }
     #endif
 
+    /// The drawing buffer's framebuffer.
     @cxx
     @implementation
-    func drawingBufferFramebuffer() -> GCGLuint {
+    public func drawingBufferFramebuffer() -> GCGLuint {
         island.drawingBufferFramebuffer()
     }
 
+    /// The framebuffer bound for reading.
     @cxx
     @implementation
-    func boundReadFramebuffer() -> GCGLuint {
+    public func boundReadFramebuffer() -> GCGLuint {
         island.boundReadFramebuffer()
     }
 
+    /// The framebuffer bound for drawing.
     @cxx
     @implementation
-    func boundDrawFramebuffer() -> GCGLuint {
+    public func boundDrawFramebuffer() -> GCGLuint {
         island.boundDrawFramebuffer()
     }
 
+    /// Returns whether the next drawing buffer allocation is to fail, and clears it.
     @cxx
     @implementation
-    func takeFailNextDrawingBufferAllocation() -> Bool {
+    public func takeFailNextDrawingBufferAllocation() -> Bool {
         island.takeFailNextDrawingBufferAllocation()
     }
 
+    /// Whether the next drawing buffer allocation is to fail.
     @cxx
     @implementation
-    func failsNextDrawingBufferAllocation() -> Bool {
+    public func failsNextDrawingBufferAllocation() -> Bool {
         island.failsNextDrawingBufferAllocation()
     }
 
@@ -972,6 +1154,13 @@ extension WebCore.GraphicsContextGLANGLE {
     }
 
 #if ENABLE_WEBXR
+    /// Binds the external image to the target.
+    @cxx
+    @implementation
+    public override func bindExternalImage(_ target: GCGLenum, _ image: GCGLExternalImage) {
+        island.bindExternalImage(target, image)
+    }
+
     @cxx
     @implementation
     public override func deleteExternalImage(_ image: GCGLExternalImage) {

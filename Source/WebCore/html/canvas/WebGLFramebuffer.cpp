@@ -216,52 +216,17 @@ void WebGLFramebuffer::removeAttachmentFromBoundFramebuffer(const AbstractLocker
     } while (checkMore);
 }
 
-void WebGLFramebuffer::deleteObjectImpl(const AbstractLocker& locker, GraphicsContextGL* context3d, PlatformGLObject object)
+void WebGLFramebuffer::deleteObjectImpl(WebGLObjectGraphLockHeld held, GraphicsContextGL* context3d, PlatformGLObject object)
 {
     for (auto& entry : m_attachments.values())
-        entryDetachAndClear(entry, locker, context3d);
+        entryDetachAndClear(entry, held.locker(), context3d);
 
     context3d->deleteFramebuffer(object);
 }
 
-bool WebGLFramebuffer::isBound(GCGLenum target) const
+bool WebGLFramebuffer::isContextWebGL2() const
 {
-    return context()->getFramebufferBinding(target) == this;
-}
-
-void WebGLFramebuffer::drawBuffers(Vector<GCGLenum> bufs)
-{
-    m_drawBuffers = WTF::move(bufs);
-    // ANGLE handles filtering of draw buffers for unattached color attachments internally,
-    // so we pass the user-specified buffers directly.
-    RefPtr context = this->context();
-    if (context->isWebGL2())
-        protect(context->graphicsContextGL())->drawBuffers(m_drawBuffers);
-    else if (context->m_webglDrawBuffers)
-        protect(context->graphicsContextGL())->drawBuffersEXT(m_drawBuffers);
-}
-
-GCGLenum WebGLFramebuffer::getDrawBuffer(GCGLenum drawBuffer)
-{
-    int index = static_cast<int>(drawBuffer - GraphicsContextGL::DRAW_BUFFER0_EXT);
-    ASSERT(index >= 0);
-    if (index < static_cast<int>(m_drawBuffers.size()))
-        return m_drawBuffers[index];
-    if (drawBuffer == GraphicsContextGL::DRAW_BUFFER0_EXT)
-        return GraphicsContextGL::COLOR_ATTACHMENT0;
-    return GraphicsContextGL::NONE;
-}
-
-void WebGLFramebuffer::readBuffer(GCGLenum src)
-{
-    RefPtr context = this->context();
-    ASSERT(context->isWebGL2()); // readBuffer() is WebGL 2 only.
-    // Track the value only when GL will accept it, so that the tracked value cannot diverge from
-    // the GL state. ANGLE synthesizes the error for the values it rejects.
-    if (src == GraphicsContextGL::NONE
-        || (src >= GraphicsContextGL::COLOR_ATTACHMENT0 && src < static_cast<GCGLenum>(GraphicsContextGL::COLOR_ATTACHMENT0 + context->maxColorAttachments())))
-        m_readBuffer = src;
-    protect(context->graphicsContextGL())->readBuffer(src);
+    return context()->isWebGL2();
 }
 
 void WebGLFramebuffer::addMembersToOpaqueRoots(const AbstractLocker& locker, JSC::AbstractSlotVisitor& visitor)

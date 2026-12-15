@@ -42,11 +42,6 @@ OESShaderMultisampleInterpolation::OESShaderMultisampleInterpolation(WebGLRender
 
 OESShaderMultisampleInterpolation::~OESShaderMultisampleInterpolation() = default;
 
-bool OESShaderMultisampleInterpolation::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_shader_multisample_interpolation);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

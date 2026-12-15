@@ -39,21 +39,6 @@ Ref<WebGLShaderPrecisionFormat> WebGLShaderPrecisionFormat::create(GCGLint range
     return adoptRef(*new WebGLShaderPrecisionFormat(rangeMin, rangeMax, precision));
 }
 
-GCGLint WebGLShaderPrecisionFormat::rangeMin() const
-{
-    return m_rangeMin;
-}
-
-GCGLint WebGLShaderPrecisionFormat::rangeMax() const
-{
-    return m_rangeMax;
-}
-
-GCGLint WebGLShaderPrecisionFormat::precision() const
-{
-    return m_precision;
-}
-
 WebGLShaderPrecisionFormat::WebGLShaderPrecisionFormat(GCGLint rangeMin, GCGLint rangeMax, GCGLint precision)
     : m_rangeMin(rangeMin)
     , m_rangeMax(rangeMax)

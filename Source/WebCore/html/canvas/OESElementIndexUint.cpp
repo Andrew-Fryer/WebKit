@@ -42,11 +42,6 @@ OESElementIndexUint::OESElementIndexUint(WebGLRenderingContextBase& context)
 
 OESElementIndexUint::~OESElementIndexUint() = default;
 
-bool OESElementIndexUint::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_element_index_uint);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

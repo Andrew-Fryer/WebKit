@@ -43,18 +43,6 @@ WebGLPolygonMode::WebGLPolygonMode(WebGLRenderingContextBase& context)
 
 WebGLPolygonMode::~WebGLPolygonMode() = default;
 
-bool WebGLPolygonMode::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::ANGLE_polygon_mode);
-}
-
-void WebGLPolygonMode::polygonModeWEBGL(GCGLenum face, GCGLenum mode)
-{
-    if (isContextLost())
-        return;
-    protect(context()->graphicsContextGL())->polygonModeANGLE(face, mode);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

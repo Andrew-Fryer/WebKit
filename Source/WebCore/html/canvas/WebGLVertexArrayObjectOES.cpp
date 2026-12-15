@@ -66,23 +66,9 @@ WebGLVertexArrayObjectOES::~WebGLVertexArrayObjectOES()
     runDestructor();
 }
 
-void WebGLVertexArrayObjectOES::deleteObjectImpl(const AbstractLocker& locker, GraphicsContextGL* context3d, PlatformGLObject object)
+void WebGLVertexArrayObjectOES::deleteObjectImpl(WebGLObjectGraphLockHeld held, GraphicsContextGL* context3d, PlatformGLObject object)
 {
-    switch (m_type) {
-    case Type::Default:
-        break;
-    case Type::User:
-        context3d->deleteVertexArray(object);
-        break;
-    }
-
-    if (RefPtr boundElementArrayBuffer = m_boundElementArrayBuffer.get())
-        boundElementArrayBuffer->onDetached(locker, context3d);
-
-    for (auto& state : m_vertexAttribState) {
-        if (RefPtr bufferBinding = state.bufferBinding.get())
-            bufferBinding->onDetached(locker, context3d);
-    }
+    deleteObjectImplBody(held, *context3d, object);
 }
 }
 

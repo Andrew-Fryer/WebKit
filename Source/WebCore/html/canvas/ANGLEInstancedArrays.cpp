@@ -42,32 +42,6 @@ ANGLEInstancedArrays::ANGLEInstancedArrays(WebGLRenderingContextBase& context)
 
 ANGLEInstancedArrays::~ANGLEInstancedArrays() = default;
 
-bool ANGLEInstancedArrays::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::ANGLE_instanced_arrays);
-}
-
-void ANGLEInstancedArrays::drawArraysInstancedANGLE(GCGLenum mode, GCGLint first, GCGLsizei count, GCGLsizei primcount)
-{
-    if (isContextLost())
-        return;
-    context()->drawArraysInstanced(mode, first, count, primcount);
-}
-
-void ANGLEInstancedArrays::drawElementsInstancedANGLE(GCGLenum mode, GCGLsizei count, GCGLenum type, long long offset, GCGLsizei primcount)
-{
-    if (isContextLost())
-        return;
-    context()->drawElementsInstanced(mode, count, type, offset, primcount);
-}
-
-void ANGLEInstancedArrays::vertexAttribDivisorANGLE(GCGLuint index, GCGLuint divisor)
-{
-    if (isContextLost())
-        return;
-    context()->vertexAttribDivisor(index, divisor);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

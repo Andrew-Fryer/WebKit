@@ -24,9 +24,12 @@
 #if ENABLE_WEBGL
 
 internal import CoreGraphics
+internal import CoreVideo
 internal import IOSurface
+internal import WebCoreANGLE
 internal import WebCoreWebGL
 import WebCore_Private.Core.GraphicsContextGLCocoa
+import WebCore_Private.Core.PixelBufferConformerCV
 import WebCore_Private.Core.PixelBufferSwiftBridge
 
 // The drawing buffer surfaces of a Cocoa shell's island platform, of the context's colour space, alpha and owner, and
@@ -114,12 +117,159 @@ extension WebCore.GraphicsContextGLCocoa {
         return IOSurfaceCore.retained(IOSurfaceCore(surface: surface, colorSpace: nil))
     }
 
+    // Only after the constructor made the platform.
+    private var platform: CocoaGLPlatform {
+        guard let platform = shell.platform else {
+            preconditionFailure("The shell has no Cocoa platform yet")
+        }
+        return platform
+    }
+
+    /// The island's Cocoa platform reshapes the drawing buffers, so this is never called.
     @cxx
     @implementation
-    func swiftDrawingBufferColorSpaceDidChange() {
+    public override func reshapeDrawingBuffer() -> Bool {
+        // The island's Cocoa platform reshapes the drawing buffers.
+        assertionFailure()
+        return false
+    }
+
+    /// Sets the drawing buffer's colour space, which the next drawing buffers are made in.
+    @cxx
+    @implementation
+    public override func setDrawingBufferColorSpace(_ colorSpace: WebCore.ColorSpace) {
+        guard let context = shell.context, context.makeCurrentForPlatform() else {
+            return
+        }
+        if m_drawingBufferColorSpace == colorSpace {
+            return
+        }
+        m_drawingBufferColorSpace = colorSpace
         surfaces?.colorSpace = WebCore.platformColorSpace(m_drawingBufferColorSpace)
-        shell.context?.drawingBufferColorSpaceDidChange()
+        context.drawingBufferColorSpaceDidChange()
+    }
+
+    #if ENABLE_WEBXR
+    // Only after createIslandContext() made the context.
+    private var island: GLContext {
+        guard let context = shell.context else {
+            preconditionFailure("The shell has no context yet")
+        }
+        return context
+    }
+    #endif
+
+    /// Whether a spare drawing buffer is still in use by the compositor.
+    @cxx
+    @implementation
+    public func hasSpareDrawingBuffersInUse() -> Bool {
+        platform.hasSpareDrawingBuffersInUse()
+    }
+
+    /// Releases the spare drawing buffers that are not in use.
+    @cxx
+    @implementation
+    public func releaseIdleSpareDrawingBuffers() {
+        platform.releaseIdleSpareDrawingBuffers()
+    }
+
+    /// The number of spare drawing buffers, for tests.
+    @cxx
+    @implementation
+    public func spareDrawingBufferCountForTesting() -> Int {
+        platform.spareDrawingBufferCountForTesting()
+    }
+
+    /// The number of volatile spare drawing buffers, as the kernel has it, for tests.
+    @cxx
+    @implementation
+    public func volatileSpareDrawingBufferCountForTesting() -> Int {
+        platform.volatileSpareDrawingBufferCountForTesting()
+    }
+
+    /// Waits until the context's submitted work is scheduled.
+    @cxx
+    @implementation
+    public func waitUntilWorkScheduled() {
+        platform.waitUntilWorkScheduled()
+    }
+
+    // The unit tests' createPbufferAndAttachIOSurface() and destroyPbufferAndDetachIOSurface() forward to these. The
+    // platform's display and config are the ones the C++ copied when it initialized the context: the platform keeps
+    // them until the destructor, after which nothing calls these. Without a platform, as EGL does for the null
+    // display the C++ would pass, they make no pbuffer.
+    @cxx
+    @implementation
+    func createPbufferAndAttachIOSurfaceBody(
+        _ target: GCGLenum,
+        _ usage: WebCore.GraphicsContextGLCocoa.PbufferAttachmentUsage,
+        _ internalFormat: GCGLenum,
+        _ width: GCGLsizei,
+        _ height: GCGLsizei,
+        _ type: GCGLenum,
+        _ surface: IOSurfaceRef?,
+        _ plane: GCGLuint
+    ) -> ANGLESurface {
+        if target != GCGLenum(GL_TEXTURE_2D) {
+            GLLog.debug("Unknown texture target \(Int32(bitPattern: target)).")
+            return ANGLESurface()
+        }
+        let usageHint: EGLint =
+            if usage == .Read {
+                EGL_IOSURFACE_READ_HINT_ANGLE
+            } else if usage == .Write {
+                EGL_IOSURFACE_WRITE_HINT_ANGLE
+            } else {
+                EGL_IOSURFACE_READ_HINT_ANGLE | EGL_IOSURFACE_WRITE_HINT_ANGLE
+            }
+        guard let platform = shell.platform else {
+            return ANGLESurface()
+        }
+        return platform.createPbufferAndAttachIOSurface(
+            surface,
+            width: width,
+            height: height,
+            plane: plane,
+            target: target,
+            internalFormat: internalFormat,
+            type: type,
+            usageHint: usageHint
+        )
+    }
+
+    @cxx
+    @implementation
+    func destroyPbufferAndDetachIOSurfaceBody(_ handle: ANGLESurface) {
+        shell.platform?.destroyPbufferAndDetachIOSurface(handle)
+    }
+
+    #if ENABLE_WEBXR
+    /// Binds the external image to the target.
+    @cxx
+    @implementation
+    public override func bindExternalImage(_ target: GCGLenum, _ image: GCGLExternalImage) {
+        island.bindExternalImage(target, image)
+    }
+
+    /// Enables the extensions WebXR requires; returns false if one could not be enabled.
+    @cxx
+    @implementation
+    public override func enableRequiredWebXRExtensions() -> Bool {
+        island.enableRequiredWebXRExtensions()
+    }
+    #endif
+}
+
+#if ENABLE_VIDEO
+extension WebCore.GLContextCallbacks {
+    /// A frame converted to '420f', for the video uploads, or nil if it couldn't be.
+    @cxx
+    @implementation
+    public static func convertPixelBufferTo420f(_ pixelBuffer: CVPixelBuffer?) -> CVPixelBuffer? {
+        var conformer = WebCore.PixelBufferConformerCV(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+        return WebCore.copyConvertedPixelBuffer(&conformer, pixelBuffer)
     }
 }
+#endif
 
 #endif

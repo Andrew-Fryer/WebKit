@@ -44,7 +44,7 @@ WebGLOpaqueTexture::WebGLOpaqueTexture(WebGLRenderingContextBase& context, Platf
     didBind(target);
 }
 
-void WebGLOpaqueTexture::deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject)
+void WebGLOpaqueTexture::deleteObjectImpl(WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject)
 {
     // Don't do anything as the context does not own the texture.
 }

@@ -118,6 +118,29 @@ using GraphicsContextGLExternalSyncSource = int;
 
 #endif
 
+// A span a C++ member lends to a Swift body for one call. It is move-only, so Swift cannot hold two MutableSpans of it.
+// It is a plain span view, unlike GLLent, which is a handle checked by generation.
+// FIXME: Remove when a Swift body of a C++ member can take a std::span parameter as a Span.
+template<typename T>
+struct SWIFT_VIEW SWIFT_NONSENDABLE GCGLLentSpan {
+    explicit GCGLLentSpan(std::span<T> values LIFETIME_BOUND)
+        : m_values(values)
+    {
+    }
+    GCGLLentSpan(GCGLLentSpan&&) = default;
+    GCGLLentSpan(const GCGLLentSpan&) = delete;
+
+    std::span<T> span() LIFETIME_BOUND { return m_values; }
+
+private:
+    std::span<T> m_values;
+};
+
+using GCGLLentInt32s = GCGLLentSpan<const int32_t>;
+using GCGLLentUInt32s = GCGLLentSpan<const uint32_t>;
+using GCGLLentBytes = GCGLLentSpan<const uint8_t>;
+using GCGLLentMutableBytes = GCGLLentSpan<uint8_t>;
+
 enum class GraphicsContextGLSurfaceBuffer : bool {
     DrawingBuffer,
     DisplayBuffer
@@ -1092,6 +1115,8 @@ public:
         DoPremultiply,
         DoUnmultiply,
     };
+    // GraphicsContextGLImageExtractor.swift builds AlphaOp from these raw values.
+    static_assert(!DoNothing && DoPremultiply == 1 && DoUnmultiply == 2);
 
     using FlipY = GraphicsContextGLFlipY;
 
@@ -1328,6 +1353,12 @@ public:
 
     virtual UTF8CString getShaderInfoLog(PlatformGLObject) = 0;
     virtual void getShaderPrecisionFormat(unsigned shaderType, unsigned precisionType, std::span<int, 2> range NOESCAPE, int* precision) = 0;
+    int shaderPrecision(unsigned shaderType, unsigned precisionType, std::span<int, 2> range NOESCAPE)
+    {
+        int precision = 0;
+        getShaderPrecisionFormat(shaderType, precisionType, range, &precision);
+        return precision;
+    }
 
     // getTexParameter
     virtual GCGLfloat getTexParameterf(GCGLenum target, GCGLenum pname) = 0;
@@ -1667,7 +1698,7 @@ public:
 
     virtual void reshape(int width, int height) = 0;
 
-    WEBCORE_EXPORT virtual void setDrawingBufferColorSpace(const ColorSpace&);
+    WEBCORE_EXPORT virtual void setDrawingBufferColorSpace(ColorSpace);
 
     virtual void prepareForDisplay() = 0;
 
@@ -1690,11 +1721,19 @@ public:
     // only in tests: the cost is a store, and tests read the record of default path uploads too.
     using VideoUploadOutcome = GraphicsContextGLVideoUploadOutcome;
     using VideoUploadRecord = GraphicsContextGLVideoUploadRecord;
-    WEBCORE_EXPORT virtual std::optional<VideoUploadRecord> lastVideoUploadForTesting();
+    using OptionalVideoUploadRecord = std::optional<VideoUploadRecord>;
+    WEBCORE_EXPORT virtual OptionalVideoUploadRecord lastVideoUploadForTesting();
     void recordVideoUploadForTesting(VideoUploadOutcome outcome, uint32_t pixelFormat) { m_lastVideoUploadForTesting = { m_lastVideoUploadForTesting.sequence + 1, outcome, pixelFormat }; }
 #endif
 
     IntSize getInternalFramebufferSize() const { return IntSize(m_currentWidth, m_currentHeight); }
+    // Swift cannot assign the base's fields from a subclass, so a reshape body records the new size through this.
+    // FIXME: Remove when a Swift body of a subclass can assign its C++ base class's fields.
+    void setInternalFramebufferSize(int width, int height)
+    {
+        m_currentWidth = width;
+        m_currentHeight = height;
+    }
 
     struct PixelStoreParameters final {
         GCGLint alignment { 4 };
@@ -1718,7 +1757,10 @@ public:
     };
     // Returns nullopt if width/height is negative or overflow happens or if format and type are invalid.
     // Also validates total bytes (imageBytes + initialSkipBytes)
-    NODELETE static std::optional<PixelRectangleSizes> computeImageSize(GCGLenum format, GCGLenum type, IntSize, GCGLsizei depth, const PixelStoreParameters&);
+    using OptionalPixelRectangleSizes = std::optional<PixelRectangleSizes>;
+    NODELETE static OptionalPixelRectangleSizes computeImageSize(GCGLenum format, GCGLenum type, IntSize, GCGLsizei depth, PixelStoreParameters);
+
+    NODELETE static DataFormat getDataFormat(GCGLenum destinationFormat, GCGLenum destinationType);
 
     // Extracts the contents of the given PixelBuffer into the passed Vector,
     // packing the pixel data according to the given format and type,
@@ -1756,8 +1798,29 @@ protected:
 #endif
 
 private:
+    // Helper for packImageData/extractPixelBuffer/extractTextureData which implement packing of pixel
+    // data into the specified OpenGL destination format and type.
+    // A sourceUnpackAlignment of zero indicates that the source
+    // data is tightly packed. Non-zero values may take a slow path.
+    // Destination data will have no gaps between rows.
+    static bool packPixels(WEBGL_NOESCAPE_VIEW GCGLLentBytes sourceData, DataFormat sourceDataFormat, unsigned sourceDataWidth, unsigned sourceDataHeight, IntRect sourceDataSubRectangle, int depth, unsigned sourceUnpackAlignment, int unpackImageHeight, unsigned destinationFormat, unsigned destinationType, AlphaOp, WEBGL_NOESCAPE_VIEW GCGLLentMutableBytes destinationData, bool flipY);
+
     GraphicsContextGLAttributes m_attrs;
 };
+
+// The span steps of GraphicsContextGL.swift's packPixels. They are free functions with NOESCAPE spans of builtin types,
+// so Swift imports a Span overload of each.
+namespace GraphicsContextGLPixelSpans {
+
+// Converts the pixels of one image with FormatConverter, writing destination from destinationCursorOffset on.
+bool convertPixels(IntRect sourceDataSubRectangle, int depth, int unpackImageHeight, std::span<const unsigned char> source NOESCAPE, std::span<unsigned char> destination NOESCAPE, size_t destinationCursorOffset, int srcStride, int srcRowOffset, int dstStride, GraphicsContextGL::DataFormat sourceFormat, GraphicsContextGL::DataFormat destinationFormat, GraphicsContextGL::AlphaOp);
+
+// Copies one row with memcpy, writing destination from destinationOffset on: MutableSpan has no bulk update that Swift
+// can call without unsafe pointers.
+// FIXME: Move copyRow to Swift when MutableSpan has a bulk update that Swift can call without unsafe pointers.
+void copyRow(std::span<unsigned char> destination NOESCAPE, size_t destinationOffset, std::span<const unsigned char> source NOESCAPE);
+
+} // namespace GraphicsContextGLPixelSpans
 
 WEBCORE_EXPORT RefPtr<GraphicsContextGL> createWebProcessGraphicsContextGL(const GraphicsContextGLAttributes&);
 

@@ -42,7 +42,7 @@ public:
 
 private:
     WebGLOpaqueTexture(WebGLRenderingContextBase&, PlatformGLObject, GCGLenum target);
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) override;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
 };
 
 } // namespace WebCore

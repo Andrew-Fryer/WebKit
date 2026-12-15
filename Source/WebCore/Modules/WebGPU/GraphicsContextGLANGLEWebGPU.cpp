@@ -364,7 +364,7 @@ RefPtr<PixelBuffer> GraphicsContextGLANGLEWebGPU::readCompositedResults()
     return readPixelsForPaintResults();
 }
 
-void GraphicsContextGLANGLEWebGPU::setDrawingBufferColorSpace(const ColorSpace& colorSpace)
+void GraphicsContextGLANGLEWebGPU::setDrawingBufferColorSpace(ColorSpace colorSpace)
 {
     if (!makeContextCurrent())
         return;

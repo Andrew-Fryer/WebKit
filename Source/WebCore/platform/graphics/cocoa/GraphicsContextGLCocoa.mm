@@ -55,7 +55,6 @@
 
 #if ENABLE(VIDEO)
 #import "MediaPlayerPrivate.h"
-#import "PixelBufferConformerCV.h"
 #import "VideoFrameCV.h"
 #endif
 
@@ -70,14 +69,6 @@ static_assert(std::to_underlying(GraphicsContextGL::SurfaceBuffer::DisplayBuffer
 static_assert(std::to_underlying(GraphicsContextGLPowerPreference::Default) == 0 && std::to_underlying(GraphicsContextGLPowerPreference::LowPower) == 1 && std::to_underlying(GraphicsContextGLPowerPreference::HighPerformance) == 2, "ANGLECocoa::getMetalDisplay");
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(GraphicsContextGLCocoa);
-
-#if ENABLE(VIDEO)
-CVPixelBufferRef GLContextCallbacks::convertPixelBufferTo420f(CVPixelBufferRef pixelBuffer)
-{
-    auto conformer = makeUnique<PixelBufferConformerCV>((__bridge CFDictionaryRef)@{ (__bridge NSString *)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange) });
-    return conformer->convert(pixelBuffer).leakRef();
-}
-#endif
 
 RefPtr<GraphicsContextGLCocoa> GraphicsContextGLCocoa::create(GraphicsContextGLAttributes&& attributes, ProcessIdentity&& resourceOwner)
 {
@@ -170,46 +161,9 @@ bool GraphicsContextGLCocoa::isDisplayInitializedForTesting(GCGLDisplay display)
     return GLIslandCalls::isDisplayInitializedForTesting(ANGLEHandles::wrap<ANGLEDisplay>(display));
 }
 
-bool GraphicsContextGLCocoa::reshapeDrawingBuffer()
-{
-    // The island's Cocoa platform reshapes the drawing buffers.
-    ASSERT_NOT_REACHED();
-    return false;
-}
-
 std::unique_ptr<IOSurface> GraphicsContextGLCocoa::copySurfaceBuffer(SurfaceBuffer bufferType)
 {
     return IOSurface::adoptSwiftState(swiftCopySurfaceBufferState(bufferType));
-}
-
-void GraphicsContextGLCocoa::setDrawingBufferColorSpace(const ColorSpace& colorSpace)
-{
-    if (!makeContextCurrent())
-        return;
-    if (m_drawingBufferColorSpace == colorSpace)
-        return;
-    m_drawingBufferColorSpace = colorSpace;
-    swiftDrawingBufferColorSpaceDidChange();
-}
-
-bool GraphicsContextGLCocoa::hasSpareDrawingBuffersInUse() const
-{
-    return islandCalls().hasSpareDrawingBuffersInUse();
-}
-
-void GraphicsContextGLCocoa::releaseIdleSpareDrawingBuffers()
-{
-    islandCalls().releaseIdleSpareDrawingBuffers();
-}
-
-size_t GraphicsContextGLCocoa::spareDrawingBufferCountForTesting() const
-{
-    return islandCalls().spareDrawingBufferCountForTesting();
-}
-
-size_t GraphicsContextGLCocoa::volatileSpareDrawingBufferCountForTesting() const
-{
-    return islandCalls().volatileSpareDrawingBufferCountForTesting();
 }
 
 void* GraphicsContextGLCocoa::createPbufferAndAttachIOSurface(GCGLenum target, PbufferAttachmentUsage usage, GCGLenum internalFormat, GCGLsizei width, GCGLsizei height, GCGLenum type, IOSurfaceRef surface, GCGLuint plane)
@@ -220,29 +174,6 @@ void* GraphicsContextGLCocoa::createPbufferAndAttachIOSurface(GCGLenum target, P
 void GraphicsContextGLCocoa::destroyPbufferAndDetachIOSurface(void* handle)
 {
     destroyPbufferAndDetachIOSurfaceBody(ANGLEHandles::wrap<ANGLESurface>(handle));
-}
-
-ANGLESurface GraphicsContextGLCocoa::createPbufferAndAttachIOSurfaceBody(GCGLenum target, PbufferAttachmentUsage usage, GCGLenum internalFormat, GCGLsizei width, GCGLsizei height, GCGLenum type, IOSurfaceRef surface, GCGLuint plane)
-{
-    if (target != GraphicsContextGL::TEXTURE_2D) {
-        LOG(WebGL, "Unknown texture target %d.", static_cast<int>(target));
-        return { };
-    }
-
-    auto usageHint = [&] () -> EGLint {
-        if (usage == PbufferAttachmentUsage::Read)
-            return EGL_IOSURFACE_READ_HINT_ANGLE;
-        if (usage == PbufferAttachmentUsage::Write)
-            return EGL_IOSURFACE_WRITE_HINT_ANGLE;
-        return EGL_IOSURFACE_READ_HINT_ANGLE | EGL_IOSURFACE_WRITE_HINT_ANGLE;
-    }();
-
-    return ANGLEHandles::wrap<ANGLESurface>(WebCore::createPbufferAndAttachIOSurface(m_displayObj, m_configObj, target, usageHint, internalFormat, width, height, type, surface, plane));
-}
-
-void GraphicsContextGLCocoa::destroyPbufferAndDetachIOSurfaceBody(ANGLESurface handle)
-{
-    WebCore::destroyPbufferAndDetachIOSurface(m_displayObj, ANGLEHandles::unwrap(handle));
 }
 
 #if ENABLE(WEBXR)
@@ -315,11 +246,6 @@ GCGLExternalImage GraphicsContextGLCocoa::createExternalImage(ExternalImageSourc
     return addExternalImage(eglImage);
 }
 
-void GraphicsContextGLCocoa::bindExternalImage(GCGLenum target, GCGLExternalImage image)
-{
-    islandCalls().bindExternalImage(target, image);
-}
-
 bool GraphicsContextGLCocoa::addFoveation(IntSize physicalSizeLeft, IntSize physicalSizeRight, IntSize screenSize, std::span<const GCGLfloat> horizontalSamplesLeft, std::span<const GCGLfloat> verticalSamplesLeft, std::span<const GCGLfloat> horizontalSamplesRight)
 {
     m_rasterizationRateMap[PlatformXR::Layout::Shared] = newRasterizationRateMap(m_displayObj, physicalSizeLeft, physicalSizeRight, screenSize, horizontalSamplesLeft, verticalSamplesLeft, horizontalSamplesRight);
@@ -380,11 +306,6 @@ GCGLExternalSync GraphicsContextGLCocoa::createExternalSync(ExternalSyncSource&&
 
 }
 
-bool GraphicsContextGLCocoa::enableRequiredWebXRExtensions()
-{
-    return islandCalls().enableRequiredWebXRExtensions();
-}
-
 #endif
 
 void* GraphicsContextGLCocoa::createMetalSharedEventEGLSync(id sharedEvent, uint64_t signalValue)
@@ -402,11 +323,6 @@ void* GraphicsContextGLCocoa::createMetalSharedEventEGLSync(id sharedEvent, uint
         EGL_NONE
     };
     return EGL_CreateSync(display, EGL_SYNC_METAL_SHARED_EVENT_ANGLE, syncAttributes);
-}
-
-void GraphicsContextGLCocoa::waitUntilWorkScheduled()
-{
-    islandCalls().waitUntilWorkScheduled();
 }
 
 void GraphicsContextGLCocoa::prepareForDisplay()

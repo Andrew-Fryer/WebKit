@@ -44,6 +44,10 @@ class GLIslandCalls;
 // FIXME: Move to Swift when UTF8CString can be built from a Span.
 inline UTF8CString makeUTF8CStringFromBytes(std::span<const uint8_t> bytes NOESCAPE) { return UTF8CString::fromUTF8(byteCast<char>(bytes)); }
 
+// The result of maxViewportDims() and maxDrawingBufferSize(), named for their Swift implementations.
+// FIXME: Remove GCGLIntPair when WebKit's Swift can name std::array<GCGLint, 2> as a return type without a using declaration.
+using GCGLIntPair = std::array<GCGLint, 2>;
+
 // Base class for GraphicsContextGL contexts that use ANGLE. Its GL logic is the WebGL island's (WebCoreWebGL); the members
 // that only call it are in GraphicsContextGLANGLE.swift.
 
@@ -129,8 +133,8 @@ public:
     GCGLint maxTextureSize() final;
     GCGLint maxCubeMapTextureSize() final;
     GCGLint maxRenderbufferSize() final;
-    std::array<GCGLint, 2> maxViewportDims() final;
-    std::array<GCGLint, 2> maxDrawingBufferSize() final;
+    GCGLIntPair maxViewportDims() final;
+    GCGLIntPair maxDrawingBufferSize() final;
     GCGLint maxSamples() final;
     GCGLint maxTransformFeedbackSeparateAttribs() final;
     GCGLint maxUniformBufferBindings() final;

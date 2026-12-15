@@ -42,11 +42,6 @@ WebGLStencilTexturing::WebGLStencilTexturing(WebGLRenderingContextBase& context)
 
 WebGLStencilTexturing::~WebGLStencilTexturing() = default;
 
-bool WebGLStencilTexturing::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::ANGLE_stencil_texturing);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

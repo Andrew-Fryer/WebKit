@@ -38,7 +38,7 @@ class ArrayBufferView;
 
 namespace WebCore {
 
-class SWIFT_PRIVATE_FILEID("WebCore/WebGLBuffer.swift") WebGLBuffer final : public WebGLObject {
+class WebGLBuffer final : public WebGLObject {
 public:
     static Ref<WebGLBuffer> create(WebGLRenderingContextBase&);
     NODELETE static Ref<WebGLBuffer> createLost();
@@ -52,7 +52,7 @@ private:
     WebGLBuffer(WebGLRenderingContextBase&, PlatformGLObject);
     WebGLBuffer();
 
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) override;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
 
     GCGLenum m_target { 0 };
 };

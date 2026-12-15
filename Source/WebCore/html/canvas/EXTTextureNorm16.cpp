@@ -42,11 +42,6 @@ EXTTextureNorm16::EXTTextureNorm16(WebGLRenderingContextBase& context)
 
 EXTTextureNorm16::~EXTTextureNorm16() = default;
 
-bool EXTTextureNorm16::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_texture_norm16);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

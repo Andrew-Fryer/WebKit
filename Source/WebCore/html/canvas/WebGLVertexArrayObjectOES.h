@@ -32,7 +32,7 @@
 
 namespace WebCore {
 
-class SWIFT_PRIVATE_FILEID("WebCore/WebGLVertexArrayObjectOES.swift") WebGLVertexArrayObjectOES final : public WebGLVertexArrayObjectBase {
+class WebGLVertexArrayObjectOES final : public WebGLVertexArrayObjectBase {
 public:
     NODELETE static Ref<WebGLVertexArrayObjectOES> createLost();
     NODELETE static Ref<WebGLVertexArrayObjectOES> createDefault(WebGLRenderingContextBase&);
@@ -42,7 +42,7 @@ public:
 private:
     WebGLVertexArrayObjectOES(WebGLRenderingContextBase&, PlatformGLObject, Type);
     WebGLVertexArrayObjectOES();
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) final;
     ArrayObjectType arrayObjectType() const final { return ArrayObjectType::ObjectOES; }
 };
 

@@ -42,18 +42,6 @@ WebGLProvokingVertex::WebGLProvokingVertex(WebGLRenderingContextBase& context)
 
 WebGLProvokingVertex::~WebGLProvokingVertex() = default;
 
-bool WebGLProvokingVertex::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::ANGLE_provoking_vertex);
-}
-
-void WebGLProvokingVertex::provokingVertexWEBGL(GCGLenum provokeMode)
-{
-    if (isContextLost())
-        return;
-    protect(context()->graphicsContextGL())->provokingVertexANGLE(provokeMode);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

@@ -42,11 +42,6 @@ EXTBlendMinMax::EXTBlendMinMax(WebGLRenderingContextBase& context)
 
 EXTBlendMinMax::~EXTBlendMinMax() = default;
 
-bool EXTBlendMinMax::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_blend_minmax);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

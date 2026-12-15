@@ -241,7 +241,7 @@ private:
     bool m_wasEnabled { false };
 };
 
-class ScopedWebGLRestoreFramebuffer {
+class SWIFT_UNAVAILABLE_IN_SWIFT ScopedWebGLRestoreFramebuffer {
     WTF_MAKE_NONCOPYABLE(ScopedWebGLRestoreFramebuffer);
 public:
     explicit ScopedWebGLRestoreFramebuffer(WebGLRenderingContextBase& context)

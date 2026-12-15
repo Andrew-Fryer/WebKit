@@ -43,11 +43,6 @@ WebGLDrawBuffers::WebGLDrawBuffers(WebGLRenderingContextBase& context)
 
 WebGLDrawBuffers::~WebGLDrawBuffers() = default;
 
-bool WebGLDrawBuffers::supported(WebGLRenderingContextBase& context)
-{
-    return protect(context.graphicsContextGL())->supportsExtension(GCGLExtension::EXT_draw_buffers);
-}
-
 void WebGLDrawBuffers::drawBuffersWEBGL(Vector<GCGLenum> buffers)
 {
     if (isContextLost())

@@ -31,7 +31,6 @@
 
 #include <WebCore/GraphicsContextGL.h>
 #include <WebCore/GraphicsTypesGL.h>
-#include <optional>
 #include <wtf/Noncopyable.h>
 
 namespace WebCore {
@@ -96,26 +95,6 @@ private:
     bool m_bindingChanged { false };
 };
 
-class ScopedPixelStorageMode {
-    WTF_MAKE_NONCOPYABLE(ScopedPixelStorageMode);
-
-public:
-    explicit ScopedPixelStorageMode(GCGLenum name, bool condition = true);
-    ScopedPixelStorageMode(GCGLenum name, GCGLint value, bool condition = true);
-    ~ScopedPixelStorageMode();
-    void pixelStore(GCGLint value);
-    operator GCGLint() const
-    {
-        ASSERT(m_name && !m_valueChanged);
-        return m_originalValue;
-    }
-
-private:
-    const GCGLenum m_name;
-    bool m_valueChanged { false };
-    GCGLint m_originalValue { 0 };
-};
-
 class ScopedTexture {
     WTF_MAKE_NONCOPYABLE(ScopedTexture);
 
@@ -159,17 +138,6 @@ private:
     // order, so the read framebuffer binding is restored before the scratch framebuffer is deleted.
     ScopedFramebuffer m_framebuffer;
     ScopedRestoreReadFramebufferBinding m_binding;
-};
-
-class ScopedGLCapability {
-    WTF_MAKE_NONCOPYABLE(ScopedGLCapability);
-public:
-    ScopedGLCapability(GCGLenum capability, bool enable);
-    ~ScopedGLCapability();
-
-private:
-    const GCGLenum m_capability;
-    const std::optional<bool> m_original;
 };
 
 bool platformIsANGLEAvailable();

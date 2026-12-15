@@ -46,33 +46,10 @@ EXTDisjointTimerQueryWebGL2::EXTDisjointTimerQueryWebGL2(WebGLRenderingContextBa
 
 EXTDisjointTimerQueryWebGL2::~EXTDisjointTimerQueryWebGL2() = default;
 
-bool EXTDisjointTimerQueryWebGL2::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_disjoint_timer_query);
-}
-
 void EXTDisjointTimerQueryWebGL2::queryCounterEXT(ScriptExecutionContext& scriptExecutionContext, WebGLQuery& query, GCGLenum target)
 {
-    if (isContextLost())
+    if (!queryCounterEXTBody(query, target))
         return;
-    Ref context = this->context();
-
-    if (!context->validateWebGLObject("queryCounterEXT"_s, query))
-        return;
-
-    if (target != GraphicsContextGL::TIMESTAMP_EXT) {
-        context->synthesizeGLError(GraphicsContextGL::INVALID_ENUM, "queryCounterEXT"_s, "invalid target"_s);
-        return;
-    }
-
-    if (query.target() && query.target() != target) {
-        context->synthesizeGLError(GraphicsContextGL::INVALID_OPERATION, "queryCounterEXT"_s, "query type does not match target"_s);
-        return;
-    }
-
-    query.setTarget(target);
-
-    protect(context->graphicsContextGL())->queryCounterEXT(query.object(), target);
 
     // A query's result must not be made available until control has returned to the user agent's main loop.
     protect(scriptExecutionContext.eventLoop())->queueMicrotask(scriptExecutionContext.vm(), [query = protect(query)] {

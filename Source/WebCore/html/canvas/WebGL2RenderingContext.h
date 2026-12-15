@@ -42,6 +42,18 @@ class WebGLSync;
 class WebGLTransformFeedback;
 class WebGLVertexArrayObject;
 
+// FIXME: Remove once Swift can name a Vector of GL enums without an alias.
+using WebGL2RenderingContextEnumVector = Vector<GCGLenum>;
+using WebGL2RenderingContextStringVector = Vector<String>;
+using WebGL2RenderingContextUTF8CStringVector = Vector<UTF8CString>;
+// FIXME: Remove once Swift can specialize Ref and RefPtr without an alias.
+using RefWebGLQuery = Ref<WebGLQuery>;
+using RefWebGLSampler = Ref<WebGLSampler>;
+using RefWebGLTransformFeedback = Ref<WebGLTransformFeedback>;
+using RefWebGLVertexArrayObject = Ref<WebGLVertexArrayObject>;
+// FIXME: Remove once Swift can construct a std::optional without an alias.
+using WebGL2RenderingContextOptionalIntRect = std::optional<IntRect>;
+
 class SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderingContextBase.swift") WebGL2RenderingContext final : public WebGLRenderingContextBase {
     WTF_MAKE_TZONE_ALLOCATED(WebGL2RenderingContext);
 public:
@@ -260,29 +272,32 @@ public:
 
     NODELETE bool isTransformFeedbackActiveAndNotPaused();
 
+    enum class ClearBufferCaller : uint8_t {
+        ClearBufferiv,
+        ClearBufferuiv,
+        ClearBufferfv,
+        ClearBufferfi
+    };
+
 private:
     using WebGLRenderingContextBase::WebGLRenderingContextBase;
-    void uniform1uivBody(RefPtr<WebGLUniformLocation>, WebGLLentUints data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniform2uivBody(RefPtr<WebGLUniformLocation>, WebGLLentUints data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniform3uivBody(RefPtr<WebGLUniformLocation>, WebGLLentUints data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniform4uivBody(RefPtr<WebGLUniformLocation>, WebGLLentUints data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniformMatrix2x3fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
-    void uniformMatrix3x2fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
-    void uniformMatrix2x4fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
-    void uniformMatrix4x2fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
-    void uniformMatrix3x4fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
-    void uniformMatrix4x3fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
-    void uniform1fvBody(RefPtr<WebGLUniformLocation>, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniform2fvBody(RefPtr<WebGLUniformLocation>, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniform3fvBody(RefPtr<WebGLUniformLocation>, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniform4fvBody(RefPtr<WebGLUniformLocation>, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniform1ivBody(RefPtr<WebGLUniformLocation>, WebGLLentInts data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniform2ivBody(RefPtr<WebGLUniformLocation>, WebGLLentInts data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniform3ivBody(RefPtr<WebGLUniformLocation>, WebGLLentInts data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniform4ivBody(RefPtr<WebGLUniformLocation>, WebGLLentInts data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniformMatrix2fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniformMatrix3fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
-    void uniformMatrix4fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
+    void deleteSyncBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLSync*);
+    void deleteSamplerBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLSampler*);
+    void bindSamplerBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLuint unit, WebGLSampler*);
+    void deleteTransformFeedbackBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLTransformFeedback*);
+    void bindTransformFeedbackBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLenum target, WebGLTransformFeedback*);
+    void deleteVertexArrayBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLVertexArrayObject*);
+    void bindVertexArrayBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLVertexArrayObject*);
+    void bindFramebufferBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLenum target, WebGLFramebuffer*);
+    void deleteFramebufferBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLFramebuffer*);
+    void deleteQueryBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLQuery*);
+    void beginQueryBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLenum target, WebGLQuery&);
+    RefPtr<WebGLQuery> endQueryBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLenum target);
+    void vertexAttribIPointerBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLuint index, GCGLint size, GCGLenum type, GCGLsizei stride, long long offset);
+    void beginTransformFeedbackBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GCGLenum primitiveMode);
+    bool setIndexedBufferBindingBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, ASCIILiteral functionName, GCGLenum target, GCGLuint index, RefPtr<WebGLBuffer>);
+    bool validateAndCacheBufferBindingBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, ASCIILiteral functionName, GCGLenum target, RefPtr<WebGLBuffer>);
+    void uncacheDeletedBufferBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, WebGLBuffer&);
     void vertexAttribI4ivBody(GCGLuint index, WebGLLentInts v);
     void vertexAttribI4uivBody(GCGLuint index, WebGLLentUints v);
     void clearBufferivBody(GCGLenum buffer, GCGLint drawbuffer, WebGLLentInts values);
@@ -290,6 +305,8 @@ private:
     void clearBufferfvBody(GCGLenum buffer, GCGLint drawbuffer, WebGLLentFloats values);
     void bufferDataBody(GCGLenum target, WebGLLentBytes data, GCGLenum usage);
     void bufferSubDataBody(GCGLenum target, long long offset, WebGLLentBytes data);
+    bool isClientDataUploadAllowed(ASCIILiteral functionName);
+    bool isClientData3DUploadAllowed(ASCIILiteral functionName, bool hasData);
     void initializeContextState() WTF_REQUIRES_LOCK(objectGraphLock()) final;
 
     RefPtr<ArrayBufferView> arrayBufferViewSliceFactory(ASCIILiteral functionName, const ArrayBufferView& data, size_t startByte, size_t numElements);
@@ -301,7 +318,7 @@ private:
     void initializeDefaultObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
     void detachAndRemoveAllObjects() WTF_REQUIRES_LOCK(objectGraphLock()) final;
     bool validateBufferTarget(ASCIILiteral functionName, GCGLenum target) final;
-    bool validateBufferTargetCompatibility(ASCIILiteral, GCGLenum, RefPtr<WebGLBuffer>);
+    bool validateBufferTargetCompatibility(ASCIILiteral, GCGLenum, WebGLBuffer&);
     RefPtr<WebGLBuffer> validateBufferDataParameters(ASCIILiteral functionName, GCGLenum target, GCGLenum usage) final;
     RefPtr<WebGLBuffer> validateBufferDataTarget(ASCIILiteral functionName, GCGLenum target) final;
     bool validateAndCacheBufferBinding(const AbstractLocker&, ASCIILiteral functionName, GCGLenum target, RefPtr<WebGLBuffer>) final;
@@ -341,13 +358,15 @@ private:
 
     void uncacheDeletedBuffer(const AbstractLocker&, RefPtr<WebGLBuffer>) final;
 
-    enum class ClearBufferCaller : uint8_t {
-        ClearBufferiv,
-        ClearBufferuiv,
-        ClearBufferfv,
-        ClearBufferfi
-    };
     NODELETE void updateBuffersToAutoClear(ClearBufferCaller, GCGLenum buffer, GCGLint drawbuffer);
+
+    // For Swift, which cannot reach the noncopyable WebGLDefaultFramebuffer through m_defaultFramebuffer's
+    // std::unique_ptr. The object is 0 without a default framebuffer; the other two crash without one (a lost or
+    // recycled context has none), as dereferencing m_defaultFramebuffer would.
+    // FIXME: Remove these when Swift can reach a noncopyable C++ type through a std::unique_ptr.
+    PlatformGLObject defaultFramebufferObjectOrZero() const;
+    void markBuffersClearOnDefaultFramebuffer(GCGLbitfield);
+    bool readBufferIsNoneOnDefaultFramebuffer() const;
 
     WebGLBindingPoint<WebGLFramebuffer> m_readFramebufferBinding;
     WebGLBindingPoint<WebGLTransformFeedback> m_boundTransformFeedback;

@@ -50,12 +50,6 @@ WebGLColorBufferFloat::WebGLColorBufferFloat(WebGLRenderingContextBase& context)
 
 WebGLColorBufferFloat::~WebGLColorBufferFloat() = default;
 
-bool WebGLColorBufferFloat::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_texture_float)
-        && context.supportsExtension(GCGLExtension::CHROMIUM_color_buffer_float_rgba);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

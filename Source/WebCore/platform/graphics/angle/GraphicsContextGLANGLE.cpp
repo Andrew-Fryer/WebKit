@@ -243,14 +243,6 @@ std::optional<size_t> GraphicsContextGLANGLE::estimatedMemoryCost()
     return static_cast<size_t>(cost);
 }
 
-void GraphicsContextGLANGLE::platformDidMakeCurrent()
-{
-}
-
-void GraphicsContextGLANGLE::createIslandContext()
-{
-}
-
 bool GraphicsContextGLANGLE::initialize()
 {
     if (contextAttributes().failContextCreationForTesting == GraphicsContextGLAttributes::SimulatedCreationFailure::FailPlatformContextCreation)
@@ -285,27 +277,12 @@ bool GraphicsContextGLANGLE::hasIslandContext() const
     return islandCalls().hasContext();
 }
 
-bool GraphicsContextGLANGLE::platformInitializeExtensions()
-{
-    return true;
-}
-
-bool GraphicsContextGLANGLE::platformInitialize()
-{
-    return true;
-}
-
 #if PLATFORM(COCOA)
 bool GraphicsContextGLANGLE::makeCurrent(GCGLDisplay display, GCGLContext context)
 {
     return GLIslandCalls::makeCurrent(ANGLEHandles::wrap<ANGLEDisplay>(display), ANGLEHandles::wrap<ANGLEContext>(context));
 }
 #endif
-
-void GraphicsContextGLANGLE::platformReleaseThreadResources()
-{
-    GLIslandCalls::forgetCurrentContext();
-}
 
 bool GraphicsContextGLANGLE::releaseThreadResources(ReleaseThreadResourceBehavior releaseBehavior)
 {
@@ -377,10 +354,6 @@ RefPtr<PixelBuffer> GraphicsContextGLANGLE::readRenderingResults()
     return pixelBuffer;
 }
 
-void GraphicsContextGLANGLE::prepareTexture()
-{
-}
-
 bool GraphicsContextGLANGLE::getBufferSubDataWithStatus(GCGLenum target, GCGLintptr offset, std::span<uint8_t> data)
 {
     return islandCalls().getBufferSubData(target, offset, lend(data).view());
@@ -439,11 +412,6 @@ RefPtr<PixelBuffer> GraphicsContextGLANGLE::readRenderingResultsForPainting()
     return readRenderingResults();
 }
 
-void GraphicsContextGLANGLE::addError(GCGLErrorCode errorCode)
-{
-    islandCalls().addErrors(GCGLErrorCodeSet { errorCode }.toRaw());
-}
-
 EnumSet<GCGLExtension> GraphicsContextGLANGLE::knownActiveExtensions() const
 {
     return m_knownActiveExtensions;
@@ -454,10 +422,6 @@ EnumSet<GCGLExtension> GraphicsContextGLANGLE::requestableExtensions() const
     return m_requestableExtensions;
 }
 
-void GraphicsContextGLANGLE::invalidateKnownTextureContent(GCGLuint)
-{
-}
-
 bool GraphicsContextGLANGLE::enableExtensionsImpl(std::initializer_list<ASCIILiteral> names)
 {
     Vector<const char*, 16> strings;
@@ -465,11 +429,6 @@ bool GraphicsContextGLANGLE::enableExtensionsImpl(std::initializer_list<ASCIILit
     for (auto name : names)
         strings.append(name.characters());
     return islandCalls().enableExtensionsForPlatform(lendCStrings(strings.span()).view());
-}
-
-void GraphicsContextGLANGLE::clampMaxInternalFramebufferSize(IntSize size)
-{
-    islandCalls().clampMaxInternalFramebufferSize(size.width(), size.height());
 }
 
 #if ENABLE(WEBXR)
@@ -552,11 +511,6 @@ void GraphicsContextGLANGLE::getBooleanv(GCGLenum pname, std::span<GCGLboolean> 
     islandCalls().getBooleanv(pname, lend(value).view());
 }
 
-GCGLErrorCodeSet GraphicsContextGLANGLE::getErrors()
-{
-    return GCGLErrorCodeSet::fromRaw(islandCalls().getErrors());
-}
-
 void GraphicsContextGLANGLE::getFloatv(GCGLenum pname, std::span<GCGLfloat> value NOESCAPE)
 {
     islandCalls().getFloatv(pname, lend(value).view());
@@ -570,73 +524,6 @@ void GraphicsContextGLANGLE::getIntegerv(GCGLenum pname, std::span<GCGLint> valu
 void GraphicsContextGLANGLE::getIntegeri_v(GCGLenum pname, GCGLuint index, std::span<GCGLint, 4> value NOESCAPE) // NOLINT
 {
     islandCalls().getIntegeri_v(pname, index, lend(std::span<GCGLint> { value }).view());
-}
-
-GCGLint GraphicsContextGLANGLE::maxCombinedTextureImageUnits()
-{
-    return islandCalls().getInteger(MAX_COMBINED_TEXTURE_IMAGE_UNITS);
-}
-
-GCGLint GraphicsContextGLANGLE::maxVertexAttribs()
-{
-    return islandCalls().getInteger(MAX_VERTEX_ATTRIBS);
-}
-
-GCGLint GraphicsContextGLANGLE::maxTextureSize()
-{
-    return islandCalls().getInteger(MAX_TEXTURE_SIZE);
-}
-
-GCGLint GraphicsContextGLANGLE::maxCubeMapTextureSize()
-{
-    return islandCalls().getInteger(MAX_CUBE_MAP_TEXTURE_SIZE);
-}
-
-GCGLint GraphicsContextGLANGLE::maxRenderbufferSize()
-{
-    return islandCalls().getInteger(MAX_RENDERBUFFER_SIZE);
-}
-
-GCGLint GraphicsContextGLANGLE::maxSamples()
-{
-    return islandCalls().getInteger(MAX_SAMPLES);
-}
-
-GCGLint GraphicsContextGLANGLE::maxTransformFeedbackSeparateAttribs()
-{
-    return islandCalls().getInteger(MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS);
-}
-
-GCGLint GraphicsContextGLANGLE::maxUniformBufferBindings()
-{
-    return islandCalls().getInteger(MAX_UNIFORM_BUFFER_BINDINGS);
-}
-
-GCGLint GraphicsContextGLANGLE::uniformBufferOffsetAlignment()
-{
-    return islandCalls().getInteger(UNIFORM_BUFFER_OFFSET_ALIGNMENT);
-}
-
-GCGLint GraphicsContextGLANGLE::max3DTextureSize()
-{
-    return islandCalls().getInteger(MAX_3D_TEXTURE_SIZE);
-}
-
-GCGLint GraphicsContextGLANGLE::maxArrayTextureLayers()
-{
-    return islandCalls().getInteger(MAX_ARRAY_TEXTURE_LAYERS);
-}
-
-std::array<GCGLint, 2> GraphicsContextGLANGLE::maxViewportDims()
-{
-    auto dims = islandCalls().maxViewportDims();
-    return { dims.x, dims.y };
-}
-
-std::array<GCGLint, 2> GraphicsContextGLANGLE::maxDrawingBufferSize()
-{
-    auto size = islandCalls().maxDrawingBufferSize();
-    return { size.x, size.y };
 }
 
 UTF8CString GraphicsContextGLANGLE::getProgramInfoLog(PlatformGLObject program)
@@ -696,11 +583,6 @@ void GraphicsContextGLANGLE::getUniformuiv(PlatformGLObject program, GCGLint loc
 void GraphicsContextGLANGLE::readPixels(IntRect rect, GCGLenum format, GCGLenum type, std::span<uint8_t> data NOESCAPE, GCGLint alignment, GCGLint rowLength, GCGLboolean reverseRowOrder)
 {
     islandCalls().readPixels(rect.x(), rect.y(), rect.width(), rect.height(), format, type, lend(data).view(), alignment, rowLength, reverseRowOrder);
-}
-
-void GraphicsContextGLANGLE::readPixelsBufferObject(IntRect rect, GCGLenum format, GCGLenum type, GCGLintptr offset, GCGLint alignment, GCGLint rowLength)
-{
-    islandCalls().readPixelsBufferObject(rect.x(), rect.y(), rect.width(), rect.height(), format, type, offset, alignment, rowLength);
 }
 
 void GraphicsContextGLANGLE::shaderSource(PlatformGLObject shader, const UTF8CString& source)
@@ -801,11 +683,6 @@ void GraphicsContextGLANGLE::vertexAttrib3fv(GCGLuint index, std::span<const GCG
 void GraphicsContextGLANGLE::vertexAttrib4fv(GCGLuint index, std::span<const GCGLfloat, 4> values NOESCAPE)
 {
     islandCalls().vertexAttrib4fv(index, values[0], values[1], values[2], values[3]);
-}
-
-void GraphicsContextGLANGLE::reshape(int width, int height)
-{
-    islandCalls().reshape(width, height);
 }
 
 void GraphicsContextGLANGLE::getBufferSubData(GCGLenum target, GCGLintptr offset, std::span<uint8_t> data NOESCAPE)
@@ -1018,13 +895,6 @@ GCGLExternalImage GraphicsContextGLANGLE::createExternalImage(ExternalImageSourc
 #endif
 
 #if ENABLE(WEBXR)
-void GraphicsContextGLANGLE::bindExternalImage(GCGLenum target, GCGLExternalImage image)
-{
-    islandCalls().bindExternalImage(target, image);
-}
-#endif
-
-#if ENABLE(WEBXR)
 GCGLExternalSync GraphicsContextGLANGLE::createExternalSync(ExternalSyncSource&&)
 {
     notImplemented();
@@ -1093,11 +963,6 @@ void GraphicsContextGLANGLE::multiDrawElementsInstancedBaseVertexBaseInstanceANG
 {
     auto& t = countsOffsetsInstanceCountsBaseVerticesAndBaseInstances;
     islandCalls().multiDrawElementsInstancedBaseVertexBaseInstanceANGLE(mode, lend(t.span<0>()).view(), lend(t.span<1>()).view(), lend(t.span<2>()).view(), lend(t.span<3>()).view(), lend(t.span<4>()).view(), type, t.bufSize);
-}
-
-void GraphicsContextGLANGLE::simulateEventForTesting(SimulatedEventForTesting event)
-{
-    islandCalls().simulateEventForTesting(std::to_underlying(event));
 }
 
 }

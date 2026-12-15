@@ -42,11 +42,6 @@ OESSampleVariables::OESSampleVariables(WebGLRenderingContextBase& context)
 
 OESSampleVariables::~OESSampleVariables() = default;
 
-bool OESSampleVariables::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_sample_variables);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

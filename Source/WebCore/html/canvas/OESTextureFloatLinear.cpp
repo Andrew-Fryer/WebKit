@@ -42,11 +42,6 @@ OESTextureFloatLinear::OESTextureFloatLinear(WebGLRenderingContextBase& context)
 
 OESTextureFloatLinear::~OESTextureFloatLinear() = default;
 
-bool OESTextureFloatLinear::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_texture_float_linear);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

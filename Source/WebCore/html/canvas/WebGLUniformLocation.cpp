@@ -53,23 +53,10 @@ RefPtr<WebGLProgram> WebGLUniformLocation::program() const
     return m_program.get();
 }
 
-GCGLint WebGLUniformLocation::location() const
-{
-    ASSERT(m_program->getLinkCount() == m_linkCount);
-    return m_location;
-}
-    
 std::optional<GCGLenum> WebGLUniformLocation::type() const
 {
     ASSERT(m_program->getLinkCount() == m_linkCount);
     return m_type;
-}
-
-void WebGLUniformLocation::setType(GCGLenum type)
-{
-    ASSERT(m_program->getLinkCount() == m_linkCount);
-    ASSERT(!m_type);
-    m_type = type;
 }
 
 }

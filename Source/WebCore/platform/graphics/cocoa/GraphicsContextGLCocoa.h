@@ -92,7 +92,7 @@ public:
     RefPtr<VideoFrame> surfaceBufferToVideoFrame(SurfaceBuffer) final;
 #endif
     RefPtr<PixelBuffer> readCompositedResults() final;
-    void setDrawingBufferColorSpace(const ColorSpace&) final;
+    void setDrawingBufferColorSpace(ColorSpace) final;
     void prepareForDisplay() override;
 
     RefPtr<NativeImage> copyNativeImage(SurfaceBuffer) override;
@@ -136,7 +136,7 @@ protected:
 
 private:
     // The two members above take the unit tests' untyped handle and forward to these, which take WebCoreANGLE.h's typed
-    // one. They stay inside WebCore, so they are not exported.
+    // one. They stay inside WebCore, so they are not exported. Implemented in GraphicsContextGLCocoa.swift.
     WTF_INTERNAL ANGLESurface createPbufferAndAttachIOSurfaceBody(GCGLenum target, PbufferAttachmentUsage, GCGLenum internalFormat, GCGLsizei width, GCGLsizei height, GCGLenum type, IOSurfaceRef, GCGLuint plane);
     WTF_INTERNAL void destroyPbufferAndDetachIOSurfaceBody(ANGLESurface handle);
 
@@ -147,7 +147,6 @@ private:
     // The same state for the same display buffer surface while it stays one of the last few.
     uintptr_t swiftDisplayBufferSurfaceState();
     uintptr_t swiftCopySurfaceBufferState(SurfaceBuffer);
-    void swiftDrawingBufferColorSpaceDidChange();
 
     // The IOSurfaces of the island's last display buffers, so that one isn't made for every frame. The island's Cocoa
     // platform has the display, the EGL context and the drawing buffers.

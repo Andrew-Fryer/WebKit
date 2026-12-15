@@ -106,17 +106,9 @@ WebGLProgram::~WebGLProgram()
     runDestructor();
 }
 
-void WebGLProgram::deleteObjectImpl(const AbstractLocker& locker, GraphicsContextGL* context3d, PlatformGLObject obj)
+void WebGLProgram::deleteObjectImpl(WebGLObjectGraphLockHeld held, GraphicsContextGL* context3d, PlatformGLObject obj)
 {
-    context3d->deleteProgram(obj);
-    if (RefPtr vertexShader = m_vertexShader) {
-        vertexShader->onDetached(locker, context3d);
-        m_vertexShader = nullptr;
-    }
-    if (RefPtr fragmentShader = m_fragmentShader) {
-        fragmentShader->onDetached(locker, context3d);
-        m_fragmentShader = nullptr;
-    }
+    deleteObjectImplBody(held, *context3d, obj);
 }
 
 bool WebGLProgram::linkStatus()
@@ -216,60 +208,14 @@ int WebGLProgram::requiredTransformFeedbackBufferCount()
     return *m_state.requiredTransformFeedbackBufferCount;
 }
 
-void WebGLProgram::increaseLinkCount()
+bool WebGLProgram::attachShader(const AbstractLocker& locker, WebGLShader& shader)
 {
-    ++m_linkCount;
-    m_state = { };
+    return attachShaderBody(lockHeld(locker), shader);
 }
 
-RefPtr<WebGLShader> WebGLProgram::fragmentShader() const
+bool WebGLProgram::detachShader(const AbstractLocker& locker, WebGLShader& shader)
 {
-    return m_fragmentShader;
-}
-
-RefPtr<WebGLShader> WebGLProgram::vertexShader() const
-{
-    return m_vertexShader;
-}
-
-bool WebGLProgram::attachShader(const AbstractLocker&, WebGLShader& shader)
-{
-    if (!shader.object())
-        return false;
-    switch (shader.getType()) {
-    case GraphicsContextGL::VERTEX_SHADER:
-        if (m_vertexShader)
-            return false;
-        m_vertexShader = &shader;
-        return true;
-    case GraphicsContextGL::FRAGMENT_SHADER:
-        if (m_fragmentShader)
-            return false;
-        m_fragmentShader = &shader;
-        return true;
-    default:
-        return false;
-    }
-}
-
-bool WebGLProgram::detachShader(const AbstractLocker&, WebGLShader& shader)
-{
-    if (!shader.object())
-        return false;
-    switch (shader.getType()) {
-    case GraphicsContextGL::VERTEX_SHADER:
-        if (m_vertexShader != &shader)
-            return false;
-        m_vertexShader = nullptr;
-        return true;
-    case GraphicsContextGL::FRAGMENT_SHADER:
-        if (m_fragmentShader != &shader)
-            return false;
-        m_fragmentShader = nullptr;
-        return true;
-    default:
-        return false;
-    }
+    return detachShaderBody(lockHeld(locker), shader);
 }
 
 void WebGLProgram::addMembersToOpaqueRoots(const AbstractLocker&, JSC::AbstractSlotVisitor& visitor)

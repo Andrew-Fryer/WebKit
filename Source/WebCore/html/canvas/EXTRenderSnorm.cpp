@@ -42,11 +42,6 @@ EXTRenderSnorm::EXTRenderSnorm(WebGLRenderingContextBase& context)
 
 EXTRenderSnorm::~EXTRenderSnorm() = default;
 
-bool EXTRenderSnorm::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_render_snorm);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

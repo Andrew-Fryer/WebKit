@@ -47,11 +47,6 @@ WebGLCompressedTexturePVRTC::WebGLCompressedTexturePVRTC(WebGLRenderingContextBa
 
 WebGLCompressedTexturePVRTC::~WebGLCompressedTexturePVRTC() = default;
 
-bool WebGLCompressedTexturePVRTC::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::IMG_texture_compression_pvrtc);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

@@ -33,7 +33,7 @@
 
 namespace WebCore {
 
-class SWIFT_PRIVATE_FILEID("WebCore/WebGLShader.swift") WebGLShader final : public WebGLObject {
+class WebGLShader final : public WebGLObject {
 public:
     NODELETE static Ref<WebGLShader> createLost(GCGLenum);
     static Ref<WebGLShader> create(WebGLRenderingContextBase&, GCGLenum);
@@ -50,7 +50,7 @@ private:
     WebGLShader(WebGLRenderingContextBase&, PlatformGLObject, GCGLenum);
     WebGLShader(GCGLenum);
 
-    void deleteObjectImpl(const AbstractLocker&, GraphicsContextGL*, PlatformGLObject) final;
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) final;
 
     GCGLenum m_type;
     String m_source;

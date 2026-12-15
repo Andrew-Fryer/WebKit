@@ -30,10 +30,11 @@
 
 #include "GraphicsTypesGL.h"
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
-class WebGLShaderPrecisionFormat : public RefCounted<WebGLShaderPrecisionFormat> {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLShaderPrecisionFormat.swift") WebGLShaderPrecisionFormat : public RefCounted<WebGLShaderPrecisionFormat> {
 public:
     NODELETE static Ref<WebGLShaderPrecisionFormat> create(GCGLint rangeMin, GCGLint rangeMax, GCGLint precision);
 

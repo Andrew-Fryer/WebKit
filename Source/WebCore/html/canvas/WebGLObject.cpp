@@ -69,15 +69,33 @@ void WebGLObject::runDestructor()
         // Destruction of WebGLObjects can happen in chains triggered from GC.
         // The lock must be held only once, at the beginning of the chain.
         auto locker = AbstractLocker(NoLockingNecessary);
-        deleteObject(locker, nullptr);
+        runDestructorBody(WebGLObjectGraphLockHeld { locker, lock });
     } else {
         Locker locker { lock };
-        deleteObject(locker, nullptr);
+        runDestructorBody(WebGLObjectGraphLockHeld { locker, lock });
     }
 }
 
 void WebGLObject::deleteObject(const AbstractLocker& locker, GraphicsContextGL* context3d)
 {
+    deleteObjectBody(lockHeld(locker), context3d);
+}
+
+void WebGLObject::onDetached(const AbstractLocker& locker, GraphicsContextGL* context3d)
+{
+    onDetachedBody(lockHeld(locker), context3d);
+}
+
+void WebGLObject::deleteObject(WebGLObjectGraphLockHeld held, GraphicsContextGL* context3d)
+{
+    deleteObjectBody(held, context3d);
+}
+
+// This stays in C++: it calls deleteObjectImpl, the virtual that deletes the GL resource, which is
+// SWIFT_UNAVAILABLE_IN_SWIFT.
+void WebGLObject::deleteObjectBody(WebGLObjectGraphLockHeld held, GraphicsContextGL* context3d)
+{
+    checkObjectGraphLock(held);
     m_deleted = true;
     if (!m_object)
         return;
@@ -90,20 +108,33 @@ void WebGLObject::deleteObject(const AbstractLocker& locker, GraphicsContextGL* 
         if (!gl)
             gl = m_context->graphicsContextGL();
         if (gl)
-            deleteObjectImpl(locker, gl.get(), m_object);
+            deleteObjectImpl(held, gl.get(), m_object);
     }
 
     if (!m_attachmentCount)
         m_object = 0;
 }
 
-void WebGLObject::onDetached(const AbstractLocker& locker, GraphicsContextGL* context3d)
+void WebGLObject::onDetached(WebGLObjectGraphLockHeld held, GraphicsContextGL* context3d)
 {
-    ASSERT(m_attachmentCount); // FIXME: handle attachment with WebGLAttachmentPoint RAII object and remove the ifs.
-    if (m_attachmentCount)
-        --m_attachmentCount;
-    if (m_deleted)
-        deleteObject(locker, context3d);
+    onDetachedBody(held, context3d);
+}
+
+void WebGLObject::checkObjectGraphLock(WebGLObjectGraphLockHeld held) const
+{
+    RELEASE_ASSERT(!m_context || &held.lock() == &m_context->objectGraphLock());
+}
+
+void WebGLObject::checkLinkableUnder(WebGLObjectGraphLockHeld held) const
+{
+    RELEASE_ASSERT(m_context && &held.lock() == &m_context->objectGraphLock());
+}
+
+WebGLObjectGraphLockHeld WebGLObject::lockHeld(const AbstractLocker& locker) const
+{
+    if (m_context)
+        return WebGLObjectGraphLockHeld { locker, m_context->objectGraphLock() };
+    return WebGLObjectGraphLockHeld { locker };
 }
 
 bool WebGLObject::validate(const WebGLRenderingContextBase& context) const

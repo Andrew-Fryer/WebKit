@@ -178,9 +178,6 @@ struct ANGLECocoa final {
 
     // The IOSurface of a pixel buffer, or null if it has none.
     static IOSurfaceRef ioSurface(CVPixelBufferRef pixelBuffer) CF_RETURNS_NOT_RETAINED { return CVPixelBufferGetIOSurface(pixelBuffer); }
-    // The compressed '420v' and '420f' formats, where CoreVideo has them.
-    static OSType agx420YpCbCr8BiPlanarVideoRange();
-    static OSType agx420YpCbCr8BiPlanarFullRange();
 };
 
 #endif // defined(__APPLE__)

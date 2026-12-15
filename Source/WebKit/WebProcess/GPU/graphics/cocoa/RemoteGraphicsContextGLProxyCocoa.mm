@@ -24,7 +24,7 @@
  */
 
 #import "config.h"
-#import "RemoteGraphicsContextGLProxy.h"
+#import "RemoteGraphicsContextGLProxyCocoa.h"
 
 #import "RemoteRenderingBackendProxy.h"
 
@@ -33,6 +33,7 @@
 #import "GPUConnectionToWebProcess.h"
 #import "GPUProcessConnection.h"
 #import "RemoteGraphicsContextGLMessages.h"
+#import "RemoteGraphicsContextGLProxy.h"
 #import "WebProcess.h"
 #import <WebCore/CVUtilities.h>
 #import <WebCore/GraphicsLayerContentsDisplayDelegate.h>
@@ -40,32 +41,11 @@
 
 namespace WebKit {
 
-namespace {
-
-class RemoteGraphicsContextGLProxyCocoa final : public RemoteGraphicsContextGLProxy {
-    WTF_DEPRECATED_MAKE_FAST_ALLOCATED(RemoteGraphicsContextGLProxyCocoa);
-    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(RemoteGraphicsContextGLProxyCocoa);
-public:
-    // RemoteGraphicsContextGLProxy overrides.
-    RefPtr<WebCore::GraphicsLayerContentsDisplayDelegate> layerContentsDisplayDelegate() final { return m_layerContentsDisplayDelegate.ptr(); }
-    void prepareForDisplay() final;
-    void forceContextLost() final;
-
-private:
-    explicit RemoteGraphicsContextGLProxyCocoa(const WebCore::GraphicsContextGLAttributes& attributes, RemoteRenderingBackendProxy& renderingBackend)
-        : RemoteGraphicsContextGLProxy(attributes, renderingBackend)
-        , m_layerContentsDisplayDelegate(DisplayBufferDisplayDelegate::create(!attributes.alpha, WebCore::GraphicsLayerCompositingCoordinatesOrientation::BottomUp))
-    {
-    }
-
-    void addNewFence(Ref<DisplayBufferFence> newFence);
-    static constexpr size_t maxPendingFences = 3;
-    size_t m_oldestFenceIndex { 0 };
-    std::array<RefPtr<DisplayBufferFence>, maxPendingFences> m_frameCompletionFences;
-
-    const Ref<DisplayBufferDisplayDelegate> m_layerContentsDisplayDelegate;
-    friend class RemoteGraphicsContextGLProxy;
-};
+RemoteGraphicsContextGLProxyCocoa::RemoteGraphicsContextGLProxyCocoa(const WebCore::GraphicsContextGLAttributes& attributes, RemoteRenderingBackendProxy& renderingBackend)
+    : RemoteGraphicsContextGLProxy(attributes, renderingBackend)
+    , m_layerContentsDisplayDelegate(DisplayBufferDisplayDelegate::create(!attributes.alpha, WebCore::GraphicsLayerCompositingCoordinatesOrientation::BottomUp))
+{
+}
 
 void RemoteGraphicsContextGLProxyCocoa::prepareForDisplay()
 {
@@ -86,15 +66,6 @@ void RemoteGraphicsContextGLProxyCocoa::prepareForDisplay()
     m_layerContentsDisplayDelegate->setDisplayBuffer(WTF::move(displayBufferSendRight), WTF::move(finishedFence));
 }
 
-void RemoteGraphicsContextGLProxyCocoa::forceContextLost()
-{
-    for (auto fence : m_frameCompletionFences) {
-        if (fence)
-            fence->forceSignal();
-    }
-    RemoteGraphicsContextGLProxy::forceContextLost();
-}
-
 void RemoteGraphicsContextGLProxyCocoa::addNewFence(Ref<DisplayBufferFence> newFence)
 {
     // Record the pending fences so that they can be force signaled when context is lost.
@@ -102,8 +73,6 @@ void RemoteGraphicsContextGLProxyCocoa::addNewFence(Ref<DisplayBufferFence> newF
     std::exchange(m_frameCompletionFences[oldestFenceIndex], WTF::move(newFence));
     // Due to the fence being IPC::Semaphore, we do not have very good way of waiting the fence in two places, compositor and here.
     // Thus we just record maxPendingFences and trust that compositor does not advance too far with multiple frames.
-}
-
 }
 
 Ref<RemoteGraphicsContextGLProxy> RemoteGraphicsContextGLProxy::platformCreate(const WebCore::GraphicsContextGLAttributes& attributes, RemoteRenderingBackendProxy& renderingBackend)

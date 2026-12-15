@@ -41,11 +41,6 @@ KHRParallelShaderCompile::KHRParallelShaderCompile(WebGLRenderingContextBase& co
 }
 
 KHRParallelShaderCompile::~KHRParallelShaderCompile() = default;
-
-bool KHRParallelShaderCompile::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::KHR_parallel_shader_compile);
-}
     
 } // namespace WebCore
 

@@ -29,6 +29,14 @@
 #include <wtf/OptionSet.h>
 #include <wtf/Platform.h>
 
+// Swift imports a function that takes a SWIFT_VIEW type by value as unsafe unless the argument is noescape. Clang warns
+// that noescape is ignored on an argument that is not a pointer, so only Swift's importer sees it.
+#if defined(__swift__)
+#define WEBGL_NOESCAPE_VIEW [[clang::noescape]] // NOLINT: check-webkit-style does not understand annotations.
+#else
+#define WEBGL_NOESCAPE_VIEW
+#endif
+
 // GCGL types match the corresponding GL types as defined in OpenGL ES 2.0
 // header file gl2.h from khronos.org.
 typedef unsigned GCGLenum;

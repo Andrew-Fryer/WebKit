@@ -42,11 +42,6 @@ EXTTextureMirrorClampToEdge::EXTTextureMirrorClampToEdge(WebGLRenderingContextBa
 
 EXTTextureMirrorClampToEdge::~EXTTextureMirrorClampToEdge() = default;
 
-bool EXTTextureMirrorClampToEdge::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_texture_mirror_clamp_to_edge);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

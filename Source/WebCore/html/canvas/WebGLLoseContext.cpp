@@ -41,20 +41,6 @@ WebGLLoseContext::WebGLLoseContext(WebGLRenderingContextBase& context)
 
 WebGLLoseContext::~WebGLLoseContext() = default;
 
-void WebGLLoseContext::loseContext()
-{
-    if (isContextLost())
-        return;
-    context()->forceLostContext(WebGLRenderingContextBase::SyntheticLostContext);
-}
-
-void WebGLLoseContext::restoreContext()
-{
-    if (isContextLost())
-        return;
-    context()->forceRestoreContext();
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

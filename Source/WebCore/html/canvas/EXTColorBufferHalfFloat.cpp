@@ -42,12 +42,6 @@ EXTColorBufferHalfFloat::EXTColorBufferHalfFloat(WebGLRenderingContextBase& cont
 
 EXTColorBufferHalfFloat::~EXTColorBufferHalfFloat() = default;
 
-bool EXTColorBufferHalfFloat::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::OES_texture_half_float)
-        && context.supportsExtension(GCGLExtension::EXT_color_buffer_half_float);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

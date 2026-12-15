@@ -42,11 +42,6 @@ EXTShaderTextureLOD::EXTShaderTextureLOD(WebGLRenderingContextBase& context)
 
 EXTShaderTextureLOD::~EXTShaderTextureLOD() = default;
 
-bool EXTShaderTextureLOD::supported(GraphicsContextGL& context)
-{
-    return context.supportsExtension(GCGLExtension::EXT_shader_texture_lod);
-}
-
 } // namespace WebCore
 
 #endif // ENABLE(WEBGL)

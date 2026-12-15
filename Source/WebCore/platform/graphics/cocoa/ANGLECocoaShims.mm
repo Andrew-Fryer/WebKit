@@ -181,15 +181,9 @@ ANGLEContext ANGLECocoa::createWebGLContext(ANGLEDisplay display, ANGLEConfig co
 }
 
 #if HAVE(COREVIDEO_COMPRESSED_PIXEL_FORMAT_TYPES)
-OSType ANGLECocoa::agx420YpCbCr8BiPlanarVideoRange()
-{
-    return kCVPixelFormatType_AGX_420YpCbCr8BiPlanarVideoRange;
-}
-
-OSType ANGLECocoa::agx420YpCbCr8BiPlanarFullRange()
-{
-    return kCVPixelFormatType_AGX_420YpCbCr8BiPlanarFullRange;
-}
+// GLVideoUpload.swift matches the compressed formats by their public CoreVideo names.
+static_assert(static_cast<OSType>(kCVPixelFormatType_Lossless_420YpCbCr8BiPlanarVideoRange) == static_cast<OSType>(kCVPixelFormatType_AGX_420YpCbCr8BiPlanarVideoRange), "GLVideoUpload yuvSampleRangeHint");
+static_assert(static_cast<OSType>(kCVPixelFormatType_Lossless_420YpCbCr8BiPlanarFullRange) == static_cast<OSType>(kCVPixelFormatType_AGX_420YpCbCr8BiPlanarFullRange), "GLVideoUpload yuvSampleRangeHint");
 #endif
 
 #endif
