@@ -1035,7 +1035,7 @@ private func advancePastNewlines(_ source: inout WebCore.SegmentedString, _ leng
     while offset < remaining {
         source.advancePastMultiple(UInt32(truncatingIfNeeded: offset))
         // Cannot overflow: newlineOffset returned an offset of at least 1 and less than remaining.
-        remaining &-= offset
+        remaining -= offset
         offset = newlineOffset(in: source.currentSubstringBytes8(), before: remaining)
     }
     return remaining
@@ -1257,7 +1257,7 @@ private func scanAttributes(
                     // Sixteen characters at a time to the next one the loop below has to look at. index is at
                     // most count; testing that as load16 does, unsigned, lets the compiler drop load16's check.
                     // Cannot overflow: index is at most count.
-                    if UInt(bitPattern: index) <= UInt(bitPattern: count) && count &- index >= 16 {
+                    if UInt(bitPattern: index) <= UInt(bitPattern: count) && count - index >= 16 {
                         let matches = tableMatchNibbles(
                             lowBytes: load16(characters, at: index),
                             highBytes: SIMD16(),
@@ -1312,7 +1312,7 @@ private func scanAttributes(
                 state = .beforeAttributeName
             }
             // Cannot overflow: this state follows an attribute name, which attributeCount counts.
-            let attributeIndex = attributeCount &- 1
+            let attributeIndex = attributeCount - 1
             // A substring is at most StringImpl::MaxLength characters, which Int32 holds.
             attributes[attributeIndex].valueStart = Int32(truncatingIfNeeded: valueStart)
             attributes[attributeIndex].valueEnd = Int32(truncatingIfNeeded: index)
