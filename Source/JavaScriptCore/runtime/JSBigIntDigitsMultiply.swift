@@ -93,7 +93,7 @@ struct CombaAccumulator {
         let (sum, carry) = t.addingReportingOverflow(UInt128(a) * UInt128(b))
         t = sum
         // t2 counts one carry per product, at most maxCombaFixedSize per column, so this cannot overflow.
-        t2 &+= carry ? 1 : 0
+        t2 += carry ? 1 : 0
     }
 
     // Accumulates 2 * a * b. The doubled product needs one bit more than the two digits a * b occupies, and that bit
@@ -105,7 +105,7 @@ struct CombaAccumulator {
         let (sum, carry) = t.addingReportingOverflow(product << 1)
         t = sum
         // Cannot overflow: as in mac, t2 counts at most two carries per product.
-        t2 &+= (carry ? 1 : 0) &+ top
+        t2 += (carry ? 1 : 0) + top
     }
 
     @inline(always)
@@ -1009,7 +1009,7 @@ func accumulateSlidingColumns(
             accumulator.mac(xPart[k], y[top - k])
             accumulator.mac(xPart[k + 1], y[top - k - 1])
             // k is below top, a digit index, so this cannot overflow.
-            k &+= 2
+            k += 2
         }
         if k == top {
             accumulator.mac(xPart[k], y[0])
@@ -1051,7 +1051,7 @@ func multiplySingle(_ multiplicand: Span<UInt64>, _ multiplier: UInt64, _ result
     }
     // high <= 2^digitBits - 2, so adding the carry cannot overflow.
     result[offset &+ i] = carry &+ high
-    return i &+ 1
+    return i + 1
 }
 
 // result[offset ..< offset + x.count + y.count] := x * y. Returns x.count + y.count.
@@ -1574,7 +1574,7 @@ func karatsubaMain(
     }
     precondition(n <= Int.max / 4)
     // The offsets below index z and scratch, and n is at most Int.max / 4, so this arithmetic cannot overflow.
-    precondition(scratch.count &- scratchStart >= 4 * n)
+    precondition(scratch.count - scratchStart >= 4 * n)
     precondition(zCount >= n && z.count &- zStart >= zCount)
     assert(n & 1 == 0)
     let n2 = n &>> 1
@@ -1881,7 +1881,7 @@ func addZeroPadded(_ z: inout MutableSpan<UInt64>, _ zStart: Int, _ zCount: Int,
         return
     }
     // zStart is an index into z and i is below zCount, so this index arithmetic cannot overflow.
-    precondition(zCount >= x.count && z.count &- zStart >= zCount)
+    precondition(zCount >= x.count && z.count - zStart >= zCount)
     var carry: UInt64 = 0
     var i = 0
     while i < y.count {
@@ -1906,7 +1906,7 @@ func addZeroPadded(_ z: inout MutableSpan<UInt64>, _ zStart: Int, _ zCount: Int,
 // z[zStart ..< zStart + zCount] += y, dropping the carry out of the top.
 func addZeroPaddedInPlace(_ z: inout MutableSpan<UInt64>, _ zStart: Int, _ zCount: Int, _ y: Span<UInt64>) {
     // zStart is an index into z and i is below zCount, so this index arithmetic cannot overflow.
-    precondition(zCount >= y.count && z.count &- zStart >= zCount)
+    precondition(zCount >= y.count && z.count - zStart >= zCount)
     var carry: UInt64 = 0
     var i = 0
     while i < y.count {
@@ -2464,14 +2464,14 @@ func multiplyCombaTwo(_ x: Span<UInt64>, _ y: Span<UInt64>, _ result: inout Muta
         let partial = UInt128(digit) * UInt128(y0) &+ carry
         let (column, overflow) = partial.addingReportingOverflow(UInt128(previous) * UInt128(y1))
         // Cannot overflow: offset + x.count + 2 is at most result.count.
-        result[offset &+ i] = UInt64(truncatingIfNeeded: column)
+        result[offset + i] = UInt64(truncatingIfNeeded: column)
         carry = (column >> 64) | (UInt128(overflow ? 1 : 0) << 64)
         previous = digit
     }
     // Cannot overflow: x * y fits in x.count + 2 digits, so the top column is below 2^128.
     let last = UInt128(previous) * UInt128(y1) &+ carry
     // Cannot overflow: offset + x.count + 2 is at most result.count.
-    result[offset &+ x.count] = UInt64(truncatingIfNeeded: last)
-    result[offset &+ x.count &+ 1] = UInt64(truncatingIfNeeded: last >> 64)
+    result[offset + x.count] = UInt64(truncatingIfNeeded: last)
+    result[offset + x.count + 1] = UInt64(truncatingIfNeeded: last >> 64)
     return x.count + 2
 }

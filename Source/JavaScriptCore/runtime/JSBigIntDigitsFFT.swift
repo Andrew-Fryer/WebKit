@@ -113,7 +113,7 @@ enum FFT {
     // digits (adds when negative) and clears x[K]. The borrow can leave x[K] == -1, hence the repeated calls in modFn.
     static func modFnHelper(_ x: inout MutableSpan<UInt64>, _ start: Int, _ length: Int, _ high: Int64) {
         // The residue's digits are indices into x, so this index arithmetic cannot overflow.
-        x[start &+ length &- 1] = 0
+        x[start + length - 1] = 0
         if high > 0 {
             _ = subtractDigitAndPropagate(&x, start, length, UInt64(bitPattern: high))
         } else {
@@ -126,7 +126,7 @@ enum FFT {
     // numbers that were mod-F_n-normalized before).
     static func modFn(_ x: inout MutableSpan<UInt64>, _ start: Int, _ length: Int) {
         // The residue's digits are indices into x, so this index arithmetic cannot overflow.
-        precondition(length >= 1 && x.count &- start >= length)
+        precondition(length >= 1 && x.count - start >= length)
         let top = start &+ length &- 1
         var high = Int64(bitPattern: x[top])
         if high == 0 {
@@ -149,7 +149,7 @@ enum FFT {
     // two numbers that were mod-F_n-normalized before).
     static func modFnDoubleWidth(_ result: inout MutableSpan<UInt64>, _ start: Int, _ length: Int, _ input: Span<UInt64>) {
         // The residue's digits are indices into result, so this index arithmetic cannot overflow.
-        precondition(length >= 1 && result.count &- start >= length)
+        precondition(length >= 1 && result.count - start >= length)
         // swift-format-ignore: AlwaysUseLowerCamelCase
         let K = length - 1
         precondition(input.count > 2 * K)
@@ -497,7 +497,7 @@ enum FFT {
     @inline(always)
     static func bitWidth(_ x: Int) -> Int {
         // leadingZeroBitCount is at most Int.bitWidth, so this cannot overflow.
-        Int.bitWidth &- x.leadingZeroBitCount
+        Int.bitWidth - x.leadingZeroBitCount
     }
 
     // Computes parameters for the main calculation, given the length N of the product in digits and an m. See the
@@ -592,7 +592,7 @@ enum FFT {
     static func getParameters(_ N: Int) -> Parameters {
         // NBits and m are below Int.bitWidth, so this arithmetic cannot overflow.
         let NBits = bitWidth(N)
-        var maxM = NBits &- 3 // Larger m make s too small.
+        var maxM = NBits - 3 // Larger m make s too small.
         maxM = max(log2DigitBits, maxM) // Smaller m break the logic below.
         var m = maxM
         var current = computeParameters(N, m)
@@ -715,7 +715,7 @@ struct FFTContainer: ~Copyable {
         self.n = n
         self.K = K
         // K and n are FFT parameters for at most 2 * maxLength digits, so this cannot overflow.
-        length = K &+ 1
+        length = K + 1
         storage = UniqueArray(repeating: 0, count: length &* n)
         temp = UniqueArray(repeating: 0, count: length &* 2)
     }
@@ -823,7 +823,7 @@ struct FFTContainer: ~Copyable {
     ) {
         // zStart indexes z, and the counts and exponents are FFT parameters, so this cannot overflow.
         precondition(z.count &- zStart >= zCount)
-        for i in zStart..<(zStart &+ zCount) {
+        for i in zStart..<(zStart + zCount) {
             z[i] = 0
         }
         // The parts from part i on.
@@ -920,7 +920,7 @@ struct FFTContainer: ~Copyable {
         FFT.modFnDoubleWidth(&parts, partStart, length, temp.span)
         if i & 1 != 0 {
             // Part i - 1 starts length digits below part i, so this cannot overflow.
-            FFT.sumDiff(&parts, partStart &- length, partStart, length)
+            FFT.sumDiff(&parts, partStart - length, partStart, length)
         }
     }
 
