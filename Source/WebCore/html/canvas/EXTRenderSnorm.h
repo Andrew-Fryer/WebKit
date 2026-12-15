@@ -36,7 +36,7 @@ class EXTRenderSnorm final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(EXTRenderSnorm);
     WTF_MAKE_NONCOPYABLE(EXTRenderSnorm);
 public:
-    explicit EXTRenderSnorm(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTRenderSnorm(WebGLRenderingContextBase&);
     ~EXTRenderSnorm();
 
     static bool supported(GraphicsContextGL&);

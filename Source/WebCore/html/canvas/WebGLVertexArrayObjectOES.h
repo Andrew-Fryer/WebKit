@@ -28,10 +28,11 @@
 #if ENABLE(WEBGL)
 
 #include <WebCore/WebGLVertexArrayObjectBase.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
-class WebGLVertexArrayObjectOES final : public WebGLVertexArrayObjectBase {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLVertexArrayObjectOES.swift") WebGLVertexArrayObjectOES final : public WebGLVertexArrayObjectBase {
 public:
     NODELETE static Ref<WebGLVertexArrayObjectOES> createLost();
     NODELETE static Ref<WebGLVertexArrayObjectOES> createDefault(WebGLRenderingContextBase&);

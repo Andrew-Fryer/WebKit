@@ -35,7 +35,7 @@ namespace WebCore {
 class KHRParallelShaderCompile final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(KHRParallelShaderCompile);
 public:
-    explicit KHRParallelShaderCompile(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit KHRParallelShaderCompile(WebGLRenderingContextBase&);
     ~KHRParallelShaderCompile();
 
     static bool supported(GraphicsContextGL&);

@@ -31,6 +31,7 @@
 #include <wtf/Forward.h>
 #include <wtf/Noncopyable.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebCore {
@@ -97,7 +98,7 @@ ALWAYS_INLINE RefPtr<T> protect(const WebCore::WebGLBindingPoint<T, target>& bin
 
 namespace WebCore {
 
-class WebGLObject : public RefCounted<WebGLObject> {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLObject.swift") WebGLObject : public RefCounted<WebGLObject> {
 public:
     virtual ~WebGLObject();
 

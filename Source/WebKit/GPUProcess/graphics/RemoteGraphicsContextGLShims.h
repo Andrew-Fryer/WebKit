@@ -51,6 +51,7 @@ IPC::StreamConnectionWorkQueue& remoteGraphicsContextGLStreamWorkQueueSingleton(
 #include <WebCore/GraphicsContextGLCocoa.h>
 #include <WebCore/ProcessIdentity.h>
 #include <WebCore/SharedMemory.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeWeakPtr.h>
 #include <CoreVideo/CVBuffer.h>
 
@@ -64,7 +65,7 @@ class RemoteVideoFrameObjectHeap;
 // What RemoteGraphicsContextGL (RemoteGraphicsContextGL.swift), the Swift receiver of a WebGL context's messages, can't do
 // in Swift: make the context and be its client, a C++ interface, and pass the context's members the IPC handles and C++
 // objects they take. On the receiver's work queue, except for create().
-class RemoteGraphicsContextGLClient final : public RefCounted<RemoteGraphicsContextGLClient>, private WebCore::GraphicsContextGL::Client {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteGraphicsContextGLShims.swift") RemoteGraphicsContextGLClient final : public RefCounted<RemoteGraphicsContextGLClient>, private WebCore::GraphicsContextGL::Client {
 public:
     // Makes the context on the work queue and tells the web process whether it could. If it could, starts the receiver.
     static void create(IPC::SwiftReceiverOwner&, GPUConnectionToWebProcess&, RemoteRenderingBackend&, uint64_t identifier, const WebCore::GraphicsContextGLAttributes&);

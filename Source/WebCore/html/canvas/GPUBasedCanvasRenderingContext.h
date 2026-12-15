@@ -36,9 +36,9 @@ class HTMLCanvasElement;
 class GPUBasedCanvasRenderingContext : public CanvasRenderingContext, public ActiveDOMObject {
     WTF_MAKE_TZONE_NON_HEAP_ALLOCATABLE(GPUBasedCanvasRenderingContext);
 public:
-    // ContextDestructionObserver.
-    void ref() const final { CanvasRenderingContext::ref(); }
-    void deref() const final { CanvasRenderingContext::deref(); }
+    // CanvasRenderingContext's reference count is the context's.
+    void ref() const override { CanvasRenderingContext::ref(); }
+    void deref() const override { CanvasRenderingContext::deref(); }
     USING_CAN_MAKE_WEAKPTR(CanvasRenderingContext);
 
     bool delegatesDisplay() const final { return true; }

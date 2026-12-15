@@ -36,7 +36,7 @@ class WebGLProvokingVertex final : public WebGLExtension<WebGLRenderingContextBa
     WTF_MAKE_TZONE_ALLOCATED(WebGLProvokingVertex);
     WTF_MAKE_NONCOPYABLE(WebGLProvokingVertex);
 public:
-    explicit WebGLProvokingVertex(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLProvokingVertex(WebGLRenderingContextBase&);
     ~WebGLProvokingVertex();
 
     static bool supported(GraphicsContextGL&);

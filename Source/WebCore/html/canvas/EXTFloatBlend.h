@@ -36,7 +36,7 @@ class EXTFloatBlend final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(EXTFloatBlend);
     WTF_MAKE_NONCOPYABLE(EXTFloatBlend);
 public:
-    explicit EXTFloatBlend(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTFloatBlend(WebGLRenderingContextBase&);
     ~EXTFloatBlend();
 
     static bool supported(GraphicsContextGL&);

@@ -36,7 +36,7 @@ class EXTTextureCompressionRGTC final : public WebGLExtension<WebGLRenderingCont
     WTF_MAKE_TZONE_ALLOCATED(EXTTextureCompressionRGTC);
     WTF_MAKE_NONCOPYABLE(EXTTextureCompressionRGTC);
 public:
-    explicit EXTTextureCompressionRGTC(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTTextureCompressionRGTC(WebGLRenderingContextBase&);
     ~EXTTextureCompressionRGTC();
 
     static bool supported(GraphicsContextGL&);

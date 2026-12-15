@@ -36,7 +36,7 @@ class EXTsRGB final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(EXTsRGB);
     WTF_MAKE_NONCOPYABLE(EXTsRGB);
 public:
-    explicit EXTsRGB(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTsRGB(WebGLRenderingContextBase&);
     ~EXTsRGB();
 
     static bool supported(GraphicsContextGL&);

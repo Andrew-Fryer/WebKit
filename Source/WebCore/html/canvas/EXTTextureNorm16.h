@@ -36,7 +36,7 @@ class EXTTextureNorm16 final : public WebGLExtension<WebGLRenderingContextBase> 
     WTF_MAKE_TZONE_ALLOCATED(EXTTextureNorm16);
     WTF_MAKE_NONCOPYABLE(EXTTextureNorm16);
 public:
-    explicit EXTTextureNorm16(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTTextureNorm16(WebGLRenderingContextBase&);
     ~EXTTextureNorm16();
 
     static bool supported(GraphicsContextGL&);

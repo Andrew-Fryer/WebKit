@@ -28,6 +28,7 @@
 #if ENABLE(WEBGL)
 
 #include <WebCore/WebGLVertexArrayObjectBase.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WTF {
 class AbstractLocker;
@@ -37,7 +38,7 @@ namespace WebCore {
 
 class WebGL2RenderingContext;
 
-class WebGLVertexArrayObject final : public WebGLVertexArrayObjectBase {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLVertexArrayObject.swift") WebGLVertexArrayObject final : public WebGLVertexArrayObjectBase {
 public:
     NODELETE static Ref<WebGLVertexArrayObject> createLost();
     static Ref<WebGLVertexArrayObject> create(WebGLRenderingContextBase&, Type);

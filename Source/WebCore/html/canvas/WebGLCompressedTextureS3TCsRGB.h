@@ -35,7 +35,7 @@ namespace WebCore {
 class WebGLCompressedTextureS3TCsRGB final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(WebGLCompressedTextureS3TCsRGB);
 public:
-    explicit WebGLCompressedTextureS3TCsRGB(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLCompressedTextureS3TCsRGB(WebGLRenderingContextBase&);
     ~WebGLCompressedTextureS3TCsRGB();
 
     static bool supported(GraphicsContextGL&);

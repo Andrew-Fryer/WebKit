@@ -29,12 +29,13 @@
 
 #include "WebGLRenderingContextBase.h"
 #include <memory>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
 class WebGLTimerQueryEXT;
 
-class WebGLRenderingContext final : public WebGLRenderingContextBase {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderingContextBase.swift") WebGLRenderingContext final : public WebGLRenderingContextBase {
     WTF_MAKE_TZONE_ALLOCATED(WebGLRenderingContext);
 public:
     static std::unique_ptr<WebGLRenderingContext> create(CanvasBase&, WebGLContextAttributes&&);

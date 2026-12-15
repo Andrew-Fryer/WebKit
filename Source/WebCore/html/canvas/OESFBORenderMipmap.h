@@ -35,7 +35,7 @@ namespace WebCore {
 class OESFBORenderMipmap final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(OESFBORenderMipmap);
 public:
-    explicit OESFBORenderMipmap(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit OESFBORenderMipmap(WebGLRenderingContextBase&);
     ~OESFBORenderMipmap();
 
     static bool supported(GraphicsContextGL&);

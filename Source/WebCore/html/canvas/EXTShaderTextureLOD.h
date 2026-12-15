@@ -36,7 +36,7 @@ class EXTShaderTextureLOD final : public WebGLExtension<WebGLRenderingContextBas
     WTF_MAKE_TZONE_ALLOCATED(EXTShaderTextureLOD);
     WTF_MAKE_NONCOPYABLE(EXTShaderTextureLOD);
 public:
-    explicit EXTShaderTextureLOD(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTShaderTextureLOD(WebGLRenderingContextBase&);
     ~EXTShaderTextureLOD();
 
     static bool supported(GraphicsContextGL&);

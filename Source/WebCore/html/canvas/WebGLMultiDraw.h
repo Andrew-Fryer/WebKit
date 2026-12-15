@@ -29,17 +29,18 @@
 #include "WebGLRenderingContextBase.h"
 #include <JavaScriptCore/TypedArrays.h>
 #include <wtf/Noncopyable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
 
-class WebGLMultiDraw final : public WebGLExtension<WebGLRenderingContextBase> {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLMultiDraw.swift") WebGLMultiDraw final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(WebGLMultiDraw);
     WTF_MAKE_NONCOPYABLE(WebGLMultiDraw);
 public:
     using Int32List = WebGLRenderingContextBase::TypedList<Int32Array, int32_t>;
 
-    explicit WebGLMultiDraw(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLMultiDraw(WebGLRenderingContextBase&);
     ~WebGLMultiDraw();
 
     static bool supported(GraphicsContextGL&);

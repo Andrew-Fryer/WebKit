@@ -38,7 +38,7 @@ class EXTDisjointTimerQuery final : public WebGLExtension<WebGLRenderingContext>
     WTF_MAKE_TZONE_ALLOCATED(EXTDisjointTimerQuery);
     WTF_MAKE_NONCOPYABLE(EXTDisjointTimerQuery);
 public:
-    explicit EXTDisjointTimerQuery(WebGLRenderingContext&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTDisjointTimerQuery(WebGLRenderingContext&);
     ~EXTDisjointTimerQuery();
 
     static bool supported(GraphicsContextGL&);

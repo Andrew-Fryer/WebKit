@@ -29,10 +29,11 @@
 
 #include "GraphicsContextGL.h"
 #include "WebGLObject.h"
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
-class WebGLSync final : public WebGLObject {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLSync.swift") WebGLSync final : public WebGLObject {
 public:
     virtual ~WebGLSync();
     NODELETE static Ref<WebGLSync> createLost();

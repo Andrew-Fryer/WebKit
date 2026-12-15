@@ -35,7 +35,7 @@ namespace WebCore {
 class OESShaderMultisampleInterpolation final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(OESShaderMultisampleInterpolation);
 public:
-    explicit OESShaderMultisampleInterpolation(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit OESShaderMultisampleInterpolation(WebGLRenderingContextBase&);
     ~OESShaderMultisampleInterpolation();
 
     static bool supported(GraphicsContextGL&);

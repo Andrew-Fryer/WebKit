@@ -42,7 +42,7 @@ class WebGLSync;
 class WebGLTransformFeedback;
 class WebGLVertexArrayObject;
 
-class WebGL2RenderingContext final : public WebGLRenderingContextBase {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderingContextBase.swift") WebGL2RenderingContext final : public WebGLRenderingContextBase {
     WTF_MAKE_TZONE_ALLOCATED(WebGL2RenderingContext);
 public:
     static std::unique_ptr<WebGL2RenderingContext> create(CanvasBase&, WebGLContextAttributes&&);

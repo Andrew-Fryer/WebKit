@@ -29,6 +29,7 @@
 
 #include <WebCore/WebGLObject.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 
 namespace JSC {
 class ArrayBuffer;
@@ -37,7 +38,7 @@ class ArrayBufferView;
 
 namespace WebCore {
 
-class WebGLBuffer final : public WebGLObject {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLBuffer.swift") WebGLBuffer final : public WebGLObject {
 public:
     static Ref<WebGLBuffer> create(WebGLRenderingContextBase&);
     NODELETE static Ref<WebGLBuffer> createLost();

@@ -36,7 +36,7 @@ class EXTBlendMinMax final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(EXTBlendMinMax);
     WTF_MAKE_NONCOPYABLE(EXTBlendMinMax);
 public:
-    explicit EXTBlendMinMax(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTBlendMinMax(WebGLRenderingContextBase&);
     ~EXTBlendMinMax();
 
     static bool supported(GraphicsContextGL&);

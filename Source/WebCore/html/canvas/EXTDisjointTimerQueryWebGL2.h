@@ -36,7 +36,7 @@ class EXTDisjointTimerQueryWebGL2 final : public WebGLExtension<WebGLRenderingCo
     WTF_MAKE_TZONE_ALLOCATED(EXTDisjointTimerQueryWebGL2);
     WTF_MAKE_NONCOPYABLE(EXTDisjointTimerQueryWebGL2);
 public:
-    explicit EXTDisjointTimerQueryWebGL2(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTDisjointTimerQueryWebGL2(WebGLRenderingContextBase&);
     ~EXTDisjointTimerQueryWebGL2();
 
     static bool supported(GraphicsContextGL&);

@@ -35,7 +35,7 @@ namespace WebCore {
 class WebGLClipCullDistance final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(WebGLClipCullDistance);
 public:
-    explicit WebGLClipCullDistance(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLClipCullDistance(WebGLRenderingContextBase&);
     ~WebGLClipCullDistance();
 
     static bool supported(GraphicsContextGL&);

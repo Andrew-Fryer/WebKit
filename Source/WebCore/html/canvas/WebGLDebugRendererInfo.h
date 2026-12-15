@@ -40,7 +40,7 @@ public:
         UNMASKED_RENDERER_WEBGL = 0x9246
     };
 
-    explicit WebGLDebugRendererInfo(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLDebugRendererInfo(WebGLRenderingContextBase&);
     ~WebGLDebugRendererInfo();
 };
 

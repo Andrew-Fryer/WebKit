@@ -60,6 +60,7 @@
 #include <memory>
 #include <wtf/CheckedArithmetic.h>
 #include <wtf/Lock.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 #if ENABLE(WEBXR)
@@ -172,10 +173,12 @@ using WebGLCanvas = Variant<
 #endif
 >;
 
-class WebGLRenderingContextBase : public GraphicsContextGL::Client, public GPUBasedCanvasRenderingContext {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderingContextBase.swift") WebGLRenderingContextBase : public GraphicsContextGL::Client, public GPUBasedCanvasRenderingContext {
     WTF_MAKE_TZONE_ALLOCATED(WebGLRenderingContextBase);
     friend class WebGLDefaultFramebuffer;
 public:
+    SWIFT_UNSAFE void ref() const final { GPUBasedCanvasRenderingContext::ref(); }
+    SWIFT_UNSAFE void deref() const final { GPUBasedCanvasRenderingContext::deref(); }
     USING_CAN_MAKE_WEAKPTR(GPUBasedCanvasRenderingContext);
 
     static std::unique_ptr<WebGLRenderingContextBase> create(CanvasBase&, WebGLContextAttributes, WebGLVersion);
@@ -877,6 +880,7 @@ protected:
         CompressedTexImage
     };
 
+public:
     enum class TexImageFunctionID {
         TexImage2D,
         TexSubImage2D,
@@ -908,6 +912,7 @@ protected:
         // WebGL 2.0.
         SourceUnpackBuffer,
     };
+protected:
     enum class ArrayBufferViewFunctionType {
         TexImage,
         ReadPixels

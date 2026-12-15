@@ -31,10 +31,11 @@
 #include "GraphicsContextGL.h"
 #include "PlatformImage.h"
 #include <wtf/MallocSpan.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
-class GraphicsContextGLImageExtractor {
+class SWIFT_PRIVATE_FILEID("WebCore/GraphicsContextGLImageExtractor.swift") GraphicsContextGLImageExtractor {
 public:
     using DataFormat = GraphicsContextGL::DataFormat;
     using AlphaOp = GraphicsContextGL::AlphaOp;

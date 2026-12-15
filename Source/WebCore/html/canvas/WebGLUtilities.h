@@ -27,13 +27,14 @@
 
 #if ENABLE(WEBGL)
 #include "WebGL2RenderingContext.h"
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
 class WebGLDefaultFramebuffer;
 class WebGLFramebuffer;
 
-class ScopedInspectorShaderProgramHighlight {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLUtilities.swift") ScopedInspectorShaderProgramHighlight {
     WTF_MAKE_NONCOPYABLE(ScopedInspectorShaderProgramHighlight);
 public:
     ScopedInspectorShaderProgramHighlight(WebGLRenderingContextBase& context)

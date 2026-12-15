@@ -36,7 +36,7 @@ class EXTColorBufferHalfFloat final : public WebGLExtension<WebGLRenderingContex
     WTF_MAKE_TZONE_ALLOCATED(EXTColorBufferHalfFloat);
     WTF_MAKE_NONCOPYABLE(EXTColorBufferHalfFloat);
 public:
-    explicit EXTColorBufferHalfFloat(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTColorBufferHalfFloat(WebGLRenderingContextBase&);
     ~EXTColorBufferHalfFloat();
 
     static bool supported(GraphicsContextGL&);

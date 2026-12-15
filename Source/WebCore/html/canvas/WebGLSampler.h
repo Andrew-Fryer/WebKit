@@ -28,6 +28,7 @@
 #if ENABLE(WEBGL)
 
 #include <WebCore/WebGLObject.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WTF {
 class AbstractLocker;
@@ -35,7 +36,7 @@ class AbstractLocker;
 
 namespace WebCore {
 
-class WebGLSampler final : public WebGLObject {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLSampler.swift") WebGLSampler final : public WebGLObject {
 public:
     NODELETE static Ref<WebGLSampler> createLost();
     static Ref<WebGLSampler> create(WebGLRenderingContextBase&);

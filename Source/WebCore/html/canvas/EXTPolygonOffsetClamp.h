@@ -36,7 +36,7 @@ class EXTPolygonOffsetClamp final : public WebGLExtension<WebGLRenderingContextB
     WTF_MAKE_TZONE_ALLOCATED(EXTPolygonOffsetClamp);
     WTF_MAKE_NONCOPYABLE(EXTPolygonOffsetClamp);
 public:
-    explicit EXTPolygonOffsetClamp(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTPolygonOffsetClamp(WebGLRenderingContextBase&);
     ~EXTPolygonOffsetClamp();
 
     static bool supported(GraphicsContextGL&);

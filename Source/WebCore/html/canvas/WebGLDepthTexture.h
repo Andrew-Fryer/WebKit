@@ -35,7 +35,7 @@ namespace WebCore {
 class WebGLDepthTexture final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(WebGLDepthTexture);
 public:
-    explicit WebGLDepthTexture(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLDepthTexture(WebGLRenderingContextBase&);
     ~WebGLDepthTexture();
 
     static bool supported(GraphicsContextGL&);

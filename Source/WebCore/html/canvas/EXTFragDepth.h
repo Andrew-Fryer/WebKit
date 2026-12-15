@@ -36,7 +36,7 @@ class EXTFragDepth final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(EXTFragDepth);
     WTF_MAKE_NONCOPYABLE(EXTFragDepth);
 public:
-    explicit EXTFragDepth(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTFragDepth(WebGLRenderingContextBase&);
     ~EXTFragDepth();
 
     static bool supported(GraphicsContextGL&);

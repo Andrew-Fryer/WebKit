@@ -35,7 +35,7 @@ namespace WebCore {
 class WebGLLoseContext final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(WebGLLoseContext);
 public:
-    explicit WebGLLoseContext(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLLoseContext(WebGLRenderingContextBase&);
     ~WebGLLoseContext();
     void loseContext();
     void restoreContext();

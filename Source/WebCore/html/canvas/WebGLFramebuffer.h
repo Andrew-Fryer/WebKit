@@ -31,6 +31,7 @@
 #include <WebCore/WebGLObject.h>
 #include <wtf/HashMap.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 
 namespace JSC {
@@ -50,7 +51,7 @@ class WebGLRenderingContextBase;
 class WebXROpaqueFramebuffer;
 #endif
 
-class WebGLFramebuffer final : public WebGLObject {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLFramebuffer.swift") WebGLFramebuffer final : public WebGLObject {
 public:
     virtual ~WebGLFramebuffer();
 

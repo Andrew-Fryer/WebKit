@@ -29,10 +29,11 @@
 
 #include <WebCore/GraphicsContextGL.h>
 #include <WebCore/WebGLObject.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
-class WebGLRenderbuffer final : public WebGLObject {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderbuffer.swift") WebGLRenderbuffer final : public WebGLObject {
 public:
     virtual ~WebGLRenderbuffer();
 

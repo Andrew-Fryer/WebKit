@@ -28,11 +28,12 @@
 #if ENABLE(WEBGL)
 
 #include "WebGLObject.h"
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
 
-class WebGLShader final : public WebGLObject {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLShader.swift") WebGLShader final : public WebGLObject {
 public:
     NODELETE static Ref<WebGLShader> createLost(GCGLenum);
     static Ref<WebGLShader> create(WebGLRenderingContextBase&, GCGLenum);

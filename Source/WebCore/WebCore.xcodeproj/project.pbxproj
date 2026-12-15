@@ -59,8 +59,21 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		07BC5B78AD7546129C684921 /* WebGLCopyElementImageConfig.h in Headers */ = {isa = PBXBuildFile; fileRef = 72242943301ADA9800856621 /* WebGLCopyElementImageConfig.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		0E8D4B645F4B4ABFABC57BD5 /* KHRParallelShaderCompile.h in Headers */ = {isa = PBXBuildFile; fileRef = A3BF7EF4256C8D720044BC75 /* KHRParallelShaderCompile.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		1DA8EBA903784CCDBA471295 /* EXTFloatBlend.h in Headers */ = {isa = PBXBuildFile; fileRef = A37049DA251D4B8E009BA1B3 /* EXTFloatBlend.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		302B2938536B42F99B2A39B2 /* WebGLColorBufferFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E5388DB2458AE1A0076AE03 /* WebGLColorBufferFloat.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		3C6667A25BCB410EA6CAEC82 /* WebGLCompressedTextureS3TCsRGB.h in Headers */ = {isa = PBXBuildFile; fileRef = A33C9F9124F835AA000F0845 /* WebGLCompressedTextureS3TCsRGB.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		52E078E90BDB4E5098CE488F /* EXTsRGB.h in Headers */ = {isa = PBXBuildFile; fileRef = 727AFED21A2EA6A0000442E8 /* EXTsRGB.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		55AB0F1B137149FEAAE87D43 /* EXTColorBufferHalfFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E5388DE2458AE1C0076AE03 /* EXTColorBufferHalfFloat.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		56870B0DC862463EA2D7B0A0 /* GPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D8ED687358143A3AF6FDDF6 /* GPU.swift */; };
+		585AA06D68DB41CB8FA1CBEC /* EXTColorBufferFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E5388DC2458AE1B0076AE03 /* EXTColorBufferFloat.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		80910AFBF23548E6A09C0968 /* EXTFragDepth.h in Headers */ = {isa = PBXBuildFile; fileRef = 72F1ADA01A3904C300014E18 /* EXTFragDepth.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		AFC24EC451984B209103AD49 /* EXTBlendMinMax.h in Headers */ = {isa = PBXBuildFile; fileRef = 724ED32A1A3A7E5400F5F13C /* EXTBlendMinMax.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		BB5138916E61426296D45DC0 /* WebGLDefaultFramebuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B97D1542AEA4C6B00471B82 /* WebGLDefaultFramebuffer.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		C83631CA5C994E81B933E9D6 /* GPUAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54F96D69E6254CE28315C0E5 /* GPUAdapter.swift */; };
+		CA90C946D3FE40D78D319632 /* OESFBORenderMipmap.h in Headers */ = {isa = PBXBuildFile; fileRef = A37A42D0251EB99600F75AFF /* OESFBORenderMipmap.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		DD06995268E94DD7BDD7DEF0 /* WebGLUtilities.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B8F26892AF5368500F7AAD2 /* WebGLUtilities.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		ED37846927194EB58FE17F62 /* GPUBindGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8720E0EFBB904A988C36340A /* GPUBindGroup.swift */; };
 		08C8C3BE9A364C7F8E2605E6 /* GPUBindGroupLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B464962273654B4F8E0B9708 /* GPUBindGroupLayout.swift */; };
 		2110051F9F8E4F65966FD256 /* GPUBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C82B06865654D90BC1F90FF /* GPUBuffer.swift */; };
@@ -925,7 +938,7 @@
 		0B9056F90F2685F30095FF6A /* WorkerThreadableLoader.h in Headers */ = {isa = PBXBuildFile; fileRef = 0B9056F70F2685F30095FF6A /* WorkerThreadableLoader.h */; settings = {ATTRIBUTES = (); }; };
 		0BCF83F71059C1EB00D999DD /* MathMLFractionElement.h in Headers */ = {isa = PBXBuildFile; fileRef = 0BCF83F01059C1EB00D999DD /* MathMLFractionElement.h */; };
 		0C0A490A2F9C6DB2963852E1 /* ElementInlinesLight.h in Headers */ = {isa = PBXBuildFile; fileRef = 1EC57482ED01054BFAD1ADBD /* ElementInlinesLight.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		0C3F1F5B10C8871200D72CE1 /* WebGLUniformLocation.h in Headers */ = {isa = PBXBuildFile; fileRef = 0C3F1F5810C8871200D72CE1 /* WebGLUniformLocation.h */; };
+		0C3F1F5B10C8871200D72CE1 /* WebGLUniformLocation.h in Headers */ = {isa = PBXBuildFile; fileRef = 0C3F1F5810C8871200D72CE1 /* WebGLUniformLocation.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0C45342810CDBBFA00869157 /* JSWebGLUniformLocation.h in Headers */ = {isa = PBXBuildFile; fileRef = 0C45342610CDBBFA00869157 /* JSWebGLUniformLocation.h */; };
 		0C6B52D0EB74C9FC2A56BF0A /* FontInlines.h in Headers */ = {isa = PBXBuildFile; fileRef = 59763CF0AFE56B2B76896F18 /* FontInlines.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		0D0215492EF77E2400A9D950 /* modelDefaultSpecularData in Resources */ = {isa = PBXBuildFile; fileRef = 0D0215482EF77E2400A9D950 /* modelDefaultSpecularData */; };
@@ -1682,10 +1695,10 @@
 		3084F8532F64404900EC9C6E /* StyleCustomIdent.h in Headers */ = {isa = PBXBuildFile; fileRef = 3084F84E2F64403D00EC9C6E /* StyleCustomIdent.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		30F5CA2C064ECE9E9B4EBA83 /* SkipForward15.svg in Copy Modern Media Controls Images */ = {isa = PBXBuildFile; fileRef = 7753C43C54634ECDD24A3B83 /* SkipForward15.svg */; platformFilters = (ios, maccatalyst, tvos, xros, ); };
 		3103B7DF1DB01567008BB890 /* ColorHash.h in Headers */ = {isa = PBXBuildFile; fileRef = 3103B7DE1DB01556008BB890 /* ColorHash.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		31078CC81880AABB008099DC /* OESTextureHalfFloatLinear.h in Headers */ = {isa = PBXBuildFile; fileRef = 31078CC31880A6A6008099DC /* OESTextureHalfFloatLinear.h */; };
+		31078CC81880AABB008099DC /* OESTextureHalfFloatLinear.h in Headers */ = {isa = PBXBuildFile; fileRef = 31078CC31880A6A6008099DC /* OESTextureHalfFloatLinear.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		31078CCA1880AACE008099DC /* JSOESTextureHalfFloatLinear.h in Headers */ = {isa = PBXBuildFile; fileRef = 31078CC61880AAAA008099DC /* JSOESTextureHalfFloatLinear.h */; };
 		310D71961B335C9E009C7B73 /* ThemeCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = 310D71941B335C9D009C7B73 /* ThemeCocoa.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		311518FC1E78C15F00EC514A /* GPUBasedCanvasRenderingContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 311518FB1E78C15F00EC514A /* GPUBasedCanvasRenderingContext.h */; };
+		311518FC1E78C15F00EC514A /* GPUBasedCanvasRenderingContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 311518FB1E78C15F00EC514A /* GPUBasedCanvasRenderingContext.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		31288E730E3005D6003619AE /* CSSKeyframeRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 31288E6F0E3005D6003619AE /* CSSKeyframeRule.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		31288E750E3005D6003619AE /* CSSKeyframesRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 31288E710E3005D6003619AE /* CSSKeyframesRule.h */; };
 		3128CA6B147331630074C72A /* NotificationController.h in Headers */ = {isa = PBXBuildFile; fileRef = 3128CA6A147331630074C72A /* NotificationController.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -1705,7 +1718,7 @@
 		3140C5201FDF151A00D2A873 /* OffscreenCanvasRenderingContext2D.h in Headers */ = {isa = PBXBuildFile; fileRef = 3140C51E1FDF151A00D2A873 /* OffscreenCanvasRenderingContext2D.h */; };
 		3140C5241FDF318700D2A873 /* CanvasRenderingContext2DBase.h in Headers */ = {isa = PBXBuildFile; fileRef = 3140C5221FDF318600D2A873 /* CanvasRenderingContext2DBase.h */; };
 		3140C5271FDF558200D2A873 /* JSOffscreenCanvasRenderingContext2D.h in Headers */ = {isa = PBXBuildFile; fileRef = 3140C5251FDF557F00D2A873 /* JSOffscreenCanvasRenderingContext2D.h */; };
-		3146FE6E184420A8001A937C /* OESTextureFloatLinear.h in Headers */ = {isa = PBXBuildFile; fileRef = 3146FE6618442087001A937C /* OESTextureFloatLinear.h */; };
+		3146FE6E184420A8001A937C /* OESTextureFloatLinear.h in Headers */ = {isa = PBXBuildFile; fileRef = 3146FE6618442087001A937C /* OESTextureFloatLinear.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		3146FE7518442370001A937C /* JSOESTextureFloatLinear.h in Headers */ = {isa = PBXBuildFile; fileRef = 3146FE7118442367001A937C /* JSOESTextureFloatLinear.h */; };
 		314877E31FAA8FE900C05759 /* OffscreenCanvas.h in Headers */ = {isa = PBXBuildFile; fileRef = 314877E11FAA8FE900C05759 /* OffscreenCanvas.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		314877E61FAAB02500C05759 /* JSOffscreenCanvas.h in Headers */ = {isa = PBXBuildFile; fileRef = 314877E41FAAB02200C05759 /* JSOffscreenCanvas.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -1735,7 +1748,7 @@
 		3198480C1A1E6CE800A13318 /* JSCSSAnimationEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 319848041A1E6B5D00A13318 /* JSCSSAnimationEvent.h */; };
 		319FBD5F15D2F464009640A6 /* CachedImageClient.h in Headers */ = {isa = PBXBuildFile; fileRef = 319FBD5D15D2F444009640A6 /* CachedImageClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		60254E78C54675524510870F /* VisibleInViewportState.h in Headers */ = {isa = PBXBuildFile; fileRef = 269BD04123AE6F52DB03DB38 /* VisibleInViewportState.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		31A795C71888BCB200382F90 /* ANGLEInstancedArrays.h in Headers */ = {isa = PBXBuildFile; fileRef = 31A795C21888B72400382F90 /* ANGLEInstancedArrays.h */; };
+		31A795C71888BCB200382F90 /* ANGLEInstancedArrays.h in Headers */ = {isa = PBXBuildFile; fileRef = 31A795C21888B72400382F90 /* ANGLEInstancedArrays.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		31D92A9F2707D5DE00AD01D0 /* XRHandJoint.h in Headers */ = {isa = PBXBuildFile; fileRef = 31D92A9C2707D5D000AD01D0 /* XRHandJoint.h */; };
 		31D92AA32707D69600AD01D0 /* WebXRHand.h in Headers */ = {isa = PBXBuildFile; fileRef = 31D92AA12707D68D00AD01D0 /* WebXRHand.h */; };
 		31D92AA72707E95900AD01D0 /* WebXRJointSpace.h in Headers */ = {isa = PBXBuildFile; fileRef = 31D92AA52707E8B300AD01D0 /* WebXRJointSpace.h */; };
@@ -2458,9 +2471,9 @@
 		49C7B9D51042D32F0009D447 /* WebGLObject.h in Headers */ = {isa = PBXBuildFile; fileRef = 49C7B9B51042D32F0009D447 /* WebGLObject.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		49C7B9D71042D32F0009D447 /* WebGLProgram.h in Headers */ = {isa = PBXBuildFile; fileRef = 49C7B9B71042D32F0009D447 /* WebGLProgram.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		49C7B9DA1042D32F0009D447 /* WebGLRenderbuffer.h in Headers */ = {isa = PBXBuildFile; fileRef = 49C7B9BA1042D32F0009D447 /* WebGLRenderbuffer.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		49C7B9DD1042D32F0009D447 /* CanvasRenderingContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 49C7B9BD1042D32F0009D447 /* CanvasRenderingContext.h */; };
-		49C7B9E01042D32F0009D447 /* WebGLRenderingContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 49C7B9C01042D32F0009D447 /* WebGLRenderingContext.h */; };
-		49C7B9E31042D32F0009D447 /* WebGLShader.h in Headers */ = {isa = PBXBuildFile; fileRef = 49C7B9C31042D32F0009D447 /* WebGLShader.h */; };
+		49C7B9DD1042D32F0009D447 /* CanvasRenderingContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 49C7B9BD1042D32F0009D447 /* CanvasRenderingContext.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		49C7B9E01042D32F0009D447 /* WebGLRenderingContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 49C7B9C01042D32F0009D447 /* WebGLRenderingContext.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		49C7B9E31042D32F0009D447 /* WebGLShader.h in Headers */ = {isa = PBXBuildFile; fileRef = 49C7B9C31042D32F0009D447 /* WebGLShader.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		49C7B9E61042D32F0009D447 /* WebGLTexture.h in Headers */ = {isa = PBXBuildFile; fileRef = 49C7B9C61042D32F0009D447 /* WebGLTexture.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		49D5DC2C0F423A73008F20FD /* Matrix3DTransformOperation.h in Headers */ = {isa = PBXBuildFile; fileRef = 49D5DC280F423A73008F20FD /* Matrix3DTransformOperation.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		49D5DC2E0F423A73008F20FD /* PerspectiveTransformOperation.h in Headers */ = {isa = PBXBuildFile; fileRef = 49D5DC2A0F423A73008F20FD /* PerspectiveTransformOperation.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -3182,7 +3195,7 @@
 		5A574F29131DB96D00471B88 /* StyleQuotes.h in Headers */ = {isa = PBXBuildFile; fileRef = 5A574F27131DB96D00471B88 /* StyleQuotes.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5A7CBA0C28B01A1B000A23D9 /* MediaPlayerPrivateWebM.h in Headers */ = {isa = PBXBuildFile; fileRef = 5AEBAD8B283583AE0069741F /* MediaPlayerPrivateWebM.h */; };
 		5B2D767227B1460800F9BA3C /* ScrollAlignment.h in Headers */ = {isa = PBXBuildFile; fileRef = 5B2D767027B1460800F9BA3C /* ScrollAlignment.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		5B30695E18B3D3450099D5E8 /* WebGLDrawBuffers.h in Headers */ = {isa = PBXBuildFile; fileRef = 5B30695B18B3D3450099D5E8 /* WebGLDrawBuffers.h */; };
+		5B30695E18B3D3450099D5E8 /* WebGLDrawBuffers.h in Headers */ = {isa = PBXBuildFile; fileRef = 5B30695B18B3D3450099D5E8 /* WebGLDrawBuffers.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5B416B5E29C4F1F4002ECA1B /* FontSizeAdjust.h in Headers */ = {isa = PBXBuildFile; fileRef = 5B416B5D29C4F1F3002ECA1B /* FontSizeAdjust.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		1D345737494ECF6CB328807A /* ScrollingEffectsClock.h in Headers */ = {isa = PBXBuildFile; fileRef = F7E9EB0035992A8FE989EEE4 /* ScrollingEffectsClock.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5C0A11000000000000000002 /* ScrollPhysicsTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C0A11000000000000000001 /* ScrollPhysicsTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -3250,7 +3263,7 @@
 		5C18AF9F085CE88F6F3BB442 /* UnifiedSource34-header-RenderStyleGetters.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 9E89B7DB68E9CE297AC2CD6A /* UnifiedSource34-header-RenderStyleGetters.cpp */; };
 		5C1B1D3F26F3978000882DA2 /* ResourceLoaderIdentifier.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C1B1D3D26F3977F00882DA2 /* ResourceLoaderIdentifier.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5C2397D72949288700BB4E10 /* RemoteFrameClient.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C2397D22949213600BB4E10 /* RemoteFrameClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		5C4304B1191AC908000E2BC0 /* EXTShaderTextureLOD.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C4304AE191AC908000E2BC0 /* EXTShaderTextureLOD.h */; };
+		5C4304B1191AC908000E2BC0 /* EXTShaderTextureLOD.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C4304AE191AC908000E2BC0 /* EXTShaderTextureLOD.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5C4304B6191AEF46000E2BC0 /* JSEXTShaderTextureLOD.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C4304B4191AEF46000E2BC0 /* JSEXTShaderTextureLOD.h */; };
 		5C4A0FD725C3435000D9EE97 /* RangeResponseGenerator.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C4A0FD525C342C800D9EE97 /* RangeResponseGenerator.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		5C4F0A0E29D209B9000B2250 /* UIFoundationSoftLink.h in Headers */ = {isa = PBXBuildFile; fileRef = 5C4F0A0D29D1F6B7000B2250 /* UIFoundationSoftLink.h */; };
@@ -3411,7 +3424,7 @@
 		6DC9C7142F0C5BF300A93E65 /* DragEventTargetData.h in Headers */ = {isa = PBXBuildFile; fileRef = 6DC9C7132F0C5BC600A93E65 /* DragEventTargetData.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6DD53F3D2C49D37F0049F1C5 /* IsLoggedIn.h in Headers */ = {isa = PBXBuildFile; fileRef = 6D46FE012C49C9DA00743D07 /* IsLoggedIn.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6DFAE524A5AFD075D7CBBD03 /* UnifiedSource60-header-RenderStyleGetters.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2462F05A319D5DE971FCFBC /* UnifiedSource60-header-RenderStyleGetters.cpp */; };
-		6E0B90692321A68D006223B2 /* WebGLCompressedTextureETC1.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E0B90652321A68C006223B2 /* WebGLCompressedTextureETC1.h */; };
+		6E0B90692321A68D006223B2 /* WebGLCompressedTextureETC1.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E0B90652321A68C006223B2 /* WebGLCompressedTextureETC1.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6E0E569C183BFFE600E0E8D5 /* FloatRoundedRect.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E0E569A183BFFE600E0E8D5 /* FloatRoundedRect.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6E242B2B23359405002CADD4 /* JSWebGLCompressedTextureETC1.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E242B2A233593D8002CADD4 /* JSWebGLCompressedTextureETC1.h */; };
 		6E242B2C23359409002CADD4 /* JSWebGLCompressedTextureETC.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E242B28233593D7002CADD4 /* JSWebGLCompressedTextureETC.h */; };
@@ -3419,8 +3432,8 @@
 		6E3FAD3914733F4000E42307 /* JSWebGLDepthTexture.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E3FAD3714733F4000E42307 /* JSWebGLDepthTexture.h */; };
 		6E3FAD3914733F4011E42307 /* JSWebGLDebugRendererInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E3FAD3714733F4011E42307 /* JSWebGLDebugRendererInfo.h */; };
 		6E3FAD3914733F4022E42307 /* JSWebGLDebugShaders.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E3FAD3714733F4022E42307 /* JSWebGLDebugShaders.h */; };
-		6E3FAE8F14733FDB00E42306 /* WebGLCompressedTextureS3TC.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E3FAE8D14733FDB00E42306 /* WebGLCompressedTextureS3TC.h */; };
-		6E3FAE8F14733FDB00E42307 /* WebGLDepthTexture.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E3FAE8D14733FDB00E42307 /* WebGLDepthTexture.h */; };
+		6E3FAE8F14733FDB00E42306 /* WebGLCompressedTextureS3TC.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E3FAE8D14733FDB00E42306 /* WebGLCompressedTextureS3TC.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		6E3FAE8F14733FDB00E42307 /* WebGLDepthTexture.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E3FAE8D14733FDB00E42307 /* WebGLDepthTexture.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6E47E66110B7944B00B186C8 /* WebGLAny.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E47E65F10B7944B00B186C8 /* WebGLAny.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6E4ABCD5138EA0B70071D291 /* JSHTMLUnknownElement.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E4ABCD3138EA0B70071D291 /* JSHTMLUnknownElement.h */; };
 		6E4E91AF10F7FB3100A2779C /* WebGLContextAttributes.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E4E91AA10F7FB3100A2779C /* WebGLContextAttributes.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -3428,12 +3441,12 @@
 		D0E23904B8024D32A6914F54 /* CSSPropertyParserSwift.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2C087ED43E4648C791C936F3 /* CSSPropertyParserSwift.cpp */; };
 		4C42D65D82E11655A2D53802 /* GraphicsContextGLANGLE.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2B6C88B10A96F10388A1164 /* GraphicsContextGLANGLE.swift */; };
 		6E84E9E117668BF100815B68 /* RasterLayoutShape.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E84E9DF17668BAD00815B68 /* RasterLayoutShape.h */; };
-		6E8ACDED23345CBC0024AAF5 /* WebGLCompressedTextureETC.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E8ACDEB23345CAF0024AAF5 /* WebGLCompressedTextureETC.h */; };
-		6EBF0E4912A8926100DB1709 /* OESTextureFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = 6EBF0E4612A8926100DB1709 /* OESTextureFloat.h */; };
+		6E8ACDED23345CBC0024AAF5 /* WebGLCompressedTextureETC.h in Headers */ = {isa = PBXBuildFile; fileRef = 6E8ACDEB23345CAF0024AAF5 /* WebGLCompressedTextureETC.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		6EBF0E4912A8926100DB1709 /* OESTextureFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = 6EBF0E4612A8926100DB1709 /* OESTextureFloat.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6EBF0E5512A8929800DB1709 /* WebGLExtension.h in Headers */ = {isa = PBXBuildFile; fileRef = 6EBF0E5312A8929800DB1709 /* WebGLExtension.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6EBF0E7712A9868800DB1709 /* JSOESTextureFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = 6EBF0E7512A9868800DB1709 /* JSOESTextureFloat.h */; };
 		6EBF0E7712A9868800DB170A /* JSWebGLDrawBuffers.h in Headers */ = {isa = PBXBuildFile; fileRef = 6EBF0E7512A9868800DB170A /* JSWebGLDrawBuffers.h */; };
-		6EC362D925B4C54500937F85 /* WebGLMultiDraw.h in Headers */ = {isa = PBXBuildFile; fileRef = 6EC362D725B4C53E00937F85 /* WebGLMultiDraw.h */; };
+		6EC362D925B4C54500937F85 /* WebGLMultiDraw.h in Headers */ = {isa = PBXBuildFile; fileRef = 6EC362D725B4C53E00937F85 /* WebGLMultiDraw.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6EC480A216EA638A00A48DCB /* FloatPolygon.h in Headers */ = {isa = PBXBuildFile; fileRef = 6EC480A016EA638A00A48DCB /* FloatPolygon.h */; };
 		6ED878C5147493F4004C3597 /* RenderTableCaption.h in Headers */ = {isa = PBXBuildFile; fileRef = 6ED878C3147493F4004C3597 /* RenderTableCaption.h */; };
 		6ED8C37A183BFF8C009E53BD /* BoxLayoutShape.h in Headers */ = {isa = PBXBuildFile; fileRef = 6ED8C378183BFF8C009E53BD /* BoxLayoutShape.h */; };
@@ -3454,7 +3467,7 @@
 		6F7CA3C6208C2957002F29AB /* LayoutState.h in Headers */ = {isa = PBXBuildFile; fileRef = 6F7CA3C4208C2956002F29AB /* LayoutState.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6F7CA3CA208C2B2E002F29AB /* InlineFormattingContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 6F7CA3C8208C2B2E002F29AB /* InlineFormattingContext.h */; };
 		6F91421125152138004E4FEA /* InlineDisplayLine.h in Headers */ = {isa = PBXBuildFile; fileRef = 6F91420F25152137004E4FEA /* InlineDisplayLine.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		6F995A161A70756200A735F4 /* WebGLSync.h in Headers */ = {isa = PBXBuildFile; fileRef = 6F995A141A70756200A735F4 /* WebGLSync.h */; };
+		6F995A161A70756200A735F4 /* WebGLSync.h in Headers */ = {isa = PBXBuildFile; fileRef = 6F995A141A70756200A735F4 /* WebGLSync.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6F995A201A7078B100A735F4 /* WebGLQuery.h in Headers */ = {isa = PBXBuildFile; fileRef = 6F995A181A7078B100A735F4 /* WebGLQuery.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6F995A221A7078B100A735F4 /* WebGLSampler.h in Headers */ = {isa = PBXBuildFile; fileRef = 6F995A1A1A7078B100A735F4 /* WebGLSampler.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		6F995A241A7078B100A735F4 /* WebGLTransformFeedback.h in Headers */ = {isa = PBXBuildFile; fileRef = 6F995A1C1A7078B100A735F4 /* WebGLTransformFeedback.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -3691,11 +3704,11 @@
 		76CDD2F51103DA6600680521 /* AccessibilityMenuListPopup.h in Headers */ = {isa = PBXBuildFile; fileRef = 76CDD2EF1103DA6600680521 /* AccessibilityMenuListPopup.h */; };
 		76CDD2F71103DA6600680521 /* AccessibilityMenuListOption.h in Headers */ = {isa = PBXBuildFile; fileRef = 76CDD2F11103DA6600680521 /* AccessibilityMenuListOption.h */; };
 		76FC2B0C12370DA0006A991A /* DOMTokenList.h in Headers */ = {isa = PBXBuildFile; fileRef = 76FC2B0912370DA0006A991A /* DOMTokenList.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		7728694F14F8882500F484DC /* EXTTextureFilterAnisotropic.h in Headers */ = {isa = PBXBuildFile; fileRef = 7728694C14F8882500F484DC /* EXTTextureFilterAnisotropic.h */; };
+		7728694F14F8882500F484DC /* EXTTextureFilterAnisotropic.h in Headers */ = {isa = PBXBuildFile; fileRef = 7728694C14F8882500F484DC /* EXTTextureFilterAnisotropic.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		7728698414FD9ADA00F484DC /* JSEXTTextureFilterAnisotropic.h in Headers */ = {isa = PBXBuildFile; fileRef = 7728698214FD9ADA00F484DC /* JSEXTTextureFilterAnisotropic.h */; };
 		7779BD961F32246A00C21417 /* JSVisualViewport.h in Headers */ = {isa = PBXBuildFile; fileRef = 7779BD921F2FDBF700C21417 /* JSVisualViewport.h */; };
 		0BA0D8D92FD44CB7808D57F0 /* JSViewport.h in Headers */ = {isa = PBXBuildFile; fileRef = ECDA3A597D0E4B5797B97FBD /* JSViewport.h */; };
-		77A17A7212F28182004E02F6 /* OESVertexArrayObject.h in Headers */ = {isa = PBXBuildFile; fileRef = 77A17A6F12F28182004E02F6 /* OESVertexArrayObject.h */; };
+		77A17A7212F28182004E02F6 /* OESVertexArrayObject.h in Headers */ = {isa = PBXBuildFile; fileRef = 77A17A6F12F28182004E02F6 /* OESVertexArrayObject.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		77A17A7812F28642004E02F6 /* WebGLVertexArrayObjectOES.h in Headers */ = {isa = PBXBuildFile; fileRef = 77A17A7512F28642004E02F6 /* WebGLVertexArrayObjectOES.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		77A17A7B12F2890B004E02F6 /* GraphicsTypesGL.h in Headers */ = {isa = PBXBuildFile; fileRef = 77A17A7A12F2890B004E02F6 /* GraphicsTypesGL.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		77A17AA712F28B2A004E02F6 /* JSOESVertexArrayObject.h in Headers */ = {isa = PBXBuildFile; fileRef = 77A17AA312F28B2A004E02F6 /* JSOESVertexArrayObject.h */; };
@@ -3792,7 +3805,7 @@
 		7B7363A72EA761A700770085 /* GCGLExtension.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B7363A62EA761A000770085 /* GCGLExtension.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		7B8ED5F026F0C13D008AC023 /* CVUtilities.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B8ED5ED26F0C123008AC023 /* CVUtilities.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		7B95CFED2754FF7C000060CE /* GraphicsContextGLANGLE.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B95CFEC2754FF7C000060CE /* GraphicsContextGLANGLE.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		7BB34A48253776CA00029D08 /* GraphicsContextGLImageExtractor.h in Headers */ = {isa = PBXBuildFile; fileRef = 7BB34A45253776C600029D08 /* GraphicsContextGLImageExtractor.h */; };
+		7BB34A48253776CA00029D08 /* GraphicsContextGLImageExtractor.h in Headers */ = {isa = PBXBuildFile; fileRef = 7BB34A45253776C600029D08 /* GraphicsContextGLImageExtractor.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		7BB5984529DC2DC700967DC1 /* PlatformCALayerDelegatedContents.h in Headers */ = {isa = PBXBuildFile; fileRef = 7B434D1329DB0FD00062E8D1 /* PlatformCALayerDelegatedContents.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		7BB680BA25BA1BE4002B8738 /* GraphicsChecksMac.h in Headers */ = {isa = PBXBuildFile; fileRef = 7BB680B825BA1BE4002B8738 /* GraphicsChecksMac.h */; };
 		7BC12B7D2C71C61B00A7BE80 /* CookieChangeSubscription.h in Headers */ = {isa = PBXBuildFile; fileRef = 7BC12B7C2C71C5E800A7BE80 /* CookieChangeSubscription.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -4008,8 +4021,8 @@
 		7E4C96DD1AD4483500365A52 /* JSFetchEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 7E4C96D91AD4483500365A52 /* JSFetchEvent.h */; };
 		7E4C96DD1AD4483500365A53 /* JSExtendableEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 7E4C96D91AD4483500365A53 /* JSExtendableEvent.h */; };
 		7E59391199614C5FFB0BDE6F /* airplay-placard@2x.png in Copy Modern Media Controls Images */ = {isa = PBXBuildFile; fileRef = 71D6AA931DA4EAF700B23969 /* airplay-placard@2x.png */; platformFilters = (macos, ); };
-		7E5D7A77161D3F8F00896C34 /* OESElementIndexUint.h in Headers */ = {isa = PBXBuildFile; fileRef = 7E5D7A74161D3F8F00896C34 /* OESElementIndexUint.h */; };
-		7E66E23417E6EB6C00F7E7FF /* WebGLCompressedTexturePVRTC.h in Headers */ = {isa = PBXBuildFile; fileRef = 7E66E23217E6EB6C00F7E7FF /* WebGLCompressedTexturePVRTC.h */; };
+		7E5D7A77161D3F8F00896C34 /* OESElementIndexUint.h in Headers */ = {isa = PBXBuildFile; fileRef = 7E5D7A74161D3F8F00896C34 /* OESElementIndexUint.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		7E66E23417E6EB6C00F7E7FF /* WebGLCompressedTexturePVRTC.h in Headers */ = {isa = PBXBuildFile; fileRef = 7E66E23217E6EB6C00F7E7FF /* WebGLCompressedTexturePVRTC.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		7E99AF530B13846468FB01A5 /* WindowFocusAllowedIndicator.h in Headers */ = {isa = PBXBuildFile; fileRef = 7E99AF540B13846468FB01A5 /* WindowFocusAllowedIndicator.h */; };
 		7EA30F6A17EFFE7500257D0B /* JSWebGLCompressedTexturePVRTC.h in Headers */ = {isa = PBXBuildFile; fileRef = 7EA30F6817EFFE7500257D0B /* JSWebGLCompressedTexturePVRTC.h */; };
 		7EDAAFC919A2CCDC0034DFD1 /* DiskCacheMonitorCocoa.h in Headers */ = {isa = PBXBuildFile; fileRef = 7EDAAFC819A2CBD10034DFD1 /* DiskCacheMonitorCocoa.h */; };
@@ -4249,48 +4262,48 @@
 		86EB71C0298C0A0F00C1DC77 /* PortIdentifier.h in Headers */ = {isa = PBXBuildFile; fileRef = 86EB71BF298C0A0E00C1DC77 /* PortIdentifier.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		878F162BB63DC4D461E1BBE5 /* UnifiedSource2-header-RenderStyleGetters.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 89C20A7AC4BA0F7144DDF0B9 /* UnifiedSource2-header-RenderStyleGetters.cpp */; };
 		898785F5122E1EAC003AABDA /* JSFileReaderSync.h in Headers */ = {isa = PBXBuildFile; fileRef = 898785F3122E1EAC003AABDA /* JSFileReaderSync.h */; };
-		8A00EECA2A680146006A53A2 /* EXTDepthClamp.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A00EEC72A680139006A53A2 /* EXTDepthClamp.h */; };
-		8A054533283CF17F00F498E7 /* EXTTextureNorm16.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A054532283CF13F00F498E7 /* EXTTextureNorm16.h */; };
+		8A00EECA2A680146006A53A2 /* EXTDepthClamp.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A00EEC72A680139006A53A2 /* EXTDepthClamp.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8A054533283CF17F00F498E7 /* EXTTextureNorm16.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A054532283CF13F00F498E7 /* EXTTextureNorm16.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		93805C4C92255AEF9B0A3A00 /* DocumentIsolationPolicy.h in Headers */ = {isa = PBXBuildFile; fileRef = 16E98E14E40D8CBC19A8FAA2 /* DocumentIsolationPolicy.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8A12E35D11FA33280025836A /* DocumentLoadTiming.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A12E35C11FA33280025836A /* DocumentLoadTiming.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		8A1330F02981C67500A47DCB /* WebGLClipCullDistance.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A1330EF2981C5E200A47DCB /* WebGLClipCullDistance.h */; };
-		8A14769A2A7284540019051E /* EXTRenderSnorm.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A1476982A7284460019051E /* EXTRenderSnorm.h */; };
-		8A283E0A2A6A809800954A79 /* OESSampleVariables.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A283E092A6A808E00954A79 /* OESSampleVariables.h */; };
+		8A1330F02981C67500A47DCB /* WebGLClipCullDistance.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A1330EF2981C5E200A47DCB /* WebGLClipCullDistance.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8A14769A2A7284540019051E /* EXTRenderSnorm.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A1476982A7284460019051E /* EXTRenderSnorm.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8A283E0A2A6A809800954A79 /* OESSampleVariables.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A283E092A6A808E00954A79 /* OESSampleVariables.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8A28C3C228E4EC07001018B9 /* ValidityStateFlags.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A28C3C128E4EC07001018B9 /* ValidityStateFlags.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		8A3017F12998332B00261006 /* EXTDisjointTimerQuery.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A3017E82998325D00261006 /* EXTDisjointTimerQuery.h */; };
+		8A3017F12998332B00261006 /* EXTDisjointTimerQuery.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A3017E82998325D00261006 /* EXTDisjointTimerQuery.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8A3017F3299833A200261006 /* WebGLTimerQueryEXT.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A3017DB299830E700261006 /* WebGLTimerQueryEXT.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8A309C9F123950BE00CB9204 /* NestingLevelIncrementer.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A309C9E123950BE00CB9204 /* NestingLevelIncrementer.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8A3FCB16293C12FF00D1728A /* ValidatedFormListedElement.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A3FCB14293C12FE00D1728A /* ValidatedFormListedElement.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8A3FCB1B293C131F00D1728A /* HTMLMaybeFormAssociatedCustomElement.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A3FCB19293C131F00D1728A /* HTMLMaybeFormAssociatedCustomElement.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8A413AE01207BBA50082016E /* ScriptRunner.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A413ADE1207BBA50082016E /* ScriptRunner.h */; };
-		8A44EC8D299D8C24002D50E5 /* EXTDisjointTimerQueryWebGL2.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A44EC8B299D8C0B002D50E5 /* EXTDisjointTimerQueryWebGL2.h */; };
-		8A462DEE28633D7D00AB2080 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A462DEB28633D6200AB2080 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.h */; };
-		8A497DFA2A76D641002F2791 /* WebGLStencilTexturing.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A497DF92A76D62E002F2791 /* WebGLStencilTexturing.h */; };
-		8A4E92202A9D3506006DC607 /* WebGLBlendFuncExtended.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A4E921F2A9D34F6006DC607 /* WebGLBlendFuncExtended.h */; };
-		8A5356712A72CA0A00A267EC /* WebGLRenderSharedExponent.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A53566E2A72C9FB00A267EC /* WebGLRenderSharedExponent.h */; };
+		8A44EC8D299D8C24002D50E5 /* EXTDisjointTimerQueryWebGL2.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A44EC8B299D8C0B002D50E5 /* EXTDisjointTimerQueryWebGL2.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8A462DEE28633D7D00AB2080 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A462DEB28633D6200AB2080 /* WebGLMultiDrawInstancedBaseVertexBaseInstance.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8A497DFA2A76D641002F2791 /* WebGLStencilTexturing.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A497DF92A76D62E002F2791 /* WebGLStencilTexturing.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8A4E92202A9D3506006DC607 /* WebGLBlendFuncExtended.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A4E921F2A9D34F6006DC607 /* WebGLBlendFuncExtended.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8A5356712A72CA0A00A267EC /* WebGLRenderSharedExponent.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A53566E2A72C9FB00A267EC /* WebGLRenderSharedExponent.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8A75A93B294823F900A819A9 /* FormAssociatedCustomElement.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A75A93A294823F800A819A9 /* FormAssociatedCustomElement.h */; };
 		8A7CC96B12076D73001D4588 /* PendingScript.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A7CC96A12076D73001D4588 /* PendingScript.h */; };
-		8A7CEE442A67C860001DF74E /* WebGLPolygonMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A7CEE432A67C84F001DF74E /* WebGLPolygonMode.h */; };
+		8A7CEE442A67C860001DF74E /* WebGLPolygonMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A7CEE432A67C84F001DF74E /* WebGLPolygonMode.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8A81BF8511DCFD9000DA2B98 /* NetworkLoadMetrics.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A81BF8411DCFD9000DA2B98 /* NetworkLoadMetrics.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8A844D0511D3C18E0014065C /* Performance.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A844D0211D3C18E0014065C /* Performance.h */; };
-		8A8490E92A6A93000016FC5B /* OESShaderMultisampleInterpolation.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A8490E62A6A92F30016FC5B /* OESShaderMultisampleInterpolation.h */; };
-		8A8AFFF0283BE23E005221FE /* EXTTextureCompressionRGTC.h in Headers */ = {isa = PBXBuildFile; fileRef = A37A42E22527B49D00F75AFF /* EXTTextureCompressionRGTC.h */; };
-		8A8AFFF1283BE241005221FE /* EXTTextureCompressionBPTC.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A3FE12D283BD69D000BD5DD /* EXTTextureCompressionBPTC.h */; };
-		8A8F211D2A69DDAD00B7D214 /* EXTConservativeDepth.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A8F211B2A69DD8F00B7D214 /* EXTConservativeDepth.h */; };
+		8A8490E92A6A93000016FC5B /* OESShaderMultisampleInterpolation.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A8490E62A6A92F30016FC5B /* OESShaderMultisampleInterpolation.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8A8AFFF0283BE23E005221FE /* EXTTextureCompressionRGTC.h in Headers */ = {isa = PBXBuildFile; fileRef = A37A42E22527B49D00F75AFF /* EXTTextureCompressionRGTC.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8A8AFFF1283BE241005221FE /* EXTTextureCompressionBPTC.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A3FE12D283BD69D000BD5DD /* EXTTextureCompressionBPTC.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8A8F211D2A69DDAD00B7D214 /* EXTConservativeDepth.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A8F211B2A69DD8F00B7D214 /* EXTConservativeDepth.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8A9A587111E84C36008ACFD1 /* JSPerformanceNavigation.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A9A586F11E84C36008ACFD1 /* JSPerformanceNavigation.h */; };
 		8A9A587511E84C81008ACFD1 /* JSPerformance.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A9A587311E84C81008ACFD1 /* JSPerformance.h */; };
 		8A9A588811E84F37008ACFD1 /* JSPerformanceTiming.h in Headers */ = {isa = PBXBuildFile; fileRef = 8A9A587711E84C98008ACFD1 /* JSPerformanceTiming.h */; };
-		8AA642082A672D0300A84D49 /* EXTClipControl.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AA642072A672CAC00A84D49 /* EXTClipControl.h */; };
-		8AA9BACF2A73DA11001F6766 /* EXTTextureMirrorClampToEdge.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AA9BACE2A73DA07001F6766 /* EXTTextureMirrorClampToEdge.h */; };
-		8AAAC5CD2840140500D08AE5 /* OESDrawBuffersIndexed.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AAAC5CA284013D600D08AE5 /* OESDrawBuffersIndexed.h */; };
+		8AA642082A672D0300A84D49 /* EXTClipControl.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AA642072A672CAC00A84D49 /* EXTClipControl.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8AA9BACF2A73DA11001F6766 /* EXTTextureMirrorClampToEdge.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AA9BACE2A73DA07001F6766 /* EXTTextureMirrorClampToEdge.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8AAAC5CD2840140500D08AE5 /* OESDrawBuffersIndexed.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AAAC5CA284013D600D08AE5 /* OESDrawBuffersIndexed.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8AAF3C352879D5D7368D5480 /* UnifiedSource56-header-RenderStyleGetters.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A7925FD267D4C894F38E1AD7 /* UnifiedSource56-header-RenderStyleGetters.cpp */; };
 		8AB4BC77126FDB7100DEB727 /* IgnoreDestructiveWriteCountIncrementer.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AB4BC76126FDB7100DEB727 /* IgnoreDestructiveWriteCountIncrementer.h */; };
-		8ACAA394299184E80075D05C /* EXTPolygonOffsetClamp.h in Headers */ = {isa = PBXBuildFile; fileRef = 8ACAA393299184CC0075D05C /* EXTPolygonOffsetClamp.h */; };
-		8ACAED3C28B8165700F215BA /* WebGLProvokingVertex.h in Headers */ = {isa = PBXBuildFile; fileRef = 8ACAED3B28B8160300F215BA /* WebGLProvokingVertex.h */; };
+		8ACAA394299184E80075D05C /* EXTPolygonOffsetClamp.h in Headers */ = {isa = PBXBuildFile; fileRef = 8ACAA393299184CC0075D05C /* EXTPolygonOffsetClamp.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		8ACAED3C28B8165700F215BA /* WebGLProvokingVertex.h in Headers */ = {isa = PBXBuildFile; fileRef = 8ACAED3B28B8160300F215BA /* WebGLProvokingVertex.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8ACCAD3D295A5A1C00788F5E /* CustomElementFormValue.h in Headers */ = {isa = PBXBuildFile; fileRef = 8ACCAD3C295A5A1B00788F5E /* CustomElementFormValue.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		8ACE88D7285C8FB80082C0FC /* WebGLDrawInstancedBaseVertexBaseInstance.h in Headers */ = {isa = PBXBuildFile; fileRef = 8ACE88D5285C8F660082C0FC /* WebGLDrawInstancedBaseVertexBaseInstance.h */; };
+		8ACE88D7285C8FB80082C0FC /* WebGLDrawInstancedBaseVertexBaseInstance.h in Headers */ = {isa = PBXBuildFile; fileRef = 8ACE88D5285C8F660082C0FC /* WebGLDrawInstancedBaseVertexBaseInstance.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8ACF57C9B7AF33922400D828 /* UnifiedSource4-header-RenderStyleGetters.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C330BEA189D73D0667F53763 /* UnifiedSource4-header-RenderStyleGetters.cpp */; };
-		8AE7A4442A6A6D2200614A30 /* NVShaderNoperspectiveInterpolation.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AE7A4422A6A6D1600614A30 /* NVShaderNoperspectiveInterpolation.h */; };
+		8AE7A4442A6A6D2200614A30 /* NVShaderNoperspectiveInterpolation.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AE7A4422A6A6D1600614A30 /* NVShaderNoperspectiveInterpolation.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8AF4E55611DC5A36000ED3DE /* PerformanceNavigation.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AF4E55311DC5A36000ED3DE /* PerformanceNavigation.h */; };
 		8AF4E55C11DC5A63000ED3DE /* PerformanceTiming.h in Headers */ = {isa = PBXBuildFile; fileRef = 8AF4E55911DC5A63000ED3DE /* PerformanceTiming.h */; };
 		8B3C8739E3CFAB0D42937C95 /* SharedTimebase.h in Headers */ = {isa = PBXBuildFile; fileRef = C994659FB046BBF6205518AD /* SharedTimebase.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -4302,7 +4315,7 @@
 		8E595FF95A93134A1B3ADBB4 /* ISOBMFFPreParser.h in Headers */ = {isa = PBXBuildFile; fileRef = B588D917E3A23CFD5275BDE9 /* ISOBMFFPreParser.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8E595FFA5A93134A1B3ADBB5 /* ISOBMFFTrackInfoParser.h in Headers */ = {isa = PBXBuildFile; fileRef = B588D930E3A23CFD5275BDE9 /* ISOBMFFTrackInfoParser.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		8F9B85867BCC1EE38784EE83 /* UnifiedSource71-header-RenderStyleGetters.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BB591C358F2E176568F6C0AA /* UnifiedSource71-header-RenderStyleGetters.cpp */; };
-		9001774112E0347800648462 /* OESStandardDerivatives.h in Headers */ = {isa = PBXBuildFile; fileRef = 9001773E12E0347800648462 /* OESStandardDerivatives.h */; };
+		9001774112E0347800648462 /* OESStandardDerivatives.h in Headers */ = {isa = PBXBuildFile; fileRef = 9001773E12E0347800648462 /* OESStandardDerivatives.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		9001788112E0370700648462 /* JSOESStandardDerivatives.h in Headers */ = {isa = PBXBuildFile; fileRef = 9001787F12E0370700648462 /* JSOESStandardDerivatives.h */; };
 		900C20842CAF8232002C79C5 /* URLPattern.h in Headers */ = {isa = PBXBuildFile; fileRef = 900C207A2CAF8225002C79C5 /* URLPattern.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		900C20852CAF8237002C79C5 /* URLPatternInit.h in Headers */ = {isa = PBXBuildFile; fileRef = 900C207D2CAF8225002C79C5 /* URLPatternInit.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -4547,12 +4560,12 @@
 		93F19B0708245E59001E9ABC /* WebCoreView.mm in Sources */ = {isa = PBXBuildFile; fileRef = BE8560510701F91100239769 /* WebCoreView.mm */; };
 		93F19B1608245E59001E9ABC /* JavaScriptCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F8216299029F4FB501000131 /* JavaScriptCore.framework */; };
 		93F19B1708245E59001E9ABC /* libicucore.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 93F1D31A0558CC5C00821BC0 /* libicucore.dylib */; };
-		93F1D5BB12D532C400832BEC /* WebGLLoseContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F1D5B812D532C400832BEC /* WebGLLoseContext.h */; };
+		93F1D5BB12D532C400832BEC /* WebGLLoseContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F1D5B812D532C400832BEC /* WebGLLoseContext.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		93F1D5C112D5335600832BEC /* JSWebGLLoseContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F1D5BF12D5335600832BEC /* JSWebGLLoseContext.h */; };
 		93F2CC932427FB9C005851D8 /* CharacterRange.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F2CC912427FB9A005851D8 /* CharacterRange.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		93F6B81F2567A08C00A08488 /* SpeechRecognitionCaptureSourceImpl.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F6B81C25679F7000A08488 /* SpeechRecognitionCaptureSourceImpl.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		93F6B8222567A65600A08488 /* SpeechRecognitionCaptureSource.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F6B81B25679F6F00A08488 /* SpeechRecognitionCaptureSource.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		93F6F1EE127F70B10055CB06 /* WebGLContextEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F6F1EB127F70B10055CB06 /* WebGLContextEvent.h */; };
+		93F6F1EE127F70B10055CB06 /* WebGLContextEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F6F1EB127F70B10055CB06 /* WebGLContextEvent.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		93F925430F7EF5B8007E37C9 /* RadioButtonGroups.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F925410F7EF5B8007E37C9 /* RadioButtonGroups.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		93F9B6E10BA0FB7200854064 /* JSComment.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F9B6DF0BA0FB7200854064 /* JSComment.h */; };
 		93F9B7A10BA6032600854064 /* JSCDATASection.h in Headers */ = {isa = PBXBuildFile; fileRef = 93F9B79F0BA6032600854064 /* JSCDATASection.h */; };
@@ -4818,9 +4831,9 @@
 		9DAC7C571AF2CB6400437C44 /* StyleContentAlignmentData.h in Headers */ = {isa = PBXBuildFile; fileRef = 9DAC7C561AF2CB6400437C44 /* StyleContentAlignmentData.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		9E909EADAED4ED0186784634 /* Volume2-RTL.svg in Copy Modern Media Controls Images */ = {isa = PBXBuildFile; fileRef = 1BBDE8612B8CB78D4514D54E /* Volume2-RTL.svg */; platformFilters = (macos, ); };
 		A07D3356152B630E001B6393 /* JSWebGLShaderPrecisionFormat.h in Headers */ = {isa = PBXBuildFile; fileRef = A07D3354152B630E001B6393 /* JSWebGLShaderPrecisionFormat.h */; };
-		A07D3358152B632D001B6393 /* WebGLShaderPrecisionFormat.h in Headers */ = {isa = PBXBuildFile; fileRef = A07D3357152B632D001B6393 /* WebGLShaderPrecisionFormat.h */; };
-		A0EE0DF6144F825500F80B0D /* WebGLDebugRendererInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = A0EE0DF2144F825500F80B0D /* WebGLDebugRendererInfo.h */; };
-		A0EE0DF8144F825500F80B0D /* WebGLDebugShaders.h in Headers */ = {isa = PBXBuildFile; fileRef = A0EE0DF4144F825500F80B0D /* WebGLDebugShaders.h */; };
+		A07D3358152B632D001B6393 /* WebGLShaderPrecisionFormat.h in Headers */ = {isa = PBXBuildFile; fileRef = A07D3357152B632D001B6393 /* WebGLShaderPrecisionFormat.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		A0EE0DF6144F825500F80B0D /* WebGLDebugRendererInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = A0EE0DF2144F825500F80B0D /* WebGLDebugRendererInfo.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		A0EE0DF8144F825500F80B0D /* WebGLDebugShaders.h in Headers */ = {isa = PBXBuildFile; fileRef = A0EE0DF4144F825500F80B0D /* WebGLDebugShaders.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A100D94D2AB251A500E00D67 /* LocalSampleBufferDisplayLayer.mm in Sources */ = {isa = PBXBuildFile; fileRef = 414598C123C8AD79002B9CC8 /* LocalSampleBufferDisplayLayer.mm */; };
 		A100D94E2AB251BB00E00D67 /* MediaPlayerPrivateMediaStreamAVFObjC.mm in Sources */ = {isa = PBXBuildFile; fileRef = 150524F11B712FF000696AA9 /* MediaPlayerPrivateMediaStreamAVFObjC.mm */; };
 		A100D94F2AB251C400E00D67 /* SourceBufferParserAVFObjC.mm in Sources */ = {isa = PBXBuildFile; fileRef = CDF994FB24C12A6A002EA062 /* SourceBufferParserAVFObjC.mm */; };
@@ -5032,7 +5045,7 @@
 		A1F76B5B1F44D3B20014C318 /* PaymentComplete.h in Headers */ = {isa = PBXBuildFile; fileRef = A1F76B581F44D3B20014C318 /* PaymentComplete.h */; };
 		A1FAC4FE2F4ED86A001A00F0 /* CoreMedia.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1FAC4FD2F4ED869001A00F0 /* CoreMedia.framework */; };
 		A2197BB62750D9B81D25122B /* UnifiedSource73-header-RenderStyleGetters.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BAF547B3E0A08ACCDA0FD3EE /* UnifiedSource73-header-RenderStyleGetters.cpp */; };
-		A31C4E4F16E02AB4002F7957 /* OESTextureHalfFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = A31C4E4E16E02AB4002F7957 /* OESTextureHalfFloat.h */; };
+		A31C4E4F16E02AB4002F7957 /* OESTextureHalfFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = A31C4E4E16E02AB4002F7957 /* OESTextureHalfFloat.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A31C4E5416E02B40002F7957 /* JSOESTextureHalfFloat.h in Headers */ = {isa = PBXBuildFile; fileRef = A31C4E5316E02B40002F7957 /* JSOESTextureHalfFloat.h */; };
 		A336CF322B86492700464599 /* TrustedType.h in Headers */ = {isa = PBXBuildFile; fileRef = A32E83D82B7CD9250055FE75 /* TrustedType.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A336CF332B8649B100464599 /* TrustedHTML.h in Headers */ = {isa = PBXBuildFile; fileRef = 32DCA45E15BB34446EAEE9A2 /* TrustedHTML.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -5200,7 +5213,7 @@
 		A7CAEDA42CB740E200FE4677 /* StyleViewTransitionName.h in Headers */ = {isa = PBXBuildFile; fileRef = A7CAEDA32CB740E200FE4677 /* StyleViewTransitionName.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A7CFB3D20B7ED10A0070C32D /* DragImage.h in Headers */ = {isa = PBXBuildFile; fileRef = A7CFB3D00B7ED10A0070C32D /* DragImage.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A7D20F63107F406900A80392 /* JSWebGLActiveInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = A7D20F61107F406900A80392 /* JSWebGLActiveInfo.h */; };
-		A7D20F6D107F438B00A80392 /* WebGLActiveInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = A7D20F6B107F438B00A80392 /* WebGLActiveInfo.h */; };
+		A7D20F6D107F438B00A80392 /* WebGLActiveInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = A7D20F6B107F438B00A80392 /* WebGLActiveInfo.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A7D6B3490F61104500B79FD1 /* WorkerScriptLoader.h in Headers */ = {isa = PBXBuildFile; fileRef = A7D6B3470F61104500B79FD1 /* WorkerScriptLoader.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		A7D6B3490F61104500FF9FD1 /* WorkerFontLoadRequest.h in Headers */ = {isa = PBXBuildFile; fileRef = A7D6B3470F61104500FF9FD1 /* WorkerFontLoadRequest.h */; };
 		A7D8E64A28C80F2A0019F92F /* GraphicsClient.h in Headers */ = {isa = PBXBuildFile; fileRef = A7D8E64928C80F2A0019F92F /* GraphicsClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -6942,7 +6955,7 @@
 		D06C0D8F0CFD11460065F43F /* RemoveFormatCommand.h in Headers */ = {isa = PBXBuildFile; fileRef = D06C0D8D0CFD11460065F43F /* RemoveFormatCommand.h */; };
 		D07DEABA0A36554A00CA30F8 /* InsertListCommand.h in Headers */ = {isa = PBXBuildFile; fileRef = D07DEAB80A36554A00CA30F8 /* InsertListCommand.h */; };
 		D086FE9809D53AAB005BC74D /* UnlinkCommand.h in Headers */ = {isa = PBXBuildFile; fileRef = D086FE9609D53AAB005BC74D /* UnlinkCommand.h */; };
-		D08B00E420A282590004BC0A /* WebGLCompressedTextureASTC.h in Headers */ = {isa = PBXBuildFile; fileRef = D0A20D542092A0A600E0C259 /* WebGLCompressedTextureASTC.h */; };
+		D08B00E420A282590004BC0A /* WebGLCompressedTextureASTC.h in Headers */ = {isa = PBXBuildFile; fileRef = D0A20D542092A0A600E0C259 /* WebGLCompressedTextureASTC.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		D0A3A7311405A39800FB8ED3 /* ResourceLoaderOptions.h in Headers */ = {isa = PBXBuildFile; fileRef = D0A3A7301405A39800FB8ED3 /* ResourceLoaderOptions.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		D0B0556809C6700100307E43 /* CreateLinkCommand.h in Headers */ = {isa = PBXBuildFile; fileRef = D0B0556609C6700100307E43 /* CreateLinkCommand.h */; };
 		D0BC54491443AC4A00E105DA /* CachedStyleSheetClient.h in Headers */ = {isa = PBXBuildFile; fileRef = D0BC54481443AC4A00E105DA /* CachedStyleSheetClient.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -6976,8 +6989,8 @@
 		D3AA10F4123A98AA0092152B /* MediaQueryMatcher.h in Headers */ = {isa = PBXBuildFile; fileRef = D3AA10F2123A98AA0092152B /* MediaQueryMatcher.h */; };
 		D3D4E973130C7CFE007BA540 /* HTMLSummaryElement.h in Headers */ = {isa = PBXBuildFile; fileRef = D3D4E971130C7CFE007BA540 /* HTMLSummaryElement.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		D3F3D3641A69B1900059FC2B /* JSWebGL2RenderingContext.h in Headers */ = {isa = PBXBuildFile; fileRef = D3F3D3621A69B1900059FC2B /* JSWebGL2RenderingContext.h */; };
-		D3F3D36A1A69B7B90059FC2B /* WebGLRenderingContextBase.h in Headers */ = {isa = PBXBuildFile; fileRef = D3F3D35F1A69A5060059FC2B /* WebGLRenderingContextBase.h */; };
-		D3F3D36E1A69B7E00059FC2B /* WebGL2RenderingContext.h in Headers */ = {isa = PBXBuildFile; fileRef = D3F3D35C1A69A5060059FC2B /* WebGL2RenderingContext.h */; };
+		D3F3D36A1A69B7B90059FC2B /* WebGLRenderingContextBase.h in Headers */ = {isa = PBXBuildFile; fileRef = D3F3D35F1A69A5060059FC2B /* WebGLRenderingContextBase.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		D3F3D36E1A69B7E00059FC2B /* WebGL2RenderingContext.h in Headers */ = {isa = PBXBuildFile; fileRef = D3F3D35C1A69A5060059FC2B /* WebGL2RenderingContext.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		D4729C709180E3A094B1EDEF /* UnifiedSource63-header-RenderStyleGetters.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7295D020E0F0C07C868B904C /* UnifiedSource63-header-RenderStyleGetters.cpp */; };
 		D5E6F7081920A1B2C3D4E5F6 /* SharedTimebaseHandle.h in Headers */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* SharedTimebaseHandle.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		D6022D882F5A48AE007BC32C /* ICUSearcher.h in Headers */ = {isa = PBXBuildFile; fileRef = D6022D862F5A489D007BC32C /* ICUSearcher.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -45841,6 +45854,14 @@
 				5CCEB08B29F1056A005EF534 /* ApplePaySetupFeatureTypeWebCore.h in Headers */,
 				5C53DCE124465DFC00A93124 /* ApplePaySetupFeatureWebCore.h in Headers */,
 				5C53DCEA24468FB400A93124 /* ApplePaySetupWebCore.h in Headers */,
+				AFC24EC451984B209103AD49 /* EXTBlendMinMax.h in Headers */,
+				585AA06D68DB41CB8FA1CBEC /* EXTColorBufferFloat.h in Headers */,
+				55AB0F1B137149FEAAE87D43 /* EXTColorBufferHalfFloat.h in Headers */,
+				1DA8EBA903784CCDBA471295 /* EXTFloatBlend.h in Headers */,
+				80910AFBF23548E6A09C0968 /* EXTFragDepth.h in Headers */,
+				52E078E90BDB4E5098CE488F /* EXTsRGB.h in Headers */,
+				0E8D4B645F4B4ABFABC57BD5 /* KHRParallelShaderCompile.h in Headers */,
+				CA90C946D3FE40D78D319632 /* OESFBORenderMipmap.h in Headers */,
 				5C53DCE724468AD200A93124 /* PaymentInstallmentConfigurationWebCore.h in Headers */,
 				7CD0E2B81F80A4820016A4CE /* AbortController.h in Headers */,
 				7CD0E2BF1F80A56E0016A4CE /* AbortSignal.h in Headers */,
@@ -52168,15 +52189,19 @@
 				8A4E92202A9D3506006DC607 /* WebGLBlendFuncExtended.h in Headers */,
 				49C7B9C91042D32F0009D447 /* WebGLBuffer.h in Headers */,
 				8A1330F02981C67500A47DCB /* WebGLClipCullDistance.h in Headers */,
+				302B2938536B42F99B2A39B2 /* WebGLColorBufferFloat.h in Headers */,
 				D08B00E420A282590004BC0A /* WebGLCompressedTextureASTC.h in Headers */,
 				6E8ACDED23345CBC0024AAF5 /* WebGLCompressedTextureETC.h in Headers */,
 				6E0B90692321A68D006223B2 /* WebGLCompressedTextureETC1.h in Headers */,
 				7E66E23417E6EB6C00F7E7FF /* WebGLCompressedTexturePVRTC.h in Headers */,
 				6E3FAE8F14733FDB00E42306 /* WebGLCompressedTextureS3TC.h in Headers */,
+				3C6667A25BCB410EA6CAEC82 /* WebGLCompressedTextureS3TCsRGB.h in Headers */,
 				6E4E91AF10F7FB3100A2779C /* WebGLContextAttributes.h in Headers */,
 				93F6F1EE127F70B10055CB06 /* WebGLContextEvent.h in Headers */,
+				07BC5B78AD7546129C684921 /* WebGLCopyElementImageConfig.h in Headers */,
 				A0EE0DF6144F825500F80B0D /* WebGLDebugRendererInfo.h in Headers */,
 				A0EE0DF8144F825500F80B0D /* WebGLDebugShaders.h in Headers */,
+				BB5138916E61426296D45DC0 /* WebGLDefaultFramebuffer.h in Headers */,
 				6E3FAE8F14733FDB00E42307 /* WebGLDepthTexture.h in Headers */,
 				5B30695E18B3D3450099D5E8 /* WebGLDrawBuffers.h in Headers */,
 				8ACE88D7285C8FB80082C0FC /* WebGLDrawInstancedBaseVertexBaseInstance.h in Headers */,
@@ -52204,6 +52229,7 @@
 				8A3017F3299833A200261006 /* WebGLTimerQueryEXT.h in Headers */,
 				6F995A241A7078B100A735F4 /* WebGLTransformFeedback.h in Headers */,
 				0C3F1F5B10C8871200D72CE1 /* WebGLUniformLocation.h in Headers */,
+				DD06995268E94DD7BDD7DEF0 /* WebGLUtilities.h in Headers */,
 				6F995A261A7078B100A735F4 /* WebGLVertexArrayObject.h in Headers */,
 				BCEC09F62F33C915009A3938 /* WebGLVertexArrayObjectBase.h in Headers */,
 				77A17A7812F28642004E02F6 /* WebGLVertexArrayObjectOES.h in Headers */,

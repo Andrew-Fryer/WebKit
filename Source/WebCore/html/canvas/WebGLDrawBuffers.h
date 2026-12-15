@@ -35,7 +35,7 @@ namespace WebCore {
 class WebGLDrawBuffers final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(WebGLDrawBuffers);
 public:
-    explicit WebGLDrawBuffers(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLDrawBuffers(WebGLRenderingContextBase&);
     ~WebGLDrawBuffers();
 
     static bool supported(WebGLRenderingContextBase&);

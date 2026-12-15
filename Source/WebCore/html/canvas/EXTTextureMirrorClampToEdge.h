@@ -36,7 +36,7 @@ class EXTTextureMirrorClampToEdge final : public WebGLExtension<WebGLRenderingCo
     WTF_MAKE_TZONE_ALLOCATED(EXTTextureMirrorClampToEdge);
     WTF_MAKE_NONCOPYABLE(EXTTextureMirrorClampToEdge);
 public:
-    explicit EXTTextureMirrorClampToEdge(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTTextureMirrorClampToEdge(WebGLRenderingContextBase&);
     ~EXTTextureMirrorClampToEdge();
 
     static bool supported(GraphicsContextGL&);

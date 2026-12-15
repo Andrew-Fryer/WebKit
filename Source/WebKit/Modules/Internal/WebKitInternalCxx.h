@@ -257,6 +257,7 @@
 #endif
 #if ENABLE(GPU_PROCESS) && ENABLE(WEBGL)
 #include "RemoteGraphicsContextGLMessages.h"
+#include "RemoteGraphicsContextGLProxy.h"
 #include "RemoteGraphicsContextGLResources.h"
 #include "RemoteGraphicsContextGLShims.h"
 #endif

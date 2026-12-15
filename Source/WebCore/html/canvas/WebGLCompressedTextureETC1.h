@@ -35,7 +35,7 @@ namespace WebCore {
 class WebGLCompressedTextureETC1 final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(WebGLCompressedTextureETC1);
 public:
-    explicit WebGLCompressedTextureETC1(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLCompressedTextureETC1(WebGLRenderingContextBase&);
     ~WebGLCompressedTextureETC1();
 
     static bool supported(GraphicsContextGL&);

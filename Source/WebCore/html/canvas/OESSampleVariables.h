@@ -35,7 +35,7 @@ namespace WebCore {
 class OESSampleVariables final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(OESSampleVariables);
 public:
-    explicit OESSampleVariables(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit OESSampleVariables(WebGLRenderingContextBase&);
     ~OESSampleVariables();
 
     static bool supported(GraphicsContextGL&);

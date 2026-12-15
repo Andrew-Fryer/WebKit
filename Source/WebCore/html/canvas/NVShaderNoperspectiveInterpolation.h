@@ -36,7 +36,7 @@ namespace WebCore {
 class NVShaderNoperspectiveInterpolation final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(NVShaderNoperspectiveInterpolation);
 public:
-    explicit NVShaderNoperspectiveInterpolation(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit NVShaderNoperspectiveInterpolation(WebGLRenderingContextBase&);
     ~NVShaderNoperspectiveInterpolation();
 
     static bool supported(GraphicsContextGL&);

@@ -36,7 +36,7 @@ class EXTConservativeDepth final : public WebGLExtension<WebGLRenderingContextBa
     WTF_MAKE_TZONE_ALLOCATED(EXTConservativeDepth);
     WTF_MAKE_NONCOPYABLE(EXTConservativeDepth);
 public:
-    explicit EXTConservativeDepth(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTConservativeDepth(WebGLRenderingContextBase&);
     ~EXTConservativeDepth();
 
     static bool supported(GraphicsContextGL&);

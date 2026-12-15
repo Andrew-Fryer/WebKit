@@ -35,7 +35,7 @@ namespace WebCore {
 class WebGLCompressedTexturePVRTC final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(WebGLCompressedTexturePVRTC);
 public:
-    explicit WebGLCompressedTexturePVRTC(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLCompressedTexturePVRTC(WebGLRenderingContextBase&);
     ~WebGLCompressedTexturePVRTC();
 
     static bool supported(GraphicsContextGL&);

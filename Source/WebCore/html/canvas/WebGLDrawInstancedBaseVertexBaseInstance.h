@@ -35,7 +35,7 @@ namespace WebCore {
 class WebGLDrawInstancedBaseVertexBaseInstance final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(WebGLDrawInstancedBaseVertexBaseInstance);
 public:
-    explicit WebGLDrawInstancedBaseVertexBaseInstance(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLDrawInstancedBaseVertexBaseInstance(WebGLRenderingContextBase&);
     ~WebGLDrawInstancedBaseVertexBaseInstance();
 
     static bool supported(GraphicsContextGL&);

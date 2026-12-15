@@ -36,7 +36,7 @@ class WebGLBlendFuncExtended final : public WebGLExtension<WebGLRenderingContext
     WTF_MAKE_TZONE_ALLOCATED(WebGLBlendFuncExtended);
     WTF_MAKE_NONCOPYABLE(WebGLBlendFuncExtended);
 public:
-    explicit WebGLBlendFuncExtended(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLBlendFuncExtended(WebGLRenderingContextBase&);
     ~WebGLBlendFuncExtended();
 
     static bool supported(GraphicsContextGL&);

@@ -35,7 +35,7 @@ namespace WebCore {
 class OESTextureFloatLinear final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(OESTextureFloatLinear);
 public:
-    explicit OESTextureFloatLinear(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit OESTextureFloatLinear(WebGLRenderingContextBase&);
     ~OESTextureFloatLinear();
 
     static bool supported(GraphicsContextGL&);

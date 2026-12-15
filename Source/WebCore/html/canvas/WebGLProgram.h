@@ -34,6 +34,7 @@
 #include <wtf/HashFunctions.h>
 #include <wtf/Lock.h>
 #include <wtf/Markable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 
 namespace JSC {
@@ -50,14 +51,14 @@ class ScriptExecutionContext;
 class WebGLRenderingContextBase;
 class WebGLShader;
 
-class WebGLProgram final : public WebGLObject, public ContextDestructionObserver {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLProgram.swift") WebGLProgram final : public WebGLObject, public ContextDestructionObserver {
 public:
     static Ref<WebGLProgram> createLost(WebGLRenderingContextBase&);
     static Ref<WebGLProgram> create(WebGLRenderingContextBase&);
     virtual ~WebGLProgram();
 
     // ContextDestructionObserver.
-    void ref() const final { WebGLObject::ref(); }
+    SWIFT_UNSAFE void ref() const final { WebGLObject::ref(); }
     void deref() const final { WebGLObject::deref(); }
 
     NODELETE static HashMap<WebGLProgram*, WebGLRenderingContextBase*>& instances() WTF_REQUIRES_LOCK(instancesLock());

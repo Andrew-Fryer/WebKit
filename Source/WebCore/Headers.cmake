@@ -1716,25 +1716,93 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     html/VideoFrameRequestCallback.h
     html/VoidCallback.h
 
+    html/canvas/ANGLEInstancedArrays.h
     html/canvas/CanvasElementImage.h
     html/canvas/CanvasImageSource.h
+    html/canvas/CanvasRenderingContext.h
+    html/canvas/EXTBlendMinMax.h
+    html/canvas/EXTClipControl.h
+    html/canvas/EXTColorBufferFloat.h
+    html/canvas/EXTColorBufferHalfFloat.h
+    html/canvas/EXTConservativeDepth.h
+    html/canvas/EXTDepthClamp.h
+    html/canvas/EXTDisjointTimerQuery.h
+    html/canvas/EXTDisjointTimerQueryWebGL2.h
+    html/canvas/EXTFloatBlend.h
+    html/canvas/EXTFragDepth.h
+    html/canvas/EXTPolygonOffsetClamp.h
+    html/canvas/EXTRenderSnorm.h
+    html/canvas/EXTShaderTextureLOD.h
+    html/canvas/EXTTextureCompressionBPTC.h
+    html/canvas/EXTTextureCompressionRGTC.h
+    html/canvas/EXTTextureFilterAnisotropic.h
+    html/canvas/EXTTextureMirrorClampToEdge.h
+    html/canvas/EXTTextureNorm16.h
+    html/canvas/EXTsRGB.h
+    html/canvas/GPUBasedCanvasRenderingContext.h
+    html/canvas/KHRParallelShaderCompile.h
+    html/canvas/NVShaderNoperspectiveInterpolation.h
+    html/canvas/OESDrawBuffersIndexed.h
+    html/canvas/OESElementIndexUint.h
+    html/canvas/OESFBORenderMipmap.h
+    html/canvas/OESSampleVariables.h
+    html/canvas/OESShaderMultisampleInterpolation.h
+    html/canvas/OESStandardDerivatives.h
+    html/canvas/OESTextureFloat.h
+    html/canvas/OESTextureFloatLinear.h
+    html/canvas/OESTextureHalfFloat.h
+    html/canvas/OESTextureHalfFloatLinear.h
+    html/canvas/OESVertexArrayObject.h
     html/canvas/PlaceholderRenderingContextIdentifier.h
     html/canvas/PlaceholderRenderingContextSource.h
     html/canvas/PredefinedColorSpace.h
+    html/canvas/WebGL2RenderingContext.h
+    html/canvas/WebGLActiveInfo.h
     html/canvas/WebGLAny.h
+    html/canvas/WebGLBlendFuncExtended.h
     html/canvas/WebGLBuffer.h
+    html/canvas/WebGLClipCullDistance.h
+    html/canvas/WebGLColorBufferFloat.h
+    html/canvas/WebGLCompressedTextureASTC.h
+    html/canvas/WebGLCompressedTextureETC.h
+    html/canvas/WebGLCompressedTextureETC1.h
+    html/canvas/WebGLCompressedTexturePVRTC.h
+    html/canvas/WebGLCompressedTextureS3TC.h
+    html/canvas/WebGLCompressedTextureS3TCsRGB.h
     html/canvas/WebGLContextAttributes.h
+    html/canvas/WebGLContextEvent.h
+    html/canvas/WebGLCopyElementImageConfig.h
+    html/canvas/WebGLDebugRendererInfo.h
+    html/canvas/WebGLDebugShaders.h
+    html/canvas/WebGLDefaultFramebuffer.h
+    html/canvas/WebGLDepthTexture.h
+    html/canvas/WebGLDrawBuffers.h
+    html/canvas/WebGLDrawInstancedBaseVertexBaseInstance.h
     html/canvas/WebGLExtension.h
     html/canvas/WebGLExtensionAny.h
     html/canvas/WebGLFramebuffer.h
+    html/canvas/WebGLLoseContext.h
+    html/canvas/WebGLMultiDraw.h
+    html/canvas/WebGLMultiDrawInstancedBaseVertexBaseInstance.h
     html/canvas/WebGLObject.h
+    html/canvas/WebGLPolygonMode.h
     html/canvas/WebGLProgram.h
+    html/canvas/WebGLProvokingVertex.h
     html/canvas/WebGLQuery.h
+    html/canvas/WebGLRenderSharedExponent.h
     html/canvas/WebGLRenderbuffer.h
+    html/canvas/WebGLRenderingContext.h
+    html/canvas/WebGLRenderingContextBase.h
     html/canvas/WebGLSampler.h
+    html/canvas/WebGLShader.h
+    html/canvas/WebGLShaderPrecisionFormat.h
+    html/canvas/WebGLStencilTexturing.h
+    html/canvas/WebGLSync.h
     html/canvas/WebGLTexture.h
     html/canvas/WebGLTimerQueryEXT.h
     html/canvas/WebGLTransformFeedback.h
+    html/canvas/WebGLUniformLocation.h
+    html/canvas/WebGLUtilities.h
     html/canvas/WebGLVertexArrayObject.h
     html/canvas/WebGLVertexArrayObjectBase.h
     html/canvas/WebGLVertexArrayObjectOES.h
@@ -2692,6 +2760,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/GraphicsContextGLActiveInfo.h
     platform/graphics/GraphicsContextGLAttributes.h
     platform/graphics/GraphicsContextGLEnums.h
+    platform/graphics/GraphicsContextGLImageExtractor.h
     platform/graphics/GraphicsContextState.h
     platform/graphics/GraphicsContextStateSaver.h
     platform/graphics/GraphicsLayer.h

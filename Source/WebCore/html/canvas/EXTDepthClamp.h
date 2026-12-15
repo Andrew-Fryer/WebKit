@@ -36,7 +36,7 @@ class EXTDepthClamp final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(EXTDepthClamp);
     WTF_MAKE_NONCOPYABLE(EXTDepthClamp);
 public:
-    explicit EXTDepthClamp(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTDepthClamp(WebGLRenderingContextBase&);
     ~EXTDepthClamp();
 
     static bool supported(GraphicsContextGL&);

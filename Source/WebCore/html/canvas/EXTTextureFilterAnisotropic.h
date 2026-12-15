@@ -36,7 +36,7 @@ class EXTTextureFilterAnisotropic final : public WebGLExtension<WebGLRenderingCo
     WTF_MAKE_TZONE_ALLOCATED(EXTTextureFilterAnisotropic);
     WTF_MAKE_NONCOPYABLE(EXTTextureFilterAnisotropic);
 public:
-    explicit EXTTextureFilterAnisotropic(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTTextureFilterAnisotropic(WebGLRenderingContextBase&);
     ~EXTTextureFilterAnisotropic();
 
     static bool supported(GraphicsContextGL&);

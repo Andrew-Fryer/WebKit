@@ -44,6 +44,7 @@
 #include <wtf/FunctionDispatcher.h>
 #include <wtf/HashSet.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/WTFString.h>
 
 #if OS(ANDROID)
@@ -125,7 +126,7 @@ enum class GraphicsContextGLSurfaceBuffer : bool {
 enum class GraphicsContextGLFlipY : bool { No, Yes };
 
 // Base class for graphics context for implementing WebGL rendering model.
-class GraphicsContextGL : public RefCounted<GraphicsContextGL> {
+class SWIFT_PRIVATE_FILEID("WebCore/GraphicsContextGL.swift") GraphicsContextGL : public RefCounted<GraphicsContextGL> {
 public:
     // WebGL 1 constants.
     static constexpr GCGLenum DEPTH_BUFFER_BIT = 0x00000100;

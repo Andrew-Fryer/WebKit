@@ -30,6 +30,7 @@
 #include <WebCore/GraphicsContextGL.h>
 #include <WebCore/WebGLObject.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 
 namespace JSC {
@@ -46,7 +47,7 @@ class WebGL2RenderingContext;
 class WebGLBuffer;
 class WebGLProgram;
 
-class WebGLTransformFeedback final : public WebGLObject {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLTransformFeedback.swift") WebGLTransformFeedback final : public WebGLObject {
 public:
     virtual ~WebGLTransformFeedback();
     NODELETE static Ref<WebGLTransformFeedback> createLost();

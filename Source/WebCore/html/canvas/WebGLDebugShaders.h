@@ -37,7 +37,7 @@ class WebGLShader;
 class WebGLDebugShaders final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(WebGLDebugShaders);
 public:
-    explicit WebGLDebugShaders(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLDebugShaders(WebGLRenderingContextBase&);
     ~WebGLDebugShaders();
 
     static bool supported(GraphicsContextGL&);

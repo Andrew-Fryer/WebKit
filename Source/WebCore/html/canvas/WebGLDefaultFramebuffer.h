@@ -30,6 +30,7 @@
 #include "WebGLRenderingContextBase.h"
 #include "WebGLUtilities.h"
 #include <optional>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
@@ -37,7 +38,7 @@ namespace WebCore {
 class IntRect;
 
 // Implementation for the WebGL context default framebuffer.
-class WebGLDefaultFramebuffer {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLDefaultFramebuffer.swift") WebGLDefaultFramebuffer {
     WTF_MAKE_TZONE_ALLOCATED(WebGLDefaultFramebuffer);
     WTF_MAKE_NONCOPYABLE(WebGLDefaultFramebuffer);
 public:

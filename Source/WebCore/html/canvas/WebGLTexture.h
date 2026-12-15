@@ -28,11 +28,12 @@
 #if ENABLE(WEBGL)
 
 #include <WebCore/WebGLObject.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 
 namespace WebCore {
 
-class WebGLTexture : public WebGLObject {
+class SWIFT_PRIVATE_FILEID("WebCore/WebGLTexture.swift") WebGLTexture : public WebGLObject {
 public:
 
     virtual ~WebGLTexture();

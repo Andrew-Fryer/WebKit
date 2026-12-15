@@ -35,7 +35,7 @@ namespace WebCore {
 class OESElementIndexUint final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(OESElementIndexUint);
 public:
-    explicit OESElementIndexUint(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit OESElementIndexUint(WebGLRenderingContextBase&);
     ~OESElementIndexUint();
 
     static bool supported(GraphicsContextGL&);

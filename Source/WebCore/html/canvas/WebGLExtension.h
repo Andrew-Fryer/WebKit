@@ -32,6 +32,7 @@
 #include <atomic>
 #include <wtf/RefCounted.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -117,11 +118,16 @@ protected:
 //     return;
 //
 // followed by `Ref context = this->context();` or `context()->drawSomething(...);`.
+//
+// Extensions are created only by the contexts' getExtension(); their constructors are unavailable in Swift.
 template<typename T>
 class WebGLExtension : public WebGLExtensionBase {
 public:
     void loseParentContext() { m_context = nullptr; }
-    Ref<T> context() { ASSERT(!isContextLost()); return *m_context.load(std::memory_order::relaxed); }
+    SWIFT_UNSAFE Ref<T> context() { ASSERT(!isContextLost()); return *m_context.load(std::memory_order::relaxed); }
+
+    // Swift's way to the context: null once the context is lost, so the caller tests it where C++ tests isContextLost().
+    T* contextIfNotLost() const { return m_context.load(std::memory_order::relaxed); }
 
     // Only to be used by friend WebCoreOpaqueRoot root(const WebGLExtension<T>*) that cannot be a friend
     // due to C++ warning on some compilers.

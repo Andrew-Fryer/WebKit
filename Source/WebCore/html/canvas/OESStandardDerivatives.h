@@ -35,7 +35,7 @@ namespace WebCore {
 class OESStandardDerivatives final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(OESStandardDerivatives);
 public:
-    explicit OESStandardDerivatives(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit OESStandardDerivatives(WebGLRenderingContextBase&);
     ~OESStandardDerivatives();
 
     static bool supported(GraphicsContextGL&);

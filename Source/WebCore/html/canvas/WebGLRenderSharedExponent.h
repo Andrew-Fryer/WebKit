@@ -36,7 +36,7 @@ class WebGLRenderSharedExponent final : public WebGLExtension<WebGLRenderingCont
     WTF_MAKE_TZONE_ALLOCATED(WebGLRenderSharedExponent);
     WTF_MAKE_NONCOPYABLE(WebGLRenderSharedExponent);
 public:
-    explicit WebGLRenderSharedExponent(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLRenderSharedExponent(WebGLRenderingContextBase&);
     ~WebGLRenderSharedExponent();
 
     static bool supported(GraphicsContextGL&);

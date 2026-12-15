@@ -36,7 +36,7 @@ class ANGLEInstancedArrays final : public WebGLExtension<WebGLRenderingContextBa
     WTF_MAKE_TZONE_ALLOCATED(ANGLEInstancedArrays);
     WTF_MAKE_NONCOPYABLE(ANGLEInstancedArrays);
 public:
-    explicit ANGLEInstancedArrays(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit ANGLEInstancedArrays(WebGLRenderingContextBase&);
     ~ANGLEInstancedArrays();
 
     static bool supported(GraphicsContextGL&);

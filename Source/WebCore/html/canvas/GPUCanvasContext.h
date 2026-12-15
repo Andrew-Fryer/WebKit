@@ -49,6 +49,8 @@ template<typename> class ExceptionOr;
 class GPUCanvasContext : public GPUBasedCanvasRenderingContext {
     WTF_MAKE_TZONE_ALLOCATED(GPUCanvasContext);
 public:
+    void ref() const final { GPUBasedCanvasRenderingContext::ref(); }
+    void deref() const final { GPUBasedCanvasRenderingContext::deref(); }
     using CanvasType = Variant<
           Ref<HTMLCanvasElement>
 #if ENABLE(OFFSCREEN_CANVAS)

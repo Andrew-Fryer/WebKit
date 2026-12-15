@@ -36,7 +36,7 @@ class WebGLStencilTexturing final : public WebGLExtension<WebGLRenderingContextB
     WTF_MAKE_TZONE_ALLOCATED(WebGLStencilTexturing);
     WTF_MAKE_NONCOPYABLE(WebGLStencilTexturing);
 public:
-    explicit WebGLStencilTexturing(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLStencilTexturing(WebGLRenderingContextBase&);
     ~WebGLStencilTexturing();
 
     static bool supported(GraphicsContextGL&);

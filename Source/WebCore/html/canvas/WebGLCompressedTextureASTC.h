@@ -35,7 +35,7 @@ namespace WebCore {
 class WebGLCompressedTextureASTC final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(WebGLCompressedTextureASTC);
 public:
-    explicit WebGLCompressedTextureASTC(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit WebGLCompressedTextureASTC(WebGLRenderingContextBase&);
     ~WebGLCompressedTextureASTC();
 
     static bool supported(GraphicsContextGL&);

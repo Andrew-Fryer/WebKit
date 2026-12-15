@@ -37,7 +37,7 @@ class WebGLVertexArrayObjectOES;
 class OESVertexArrayObject final : public WebGLExtension<WebGLRenderingContext> {
     WTF_MAKE_TZONE_ALLOCATED(OESVertexArrayObject);
 public:
-    explicit OESVertexArrayObject(WebGLRenderingContext&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit OESVertexArrayObject(WebGLRenderingContext&);
     ~OESVertexArrayObject();
 
     static bool supported(GraphicsContextGL&);

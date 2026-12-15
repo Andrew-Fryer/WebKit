@@ -36,7 +36,7 @@ class EXTTextureCompressionBPTC final : public WebGLExtension<WebGLRenderingCont
     WTF_MAKE_TZONE_ALLOCATED(EXTTextureCompressionBPTC);
     WTF_MAKE_NONCOPYABLE(EXTTextureCompressionBPTC);
 public:
-    explicit EXTTextureCompressionBPTC(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit EXTTextureCompressionBPTC(WebGLRenderingContextBase&);
     ~EXTTextureCompressionBPTC();
 
     static bool supported(GraphicsContextGL&);

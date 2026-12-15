@@ -35,7 +35,7 @@ namespace WebCore {
 class OESDrawBuffersIndexed final : public WebGLExtension<WebGLRenderingContextBase> {
     WTF_MAKE_TZONE_ALLOCATED(OESDrawBuffersIndexed);
 public:
-    explicit OESDrawBuffersIndexed(WebGLRenderingContextBase&);
+    SWIFT_UNAVAILABLE_IN_SWIFT explicit OESDrawBuffersIndexed(WebGLRenderingContextBase&);
     ~OESDrawBuffersIndexed();
 
     static bool supported(GraphicsContextGL&);
