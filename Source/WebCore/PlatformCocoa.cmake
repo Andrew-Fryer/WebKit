@@ -786,7 +786,6 @@ list(REMOVE_ITEM WebCore_PRIVATE_FRAMEWORK_HEADERS
 
     css/CSSComputedStyleDeclaration.h
     css/CSSCounterValue.h
-    css/CSSFontPaletteValuesRule.h
     css/CSSQuadValue.h
     css/CSSRectValue.h
     css/CSSRegisteredCustomProperty.h
@@ -911,8 +910,6 @@ list(REMOVE_ITEM WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/egl/GLFence.h
 
     platform/graphics/opentype/OpenTypeVerticalData.h
-
-    platform/graphics/transforms/TransformState.h
 
     platform/mediarecorder/MediaRecorderPrivateAVFImpl.h
 
