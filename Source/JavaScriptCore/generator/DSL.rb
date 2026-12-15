@@ -23,7 +23,9 @@
 
 require_relative 'Assertion'
 require_relative 'GeneratedFile'
+require_relative 'RoundTrip'
 require_relative 'Section'
+require_relative 'Swift'
 require_relative 'Template'
 require_relative 'Type'
 require_relative 'Wasm'
@@ -192,6 +194,12 @@ module DSL
         write_bytecode_dumper(bytecode_list, options[:bytecode_dumper_filename])
         write_bytecodes_init(options[:init_asm_filename], bytecode_list)
         write_indices(bytecode_list, options[:bytecode_indices_filename])
+        write_swift_emitters(bytecode_list, options[:bytecode_emitters_swift_filename]) if options[:bytecode_emitters_swift_filename]
+        if options[:bytecode_round_trip_cases_filename] || options[:bytecode_round_trip_driver_filename]
+            mix = options[:bytecode_round_trip_mix_filename] or raise "the round-trip test needs --bytecode_round_trip_mix"
+            write_round_trip_cases(bytecode_list, options[:bytecode_round_trip_cases_filename], mix) if options[:bytecode_round_trip_cases_filename]
+            write_round_trip_driver(bytecode_list, options[:bytecode_round_trip_driver_filename], mix) if options[:bytecode_round_trip_driver_filename]
+        end
     end
 
     def self.write_bytecodes(bytecode_list, bytecodes_filename)

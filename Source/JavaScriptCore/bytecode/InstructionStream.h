@@ -206,7 +206,6 @@ protected:
 
 template<typename InstructionType>
 class InstructionStreamWriter : public InstructionStream<InstructionType> {
-    friend class BytecodeRewriter;
 public:
     using InstructionStream<InstructionType>::InstructionStream;
     using typename InstructionStream<InstructionType>::InstructionBuffer;

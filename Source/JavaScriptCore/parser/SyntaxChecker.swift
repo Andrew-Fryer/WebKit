@@ -34,7 +34,6 @@ struct SyntaxChecker: TreeBuilder {
 
         static var null: Property { Property() }
         var isNull: Bool { type.rawValue == 0 }
-        var parseNode: JSC.JSParseNode? { nil }
     }
 
     // What a node is. `null` is the node of a failed or absent production; `newTarget` and `importMeta` are the
@@ -119,7 +118,6 @@ struct SyntaxChecker: TreeBuilder {
 
         static var null: Node { Node(kind: .null) }
         var isNull: Bool { rawValue == 0 }
-        var parseNode: JSC.JSParseNode? { nil }
     }
 
     typealias BinaryOperand = Node
@@ -183,7 +181,7 @@ struct SyntaxChecker: TreeBuilder {
         _ divotStart: JSC.JSTextPosition,
         _ divot: JSC.JSTextPosition,
         _ divotEnd: JSC.JSTextPosition,
-        _ callOrApplyChildDepth: Int,
+        _ callOrApplyChildDepth: UInt16,
         _ isOptionalCall: Bool
     ) -> Node { Node(kind: .callExpr) }
     @inline(always)
@@ -1227,6 +1225,18 @@ struct SyntaxChecker: TreeBuilder {
     mutating func breakpointLocation(_ facade: inout JSC.JSParseFacade, _ node: Node) -> JSC.JSTextPosition { JSC.JSTextPosition() }
     @inline(always)
     mutating func propagateArgumentsUse(_ facade: inout JSC.JSParseFacade) {}
+    mutating func isCallOrApplyDotAccessor(_ facade: inout JSC.JSParseFacade, _ expression: Node) -> Bool { false }
+    mutating func setClassElementsHasPrivateAccessors(
+        _ facade: inout JSC.JSParseFacade,
+        _ classElements: Node,
+        _ hasPrivateAccessors: Bool
+    ) {}
+    mutating func appendFunctionDeclaration(
+        _ facade: inout JSC.JSParseFacade,
+        _ body: Node,
+        to scope: JSC.JSParseScope,
+        isSloppyModeHoistingCandidate: Bool
+    ) {}
     @inline(always)
     mutating func hasArgumentsFeature(_ facade: inout JSC.JSParseFacade) -> Bool { true }
 }

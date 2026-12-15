@@ -26,6 +26,7 @@
 #include "config.h"
 #include "PlainDateTimeCore.h"
 
+#include "BytecodeGeneratorContext.h"
 #include "TemporalSwiftBoundary.h"
 
 #include "JSBigIntSwiftDigits.h" // JSCSwift-Swift.h declares the whole module's Swift, JSBigInt's too.

@@ -43,7 +43,7 @@ extension PropertyType {
 }
 
 extension Parser {
-    mutating func parseProperty<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Property {
+    mutating func parseProperty<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Property {
         var parseModeForProperty = JSC.SourceParseMode.MethodMode
         var wasIdent = false
         var timesPosition: UInt32? = nil
@@ -253,7 +253,7 @@ extension Parser {
     ///
     /// That is a method's parameter list and body, or ':' and the value. Returns nil with the error set on failure.
     @inline(always)
-    private mutating func parsePropertyValue<B: TreeBuilder>(
+    private mutating func parsePropertyValue<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ methodName: JSC.JSParseIdentifier,
         _ functionStart: UInt32,
@@ -286,7 +286,7 @@ extension Parser {
         return (node, false)
     }
 
-    mutating func parsePropertyMethod<B: TreeBuilder>(
+    mutating func parsePropertyMethod<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ methodName: JSC.JSParseIdentifier,
         _ functionStart: UInt32,
@@ -313,7 +313,7 @@ extension Parser {
         return context.createMethodDefinition(&facade, methodLocation, methodInfo)
     }
 
-    mutating func parseGetterSetter<B: TreeBuilder>(
+    mutating func parseGetterSetter<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ type: JSC.PropertyNode.`Type`,
         _ getterOrSetterStartOffset: UInt32,
@@ -422,7 +422,7 @@ extension Parser {
 
     // MARK: Object and array literals
 
-    mutating func parseObjectLiteral<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression {
+    mutating func parseObjectLiteral<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression {
         let location = tokenLocation
         if !consume(.openBrace, [], &facade) {
             return fail("Expected opening '{' at the start of an object literal")
@@ -469,7 +469,7 @@ extension Parser {
         return context.createObjectLiteral(&facade, location, propertyList)
     }
 
-    mutating func parseArrayElement<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression {
+    mutating func parseArrayElement<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression {
         // Large data tables are mostly literals separated by commas, and a literal directly followed by ',' or ']'
         // is already a complete AssignmentExpression.
         if lexer.nextCharacterIsCommaOrCloseBracket {
@@ -503,7 +503,7 @@ extension Parser {
         return parseAssignmentExpression(&context, &facade)
     }
 
-    mutating func parseSimpleArrayElementsAfterComma<B: TreeBuilder>(
+    mutating func parseSimpleArrayElementsAfterComma<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ tail: inout B.ElementList,
         _ facade: inout JSC.JSParseFacade
@@ -543,7 +543,7 @@ extension Parser {
         token.endPosition = JSC.JSTextPosition(offset: Int(location.endOffset) + 1)
     }
 
-    mutating func parseArrayLiteral<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression {
+    mutating func parseArrayLiteral<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression {
         let location = tokenLocation
         if !consume(.openBracket, B.dontBuildStrings, &facade) {
             return fail("Expected an opening '[' at the beginning of an array literal")

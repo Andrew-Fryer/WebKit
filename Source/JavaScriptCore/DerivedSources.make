@@ -264,6 +264,9 @@ BYTECODE_FILES = \
     BytecodeStructs.h \
     InitBytecodes.asm \
     BytecodeDumperGenerated.cpp \
+    BytecodeEmitters.swift \
+    BytecodeEmitterRoundTripCases.h \
+    BytecodeEmitterRoundTripDriver.swift \
 #
 BYTECODE_FILES_PATTERNS = $(call to-pattern, $(BYTECODE_FILES))
 
@@ -277,6 +280,10 @@ $(BYTECODE_FILES_PATTERNS): $(wildcard $(JavaScriptCore)/generator/*.rb) $(JavaS
     --bytecode_indices_h BytecodeIndices.h \
     --wasm_json $(JavaScriptCore)/wasm/wasm.json \
     --bytecode_dumper BytecodeDumperGenerated.cpp \
+    --bytecode_emitters_swift BytecodeEmitters.swift \
+    --bytecode_round_trip_cases_h BytecodeEmitterRoundTripCases.h \
+    --bytecode_round_trip_driver_swift BytecodeEmitterRoundTripDriver.swift \
+    --bytecode_round_trip_mix $(JavaScriptCore)/API/tests/BytecodeEmitterBenchMix.txt \
 
 # Inspector interfaces
 

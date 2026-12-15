@@ -29,7 +29,6 @@
 #include "JIT.h"
 
 #include "ArithProfile.h"
-#include "BytecodeGenerator.h"
 #include "CodeBlock.h"
 #include "JITBitAndGenerator.h"
 #include "JITBitOrGenerator.h"

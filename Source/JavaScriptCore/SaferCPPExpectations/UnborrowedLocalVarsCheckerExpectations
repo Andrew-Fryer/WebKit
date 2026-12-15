@@ -42,9 +42,6 @@ b3/air/AirOptimizeBlockOrder.cpp
 b3/air/AirPrintSpecial.cpp
 bytecode/AccessCaseSnippetParams.cpp
 bytecode/BytecodeBasicBlock.cpp
-bytecode/BytecodeGeneratorification.cpp
-bytecode/BytecodeRewriter.cpp
-bytecode/BytecodeRewriter.h
 bytecode/CallLinkStatus.cpp
 bytecode/CheckPrivateBrandStatus.cpp
 bytecode/CodeBlock.cpp
@@ -62,8 +59,6 @@ bytecode/PutByStatus.cpp
 bytecode/RecordedStatuses.cpp
 bytecode/SetPrivateBrandStatus.cpp
 bytecode/UnlinkedCodeBlockGenerator.cpp
-bytecompiler/BytecodeGenerator.cpp
-bytecompiler/NodesCodegen.cpp
 debugger/DebuggerCallFrame.cpp
 debugger/DebuggerParseData.cpp
 dfg/DFGAbstractInterpreterInlines.h
@@ -162,7 +157,6 @@ jit/JITSizeStatistics.cpp
 jit/JITWorklist.cpp
 jit/PCToCodeOriginMap.cpp
 lol/LOLJIT.cpp
-parser/ASTBuilder.h
 parser/Parser.h
 parser/VariableEnvironment.cpp
 profiler/ProfilerBytecodeSequence.cpp

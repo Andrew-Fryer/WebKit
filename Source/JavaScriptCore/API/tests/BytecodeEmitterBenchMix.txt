@@ -1,0 +1,43 @@
+# The opcode mix of the emitter round-trip test's fixed sequence and emission benchmark: "<opcode> <count>", the
+# opcode without its op_ prefix, the count per instruction mix round.
+#
+# These counts are in the proportions of a typical minified bundle's bytecode, written by hand while no build was
+# available to measure MinifiedBundle's. Replace them with the measured histogram: run the Release jsc on
+# inspector-payload-minified.js (JSParserBench's MinifiedBundle input) with JSC_dumpGeneratedBytecodes=1, count the
+# instructions by opcode (the second word after "[ n]" in each dumped line), keep the opcodes this file can emit
+# (every opcode with operands that BytecodeList.rb lists in BytecodeStructs.h), and scale the counts to about 1000.
+mov 240
+get_by_id 120
+call 70
+jmp 60
+jtrue 40
+jfalse 40
+add 40
+get_from_scope 40
+resolve_scope 30
+put_by_id 30
+enter 1
+ret 20
+get_by_val 30
+put_by_val 20
+loop_hint 20
+jneq_null 15
+is_undefined_or_null 10
+eq_null 8
+new_object 12
+new_array 10
+create_lexical_environment 5
+get_scope 5
+less 25
+sub 10
+mul 5
+not 10
+to_number 5
+typeof 5
+strcat 8
+put_to_scope 15
+get_argument 12
+check_tdz 8
+catch 2
+throw 2
+construct 8

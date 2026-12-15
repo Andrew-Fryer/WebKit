@@ -28,8 +28,9 @@
 #include "ErrorType.h"
 #include "JSModuleRecord.h"
 #include "ModuleMap.h"
-#include "Nodes.h"
+#include "ParsedRoot.h"
 #include <wtf/EnumeratedArray.h>
+#include <wtf/SegmentedVector.h>
 
 namespace JSC {
 
@@ -37,29 +38,42 @@ class JSModuleRecord;
 class SourceCode;
 class ScriptFetchParameters;
 
-class ModuleAnalyzer {
+// Makes a module's record from its parsed root: the Swift walk over the module's declarations (jscAnalyzeModule,
+// ParserEntry.swift) reports each through the JSModuleAnalysisSink base, and analyze() then adds the export
+// entries of the module's variables.
+class ModuleAnalyzer final : public JSModuleAnalysisSink {
     WTF_MAKE_NONCOPYABLE(ModuleAnalyzer);
     WTF_FORBID_HEAP_ALLOCATION;
 public:
     ModuleAnalyzer(JSGlobalObject*, const Identifier& moduleKey, const SourceCode&, CodeFeatures);
 
-    std::expected<JSModuleRecord*, std::tuple<ErrorType, String>> analyze(ModuleProgramNode&);
-
-    VM& vm() { return m_vm; }
-
-    JSModuleRecord* moduleRecord() { return m_moduleRecord; }
-
-    void appendRequestedModule(const Identifier&, RefPtr<ScriptFetchParameters>&&, AbstractModuleRecord::ModulePhase = AbstractModuleRecord::ModulePhase::Evaluation);
-
-    void fail(std::tuple<ErrorType, String>&& errorMessage) { m_errorMessage = errorMessage; }
+    std::expected<JSModuleRecord*, std::tuple<ErrorType, String>> analyze(ParsedRoot<ModuleProgramNode>&);
 
 private:
-    void exportVariable(ModuleProgramNode&, const RefPtr<UniquedStringImpl>&, const VariableEnvironmentEntry&);
+    friend class JSModuleAnalysisSink;
+
+    JSModuleRecord* moduleRecord() { return m_moduleRecord; }
+    const Identifier& identifier(JSParseIdentifier);
+    void appendRequestedModule(const Identifier&, RefPtr<ScriptFetchParameters>&&, AbstractModuleRecord::ModulePhase = AbstractModuleRecord::ModulePhase::Evaluation);
+    bool beginDeclaration(JSParseIdentifier moduleName, AbstractModuleRecord::ModulePhase);
+    void exportVariable(ModuleScopeData&, const RefPtr<UniquedStringImpl>&, const VariableEnvironmentEntry&);
 
     VM& m_vm;
     JSModuleRecord* m_moduleRecord;
+    ParsedRootStorage* m_storage { nullptr };
     EnumeratedArray<AbstractModuleRecord::ModulePhase, HashSet<ModuleMapKey, ModuleMapHash>, AbstractModuleRecord::ModulePhase::Defer> m_requestedModules;
     std::tuple<ErrorType, String> m_errorMessage;
+    // The declaration being reported: its attributes, then its module name, phase and request type.
+    Vector<std::pair<const Identifier*, const Identifier*>> m_attributes;
+    const Identifier* m_moduleName { nullptr };
+    // The declarations' names as Identifiers, which m_attributes and m_moduleName point to.
+    SegmentedVector<Identifier, 8> m_identifiers;
+    AbstractModuleRecord::ModulePhase m_phase { AbstractModuleRecord::ModulePhase::Evaluation };
+    ScriptFetchParameters::Type m_moduleRequestType { ScriptFetchParameters::Type::JavaScript };
+    uint32_t m_varDeclarations { 0 };
+    uint32_t m_lexicalVariables { 0 };
+    uint32_t m_moduleScopeData { 0 };
+    bool m_hasRootEnvironments { false };
 };
 
 } // namespace JSC

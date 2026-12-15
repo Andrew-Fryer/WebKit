@@ -27,6 +27,7 @@
 #include "config.h"
 #include "ISO8601.h"
 
+#include "BytecodeGeneratorContext.h"
 #include "Error.h"
 #include "FractionToDouble.h"
 #include "IntlObject.h"

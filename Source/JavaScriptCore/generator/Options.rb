@@ -52,6 +52,26 @@ $config = {
         long: "--bytecode_dumper FILE",
         desc: "generate bytecode dumper FILE",
     },
+    bytecode_emitters_swift_filename: {
+        long: "--bytecode_emitters_swift FILE",
+        desc: "generate Swift bytecode emitters FILE",
+        optional: true,
+    },
+    bytecode_round_trip_cases_filename: {
+        long: "--bytecode_round_trip_cases_h FILE",
+        desc: "generate the emitter round-trip test's C++ cases FILE",
+        optional: true,
+    },
+    bytecode_round_trip_driver_filename: {
+        long: "--bytecode_round_trip_driver_swift FILE",
+        desc: "generate the emitter round-trip test's Swift driver FILE",
+        optional: true,
+    },
+    bytecode_round_trip_mix_filename: {
+        long: "--bytecode_round_trip_mix FILE",
+        desc: "the opcode mix of the round-trip test's sequence and benchmark",
+        optional: true,
+    },
 };
 
 module Options
@@ -59,7 +79,7 @@ module Options
         OptionParser.new do |opts|
             opts.banner = "usage: #{opts.program_name} [options] <bytecode-list-file>"
             $config.map do |key, option|
-                opts.on(*option.values) do |v|
+                opts.on(*option.reject { |field, _| field == :optional }.values) do |v|
                     options[key] = v
                 end
             end
@@ -67,7 +87,7 @@ module Options
     end
 
     def self.check(argv, options)
-        missing = $config.keys.select{ |param| options[param].nil? }
+        missing = $config.keys.select{ |param| options[param].nil? && !$config[param][:optional] }
         unless missing.empty?
             raise OptionParser::MissingArgument.new(missing.join(', '))
         end

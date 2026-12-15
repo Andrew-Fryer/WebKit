@@ -54,6 +54,7 @@ endif ()
 
 if (DEVELOPER_MODE)
     set(testapi_SOURCES
+        ../API/tests/BytecodeEmitterRoundTripTest.cpp
         ../API/tests/CompareAndSwapTest.cpp
         ../API/tests/ExecutionTimeLimitTest.cpp
         ../API/tests/FunctionOverridesTest.cpp
@@ -75,6 +76,10 @@ if (DEVELOPER_MODE)
     set(testapi_DEFINITIONS ${jsc_PRIVATE_DEFINITIONS})
     set(testapi_PRIVATE_INCLUDE_DIRECTORIES ${jsc_PRIVATE_INCLUDE_DIRECTORIES})
     set(testapi_FRAMEWORKS ${jsc_FRAMEWORKS})
+    # The emitter round-trip test's Swift (JSCEmitterRoundTripSwift, compiled in ../CMakeLists.txt), linked into testapi only.
+    list(APPEND testapi_SOURCES "${_jsc_emitter_test_obj}")
+    set_source_files_properties("${_jsc_emitter_test_obj}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    list(APPEND testapi_DEPENDENCIES JSCEmitterRoundTripSwift)
 
     set(testmasm_SOURCES ../assembler/testmasm.cpp)
     set(testmasm_DEFINITIONS ${jsc_PRIVATE_DEFINITIONS})

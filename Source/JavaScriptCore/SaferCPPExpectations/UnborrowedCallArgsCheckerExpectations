@@ -26,15 +26,12 @@ b3/air/AirTmpWidthInlines.h
 bytecode/BytecodeBasicBlock.cpp
 bytecode/BytecodeDumper.cpp
 bytecode/BytecodeLivenessAnalysis.cpp
-bytecode/BytecodeRewriter.cpp
 bytecode/CodeBlock.cpp
 bytecode/CodeBlock.h
 bytecode/CodeOrigin.cpp
 bytecode/ExpressionInfo.h
 bytecode/InlineCacheCompiler.cpp
 bytecode/Operands.h
-bytecompiler/BytecodeGenerator.cpp
-bytecompiler/NodesCodegen.cpp
 dfg/DFGArrayifySlowPathGenerator.h
 dfg/DFGBlockInsertionSet.cpp
 dfg/DFGByteCodeParser.cpp

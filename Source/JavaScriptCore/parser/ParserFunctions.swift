@@ -71,7 +71,7 @@ extension JSC.SourceParseMode {
 }
 
 extension Parser {
-    mutating func parseFunctionDeclarationStatement<B: TreeBuilder>(
+    mutating func parseFunctionDeclarationStatement<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ parentAllowsFunctionDeclarationAsStatement: Bool,
         _ facade: inout JSC.JSParseFacade
@@ -155,7 +155,7 @@ extension Parser {
 
     // MARK: Formal parameters
 
-    mutating func parseFormalParameters<B: TreeBuilder>(
+    mutating func parseFormalParameters<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ list: B.FormalParameterList,
         isArrowFunction: Bool,
@@ -265,7 +265,7 @@ extension Parser {
 
     // MARK: Function body
 
-    mutating func parseFunctionBody<B: TreeBuilder, S: TreeBuilder>(
+    mutating func parseFunctionBody<B: TreeBuilder & ~Copyable, S: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ syntaxChecker: inout S,
         _ startLocation: JSC.JSTokenLocation,
@@ -360,7 +360,7 @@ extension Parser {
 
     // MARK: Function parameters
 
-    mutating func parseFunctionParameters<B: TreeBuilder>(
+    mutating func parseFunctionParameters<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ parameterCount: inout UInt32,
         _ facade: inout JSC.JSParseFacade
@@ -514,7 +514,7 @@ extension Parser {
 
     // MARK: Generator parameters
 
-    mutating func createGeneratorParameters<B: TreeBuilder>(
+    mutating func createGeneratorParameters<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ parameterCount: inout UInt32,
         _ facade: inout JSC.JSParseFacade
@@ -544,7 +544,7 @@ extension Parser {
 
     // Builds the function from the source provider cache and skips the parser past it. Returns false, having popped
     // nothing, when the cache does not know the function.
-    private mutating func tryLoadCachedFunction<B: TreeBuilder>(
+    private mutating func tryLoadCachedFunction<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ mode: JSC.SourceParseMode,
         _ functionScope: ScopeRef,
@@ -635,7 +635,7 @@ extension Parser {
         return true
     }
 
-    mutating func parseFunctionInfo<B: TreeBuilder>(
+    mutating func parseFunctionInfo<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ requirements: FunctionNameRequirements,
         nameIsInContainingScope: Bool,
@@ -1039,7 +1039,7 @@ extension Parser {
 
     // MARK: Function and class declarations
 
-    mutating func parseFunctionDeclaration<B: TreeBuilder>(
+    mutating func parseFunctionDeclaration<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ declarationType: FunctionDeclarationType = .declaration,
         exportType: ExportType = .notExported,
@@ -1114,28 +1114,25 @@ extension Parser {
         }
 
         let result = context.createFuncDeclStatement(&facade, location, functionInfo)
-        if B.createsAST, let metadata = functionInfo.body.parseNode {
-            scopes[functionDeclaration.scope.index].appendFunction(metadata, &facade)
+        if B.createsAST {
+            // Functions declared inside a function inside a nested block scope in sloppy mode are subject to this
+            // rule defined inside Annex B.3.2 in the ECMA-262 spec: the function is created as a local block scoped
+            // variable, and assigned to a "var" variable when the block is evaluated, only if declaring such a "var"
+            // would not be a syntax error and there is no parameter with the same name.
             let isSloppyModeHoistingCandidate = statementDepth != 1 && !strictMode && parseMode == .NormalFunctionMode
-            if isSloppyModeHoistingCandidate {
-                // Functions declared inside a function inside a nested block scope in sloppy mode are subject to this
-                // rule defined inside Annex B.3.2 in the ECMA-262 spec: the function is created as a local block scoped
-                // variable, and assigned to a "var" variable when the block is evaluated, only if declaring such a "var"
-                // would not be a syntax error and there is no parameter with the same name.
-                scopes[functionDeclaration.scope.index]
-                    .addSloppyModeFunctionHoistingCandidate(
-                        metadata,
-                        needsDuplicateDeclarationCheck: false,
-                        &facade
-                    )
-            }
+            context.appendFunctionDeclaration(
+                &facade,
+                functionInfo.body,
+                to: scopes[functionDeclaration.scope.index].storage,
+                isSloppyModeHoistingCandidate: isSloppyModeHoistingCandidate
+            )
         }
         return result
     }
 
     /// Out of line: inlined, its locals sit in parseStatementListItem's frame on every statement.
     @inline(never)
-    mutating func parseAsyncFunctionDeclaration<B: TreeBuilder>(
+    mutating func parseAsyncFunctionDeclaration<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ functionStart: UInt32,
         exportType: ExportType = .notExported,
@@ -1206,8 +1203,13 @@ extension Parser {
         }
 
         let result = context.createFuncDeclStatement(&facade, location, functionInfo)
-        if B.createsAST, let metadata = functionInfo.body.parseNode {
-            scopes[functionDeclaration.scope.index].appendFunction(metadata, &facade)
+        if B.createsAST {
+            context.appendFunctionDeclaration(
+                &facade,
+                functionInfo.body,
+                to: scopes[functionDeclaration.scope.index].storage,
+                isSloppyModeHoistingCandidate: false
+            )
         }
         return result
     }

@@ -27,7 +27,7 @@
 #include "UnlinkedFunctionExecutable.h"
 
 #include "BuiltinExecutables.h"
-#include "BytecodeGenerator.h"
+#include "BytecodeGeneratorContext.h"
 #include "CachedTypes.h"
 #include "ClassInfo.h"
 #include "CodeCache.h"
@@ -59,7 +59,7 @@ static UnlinkedFunctionCodeBlock* generateUnlinkedFunctionCodeBlock(
     JSParserScriptMode scriptMode = executable->scriptMode();
     ASSERT(isFunctionParseMode(executable->parseMode()));
     auto* classElementDefinitions = executable->classElementDefinitions();
-    std::unique_ptr<FunctionNode> function = parse<FunctionNode>(
+    auto function = parse<FunctionNode>(
         vm, source, executable->name(), executable->implementationVisibility(), builtinMode, executable->lexicallyScopedFeatures(), scriptMode, executable->parseMode(), executable->functionMode(), executable->superBinding(), error, executable->constructorKind(), executable->derivedContextType(), EvalContextType::None, nullptr, classElementDefinitions);
 
     if (!function) {
@@ -67,8 +67,8 @@ static UnlinkedFunctionCodeBlock* generateUnlinkedFunctionCodeBlock(
         return nullptr;
     }
 
-    function->finishParsing(executable->name().impl(), executable->functionMode());
-    executable->recordParse(function->features(), function->lexicallyScopedFeatures(), function->hasCapturedVariables());
+    // The parse gave the root its name and function mode (FunctionNode::finishParsing's).
+    executable->recordParse(function.features(), function.lexicallyScopedFeatures(), function.hasCapturedVariables());
 
     bool isClassContext = executable->superBinding() == SuperBinding::Needed || executable->parseMode() == SourceParseMode::ClassFieldInitializerMode;
 
@@ -77,7 +77,7 @@ static UnlinkedFunctionCodeBlock* generateUnlinkedFunctionCodeBlock(
     auto parentScopeTDZVariables = executable->parentScopeTDZVariables();
     const FixedVector<Identifier>* generatorOrAsyncWrapperFunctionParameterNames = executable->generatorOrAsyncWrapperFunctionParameterNames();
     const PrivateNameEnvironment* parentPrivateNameEnvironment = executable->parentPrivateNameEnvironment();
-    error = BytecodeGenerator::generate(vm, function.get(), source, result, codeGenerationMode, parentScopeTDZVariables, generatorOrAsyncWrapperFunctionParameterNames, parentPrivateNameEnvironment);
+    error = generateFunctionBytecode(vm, function, source, result, codeGenerationMode, parentScopeTDZVariables, generatorOrAsyncWrapperFunctionParameterNames, parentPrivateNameEnvironment);
 
     if (error.isValid())
         return nullptr;

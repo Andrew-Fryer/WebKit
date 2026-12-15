@@ -28,14 +28,6 @@ internal import JSCSwiftBoundary
 protocol TreeHandle {
     static var null: Self { get }
     var isNull: Bool { get }
-    /// The facade's node handle: the handle itself for the AST builder's, nil for the syntax checker's, which keeps no node.
-    var parseNode: JSC.JSParseNode? { get }
-}
-
-extension JSC.JSParseNode: TreeHandle {
-    static var null: JSC.JSParseNode { JSC.JSParseNode() }
-    var isNull: Bool { index == 0 }
-    var parseNode: JSC.JSParseNode? { self }
 }
 
 extension JSC.JSParseIdentifier {
@@ -43,7 +35,7 @@ extension JSC.JSParseIdentifier {
 }
 
 /// What a function declaration or expression produces: its name, body node, parameter count, length and source range.
-struct FunctionInfo<Builder: TreeBuilder> {
+struct FunctionInfo<Builder: TreeBuilder & ~Copyable> {
     var name = JSC.JSParseIdentifier()
     var body = Builder.Node.null
     var parameterCount: UInt32 = 0
@@ -57,7 +49,7 @@ typealias ClassInfo = JSC.JSParseClassInfo
 
 // What the grammar builds with: the tree builder members the parser calls. The integer types of an offset or a
 // count follow ASTBuilder's, and the facade checks each node's class when a member receives it.
-protocol TreeBuilder {
+protocol TreeBuilder: ~Copyable {
     associatedtype Node: TreeHandle
     associatedtype Property: TreeHandle
     associatedtype BinaryOperand: BitwiseCopyable
@@ -112,7 +104,7 @@ protocol TreeBuilder {
         _ divotStart: JSC.JSTextPosition,
         _ divot: JSC.JSTextPosition,
         _ divotEnd: JSC.JSTextPosition,
-        _ callOrApplyChildDepth: Int,
+        _ callOrApplyChildDepth: UInt16,
         _ isOptionalCall: Bool
     ) -> Node
     mutating func createSourceElements(_ facade: inout JSC.JSParseFacade) -> Node
@@ -886,4 +878,21 @@ protocol TreeBuilder {
     mutating func breakpointLocation(_ facade: inout JSC.JSParseFacade, _ node: Node) -> JSC.JSTextPosition
     mutating func propagateArgumentsUse(_ facade: inout JSC.JSParseFacade)
     mutating func hasArgumentsFeature(_ facade: inout JSC.JSParseFacade) -> Bool
+
+    // The parser's reads and writes of a node it made, which only a builder that keeps nodes answers.
+    /// Whether the expression is a dot access of call or apply: the AST builder tracks the call-or-apply depth.
+    mutating func isCallOrApplyDotAccessor(_ facade: inout JSC.JSParseFacade, _ expression: Node) -> Bool
+    mutating func setClassElementsHasPrivateAccessors(
+        _ facade: inout JSC.JSParseFacade,
+        _ classElements: Node,
+        _ hasPrivateAccessors: Bool
+    )
+    /// Adds a function declaration's metadata to the function declarations of the scope that declares it and, for a
+    /// sloppy mode hoisting candidate (Annex B.3.2), to its candidates, with no duplicate declaration check.
+    mutating func appendFunctionDeclaration(
+        _ facade: inout JSC.JSParseFacade,
+        _ body: FunctionBody,
+        to scope: JSC.JSParseScope,
+        isSloppyModeHoistingCandidate: Bool
+    )
 }

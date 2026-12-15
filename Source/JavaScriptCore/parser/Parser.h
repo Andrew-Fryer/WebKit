@@ -24,6 +24,7 @@
 
 #include "ExecutableInfo.h"
 #include "Nodes.h"
+#include "ParsedRoot.h"
 #include "ParserError.h"
 #include "ParserModes.h"
 #include "ParserSwiftTypes.h"
@@ -42,13 +43,13 @@ struct DebuggerParseData;
 
 extern std::atomic<unsigned> globalParseCount;
 
-// Parses source and returns the ParsedNode (ProgramNode, ModuleProgramNode, EvalNode or FunctionNode), whose nodes its
-// ParserArena holds, or sets error.
+// Parses source and returns the parsed root of a ParsedNode (ProgramNode, ModuleProgramNode, EvalNode or FunctionNode),
+// whose tree the Swift generate entries read, or sets error and returns an empty root.
 template<class ParsedNode>
-std::unique_ptr<ParsedNode> parseWithSwift(VM&, const SourceCode&, const JSParseModes&, const Identifier* calleeName, const PrivateNameEnvironment*, const FixedVector<UnlinkedFunctionExecutable::ClassElementDefinition>*, DebuggerParseData*, ParserError&);
+ParsedRoot<ParsedNode> parseWithSwift(VM&, const SourceCode&, const JSParseModes&, const Identifier* calleeName, const PrivateNameEnvironment*, const FixedVector<UnlinkedFunctionExecutable::ClassElementDefinition>*, DebuggerParseData*, ParserError&);
 
 template <class ParsedNode>
-std::unique_ptr<ParsedNode> parse(
+ParsedRoot<ParsedNode> parse(
     VM& vm, const SourceCode& source,
     const Identifier& name, ImplementationVisibility implementationVisibility, JSParserBuiltinMode builtinMode,
     LexicallyScopedFeatures lexicallyScopedFeatures, JSParserScriptMode scriptMode, SourceParseMode parseMode, FunctionMode functionMode, SuperBinding superBinding,
@@ -82,7 +83,7 @@ std::unique_ptr<ParsedNode> parse(
 }
 
 template <class ParsedNode>
-std::unique_ptr<ParsedNode> parseRootNode(
+ParsedRoot<ParsedNode> parseRootNode(
     VM& vm, const SourceCode& source,
     ImplementationVisibility implementationVisibility, JSParserBuiltinMode builtinMode,
     LexicallyScopedFeatures lexicallyScopedFeatures, JSParserScriptMode scriptMode, SourceParseMode parseMode,
@@ -103,7 +104,17 @@ std::unique_ptr<ParsedNode> parseRootNode(
     return parseWithSwift<ParsedNode>(vm, source, modes, nullptr, nullptr, nullptr, debuggerParseData, error);
 }
 
-inline std::unique_ptr<ProgramNode> parseFunctionForFunctionConstructor(VM& vm, const SourceCode& source, LexicallyScopedFeatures lexicallyScopedFeatures, ParserError& error, std::optional<int> functionConstructorParametersEndPosition)
+// A module's parse for ModuleAnalyzer (ModuleAnalyzeMode): its parsed root, or sets error.
+inline ParsedRoot<ModuleProgramNode> parseModuleForAnalysis(VM& vm, const SourceCode& source, ParserError& error)
+{
+    JSParseModes modes;
+    modes.lexicallyScopedFeatures = StrictModeLexicallyScopedFeature;
+    modes.scriptMode = JSParserScriptMode::Module;
+    modes.parseMode = SourceParseMode::ModuleAnalyzeMode;
+    return parseWithSwift<ModuleProgramNode>(vm, source, modes, nullptr, nullptr, nullptr, nullptr, error);
+}
+
+inline ParsedRoot<ProgramNode> parseFunctionForFunctionConstructor(VM& vm, const SourceCode& source, LexicallyScopedFeatures lexicallyScopedFeatures, ParserError& error, std::optional<int> functionConstructorParametersEndPosition)
 {
     JSParseModes modes;
     modes.lexicallyScopedFeatures = lexicallyScopedFeatures;

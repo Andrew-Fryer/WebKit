@@ -30,7 +30,6 @@
 #include "JIT.h"
 
 #include "BaselineJITRegisters.h"
-#include "BytecodeGenerator.h"
 #include "BytecodeOperandsForCheckpoint.h"
 #include "CacheableIdentifierInlines.h"
 #include "CallFrameShuffler.h"

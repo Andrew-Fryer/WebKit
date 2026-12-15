@@ -24,7 +24,7 @@
  */
 
 // The values the C++ entry points (Parser.h) and the Swift parser (parser/ParserEntry.swift) exchange: handles, the
-// modes of a parse, its result, and the small structs that cross with the ASTBuilder facade (ParserSwiftFacadeInlines.h).
+// modes of a parse, its result, and the small structs that cross with the facade (ParserSwiftFacadeInlines.h).
 // Everything here is trivially copyable. A handle is an index into a per-parse table of ParserSwiftFacadeInlines.h's
 // JSParseState; 0 is null, and every facade member checks a handle before it loads through it.
 
@@ -51,14 +51,11 @@ using JSParseFacade = JSParseFacadeBase<JSParseState>;
 using JSParseInput8 = std::span<const uint8_t>;
 using JSParseInput16 = std::span<const char16_t>;
 
-// A node the ASTBuilder made, an identifier of the arena or the VM, a scope's C++ containers, and containers taken
+// An identifier of the arena or the VM, a scope's C++ containers, and containers taken
 // out of a scope for a node. Each kind is its own struct so that one cannot be passed for another. A scope handle is
 // its depth on the stack of live scopes: the Swift parser's Scope holds it, and it is removed from the Swift stack when
 // the scope is popped (a read through a ScopeRef checks its generation; a read by index into the live scope stack is
 // bounds-checked).
-struct JSParseNode {
-    uint32_t index { 0 };
-};
 struct JSParseIdentifier {
     uint32_t index { 0 };
 };
@@ -84,6 +81,33 @@ struct JSParsePoppedScope {
 enum class JSParseRootKind : uint8_t { Program, ModuleProgram, Eval, Function };
 
 // Everything a parse reads that is not in the facade, fixed for the parse.
+// The module analyzer's side of the Swift walk over a module's declarations (jscAnalyzeModule, ParserEntry.swift),
+// which Swift receives inout. The shape is JSParseFacade's: no data members, not copyable, a move constructor that
+// crashes, and a user-provided destructor; every object of this type is a ModuleAnalyzer (ModuleAnalyzer.h), which
+// the members reach with a static_cast. Identifiers are the parsed root's (ParsedRootStorage), checked on every read.
+// A member that returns bool returns false when the declaration's import attributes fail, with the error recorded.
+class __attribute__((swift_attr("~Sendable"))) JSModuleAnalysisSink {
+public:
+    JSModuleAnalysisSink(const JSModuleAnalysisSink&) = delete;
+    JSModuleAnalysisSink& operator=(const JSModuleAnalysisSink&) = delete;
+    [[noreturn]] JSModuleAnalysisSink(JSModuleAnalysisSink&&) { __builtin_trap(); }
+    ~JSModuleAnalysisSink() { }
+
+    // The root's variable environments and module scope data, which analyze() reads after the walk.
+    void setRootEnvironments(uint32_t varDeclarations, uint32_t lexicalVariables, uint32_t moduleScopeData);
+    // One import attribute of the next declaration.
+    void appendAttribute(JSParseIdentifier key, JSParseIdentifier value);
+    bool importDeclaration(JSParseIdentifier moduleName, bool isDeferred);
+    void importSpecifier(JSParseIdentifier importedName, JSParseIdentifier localName);
+    bool exportAllDeclaration(JSParseIdentifier moduleName);
+    // `export { ... } from "mod"`; its specifiers follow. A named export without a module name records nothing here.
+    bool exportNamedDeclaration(JSParseIdentifier moduleName);
+    void exportSpecifier(JSParseIdentifier localName, JSParseIdentifier exportedName);
+
+protected:
+    JSModuleAnalysisSink() = default;
+};
+
 struct JSParseModes {
     uint32_t startOffset { 0 }; // SourceCode::startOffset(): where the lexer starts, in the provider's characters.
     uint32_t endOffset { 0 };
@@ -120,11 +144,25 @@ struct JSParseExtent {
 // How a parse ended.
 enum class JSParseOutcome : uint8_t { Succeeded, SyntaxError, StackOverflow };
 
+// The Swift parser's tree for one parse: an index into the Swift table of arenas (ParsedRootSwift.swift). 0 is no tree.
+// A released index is reused; the generation tells this parse's tree from a later one's in the same slot, so a handle
+// kept past its release traps instead of naming another parse's tree.
+struct ParsedRootHandle {
+    uint32_t index { 0 };
+    uint32_t generation { 0 };
+};
+
+// What the readers read of a root, filled in from the parse's result, so that no read crosses into Swift.
+struct ParsedRootInfo {
+    CodeFeatures features { NoFeatures };
+    LexicallyScopedFeatures lexicallyScopedFeatures { NoLexicallyScopedFeatures };
+    bool hasCapturedVariables { false };
+    unsigned usedPrivateNameCount { 0 };
+};
+
 // What the Swift returns. On failure parseWithSwift makes the ParserError from the token fields and the facade's message.
 struct JSParseResult {
     JSParseOutcome outcome { JSParseOutcome::SyntaxError };
-    JSParseNode sourceElements;
-    JSParseNode parameters;
     JSParseScope rootScope; // Its declared and lexical variables, function declarations and hoisted functions.
     CodeFeatures features { NoFeatures };
     InnerArrowFunctionCodeFeatures innerArrowFunctionFeatures { NoInnerArrowFunctionFeatures };
@@ -137,31 +175,19 @@ struct JSParseResult {
     JSTextPosition tokenEndPosition;
     std::optional<JSParseExtent> sourceURLDirective;
     std::optional<JSParseExtent> sourceMappingURLDirective;
+    // A tree's parse: the parsed root's handle, what its readers read, and the function
+    // metadata (ParsedRootStorage indices) of a program that is one function expression or one function declaration.
+    ParsedRootHandle rootHandle;
+    ParsedRootInfo rootInfo;
+    std::optional<uint32_t> singleFunctionExpression;
+    std::optional<uint32_t> singleFunctionDeclaration;
 };
 
-// ParserFunctionInfo<ASTBuilder> and ParserClassInfo<ASTBuilder>, with handles for the pointers.
-struct JSParseFunctionInfo {
-    JSParseIdentifier name;
-    JSParseNode body;
-    uint32_t parameterCount { 0 };
-    uint32_t functionLength { 0 };
-    uint32_t startOffset { 0 };
-    uint32_t endOffset { 0 };
-};
-
+// What a class produces: its name and source range.
 struct JSParseClassInfo {
     JSParseIdentifier className;
     uint32_t startOffset { 0 };
     uint32_t endOffset { 0 };
-};
-
-// ASTBuilder::BinaryOperand: an expression and its BinaryOpInfo.
-struct JSParseBinaryOperand {
-    JSParseNode expression;
-    JSTextPosition start;
-    JSTextPosition divot;
-    JSTextPosition end;
-    bool hasAssignment { false };
 };
 
 // The scalar fields of a SourceProviderCacheItem the parser reads back on a hit, and the ones it records for a body

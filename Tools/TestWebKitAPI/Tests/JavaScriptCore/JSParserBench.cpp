@@ -27,6 +27,8 @@
 
 #include "Helpers/Test.h"
 #include <JavaScriptCore/APICast.h>
+#include <JavaScriptCore/BytecodeCacheError.h>
+#include <JavaScriptCore/CachedBytecode.h>
 #include <JavaScriptCore/Completion.h>
 #include <JavaScriptCore/InitializeThreading.h>
 #include <JavaScriptCore/JSCJSValueInlines.h>
@@ -40,12 +42,14 @@
 #include <JavaScriptCore/OpaqueJSString.h>
 #include <JavaScriptCore/ParserError.h>
 #include <JavaScriptCore/SourceCode.h>
+#include <JavaScriptCore/VM.h>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <iomanip>
 #include <string>
 #include <vector>
+#include <wtf/FileHandle.h>
 #include <wtf/FileSystem.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/text/MakeString.h>
@@ -56,7 +60,10 @@
 // "SyntaxOnly" variants do with the same text wrapped in a function that is never called: their parse is the syntax
 // checker's. The Modules test calls JSC::checkModuleSyntax. CallEveryFunction calls JSEvaluateScript on a script of
 // many functions that it then calls, which makes the lazy reparse of each body, the source provider cache and the
-// bytecode generator run. By default each TEST makes one pass over its input and checks a checksum of the verdicts and
+// bytecode generator run. The Generate tests call JSC::generateProgramBytecode / generateModuleBytecode, the entries of
+// JSScript's bytecode cache, with an invalid file handle, so that the unlinked bytecode is generated and encoded in memory
+// and nothing runs; their checksum is of the verdict, the error message and the size of the encoded bytecode (not its
+// bytes, whose padding is uninitialized). By default each TEST makes one pass over its input and checks a checksum of the verdicts and
 // error messages (and, for CallEveryFunction, the results). With WEBKIT_RUN_BENCHMARKS=1 in the environment it then
 // repeats the pass a fixed number of times (a constant of each shape) and prints "<Name>: <ms> ms <MB/s> MB/s checksum=<hex>", with the same
 // checksum. Nothing asserts on time. MinifiedBundle and LargeScript read files of the tree.
@@ -341,6 +348,59 @@ static Text callEveryFunctionText()
         calls += "total += fn" + numberText(i) + "(" + numberText(i % 7) + ", " + numberText(i % 5) + ");\n";
     return functions + calls + "total;\n";
 }
+// Generator and async functions with loops, try/finally and yield or await inside expressions.
+static Text generatorsText()
+{
+    return repeatChunks(14, [](Generator& g, Text& t, unsigned n) {
+        std::string suffix = numberText(n);
+        t += "function* gen" + suffix + "(a, b) {\n  var s = " + numberText(g.below(100)) + ";\n  try {\n    for (var i = 0; i < a; ++i) {\n";
+        t += "      var x = (yield i + s) + (yield* inner" + suffix + "(i));\n      if (x > b) continue; else s += x;\n";
+        t += "      while (s < " + numberText(g.below(50) + 10) + ") { s += yield s; if (s % 7 == 3) break; }\n    }\n";
+        t += "  } catch (e) { s = yield e; } finally { s = yield 'done'; }\n  return s;\n}\n";
+        t += "function* inner" + suffix + "(k) { yield k; yield [k, yield k + 1]; let { p = yield 2 } = {}; }\n";
+        t += "async function af" + suffix + "(a) {\n  let r = 0;\n  for (const v of [1, 2, 3]) {\n";
+        t += "    try { r += await v * a; } catch (e) { r = await e; } finally { r += await 1; }\n  }\n  return r + (await a ? await a : 1);\n}\n";
+        t += "async function* ag" + suffix + "(a) { for await (const v of a) { yield (await v) + (yield v); } }\n";
+        t += "var o" + suffix + " = { *g() { yield 1; }, async m() { await 1; }, async *ag() { yield await 2; } };\n";
+    });
+}
+
+// Nested patterns, defaults and rest in parameters, declarations, assignments, loops and catch clauses.
+static Text destructuringText()
+{
+    return repeatChunks(15, [](Generator& g, Text& t, unsigned n) {
+        std::string suffix = numberText(n);
+        t += "function d" + suffix + "(a, { b, c: [d1, , e = " + numberText(g.below(10)) + ", ...f], ...g } = {}, [h = a, { i, j: { k = 3 } = {} }] = [], ...rest) {\n";
+        t += "  var { x, y: [z, w = x], ...o } = a;\n  let [p, [q, [r, ...t]]] = b;\n  const { u = 1, v: { m = 2, ...nn } = {} } = a;\n";
+        t += "  [x, z] = [z, x];\n  ({ a: x, b: [z, ...o2] } = o);\n";
+        t += "  for (var [k1, { k2 }] of rest) x += k1 + k2;\n  for (const { id, tags: [first = 'none'] } of list) z += id + first;\n";
+        t += "  try { } catch ({ message, stack = '' }) { x = message + stack; }\n";
+        t += "  return (({ a, b = a }, [c, d = c]) => a + b + c + d)(x, z);\n}\n";
+    });
+}
+
+// Dense int, sparse int, string and typeof switches: jump tables and compare chains.
+static Text switchText()
+{
+    static const char* const words[] = { "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa" };
+    return repeatChunks(16, [](Generator& g, Text& t, unsigned n) {
+        t += "function sw" + numberText(n) + "(x, s) {\n  var r = 0;\n  switch (x) {\n";
+        for (unsigned i = 0; i < 12; ++i) {
+            t += "  case " + numberText(i) + ": r += " + numberText(g.below(100)) + ";";
+            if (g.below(3))
+                t += " break;";
+            t += "\n";
+        }
+        t += "  default: r = -1;\n  }\n  switch (x * 100) {\n";
+        static const unsigned sparse[] = { 3, 77, 1000, 4242, 100000, 77777 };
+        for (unsigned i = 0; i < 6; ++i)
+            t += "  case " + numberText(sparse[i] + g.below(5)) + ": r += " + numberText(g.below(100)) + "; break;\n";
+        t += "  case -5: r--; break;\n  }\n  switch (s) {\n";
+        for (unsigned i = 0; i < 8; ++i)
+            t += std::string("  case '") + words[g.below(10)] + numberText(i) + "': r += " + numberText(g.below(100)) + "; break;\n";
+        t += "  default: r++;\n  }\n  switch (typeof x) { case 'number': r += 1; break; case 'string': r += 2; break; case 'object': r += 3; }\n  return r;\n}\n";
+    });
+}
 // END GENERATORS
 
 struct Checksum {
@@ -417,7 +477,7 @@ static String wrapInFunction(const Text& text)
     return fromText("function wrapper() {\n" + text + "\n}\n");
 }
 
-enum class Entry : uint8_t { CheckScript, CheckModule, EvaluateScript };
+enum class Entry : uint8_t { CheckScript, CheckModule, EvaluateScript, GenerateScript, GenerateModule };
 
 struct Input {
     Entry entry { Entry::CheckScript };
@@ -486,6 +546,12 @@ public:
             case Entry::EvaluateScript:
                 evaluateScript(script, checksum);
                 break;
+            case Entry::GenerateScript:
+                generateBytecode(script, false, checksum);
+                break;
+            case Entry::GenerateModule:
+                generateBytecode(script, true, checksum);
+                break;
             }
         }
         ++m_pass;
@@ -540,6 +606,28 @@ private:
         checksum->add(static_cast<uint64_t>(error.syntaxErrorType()));
         checksum->add(static_cast<uint64_t>(error.line()));
         checksum->add(error.message());
+    }
+
+    // The production entry of JSScript's bytecode cache: parse, generate the unlinked bytecode and encode it, without
+    // running it. The invalid file handle makes it encode in memory.
+    void generateBytecode(const String& script, bool isModule, Checksum* checksum)
+    {
+        auto& vm = toJS(m_context)->vm();
+        JSC::JSLockHolder locker(vm);
+        auto source = JSC::makeSource(script, JSC::SourceOrigin { URL { } }, JSC::SourceTaintedOrigin::Untainted, String(), WTF::TextPosition(), isModule ? JSC::SourceProviderSourceType::Module : JSC::SourceProviderSourceType::Program);
+        FileSystem::FileHandle invalidFileHandle;
+        JSC::BytecodeCacheError error;
+        RefPtr<JSC::CachedBytecode> bytecode = isModule ? JSC::generateModuleBytecode(vm, source, invalidFileHandle, error) : JSC::generateProgramBytecode(vm, source, invalidFileHandle, error);
+        if (!checksum)
+            return;
+        bool valid = bytecode && !error.isValid();
+        checksum->add(valid);
+        if (!valid && m_input.expectsValid)
+            ADD_FAILURE() << "unexpected bytecode generation error: " << error.message() << " in " << script.left(80);
+        checksum->add(error.isValid());
+        if (error.isValid())
+            checksum->add(error.message());
+        checksum->add(bytecode ? bytecode->size() : 0);
     }
 
     // Each pass evaluates the script with a comment in front that no earlier pass had, so that the code cache of the
@@ -612,6 +700,20 @@ static constexpr uint64_t checksumModules = 0x866dace74a6c4cb2ull;
 static constexpr unsigned passesModules = 115;
 static constexpr uint64_t checksumSyntaxErrors = 0x6caad56368bc5a01ull;
 static constexpr unsigned passesSyntaxErrors = 310;
+static constexpr uint64_t checksumMinifiedBundleGenerate = 0x999e8dea800c8b1bull;
+static constexpr unsigned passesMinifiedBundleGenerate = 11;
+static constexpr uint64_t checksumLargeScriptGenerate = 0x16d80a3667ae28fbull;
+static constexpr unsigned passesLargeScriptGenerate = 10;
+static constexpr uint64_t checksumClassesGenerate = 0xe5c03dcfd1260560ull;
+static constexpr unsigned passesClassesGenerate = 3;
+static constexpr uint64_t checksumGeneratorsGenerate = 0xf0d472007ba74cc9ull;
+static constexpr unsigned passesGeneratorsGenerate = 3;
+static constexpr uint64_t checksumModulesGenerate = 0xcbed9a43000f0fc1ull;
+static constexpr unsigned passesModulesGenerate = 20;
+static constexpr uint64_t checksumDestructuringGenerate = 0xee97879188a66fb4ull;
+static constexpr unsigned passesDestructuringGenerate = 9;
+static constexpr uint64_t checksumSwitchGenerate = 0x589e07073b57bbeeull;
+static constexpr unsigned passesSwitchGenerate = 55;
 static constexpr uint64_t checksumCallEveryFunction = 0xc9528fc7d40e14c1ull;
 static constexpr unsigned passesCallEveryFunction = 21;
 
@@ -680,5 +782,15 @@ TEST(JSParserBench, SyntaxErrors)
 }
 
 TEST(JSParserBench, CallEveryFunction) { runBenchmark("CallEveryFunction"_s, singleInput(Entry::EvaluateScript, fromText(callEveryFunctionText())), checksumCallEveryFunction, passesCallEveryFunction); }
+
+// Unlinked bytecode generation through generateProgramBytecode and generateModuleBytecode: one test per shape of the
+// generator's input, the first three on the same texts as the parse tests of the same name.
+TEST(JSParserBench, MinifiedBundleGenerate) { runBenchmark("MinifiedBundleGenerate"_s, singleInput(Entry::GenerateScript, codeLoadFile("inspector-payload-minified.js"_s)), checksumMinifiedBundleGenerate, passesMinifiedBundleGenerate); }
+TEST(JSParserBench, LargeScriptGenerate) { runBenchmark("LargeScriptGenerate"_s, singleInput(Entry::GenerateScript, codeLoadFile("inspector-payload.js"_s)), checksumLargeScriptGenerate, passesLargeScriptGenerate); }
+TEST(JSParserBench, ClassesGenerate) { runBenchmark("ClassesGenerate"_s, singleInput(Entry::GenerateScript, fromText(classesText())), checksumClassesGenerate, passesClassesGenerate); }
+TEST(JSParserBench, GeneratorsGenerate) { runBenchmark("GeneratorsGenerate"_s, singleInput(Entry::GenerateScript, fromText(generatorsText())), checksumGeneratorsGenerate, passesGeneratorsGenerate); }
+TEST(JSParserBench, ModulesGenerate) { runBenchmark("ModulesGenerate"_s, singleInput(Entry::GenerateModule, fromText(modulesText())), checksumModulesGenerate, passesModulesGenerate); }
+TEST(JSParserBench, DestructuringGenerate) { runBenchmark("DestructuringGenerate"_s, singleInput(Entry::GenerateScript, fromText(destructuringText())), checksumDestructuringGenerate, passesDestructuringGenerate); }
+TEST(JSParserBench, SwitchGenerate) { runBenchmark("SwitchGenerate"_s, singleInput(Entry::GenerateScript, fromText(switchText())), checksumSwitchGenerate, passesSwitchGenerate); }
 
 } // namespace TestWebKitAPI

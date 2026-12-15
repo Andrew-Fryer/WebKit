@@ -54,7 +54,6 @@
 namespace JSC {
 
 class BytecodeLivenessAnalysis;
-class BytecodeRewriter;
 class CodeBlock;
 class Debugger;
 class FunctionExecutable;
@@ -369,7 +368,6 @@ protected:
     DECLARE_DEFAULT_FINISH_CREATION;
 
 private:
-    friend class BytecodeRewriter;
     friend class UnlinkedCodeBlockGenerator;
 
     template<typename CodeBlockType>

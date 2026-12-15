@@ -23,7 +23,7 @@ internal import JSCSwiftBoundary
 
 extension Parser {
     /// The parser state (with the builder's unary token stack depth) and the lexer's.
-    mutating func createSavePoint<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> SavePoint {
+    mutating func createSavePoint<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> SavePoint {
         assert(!hasError)
         return SavePoint(
             parserState: parserState,
@@ -65,7 +65,11 @@ extension Parser {
         nextWithoutClearingLineTerminator([], &facade)
     }
 
-    mutating func restoreSavePoint<B: TreeBuilder>(_ context: inout B, _ savePoint: SavePoint, _ facade: inout JSC.JSParseFacade) {
+    mutating func restoreSavePoint<B: TreeBuilder & ~Copyable>(
+        _ context: inout B,
+        _ savePoint: SavePoint,
+        _ facade: inout JSC.JSParseFacade
+    ) {
         restoreLexerState(savePoint.lexerState, &facade)
         parserState = savePoint.parserState
         context.setUnaryTokenStackDepth(&facade, savePoint.unaryTokenStackDepth)
@@ -74,14 +78,14 @@ extension Parser {
 
     // If you're using this directly, you probably should be using
     // createSavePoint() instead.
-    mutating func saveParserStateForFunction<B: TreeBuilder>(
+    mutating func saveParserStateForFunction<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ facade: inout JSC.JSParseFacade
     ) -> (parserState: ParserState, unaryTokenStackDepth: Int32) {
         (parserState, context.unaryTokenStackDepth(&facade))
     }
 
-    mutating func restoreParserStateForFunction<B: TreeBuilder>(
+    mutating func restoreParserStateForFunction<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ state: (parserState: ParserState, unaryTokenStackDepth: Int32),
         _ facade: inout JSC.JSParseFacade
@@ -90,7 +94,8 @@ extension Parser {
         context.setUnaryTokenStackDepth(&facade, state.unaryTokenStackDepth)
     }
 
-    mutating func lexCurrentTokenAgainUnderCurrentContext<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) {
+    mutating func lexCurrentTokenAgainUnderCurrentContext<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade)
+    {
         let savePoint = createSavePoint(&context, &facade)
         restoreSavePoint(&context, savePoint, &facade)
     }
@@ -118,7 +123,7 @@ extension Parser {
     }
 
     /// Saves the current state with its errors and restores oldSavePoint.
-    mutating func swapSavePointForError<B: TreeBuilder>(
+    mutating func swapSavePointForError<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ oldSavePoint: SavePoint,
         _ facade: inout JSC.JSParseFacade
@@ -139,7 +144,7 @@ extension Parser {
         return result
     }
 
-    mutating func restoreSavePointWithError<B: TreeBuilder>(
+    mutating func restoreSavePointWithError<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ saved: SavePointWithError,
         _ facade: inout JSC.JSParseFacade

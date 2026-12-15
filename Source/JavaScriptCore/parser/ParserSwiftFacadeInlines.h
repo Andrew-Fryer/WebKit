@@ -48,25 +48,25 @@
  */
 
 // The facade the Swift parser (ParserEntry.swift) calls for everything that stays C++ during a parse: identifiers, the
-// C++ containers of each scope, the SourceProviderCache, the module and debugger data, and ASTBuilder (one forwarder per
-// member the parser calls). Swift receives it inout and holds only handles (ParserSwiftTypes.h): indices into
+// C++ containers of each scope, the SourceProviderCache, the module and debugger data, and the FunctionMetadataNodes
+// and environments the Swift tree refers to. Swift receives it inout and holds only handles (ParserSwiftTypes.h): indices into
 // JSParseState's tables, checked on every load, which die with the parse.
 //
 // The shape is LiteralParserSwiftTypes.h's JSONParseSink: no data members, not copyable, a move constructor that crashes
 // (Swift relocates a noncopyable C++ object only through it), and a user-provided destructor so that Swift passes it by
 // address. Its members reach the JSParseState through state(), a static_cast that holds because every JSParseFacade is
-// a JSParseState. Every member is non-const, and none names VM or ParserArena, which Swift does not import. The members
+// a JSParseState. Every member is non-const, and none names VM or ParserArena, which are kept out of the Swift module. The members
 // on a hot path are ALWAYS_INLINE so that the importer compiles them into the Swift; the forwarders without it (the
 // scope-merging and cache members, for one) are ordinary calls into the JSParseState's own members.
 
 #pragma once
 
-#include "ASTBuilder.h"
+#include "BytecodeGeneratorContext.h" // The Swift bytecode generator's context, which no installed header reaches.
 #include "DebuggerParseData.h"
 #include "IdentifierInlines.h" // IdentifierArena::makeLatin1Identifier calls Identifier::createLatin1.
-#include "JSCJSValueInlines.h" // The forwarders compile NodeConstructors.h into the Swift; its NumberNode needs JSValue(double).
 #include "LexerUnicodeProperties.h"
 #include "ModuleScopeData.h"
+#include "Nodes.h" // createRootFunctionMetadata makes a FunctionMetadataNode.
 #include "Options.h"
 #include "ParserArena.h"
 #include "ParserError.h"
@@ -108,12 +108,17 @@ double parseIntOverflow8(std::span<const uint8_t> characters NOESCAPE, int radix
     macro(underscoreProto) macro(useStrictIdentifier) macro(starDefaultPrivateName) macro(starNamespacePrivateName) \
     macro(undefinedPrivateName) macro(metaPrivateName) macro(constructorPrivateField) macro(generatorPrivateName) \
     macro(generatorFramePrivateName) macro(generatorStatePrivateName) macro(generatorValuePrivateName) \
-    macro(generatorResumeModePrivateName)
+    macro(generatorResumeModePrivateName) macro(hasOwnProperty) macro(construct) macro(Reflect)
 #define JSC_PARSER_SWIFT_OTHER_NAME(name) name,
 enum class JSParseWellKnownName : uint8_t {
     JSC_COMMON_IDENTIFIERS_EACH_KEYWORD(JSC_PARSER_SWIFT_KEYWORD_NAME)
     JSC_PARSER_SWIFT_OTHER_NAMES(JSC_PARSER_SWIFT_OTHER_NAME)
     JSC_PARSER_SWIFT_OTHER_NAME(meta) // builtinNames().metaPublicName(), import.meta's: CommonIdentifiers has no meta.
+    // builtinNames()' call and apply names, which the Swift tree builder's call-node choice compares with.
+    JSC_PARSER_SWIFT_OTHER_NAME(callPublicName)
+    JSC_PARSER_SWIFT_OTHER_NAME(callPrivateName)
+    JSC_PARSER_SWIFT_OTHER_NAME(applyPublicName)
+    JSC_PARSER_SWIFT_OTHER_NAME(applyPrivateName)
     Count
 };
 #undef JSC_PARSER_SWIFT_OTHER_NAME
@@ -147,41 +152,17 @@ static_assert(static_cast<uint8_t>(UnlinkedFunctionExecutable::ClassElementDefin
 // The builtin private names Parser.parseClass declares.
 enum class JSParseClassBuiltinName : uint8_t { StaticInitializerBlock, PrivateBrand, PrivateClassBrand };
 
-// The node kinds a handle can hold; a node kind added to ASTBuilder is added here.
-using JSParseNodeTypes = std::tuple<
-    ExpressionNode,
-    SourceElements,
-    TemplateStringNode,
-    TemplateStringListNode,
-    TemplateExpressionListNode,
-    TemplateLiteralNode,
-    YieldExprNode,
-    AwaitExprNode,
-    DefineFieldNode,
-    ClassExprNode,
-    FunctionMetadataNode,
-    ArgumentsNode,
-    ArgumentListNode,
-    PropertyNode,
-    PropertyListNode,
-    ElementNode,
-    FunctionParameters,
-    CaseClauseNode,
-    ClauseListNode,
-    StatementNode,
-    ModuleNameNode,
-    ImportSpecifierNode,
-    ImportSpecifierListNode,
-    ImportAttributesListNode,
-    ExportSpecifierNode,
-    ExportSpecifierListNode,
-    CommaNode,
-    ArrayPatternNode,
-    ObjectPatternNode,
-    BindingNode,
-    RestParameterNode,
-    AssignmentElementNode
->;
+// MathCommon.h's operationMathPow, which the Swift tree builder's constant fold of ** calls.
+// FIXME: Call operationMathPow directly when Swift imports an extern "C" function declared inside a C++ namespace.
+inline double JSParseMathPow(double x, double y) { return operationMathPow(x, y); }
+
+// What adoptRootScope moves into the parsed root's storage: the root scope's two environments, as storage indices, and
+// the number of its function declarations, which adoptRootFunction moves one at a time.
+struct JSParseRootScope {
+    uint32_t varDeclarations { 0 };
+    uint32_t lexicalVariables { 0 };
+    uint32_t functionCount { 0 };
+};
 
 template<typename State>
 class __attribute__((swift_attr("~Sendable"))) JSParseFacadeBase {
@@ -271,13 +252,7 @@ public:
     void computeLexicallyCapturedVariablesAndPurgeCandidates(JSParseScope scope) { state().computeLexicallyCapturedVariablesAndPurgeCandidates(state().mutableScope(scope)); }
     void collectNonLocalCapturesFromParameterExpressions(JSParseScope scope) { state().collectNonLocalCapturesFromParameterExpressions(state().mutableScope(scope)); }
     ALWAYS_INLINE bool hasNonLocalCapturesFromParameterExpressions(JSParseScope scope) { return !state().scope(scope).nonLocalCapturesFromParameterExpressions.isEmpty(); }
-    // The function declarations and Annex B hoisting candidates, by node handle.
-    ALWAYS_INLINE void appendFunction(JSParseScope scope, JSParseNode metadata) { auto& s = state(); s.mutableScope(scope).functionDeclarations.append(s.template node<FunctionMetadataNode>(metadata)); }
-    ALWAYS_INLINE void addSloppyModeFunctionHoistingCandidate(JSParseScope scope, JSParseNode metadata, bool needsDuplicateDeclarationCheck) { auto& s = state(); s.mutableScope(scope).sloppyModeFunctionHoistingCandidates.add(s.template node<FunctionMetadataNode>(metadata), needsDuplicateDeclarationCheck); }
     void finalizeSloppyModeFunctionHoisting(JSParseScope scope) { state().finalizeSloppyModeFunctionHoisting(state().mutableScope(scope)); }
-    // The containers a node takes: moved out of the scope into a handle the node's forwarder consumes once.
-    ALWAYS_INLINE JSParseEnvironment takeEnvironment(JSParseScope scope, JSParseEnvironmentKind kind) { auto& s = state(); return s.addEnvironment(WTF::move(s.environment(scope, kind))); }
-    ALWAYS_INLINE JSParseFunctionStack takeFunctionDeclarations(JSParseScope scope) { auto& s = state(); return s.addFunctionStack(WTF::move(s.mutableScope(scope).functionDeclarations)); }
 
     // The SourceProviderCache. A hit restores the item's used variables into the
     // scope's last set; Swift checks every offset of the item against the source before it moves the lexer.
@@ -334,8 +309,6 @@ public:
     ALWAYS_INLINE JSParseClassElementKind classElementDefinitionKind(unsigned i) { return static_cast<JSParseClassElementKind>(state().classElementDefinition(i).kind); }
     ALWAYS_INLINE int32_t classElementDefinitionPosition(unsigned i) { return state().classElementDefinition(i).position.offset; }
     ALWAYS_INLINE std::optional<int32_t> classElementDefinitionInitializerPosition(unsigned i) { auto& position = state().classElementDefinition(i).initializerPosition; return position ? std::optional<int32_t>(position->offset) : std::nullopt; }
-    // PropertyListNode::setHasPrivateAccessors on the class's elements.
-    ALWAYS_INLINE void setClassElementsHasPrivateAccessors(JSParseNode classElements, bool hasPrivateAccessors) { state().template node<PropertyListNode>(classElements)->setHasPrivateAccessors(hasPrivateAccessors); }
     ALWAYS_INLINE JSParseIdentifier makeClassBuiltinPrivateName(JSParseClassBuiltinName which)
     {
         auto& s = state();
@@ -350,199 +323,55 @@ public:
     // skips the syntax check; otherwise the check's Yarr::ErrorCode, as its raw value (0: none), and its message.
     bool isRegularExpressionCached(JSParseIdentifier pattern, JSParseIdentifier flags) { return state().isRegularExpressionCached(pattern, flags); }
     uint8_t checkRegularExpressionSyntax(JSParseIdentifier pattern, JSParseIdentifier flags) { return state().checkRegularExpressionSyntax(pattern, flags); }
-    // Whether the expression is a dot access of call or apply.
-    bool isCallOrApplyDotAccessor(JSParseNode expr)
-    {
-        auto& s = state();
-        auto* node = s.template node<ExpressionNode>(expr);
-        if (!node->isDotAccessorNode())
-            return false;
-        auto& names = s.vm().propertyNames->builtinNames();
-        auto* identifier = static_cast<DotAccessorNode*>(node)->ident();
-        return identifier == names.callPublicName().impl() || identifier == names.applyPublicName().impl();
-    }
     void appendRegularExpressionErrorMessage(uint8_t errorCode) { state().appendRegularExpressionErrorMessage(errorCode); }
     ALWAYS_INLINE double parseDouble8(std::span<const uint8_t> characters NOESCAPE, size_t& parsedLength) { return WTF::parseDouble(spanReinterpretCast<const Latin1Character>(characters), parsedLength); }
 
-    // The ASTBuilder, member for member.
-    ALWAYS_INLINE JSParseNode makeStaticBlockFunctionCallNode(const JSTokenLocation& location, JSParseNode func, const JSTextPosition& divot, const JSTextPosition& divotStart, const JSTextPosition& divotEnd) { auto& s = state(); return s.add(s.builder().makeStaticBlockFunctionCallNode(location, s.template node<ExpressionNode>(func), divot, divotStart, divotEnd)); }
-    ALWAYS_INLINE JSParseNode makeFunctionCallNode(const JSTokenLocation& location, JSParseNode func, bool previousBaseWasSuper, JSParseNode args, const JSTextPosition& divotStart, const JSTextPosition& divot, const JSTextPosition& divotEnd, size_t callOrApplyChildDepth, bool isOptionalCall) { auto& s = state(); return s.add(s.builder().makeFunctionCallNode(location, s.template node<ExpressionNode>(func), previousBaseWasSuper, s.template node<ArgumentsNode>(args), divotStart, divot, divotEnd, callOrApplyChildDepth, isOptionalCall)); }
-    ALWAYS_INLINE JSParseNode createSourceElements() { auto& s = state(); return s.add(s.builder().createSourceElements()); }
-    ALWAYS_INLINE int features() { return state().builder().features(); }
-    ALWAYS_INLINE JSParseNode makePrefixNode(const JSTokenLocation& location, JSParseNode expr, Operator op, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().makePrefixNode(location, s.template node<ExpressionNode>(expr), op, start, divot, end)); }
-    ALWAYS_INLINE JSParseNode makePostfixNode(const JSTokenLocation& location, JSParseNode expr, Operator op, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().makePostfixNode(location, s.template node<ExpressionNode>(expr), op, start, divot, end)); }
-    ALWAYS_INLINE JSParseNode makeTypeOfNode(const JSTokenLocation& location, JSParseNode expr, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().makeTypeOfNode(location, s.template node<ExpressionNode>(expr), start, divot, end)); }
-    ALWAYS_INLINE JSParseNode makeDeleteNode(const JSTokenLocation& location, JSParseNode expr, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().makeDeleteNode(location, s.template node<ExpressionNode>(expr), start, divot, end)); }
-    ALWAYS_INLINE JSParseNode makeNegateNode(const JSTokenLocation& location, JSParseNode expr) { auto& s = state(); return s.add(s.builder().makeNegateNode(location, s.template node<ExpressionNode>(expr))); }
-    ALWAYS_INLINE JSParseNode makeBitwiseNotNode(const JSTokenLocation& location, JSParseNode expr) { auto& s = state(); return s.add(s.builder().makeBitwiseNotNode(location, s.template node<ExpressionNode>(expr))); }
-    ALWAYS_INLINE JSParseNode createLogicalNot(const JSTokenLocation& location, JSParseNode expr) { auto& s = state(); return s.add(s.builder().createLogicalNot(location, s.template node<ExpressionNode>(expr))); }
-    ALWAYS_INLINE JSParseNode createUnaryPlus(const JSTokenLocation& location, JSParseNode expr) { auto& s = state(); return s.add(s.builder().createUnaryPlus(location, s.template node<ExpressionNode>(expr))); }
-    ALWAYS_INLINE JSParseNode createVoid(const JSTokenLocation& location, JSParseNode expr) { auto& s = state(); return s.add(s.builder().createVoid(location, s.template node<ExpressionNode>(expr))); }
-    ALWAYS_INLINE JSParseNode createThisExpr(const JSTokenLocation& location) { auto& s = state(); return s.add(s.builder().createThisExpr(location)); }
-    ALWAYS_INLINE JSParseNode createSuperExpr(const JSTokenLocation& location) { auto& s = state(); return s.add(s.builder().createSuperExpr(location)); }
-    ALWAYS_INLINE JSParseNode createImportExpr(const JSTokenLocation& location, JSParseNode expr, JSParseNode option, bool deferred, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createImportExpr(location, s.template node<ExpressionNode>(expr), s.template nodeOrNull<ExpressionNode>(option), deferred, start, divot, end)); }
-    ALWAYS_INLINE JSParseNode createNewTargetExpr(const JSTokenLocation location) { auto& s = state(); return s.add(s.builder().createNewTargetExpr(location)); }
-    ALWAYS_INLINE JSParseNode createImportMetaExpr(const JSTokenLocation& location, JSParseNode expr) { auto& s = state(); return s.add(s.builder().createImportMetaExpr(location, s.template node<ExpressionNode>(expr))); }
-    ALWAYS_INLINE void setIsParenthesized(JSParseNode expr) { auto& s = state(); s.builder().setIsParenthesized(s.template node<ExpressionNode>(expr)); }
-    ALWAYS_INLINE bool isMetaProperty(JSParseNode node) { auto& s = state(); return s.builder().isMetaProperty(s.template node<ExpressionNode>(node)); }
-    ALWAYS_INLINE bool isNewTarget(JSParseNode node) { auto& s = state(); return s.builder().isNewTarget(s.template node<ExpressionNode>(node)); }
-    ALWAYS_INLINE bool isImportMeta(JSParseNode node) { auto& s = state(); return s.builder().isImportMeta(s.template node<ExpressionNode>(node)); }
-    ALWAYS_INLINE JSParseNode createResolve(const JSTokenLocation& location, JSParseIdentifier ident, const JSTextPosition& start, const JSTextPosition& end, const bool needToCheckUsesArguments) { auto& s = state(); return s.add(s.builder().createResolve(location, s.identifier(ident), start, end, needToCheckUsesArguments)); }
-    ALWAYS_INLINE JSParseNode createPrivateIdentifierNode(const JSTokenLocation& location, JSParseIdentifier ident) { auto& s = state(); return s.add(s.builder().createPrivateIdentifierNode(location, s.identifier(ident))); }
-    ALWAYS_INLINE JSParseNode createObjectLiteral(const JSTokenLocation& location) { auto& s = state(); return s.add(s.builder().createObjectLiteral(location)); }
-    ALWAYS_INLINE JSParseNode createObjectLiteral(const JSTokenLocation& location, JSParseNode properties) { auto& s = state(); RELEASE_ASSERT(!s.isClassElementList(properties)); return s.add(s.builder().createObjectLiteral(location, s.template node<PropertyListNode>(properties))); }
-    ALWAYS_INLINE JSParseNode createArray(const JSTokenLocation& location, int elisions) { auto& s = state(); return s.add(s.builder().createArray(location, elisions)); }
-    ALWAYS_INLINE JSParseNode createArray(const JSTokenLocation& location, JSParseNode elems) { auto& s = state(); return s.add(s.builder().createArray(location, s.template node<ElementNode>(elems))); }
-    ALWAYS_INLINE JSParseNode createArray(const JSTokenLocation& location, int elisions, JSParseNode elems) { auto& s = state(); return s.add(s.builder().createArray(location, elisions, s.template node<ElementNode>(elems))); }
-    ALWAYS_INLINE JSParseNode createDoubleExpr(const JSTokenLocation& location, double d) { auto& s = state(); return s.add(s.builder().createDoubleExpr(location, d)); }
-    ALWAYS_INLINE JSParseNode createIntegerExpr(const JSTokenLocation& location, double d) { auto& s = state(); return s.add(s.builder().createIntegerExpr(location, d)); }
-    ALWAYS_INLINE JSParseNode createBigInt(const JSTokenLocation& location, JSParseIdentifier bigInt, uint8_t radix) { auto& s = state(); return s.add(s.builder().createBigInt(location, s.identifier(bigInt), radix)); }
-    ALWAYS_INLINE JSParseNode createString(const JSTokenLocation& location, JSParseIdentifier string) { auto& s = state(); return s.add(s.builder().createString(location, s.identifier(string))); }
-    ALWAYS_INLINE JSParseNode createBoolean(const JSTokenLocation& location, bool b) { auto& s = state(); return s.add(s.builder().createBoolean(location, b)); }
-    ALWAYS_INLINE JSParseNode createNull(const JSTokenLocation& location) { auto& s = state(); return s.add(s.builder().createNull(location)); }
-    ALWAYS_INLINE JSParseNode createBracketAccess(const JSTokenLocation& location, JSParseNode base, JSParseNode property, bool propertyHasAssignments, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createBracketAccess(location, s.template node<ExpressionNode>(base), s.template node<ExpressionNode>(property), propertyHasAssignments, start, divot, end)); }
-    ALWAYS_INLINE JSParseNode createDotAccess(const JSTokenLocation& location, JSParseNode base, JSParseIdentifier property, DotType type, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createDotAccess(location, s.template node<ExpressionNode>(base), s.identifier(property), type, start, divot, end)); }
-    ALWAYS_INLINE JSParseNode createSpreadExpression(const JSTokenLocation& location, JSParseNode expression, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createSpreadExpression(location, s.template node<ExpressionNode>(expression), start, divot, end)); }
-    ALWAYS_INLINE JSParseNode createObjectSpreadExpression(const JSTokenLocation& location, JSParseNode expression, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createObjectSpreadExpression(location, s.template node<ExpressionNode>(expression), start, divot, end)); }
-    ALWAYS_INLINE JSParseNode createTemplateString(const JSTokenLocation& location, JSParseIdentifier cooked, JSParseIdentifier raw) { auto& s = state(); return s.add(s.builder().createTemplateString(location, s.identifierOrNull(cooked), s.identifierOrNull(raw))); }
-    ALWAYS_INLINE JSParseNode createTemplateStringList(JSParseNode templateString) { auto& s = state(); return s.add(s.builder().createTemplateStringList(s.template node<TemplateStringNode>(templateString))); }
-    ALWAYS_INLINE JSParseNode createTemplateStringList(JSParseNode templateStringList, JSParseNode templateString) { auto& s = state(); return s.add(s.builder().createTemplateStringList(s.template node<TemplateStringListNode>(templateStringList), s.template node<TemplateStringNode>(templateString))); }
-    ALWAYS_INLINE JSParseNode createTemplateExpressionList(JSParseNode expression) { auto& s = state(); return s.add(s.builder().createTemplateExpressionList(s.template node<ExpressionNode>(expression))); }
-    ALWAYS_INLINE JSParseNode createTemplateExpressionList(JSParseNode templateExpressionListNode, JSParseNode expression) { auto& s = state(); return s.add(s.builder().createTemplateExpressionList(s.template node<TemplateExpressionListNode>(templateExpressionListNode), s.template node<ExpressionNode>(expression))); }
-    ALWAYS_INLINE JSParseNode createTemplateLiteral(const JSTokenLocation& location, JSParseNode templateStringList) { auto& s = state(); return s.add(s.builder().createTemplateLiteral(location, s.template node<TemplateStringListNode>(templateStringList))); }
-    ALWAYS_INLINE JSParseNode createTemplateLiteral(const JSTokenLocation& location, JSParseNode templateStringList, JSParseNode templateExpressionList) { auto& s = state(); return s.add(s.builder().createTemplateLiteral(location, s.template node<TemplateStringListNode>(templateStringList), s.template node<TemplateExpressionListNode>(templateExpressionList))); }
-    ALWAYS_INLINE JSParseNode createTaggedTemplate(const JSTokenLocation& location, JSParseNode base, JSParseNode templateLiteral, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createTaggedTemplate(location, s.template node<ExpressionNode>(base), s.template node<TemplateLiteralNode>(templateLiteral), start, divot, end)); }
-    ALWAYS_INLINE JSParseNode createRegExp(const JSTokenLocation& location, JSParseIdentifier pattern, JSParseIdentifier flags, const JSTextPosition& start, bool skipSyntaxCheck) { auto& s = state(); return s.add(s.builder().createRegExp(location, s.identifier(pattern), s.identifier(flags), start, skipSyntaxCheck)); }
-    ALWAYS_INLINE JSParseNode createNewExpr(const JSTokenLocation& location, JSParseNode expr, JSParseNode arguments, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createNewExpr(location, s.template node<ExpressionNode>(expr), s.template node<ArgumentsNode>(arguments), start, divot, end)); }
-    ALWAYS_INLINE JSParseNode createNewExpr(const JSTokenLocation& location, JSParseNode expr, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createNewExpr(location, s.template node<ExpressionNode>(expr), start, divot, end)); }
-    ALWAYS_INLINE JSParseNode createOptionalChain(const JSTokenLocation& location, JSParseNode base, JSParseNode expr, bool isOutermost) { auto& s = state(); return s.add(s.builder().createOptionalChain(location, s.template nodeOrNull<ExpressionNode>(base), s.template node<ExpressionNode>(expr), isOutermost)); }
-    ALWAYS_INLINE JSParseNode createConditionalExpr(const JSTokenLocation& location, JSParseNode condition, JSParseNode lhs, JSParseNode rhs) { auto& s = state(); return s.add(s.builder().createConditionalExpr(location, s.template node<ExpressionNode>(condition), s.template node<ExpressionNode>(lhs), s.template node<ExpressionNode>(rhs))); }
-    ALWAYS_INLINE JSParseNode createAssignResolve(const JSTokenLocation& location, JSParseIdentifier ident, JSParseNode rhs, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end, AssignmentContext assignmentContext) { auto& s = state(); return s.add(s.builder().createAssignResolve(location, s.identifier(ident), s.template node<ExpressionNode>(rhs), start, divot, end, assignmentContext)); }
-    ALWAYS_INLINE JSParseNode createYield(const JSTokenLocation& location) { auto& s = state(); return s.add(s.builder().createYield(location)); }
-    ALWAYS_INLINE JSParseNode createYield(const JSTokenLocation& location, JSParseNode argument, bool delegate, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createYield(location, s.template node<ExpressionNode>(argument), delegate, start, divot, end)); }
-    ALWAYS_INLINE JSParseNode createAwait(const JSTokenLocation& location, JSParseNode argument, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createAwait(location, s.template node<ExpressionNode>(argument), start, divot, end)); }
-    ALWAYS_INLINE JSParseNode createDefineField(const JSTokenLocation& location, JSParseIdentifier ident, JSParseNode initializer, DefineFieldNode::Type type) { auto& s = state(); return s.add(s.builder().createDefineField(location, s.identifier(ident), s.template nodeOrNull<ExpressionNode>(initializer), type)); }
-    ALWAYS_INLINE JSParseNode createClassExpr(const JSTokenLocation& location, const JSParseClassInfo& classInfo, JSParseEnvironment classHeadEnvironment, JSParseEnvironment classEnvironment, JSParseNode constructor, JSParseNode parentClass, JSParseNode classElements, const JSTextPosition& start, const JSTextPosition& divot, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createClassExpr(location, s.classInfo(classInfo), s.takeEnvironment(classHeadEnvironment), s.takeEnvironment(classEnvironment), s.template nodeOrNull<ExpressionNode>(constructor), s.template nodeOrNull<ExpressionNode>(parentClass), s.template nodeOrNull<PropertyListNode>(classElements), start, divot, end)); }
-    ALWAYS_INLINE JSParseNode createFunctionExpr(const JSTokenLocation& location, const JSParseFunctionInfo& functionInfo) { auto& s = state(); return s.add(s.builder().createFunctionExpr(location, s.functionInfo(functionInfo))); }
-    ALWAYS_INLINE JSParseNode createGeneratorFunctionBody(const JSTokenLocation& location, const JSParseFunctionInfo& functionInfo, JSParseIdentifier name) { auto& s = state(); return s.add(s.builder().createGeneratorFunctionBody(location, s.functionInfo(functionInfo), s.identifierOrNull(name))); }
-    ALWAYS_INLINE JSParseNode createAsyncFunctionBody(const JSTokenLocation& location, const JSParseFunctionInfo& functionInfo, SourceParseMode parseMode, JSParseIdentifier name) { auto& s = state(); return s.add(s.builder().createAsyncFunctionBody(location, s.functionInfo(functionInfo), parseMode, s.identifierOrNull(name))); }
-    ALWAYS_INLINE JSParseNode createMethodDefinition(const JSTokenLocation& location, const JSParseFunctionInfo& functionInfo) { auto& s = state(); return s.add(s.builder().createMethodDefinition(location, s.functionInfo(functionInfo))); }
-    ALWAYS_INLINE JSParseNode createFunctionMetadata(const JSTokenLocation& startLocation, const JSTokenLocation& endLocation, unsigned functionStart, int functionNameStart, int parametersStart, ImplementationVisibility implementationVisibility, LexicallyScopedFeatures lexicallyScopedFeatures, ConstructorKind constructorKind, SuperBinding superBinding, unsigned parameterCount, SourceParseMode mode, bool isArrowFunctionBodyExpression) { auto& s = state(); return s.add(s.builder().createFunctionMetadata(startLocation, endLocation, functionStart, functionNameStart, parametersStart, implementationVisibility, lexicallyScopedFeatures, constructorKind, superBinding, parameterCount, mode, isArrowFunctionBodyExpression)); }
-    ALWAYS_INLINE JSParseNode createArrowFunctionExpr(const JSTokenLocation& location, const JSParseFunctionInfo& functionInfo) { auto& s = state(); return s.add(s.builder().createArrowFunctionExpr(location, s.functionInfo(functionInfo))); }
-    ALWAYS_INLINE JSParseNode createArguments() { auto& s = state(); return s.add(s.builder().createArguments()); }
-    ALWAYS_INLINE JSParseNode createArguments(JSParseNode args, bool hasAssignments) { auto& s = state(); return s.add(s.builder().createArguments(s.template node<ArgumentListNode>(args), hasAssignments)); }
-    ALWAYS_INLINE JSParseNode createArgumentsList(const JSTokenLocation& location, JSParseNode arg) { auto& s = state(); return s.add(s.builder().createArgumentsList(location, s.template node<ExpressionNode>(arg))); }
-    ALWAYS_INLINE JSParseNode createArgumentsList(const JSTokenLocation& location, JSParseNode args, JSParseNode arg) { auto& s = state(); return s.add(s.builder().createArgumentsList(location, s.template node<ArgumentListNode>(args), s.template node<ExpressionNode>(arg))); }
-    ALWAYS_INLINE JSParseNode createGetterOrSetterProperty(const JSTokenLocation& location, PropertyNode::Type type, JSParseIdentifier name, const JSParseFunctionInfo& functionInfo, ClassElementTag tag) { auto& s = state(); return s.add(s.builder().createGetterOrSetterProperty(location, type, s.identifier(name), s.functionInfo(functionInfo), tag)); }
-    ALWAYS_INLINE JSParseNode createGetterOrSetterProperty(const JSTokenLocation& location, PropertyNode::Type type, JSParseNode name, const JSParseFunctionInfo& functionInfo, ClassElementTag tag) { auto& s = state(); return s.add(s.builder().createGetterOrSetterProperty(location, type, s.template node<ExpressionNode>(name), s.functionInfo(functionInfo), tag)); }
-    ALWAYS_INLINE JSParseNode createGetterOrSetterProperty(const JSTokenLocation& location, PropertyNode::Type type, double name, const JSParseFunctionInfo& functionInfo, ClassElementTag tag) { auto& s = state(); return s.add(s.builder().createGetterOrSetterProperty(s.vm(), s.arena(), location, type, name, s.functionInfo(functionInfo), tag)); }
-    ALWAYS_INLINE JSParseNode createProperty(JSParseIdentifier propertyName, PropertyNode::Type type, SuperBinding superBinding, ClassElementTag tag) { auto& s = state(); return s.add(s.builder().createProperty(s.identifier(propertyName), type, superBinding, tag)); }
-    ALWAYS_INLINE JSParseNode createProperty(JSParseIdentifier propertyName, JSParseNode node, PropertyNode::Type type, SuperBinding superBinding, InferName inferName, ClassElementTag tag) { auto& s = state(); RELEASE_ASSERT(node.index || (tag != ClassElementTag::No && inferName == InferName::Disallowed)); return s.add(s.builder().createProperty(s.identifier(propertyName), s.template nodeOrNull<ExpressionNode>(node), type, superBinding, inferName, tag)); }
-    ALWAYS_INLINE JSParseNode createProperty(JSParseNode node, PropertyNode::Type type, SuperBinding superBinding, ClassElementTag tag) { auto& s = state(); return s.add(s.builder().createProperty(s.template node<ExpressionNode>(node), type, superBinding, tag)); }
-    ALWAYS_INLINE JSParseNode createProperty(double propertyName, JSParseNode node, PropertyNode::Type type, SuperBinding superBinding, ClassElementTag tag) { auto& s = state(); return s.add(s.builder().createProperty(s.vm(), s.arena(), propertyName, s.template node<ExpressionNode>(node), type, superBinding, tag)); }
-    ALWAYS_INLINE JSParseNode createProperty(JSParseNode propertyName, JSParseNode node, PropertyNode::Type type, SuperBinding superBinding, ClassElementTag tag) { auto& s = state(); return s.add(s.builder().createProperty(s.template node<ExpressionNode>(propertyName), s.template node<ExpressionNode>(node), type, superBinding, tag)); }
-    ALWAYS_INLINE JSParseNode createProperty(JSParseIdentifier identifier, JSParseNode propertyName, JSParseNode node, PropertyNode::Type type, SuperBinding superBinding, ClassElementTag tag) { auto& s = state(); RELEASE_ASSERT(node.index || tag != ClassElementTag::No); return s.add(s.builder().createProperty(s.identifier(identifier), s.template node<ExpressionNode>(propertyName), s.template nodeOrNull<ExpressionNode>(node), type, superBinding, tag)); }
-    JSParseNode createPropertyList(const JSTokenLocation& location, JSParseNode property) { return state().createPropertyList(location, property); }
-    JSParseNode createPropertyList(const JSTokenLocation& location, JSParseNode property, JSParseNode tail) { return state().createPropertyList(location, property, tail); }
-    ALWAYS_INLINE JSParseNode createElementList(int elisions, JSParseNode expr) { auto& s = state(); return s.add(s.builder().createElementList(elisions, s.template node<ExpressionNode>(expr))); }
-    ALWAYS_INLINE JSParseNode createElementList(JSParseNode elems, int elisions, JSParseNode expr) { auto& s = state(); return s.add(s.builder().createElementList(s.template node<ElementNode>(elems), elisions, s.template node<ExpressionNode>(expr))); }
-    ALWAYS_INLINE JSParseNode createElementList(JSParseNode elems) { auto& s = state(); return s.add(s.builder().createElementList(s.template node<ArgumentListNode>(elems))); }
-    ALWAYS_INLINE JSParseNode createFormalParameterList() { auto& s = state(); return s.add(s.builder().createFormalParameterList()); }
-    ALWAYS_INLINE void appendParameter(JSParseNode list, JSParseNode pattern, JSParseNode defaultValue) { auto& s = state(); s.builder().appendParameter(s.template node<FunctionParameters>(list), s.template node<DestructuringPatternNode>(pattern), s.template nodeOrNull<ExpressionNode>(defaultValue)); }
-    ALWAYS_INLINE JSParseNode createClause(JSParseNode expr, JSParseNode statements) { auto& s = state(); return s.add(s.builder().createClause(s.template node<ExpressionNode>(expr), s.template node<SourceElements>(statements))); }
-    ALWAYS_INLINE JSParseNode createDefaultClause(JSParseNode statements) { auto& s = state(); return s.add(s.builder().createClause(nullptr, s.template node<SourceElements>(statements))); }
-    ALWAYS_INLINE JSParseNode createClauseList(JSParseNode clause) { auto& s = state(); return s.add(s.builder().createClauseList(s.template node<CaseClauseNode>(clause))); }
-    ALWAYS_INLINE JSParseNode createClauseList(JSParseNode tail, JSParseNode clause) { auto& s = state(); return s.add(s.builder().createClauseList(s.template node<ClauseListNode>(tail), s.template node<CaseClauseNode>(clause))); }
-    ALWAYS_INLINE JSParseNode createFuncDeclStatement(const JSTokenLocation& location, const JSParseFunctionInfo& functionInfo) { auto& s = state(); return s.add(s.builder().createFuncDeclStatement(location, s.functionInfo(functionInfo))); }
-    ALWAYS_INLINE JSParseNode createClassDeclStatement(const JSTokenLocation& location, JSParseNode classExpression, const JSTextPosition& classStart, const JSTextPosition& classEnd) { auto& s = state(); return s.add(s.builder().createClassDeclStatement(location, s.template node<ClassExprNode>(classExpression), classStart, classEnd)); }
-    ALWAYS_INLINE JSParseNode createBlockStatement(const JSTokenLocation& location, JSParseNode elements, JSParseEnvironment lexicalVariables, JSParseFunctionStack functionStack) { auto& s = state(); return s.add(s.builder().createBlockStatement(location, s.template nodeOrNull<SourceElements>(elements), s.takeEnvironment(lexicalVariables), s.takeFunctionStack(functionStack))); }
-    ALWAYS_INLINE JSParseNode createExprStatement(const JSTokenLocation& location, JSParseNode expr, const JSTextPosition& start) { auto& s = state(); return s.add(s.builder().createExprStatement(location, s.template node<ExpressionNode>(expr), start)); }
-    ALWAYS_INLINE JSParseNode createIfStatement(const JSTokenLocation& location, JSParseNode condition, JSParseNode trueBlock, JSParseNode falseBlock) { auto& s = state(); return s.add(s.builder().createIfStatement(location, s.template node<ExpressionNode>(condition), s.template node<StatementNode>(trueBlock), s.template nodeOrNull<StatementNode>(falseBlock))); }
-    ALWAYS_INLINE JSParseNode createForLoop(const JSTokenLocation& location, JSParseNode initializer, JSParseNode condition, JSParseNode iter, JSParseNode statements, JSParseEnvironment lexicalVariables, bool initializerContainsClosure) { auto& s = state(); return s.add(s.builder().createForLoop(location, s.template nodeOrNull<ExpressionNode>(initializer), s.template nodeOrNull<ExpressionNode>(condition), s.template nodeOrNull<ExpressionNode>(iter), s.template node<StatementNode>(statements), s.takeEnvironment(lexicalVariables), initializerContainsClosure)); }
-    ALWAYS_INLINE JSParseNode createForInLoop(const JSTokenLocation& location, JSParseNode lhs, JSParseNode iter, JSParseNode statements, const JSTokenLocation& endLocation, const JSTextPosition& eStart, const JSTextPosition& eDivot, const JSTextPosition& eEnd, JSParseEnvironment lexicalVariables) { auto& s = state(); return s.add(s.builder().createForInLoop(location, s.template node<ExpressionNode>(lhs), s.template node<ExpressionNode>(iter), s.template node<StatementNode>(statements), endLocation, eStart, eDivot, eEnd, s.takeEnvironment(lexicalVariables))); }
-    ALWAYS_INLINE JSParseNode createForInLoopWithDestructuringPattern(const JSTokenLocation& location, JSParseNode pattern, JSParseNode iter, JSParseNode statements, const JSTokenLocation& declLocation, const JSTextPosition& eStart, const JSTextPosition& eDivot, const JSTextPosition& eEnd, JSParseEnvironment lexicalVariables) { auto& s = state(); return s.add(s.builder().createForInLoop(location, s.template node<DestructuringPatternNode>(pattern), s.template node<ExpressionNode>(iter), s.template node<StatementNode>(statements), declLocation, eStart, eDivot, eEnd, s.takeEnvironment(lexicalVariables))); }
-    ALWAYS_INLINE JSParseNode createForOfLoop(bool isForAwait, const JSTokenLocation& location, JSParseNode lhs, JSParseNode iter, JSParseNode statements, const JSTokenLocation& endLocation, const JSTextPosition& eStart, const JSTextPosition& eDivot, const JSTextPosition& eEnd, JSParseEnvironment lexicalVariables) { auto& s = state(); return s.add(s.builder().createForOfLoop(isForAwait, location, s.template node<ExpressionNode>(lhs), s.template node<ExpressionNode>(iter), s.template node<StatementNode>(statements), endLocation, eStart, eDivot, eEnd, s.takeEnvironment(lexicalVariables))); }
-    ALWAYS_INLINE JSParseNode createForOfLoopWithDestructuringPattern(bool isForAwait, const JSTokenLocation& location, JSParseNode pattern, JSParseNode iter, JSParseNode statements, const JSTokenLocation& declLocation, const JSTextPosition& eStart, const JSTextPosition& eDivot, const JSTextPosition& eEnd, JSParseEnvironment lexicalVariables) { auto& s = state(); return s.add(s.builder().createForOfLoop(isForAwait, location, s.template node<DestructuringPatternNode>(pattern), s.template node<ExpressionNode>(iter), s.template node<StatementNode>(statements), declLocation, eStart, eDivot, eEnd, s.takeEnvironment(lexicalVariables))); }
-    ALWAYS_INLINE bool isBindingNode(JSParseNode pattern) { auto& s = state(); return s.builder().isBindingNode(s.template node<DestructuringPatternNode>(pattern)); }
-    ALWAYS_INLINE bool isLocation(JSParseNode node) { auto& s = state(); return s.builder().isLocation(s.template node<ExpressionNode>(node)); }
-    ALWAYS_INLINE bool isAssignmentLocation(JSParseNode node) { auto& s = state(); return s.builder().isAssignmentLocation(s.template node<ExpressionNode>(node)); }
-    ALWAYS_INLINE bool isPrivateLocation(JSParseNode node) { auto& s = state(); return s.builder().isPrivateLocation(s.template node<ExpressionNode>(node)); }
-    ALWAYS_INLINE bool isObjectOrArrayLiteral(JSParseNode node) { auto& s = state(); return s.builder().isObjectOrArrayLiteral(s.template node<ExpressionNode>(node)); }
-    ALWAYS_INLINE bool isFunctionCall(JSParseNode node) { auto& s = state(); return s.builder().isFunctionCall(s.template node<ExpressionNode>(node)); }
-    ALWAYS_INLINE bool shouldSkipPauseLocation(JSParseNode statement) { auto& s = state(); return s.builder().shouldSkipPauseLocation(s.template nodeOrNull<StatementNode>(statement)); }
-    ALWAYS_INLINE JSParseNode createEmptyStatement(const JSTokenLocation& location) { auto& s = state(); return s.add(s.builder().createEmptyStatement(location)); }
-    ALWAYS_INLINE JSParseNode createDeclarationStatement(const JSTokenLocation& location, JSParseNode expr) { auto& s = state(); return s.add(s.builder().createDeclarationStatement(location, s.template node<ExpressionNode>(expr))); }
-    ALWAYS_INLINE JSParseNode createEmptyVarExpression(const JSTokenLocation& location, JSParseIdentifier identifier) { auto& s = state(); return s.add(s.builder().createEmptyVarExpression(location, s.identifier(identifier))); }
-    ALWAYS_INLINE JSParseNode createEmptyLetExpression(const JSTokenLocation& location, JSParseIdentifier identifier) { auto& s = state(); return s.add(s.builder().createEmptyLetExpression(location, s.identifier(identifier))); }
-    ALWAYS_INLINE JSParseNode createReturnStatement(const JSTokenLocation& location, JSParseNode expression, const JSTextPosition& start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createReturnStatement(location, s.template nodeOrNull<ExpressionNode>(expression), start, end)); }
-    ALWAYS_INLINE JSParseNode createBreakStatement(const JSTokenLocation& location, JSParseIdentifier ident, const JSTextPosition& start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createBreakStatement(location, s.identifier(ident), start, end)); }
-    ALWAYS_INLINE JSParseNode createContinueStatement(const JSTokenLocation& location, JSParseIdentifier ident, const JSTextPosition& start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createContinueStatement(location, s.identifier(ident), start, end)); }
-    ALWAYS_INLINE JSParseNode createTryStatement(const JSTokenLocation& location, JSParseNode tryBlock, JSParseNode catchPattern, JSParseNode catchBlock, JSParseNode finallyBlock, JSParseEnvironment catchEnvironment) { auto& s = state(); RELEASE_ASSERT(catchBlock.index || finallyBlock.index); return s.add(s.builder().createTryStatement(location, s.template node<StatementNode>(tryBlock), s.template nodeOrNull<DestructuringPatternNode>(catchPattern), s.template nodeOrNull<StatementNode>(catchBlock), s.template nodeOrNull<StatementNode>(finallyBlock), s.takeEnvironment(catchEnvironment))); }
-    ALWAYS_INLINE JSParseNode createSwitchStatement(const JSTokenLocation& location, JSParseNode expr, JSParseNode firstClauses, JSParseNode defaultClause, JSParseNode secondClauses, JSParseEnvironment lexicalVariables, JSParseFunctionStack functionStack) { auto& s = state(); return s.add(s.builder().createSwitchStatement(location, s.template node<ExpressionNode>(expr), s.template nodeOrNull<ClauseListNode>(firstClauses), s.template nodeOrNull<CaseClauseNode>(defaultClause), s.template nodeOrNull<ClauseListNode>(secondClauses), s.takeEnvironment(lexicalVariables), s.takeFunctionStack(functionStack))); }
-    ALWAYS_INLINE JSParseNode createWhileStatement(const JSTokenLocation& location, JSParseNode expr, JSParseNode statement) { auto& s = state(); return s.add(s.builder().createWhileStatement(location, s.template node<ExpressionNode>(expr), s.template node<StatementNode>(statement))); }
-    ALWAYS_INLINE JSParseNode createDoWhileStatement(const JSTokenLocation& location, JSParseNode statement, JSParseNode expr) { auto& s = state(); return s.add(s.builder().createDoWhileStatement(location, s.template node<StatementNode>(statement), s.template node<ExpressionNode>(expr))); }
-    ALWAYS_INLINE JSParseNode createLabelStatement(const JSTokenLocation& location, JSParseIdentifier ident, JSParseNode statement, const JSTextPosition& start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createLabelStatement(location, s.identifier(ident), s.template node<StatementNode>(statement), start, end)); }
-    ALWAYS_INLINE JSParseNode createWithStatement(const JSTokenLocation& location, JSParseNode expr, JSParseNode statement, unsigned start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createWithStatement(location, s.template node<ExpressionNode>(expr), s.template node<StatementNode>(statement), start, end)); }
-    ALWAYS_INLINE JSParseNode createThrowStatement(const JSTokenLocation& location, JSParseNode expr, const JSTextPosition& start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createThrowStatement(location, s.template node<ExpressionNode>(expr), start, end)); }
-    ALWAYS_INLINE JSParseNode createDebugger(const JSTokenLocation& location) { auto& s = state(); return s.add(s.builder().createDebugger(location)); }
-    ALWAYS_INLINE JSParseNode createModuleName(const JSTokenLocation& location, JSParseIdentifier moduleName) { auto& s = state(); return s.add(s.builder().createModuleName(location, s.identifier(moduleName))); }
-    ALWAYS_INLINE JSParseNode createImportSpecifier(const JSTokenLocation& location, JSParseIdentifier importedName, JSParseIdentifier localName) { auto& s = state(); return s.add(s.builder().createImportSpecifier(location, s.identifier(importedName), s.identifier(localName))); }
-    ALWAYS_INLINE JSParseNode createImportSpecifierList() { auto& s = state(); return s.add(s.builder().createImportSpecifierList()); }
-    ALWAYS_INLINE void appendImportSpecifier(JSParseNode specifierList, JSParseNode specifier) { auto& s = state(); s.builder().appendImportSpecifier(s.template node<ImportSpecifierListNode>(specifierList), s.template node<ImportSpecifierNode>(specifier)); }
-    ALWAYS_INLINE JSParseNode createImportAttributesList() { auto& s = state(); return s.add(s.builder().createImportAttributesList()); }
-    ALWAYS_INLINE void appendImportAttribute(JSParseNode attributesList, JSParseIdentifier key, JSParseIdentifier value) { auto& s = state(); s.builder().appendImportAttribute(s.template node<ImportAttributesListNode>(attributesList), s.identifier(key), s.identifier(value)); }
-    ALWAYS_INLINE JSParseNode createImportDeclaration(const JSTokenLocation& location, ImportDeclarationNode::ImportType type, JSParseNode importSpecifierList, JSParseNode moduleName, JSParseNode importAttributesList) { auto& s = state(); return s.add(s.builder().createImportDeclaration(location, type, s.template node<ImportSpecifierListNode>(importSpecifierList), s.template node<ModuleNameNode>(moduleName), s.template nodeOrNull<ImportAttributesListNode>(importAttributesList))); }
-    ALWAYS_INLINE JSParseNode createExportAllDeclaration(const JSTokenLocation& location, JSParseNode moduleName, JSParseNode importAttributesList) { auto& s = state(); return s.add(s.builder().createExportAllDeclaration(location, s.template node<ModuleNameNode>(moduleName), s.template nodeOrNull<ImportAttributesListNode>(importAttributesList))); }
-    ALWAYS_INLINE JSParseNode createExportDefaultDeclaration(const JSTokenLocation& location, JSParseNode declaration, JSParseIdentifier localName) { auto& s = state(); return s.add(s.builder().createExportDefaultDeclaration(location, s.template node<StatementNode>(declaration), s.identifier(localName))); }
-    ALWAYS_INLINE JSParseNode createExportLocalDeclaration(const JSTokenLocation& location, JSParseNode declaration) { auto& s = state(); return s.add(s.builder().createExportLocalDeclaration(location, s.template node<StatementNode>(declaration))); }
-    ALWAYS_INLINE JSParseNode createExportNamedDeclaration(const JSTokenLocation& location, JSParseNode exportSpecifierList, JSParseNode moduleName, JSParseNode importAttributesList) { auto& s = state(); return s.add(s.builder().createExportNamedDeclaration(location, s.template node<ExportSpecifierListNode>(exportSpecifierList), s.template nodeOrNull<ModuleNameNode>(moduleName), s.template nodeOrNull<ImportAttributesListNode>(importAttributesList))); }
-    ALWAYS_INLINE JSParseNode createExportSpecifier(const JSTokenLocation& location, JSParseIdentifier localName, JSParseIdentifier exportedName) { auto& s = state(); return s.add(s.builder().createExportSpecifier(location, s.identifier(localName), s.identifier(exportedName))); }
-    ALWAYS_INLINE JSParseNode createExportSpecifierList() { auto& s = state(); return s.add(s.builder().createExportSpecifierList()); }
-    ALWAYS_INLINE void appendExportSpecifier(JSParseNode specifierList, JSParseNode specifier) { auto& s = state(); s.builder().appendExportSpecifier(s.template node<ExportSpecifierListNode>(specifierList), s.template node<ExportSpecifierNode>(specifier)); }
-    ALWAYS_INLINE void appendStatement(JSParseNode elements, JSParseNode statement) { auto& s = state(); s.builder().appendStatement(s.template node<SourceElements>(elements), s.template node<StatementNode>(statement)); }
-    ALWAYS_INLINE JSParseNode createCommaExpr(const JSTokenLocation& location, JSParseNode node) { auto& s = state(); return s.add(s.builder().createCommaExpr(location, s.template node<ExpressionNode>(node))); }
-    ALWAYS_INLINE JSParseNode appendToCommaExpr(const JSTokenLocation& location, JSParseNode tail, JSParseNode next) { auto& s = state(); return s.add(s.builder().appendToCommaExpr(location, s.template node<ExpressionNode>(tail), s.template node<ExpressionNode>(next))); }
-    ALWAYS_INLINE void appendBinaryExpressionInfo(int& operandStackDepth, JSParseNode current, const JSTextPosition& exprStart, const JSTextPosition& lhs, const JSTextPosition& rhs, bool hasAssignments) { auto& s = state(); s.builder().appendBinaryExpressionInfo(operandStackDepth, s.template node<ExpressionNode>(current), exprStart, lhs, rhs, hasAssignments); }
-    ALWAYS_INLINE void operatorStackPop(int& operatorStackDepth) { state().builder().operatorStackPop(operatorStackDepth); }
-    ALWAYS_INLINE bool operatorStackShouldReduce(int precedence) { return state().builder().operatorStackShouldReduce(precedence); }
-    ALWAYS_INLINE JSParseBinaryOperand getFromOperandStack(int i) { auto& s = state(); return s.binaryOperandHandle(s.builder().getFromOperandStack(i)); }
-    ALWAYS_INLINE void shrinkOperandStackBy(int& operandStackDepth, int amount) { state().builder().shrinkOperandStackBy(operandStackDepth, amount); }
-    ALWAYS_INLINE void appendBinaryOperation(const JSTokenLocation& location, int& operandStackDepth, int& operatorStackDepth, const JSParseBinaryOperand& lhs, const JSParseBinaryOperand& rhs) { auto& s = state(); s.builder().appendBinaryOperation(location, operandStackDepth, operatorStackDepth, s.binaryOperand(lhs), s.binaryOperand(rhs)); }
-    ALWAYS_INLINE void operatorStackAppend(int& operatorStackDepth, int op, int precedence) { state().builder().operatorStackAppend(operatorStackDepth, op, precedence); }
-    ALWAYS_INLINE JSParseNode popOperandStack(int& depth) { auto& s = state(); return s.add(s.builder().popOperandStack(depth)); }
-    ALWAYS_INLINE void appendUnaryToken(int& tokenStackDepth, int type, const JSTextPosition& start) { state().builder().appendUnaryToken(tokenStackDepth, type, start); }
-    ALWAYS_INLINE int unaryTokenStackLastType(int& depth) { return state().builder().unaryTokenStackLastType(depth); }
-    ALWAYS_INLINE JSTextPosition unaryTokenStackLastStart(int& depth) { return state().builder().unaryTokenStackLastStart(depth); }
-    ALWAYS_INLINE void unaryTokenStackRemoveLast(int& tokenStackDepth) { state().builder().unaryTokenStackRemoveLast(tokenStackDepth); }
-    ALWAYS_INLINE int unaryTokenStackDepth() { return state().builder().unaryTokenStackDepth(); }
-    ALWAYS_INLINE void setUnaryTokenStackDepth(int oldDepth) { state().builder().setUnaryTokenStackDepth(oldDepth); }
-    ALWAYS_INLINE void assignmentStackAppend(int& assignmentStackDepth, JSParseNode node, const JSTextPosition& start, const JSTextPosition& divot, int assignmentCount, Operator op) { auto& s = state(); s.builder().assignmentStackAppend(assignmentStackDepth, s.template node<ExpressionNode>(node), start, divot, assignmentCount, op); }
-    ALWAYS_INLINE JSParseNode createAssignment(const JSTokenLocation& location, int& assignmentStackDepth, JSParseNode rhs, int initialAssignmentCount, int currentAssignmentCount, const JSTextPosition& lastTokenEnd) { auto& s = state(); return s.add(s.builder().createAssignment(location, assignmentStackDepth, s.template node<ExpressionNode>(rhs), initialAssignmentCount, currentAssignmentCount, lastTokenEnd)); }
-    ALWAYS_INLINE bool isUnderscoreProtoSetter(JSParseNode property) { auto& s = state(); return s.builder().isUnderscoreProtoSetter(s.template node<PropertyNode>(property)); }
-    ALWAYS_INLINE bool isResolve(JSParseNode expr) { auto& s = state(); return s.builder().isResolve(s.template node<ExpressionNode>(expr)); }
-    ALWAYS_INLINE JSParseNode createDestructuringAssignment(const JSTokenLocation& location, JSParseNode pattern, JSParseNode initializer) { auto& s = state(); return s.add(s.builder().createDestructuringAssignment(location, s.template node<DestructuringPatternNode>(pattern), s.template node<ExpressionNode>(initializer))); }
-    ALWAYS_INLINE JSParseNode createArrayPattern(const JSTokenLocation& location) { auto& s = state(); return s.add(s.builder().createArrayPattern(location)); }
-    ALWAYS_INLINE void appendArrayPatternSkipEntry(JSParseNode node, const JSTokenLocation& location) { auto& s = state(); s.builder().appendArrayPatternSkipEntry(s.template node<ArrayPatternNode>(node), location); }
-    ALWAYS_INLINE void appendArrayPatternEntry(JSParseNode node, const JSTokenLocation& location, JSParseNode pattern, JSParseNode defaultValue) { auto& s = state(); s.builder().appendArrayPatternEntry(s.template node<ArrayPatternNode>(node), location, s.template node<DestructuringPatternNode>(pattern), s.template nodeOrNull<ExpressionNode>(defaultValue)); }
-    ALWAYS_INLINE void appendArrayPatternRestEntry(JSParseNode node, const JSTokenLocation& location, JSParseNode pattern) { auto& s = state(); s.builder().appendArrayPatternRestEntry(s.template node<ArrayPatternNode>(node), location, s.template node<DestructuringPatternNode>(pattern)); }
-    ALWAYS_INLINE void finishArrayPattern(JSParseNode node, const JSTextPosition& divotStart, const JSTextPosition& divot, const JSTextPosition& divotEnd) { auto& s = state(); s.builder().finishArrayPattern(s.template node<ArrayPatternNode>(node), divotStart, divot, divotEnd); }
-    ALWAYS_INLINE JSParseNode createObjectPattern(const JSTokenLocation& location) { auto& s = state(); return s.add(s.builder().createObjectPattern(location)); }
-    ALWAYS_INLINE void appendObjectPatternEntry(JSParseNode node, const JSTokenLocation& location, bool wasString, JSParseIdentifier identifier, JSParseNode pattern, JSParseNode defaultValue) { auto& s = state(); s.builder().appendObjectPatternEntry(s.template node<ObjectPatternNode>(node), location, wasString, s.identifier(identifier), s.template node<DestructuringPatternNode>(pattern), s.template nodeOrNull<ExpressionNode>(defaultValue)); }
-    ALWAYS_INLINE void appendObjectPatternEntry(JSParseNode node, const JSTokenLocation& location, JSParseNode propertyExpression, JSParseNode pattern, JSParseNode defaultValue) { auto& s = state(); s.builder().appendObjectPatternEntry(s.template node<ObjectPatternNode>(node), location, s.template node<ExpressionNode>(propertyExpression), s.template node<DestructuringPatternNode>(pattern), s.template nodeOrNull<ExpressionNode>(defaultValue)); }
-    ALWAYS_INLINE void appendObjectPatternRestEntry(JSParseNode node, const JSTokenLocation& location, JSParseNode pattern) { auto& s = state(); s.builder().appendObjectPatternRestEntry(s.template node<ObjectPatternNode>(node), location, s.template node<DestructuringPatternNode>(pattern)); }
-    ALWAYS_INLINE void setContainsObjectRestElement(JSParseNode node, bool containsRestElement) { auto& s = state(); s.builder().setContainsObjectRestElement(s.template node<ObjectPatternNode>(node), containsRestElement); }
-    ALWAYS_INLINE void setContainsComputedProperty(JSParseNode node, bool containsComputedProperty) { auto& s = state(); s.builder().setContainsComputedProperty(s.template node<ObjectPatternNode>(node), containsComputedProperty); }
-    ALWAYS_INLINE void finishObjectPattern(JSParseNode node, const JSTextPosition& divotStart, const JSTextPosition& divot, const JSTextPosition& divotEnd) { auto& s = state(); s.builder().finishObjectPattern(s.template node<ObjectPatternNode>(node), divotStart, divot, divotEnd); }
-    ALWAYS_INLINE JSParseNode createBindingLocation(const JSTokenLocation& location, JSParseIdentifier boundProperty, const JSTextPosition& start, const JSTextPosition& end, AssignmentContext context) { auto& s = state(); return s.add(s.builder().createBindingLocation(location, s.identifier(boundProperty), start, end, context)); }
-    ALWAYS_INLINE JSParseNode createRestParameter(JSParseNode pattern, size_t numParametersToSkip) { auto& s = state(); return s.add(s.builder().createRestParameter(s.template node<DestructuringPatternNode>(pattern), numParametersToSkip)); }
-    ALWAYS_INLINE JSParseNode createAssignmentElement(JSParseNode assignmentTarget, const JSTextPosition& start, const JSTextPosition& end) { auto& s = state(); return s.add(s.builder().createAssignmentElement(s.template node<ExpressionNode>(assignmentTarget), start, end)); }
-    ALWAYS_INLINE void setEndOffset(JSParseNode node, int offset) { auto& s = state(); s.builder().setEndOffset(s.template node<Node>(node), offset); }
-    ALWAYS_INLINE int endOffset(JSParseNode node) { auto& s = state(); return s.builder().endOffset(s.template node<Node>(node)); }
-    ALWAYS_INLINE void setStartOffset(JSParseNode node, int offset) { auto& s = state(); s.builder().setStartOffset(s.template node<CaseClauseNode>(node), offset); }
-    ALWAYS_INLINE void setStartOffsetWithNode(JSParseNode node, int offset) { auto& s = state(); s.builder().setStartOffset(s.template node<Node>(node), offset); }
-    ALWAYS_INLINE JSTextPosition breakpointLocation(JSParseNode node) { auto& s = state(); return s.builder().breakpointLocation(s.template node<Node>(node)); }
-    ALWAYS_INLINE void propagateArgumentsUse() { state().builder().propagateArgumentsUse(); }
-    ALWAYS_INLINE bool hasArgumentsFeature() { return state().builder().hasArgumentsFeature(); }
+    // The Swift tree builder's members (ASTBuilder.swift, ASTBuilderStatements.swift, ParsedRootSwift.swift): the
+    // FunctionMetadataNodes and the environments the Swift tree refers to by their index in the parse's ParsedRootStorage.
+    ALWAYS_INLINE uint32_t createRootFunctionMetadata(const JSTokenLocation& startLocation, const JSTokenLocation& endLocation, unsigned functionStart, int functionNameStart, int parametersStart, ImplementationVisibility implementationVisibility, LexicallyScopedFeatures lexicallyScopedFeatures, ConstructorKind constructorKind, SuperBinding superBinding, unsigned parameterCount, SourceParseMode mode, bool isArrowFunctionBodyExpression)
+    {
+        // In the storage's arena, not the parse's: the parsed root outlives the parser.
+        auto& storage = state().rootStorage();
+        auto& arena = storage.arena();
+        return storage.addFunctionMetadata(*new (arena) FunctionMetadataNode(arena, startLocation, endLocation, functionStart, functionNameStart, parametersStart, implementationVisibility, lexicallyScopedFeatures, constructorKind, superBinding, parameterCount, mode, isArrowFunctionBodyExpression));
+    }
+    // The offsets reach SourceCode::subExpression: they must be ordered and inside the source. The node's start offset
+    // is set in the same call: every node the Swift tree finishes is given one, from the token the node starts at.
+    ALWAYS_INLINE void finishParsingFunctionMetadata(uint32_t metadata, unsigned openBrace, unsigned closeBrace, JSParseIdentifier name, FunctionMode mode, int startOffset)
+    {
+        auto& s = state();
+        auto& node = s.rootFunctionMetadata(metadata);
+        node.finishParsing(s.subExpression(openBrace, closeBrace), s.identifierOrNull(name), mode);
+        node.setStartOffset(startOffset);
+    }
+    ALWAYS_INLINE void setFunctionMetadataStartOffset(uint32_t metadata, int offset) { state().rootFunctionMetadata(metadata).setStartOffset(offset); }
+    ALWAYS_INLINE void setFunctionMetadataEndOffset(uint32_t metadata, int offset) { state().rootFunctionMetadata(metadata).setEndOffset(offset); }
+    ALWAYS_INLINE int functionMetadataEndOffset(uint32_t metadata) { return state().rootFunctionMetadata(metadata).endOffset(); }
+    ALWAYS_INLINE void setFunctionMetadataEcmaName(uint32_t metadata, JSParseIdentifier name) { auto& s = state(); s.rootFunctionMetadata(metadata).setEcmaName(s.identifier(name)); }
+    ALWAYS_INLINE bool functionMetadataIsArrowFunctionBodyExpression(uint32_t metadata) { return state().rootFunctionMetadata(metadata).isArrowFunctionBodyExpression(); }
+    ALWAYS_INLINE bool isSymbol(JSParseIdentifier identifier) { return state().identifier(identifier)->isSymbol(); }
+    ALWAYS_INLINE std::optional<BytecodeIntrinsicEntry> lookUpBytecodeIntrinsic(JSParseIdentifier identifier) { auto& s = state(); return s.vm().bytecodeIntrinsicRegistry().lookup(s.identifier(identifier)); }
+    ALWAYS_INLINE unsigned identifierLength(JSParseIdentifier identifier) { return state().identifier(identifier)->length(); }
+    ALWAYS_INLINE bool identifierIsArguments(JSParseIdentifier identifier) { return identifierKey(identifier) == wellKnownKey(JSParseWellKnownName::arguments); }
+    // The null handle is the empty environment, at storage index 0.
+    ALWAYS_INLINE uint32_t adoptEnvironment(JSParseEnvironment environment) { auto& s = state(); return s.rootStorage().addEnvironment(s.takeEnvironment(environment)); }
+    ALWAYS_INLINE bool environmentHasCapturedVariables(uint32_t environment) { return state().rootStorage().environment(environment).hasCapturedVariables(); }
+    ALWAYS_INLINE uint32_t functionStackCount(JSParseFunctionStack stack) { return state().functionStack(stack).size(); }
+    ALWAYS_INLINE uint32_t adoptFunctionStackEntry(JSParseFunctionStack stack, uint32_t index) { auto& s = state(); return s.rootStorage().addFunctionMetadata(*s.functionStack(stack)[index]); }
+    JSParseRootScope adoptRootScope(JSParseScope scope) { return state().adoptRootScope(scope); }
+    // A Swift tree's function declaration (ASTBuilder.appendFunctionDeclaration): appendFunction and, for a sloppy mode
+    // hoisting candidate, addSloppyModeFunctionHoistingCandidate with no duplicate declaration check.
+    ALWAYS_INLINE void appendRootFunctionMetadata(JSParseScope scope, uint32_t metadata, bool isSloppyModeHoistingCandidate)
+    {
+        auto& s = state();
+        auto& node = s.rootFunctionMetadata(metadata);
+        auto& storage = s.mutableScope(scope);
+        storage.functionDeclarations.append(&node);
+        if (isSloppyModeHoistingCandidate)
+            storage.sloppyModeFunctionHoistingCandidates.add(&node, false);
+    }
+    ALWAYS_INLINE uint32_t adoptRootFunction(uint32_t index) { auto& s = state(); return s.rootStorage().addFunctionMetadata(*s.rootFunction(index)); }
+    ALWAYS_INLINE uint32_t addModuleScopeData() { auto& s = state(); return s.rootStorage().addModuleScopeData(s.takeModuleScopeData()); }
 
 protected:
     JSParseFacadeBase() = default;
@@ -550,39 +379,6 @@ protected:
 private:
     ALWAYS_INLINE State& state() { return static_cast<State&>(*this); }
 };
-
-// The node table's pointer type: a node of any of JSParseNodeTypes, stored through void*.
-struct JSParseNodeStorage;
-
-} // namespace JSC
-
-WTF_ALLOW_COMPACT_POINTERS_TO_INCOMPLETE_TYPE(JSC::JSParseNodeStorage);
-
-namespace JSC {
-
-// One slot of the node table: the node's pointer and kind, packed into 8 bytes (one slot per node).
-class JSParseNodeSlot {
-public:
-    JSParseNodeSlot(void* pointer, uint8_t kind)
-        : m_tuple(static_cast<JSParseNodeStorage*>(pointer), kind)
-    {
-    }
-    void* pointer() const { return static_cast<void*>(m_tuple.pointer()); }
-    uint8_t kind() const { return m_tuple.type(); }
-
-private:
-    CompactPointerTuple<JSParseNodeStorage*, uint8_t> m_tuple;
-};
-static_assert(sizeof(JSParseNodeSlot) == 8);
-
-} // namespace JSC
-
-namespace WTF {
-// Moves and zero-fills are plain memory operations, so the table's growth is a realloc or a memcpy.
-template<> struct VectorTraits<JSC::JSParseNodeSlot> : SimpleClassVectorTraits { };
-} // namespace WTF
-
-namespace JSC {
 
 // The C++ containers of one scope.
 struct JSParseScopeStorage {
@@ -653,7 +449,6 @@ public:
     VM& vm() { return m_vm; }
     ParserArena& arena() { return m_arena; }
     IdentifierArena& identifierArena() { return m_identifierArena; }
-    ASTBuilder& builder() { return m_builder; }
     StringBuilder& errorMessage() { return m_errorMessage; }
     ModuleScopeData* moduleScopeData() { return m_moduleScopeData.get(); }
     ModuleScopeData& checkedModuleScopeData()
@@ -712,45 +507,6 @@ public:
             || key == wellKnownKey(JSParseWellKnownName::yieldKeyword);
     }
 
-    // The node table: each slot holds a node as the type its forwarder returned it as, which a load converts to the
-    // type the next forwarder takes only if that is the same class or a base class of it.
-    template<typename T> JSParseNode add(T* node)
-    {
-        static constexpr uint8_t kind = kindOf<T>();
-        // A type outside JSParseNodeTypes shares one kind, which would let two unrelated types load each other's slots.
-        static_assert(kind != nullKind + 1, "add<T>: T must be one of JSParseNodeTypes");
-        if (!node)
-            return { };
-        size_t size = m_nodes.size();
-        m_nodes.append(NodeSlot { static_cast<void*>(node), kind });
-        return { static_cast<uint32_t>(size) };
-    }
-    // A node parameter ASTBuilder dereferences: the null handle traps (on the slow path, so the hot path is the one
-    // kind compare).
-    template<typename T> ALWAYS_INLINE T* node(JSParseNode handle)
-    {
-        auto& slot = m_nodes[handle.index];
-        // A base class (Node, ExpressionNode) is no kind a slot holds, so its kind compare would never match.
-        if constexpr (kindOf<T>() != nullKind + 1) {
-            if (slot.kind() == kindOf<T>()) [[likely]]
-                return static_cast<T*>(slot.pointer());
-        }
-        RELEASE_ASSERT(slot.kind() != nullKind);
-        return convertedNode<T>(slot, std::make_index_sequence<std::tuple_size_v<JSParseNodeTypes>>());
-    }
-    // A node parameter ASTBuilder takes as optional: the null handle is nullptr.
-    template<typename T> ALWAYS_INLINE T* nodeOrNull(JSParseNode handle)
-    {
-        auto& slot = m_nodes[handle.index];
-        if constexpr (kindOf<T>() != nullKind + 1) {
-            if (slot.kind() == kindOf<T>()) [[likely]]
-                return static_cast<T*>(slot.pointer());
-        }
-        if (slot.kind() == nullKind)
-            return nullptr;
-        return convertedNode<T>(slot, std::make_index_sequence<std::tuple_size_v<JSParseNodeTypes>>());
-    }
-
     // The containers taken for nodes, each consumed once.
     JSParseEnvironment addEnvironment(VariableEnvironment&& environment)
     {
@@ -772,35 +528,46 @@ public:
         m_functionStacks.append(makeUnique<DeclarationStacks::FunctionStack>(WTF::move(stack)));
         return { static_cast<uint32_t>(m_functionStacks.size() - 1) };
     }
-    DeclarationStacks::FunctionStack takeFunctionStack(JSParseFunctionStack handle)
+    // The Swift tree builder's (temporary glue until the facade's node half goes): the stack a function stack handle
+    // holds, read in place, and the storage a Swift parse fills.
+    DeclarationStacks::FunctionStack& functionStack(JSParseFunctionStack handle)
     {
-        if (!handle.index)
-            return { };
         auto& slot = m_functionStacks[handle.index];
         RELEASE_ASSERT(slot);
-        return WTF::move(*std::exchange(slot, nullptr));
+        return *slot;
     }
-
-    // The structs the Swift passes.
-    // A getter or setter has no name (its ParserFunctionInfo name is null), so the name may be null. The
-    // offsets reach SourceCode::subExpression and the functions' source lengths: they must be ordered and inside the source.
-    ParserFunctionInfo<ASTBuilder> functionInfo(const JSParseFunctionInfo& info)
+    // Inline in every facade member that reads the storage; only its creation, once per parse, is a call.
+    ALWAYS_INLINE ParsedRootStorage& rootStorage()
     {
-        RELEASE_ASSERT(info.startOffset <= info.endOffset && info.endOffset <= m_sourceEndOffset);
-        return { identifierOrNull(info.name), node<FunctionMetadataNode>(info.body), info.parameterCount, info.functionLength, info.startOffset, info.endOffset };
+        if (!m_rootStorage) [[unlikely]]
+            createRootStorage();
+        return *m_rootStorage;
     }
-    ParserClassInfo<ASTBuilder> classInfo(const JSParseClassInfo& info)
+    NEVER_INLINE void createRootStorage()
     {
-        RELEASE_ASSERT(info.startOffset <= info.endOffset && info.endOffset <= m_sourceEndOffset);
-        return { identifier(info.className), info.startOffset, info.endOffset };
+        m_rootStorage = makeUnique<ParsedRootStorage>();
+        m_rootStorage->addEnvironment({ }); // Index 0: the null handle's empty environment.
     }
-    // Whether the property list holds a class element (createPropertyList records it): an object literal's list holds none.
-    bool isClassElementList(JSParseNode list) { return m_classElementLists.contains(list.index); }
-    ASTBuilder::BinaryOperand binaryOperand(const JSParseBinaryOperand& operand)
+    // A Swift tree's parse gives the state the storage whose arena it was made with.
+    void adoptRootStorage(std::unique_ptr<ParsedRootStorage> storage)
     {
-        return { node<ExpressionNode>(operand.expression), { operand.start, operand.divot, operand.end, operand.hasAssignment } };
+        RELEASE_ASSERT(!m_rootStorage && storage);
+        m_rootStorage = WTF::move(storage);
+        m_rootStorage->addEnvironment({ }); // Index 0: the null handle's empty environment.
     }
-    JSParseBinaryOperand binaryOperandHandle(const ASTBuilder::BinaryOperand& operand) { return { add(operand.first), operand.second.start, operand.second.divot, operand.second.end, operand.second.hasAssignment }; }
+    std::unique_ptr<ParsedRootStorage> takeRootStorage()
+    {
+        rootStorage().adoptIdentifiers(WTF::move(m_identifiers));
+        return WTF::move(m_rootStorage);
+    }
+    FunctionMetadataNode& rootFunctionMetadata(uint32_t index) { return rootStorage().functionMetadata(index); }
+    FunctionMetadataNode* rootFunction(uint32_t index) { return m_rootFunctions[index]; }
+    SourceCode subExpression(unsigned openBrace, unsigned closeBrace)
+    {
+        RELEASE_ASSERT(openBrace <= closeBrace && closeBrace <= m_sourceEndOffset);
+        return m_source.subExpression(openBrace, closeBrace);
+    }
+    JSParseRootScope adoptRootScope(JSParseScope);
 
     // Scopes.
     JSParseScope pushScope()
@@ -888,8 +655,6 @@ public:
     bool isRegularExpressionCached(JSParseIdentifier pattern, JSParseIdentifier flags);
     uint8_t checkRegularExpressionSyntax(JSParseIdentifier pattern, JSParseIdentifier flags);
     void appendRegularExpressionErrorMessage(uint8_t errorCode);
-    JSParseNode createPropertyList(const JSTokenLocation&, JSParseNode property);
-    JSParseNode createPropertyList(const JSTokenLocation&, JSParseNode property, JSParseNode tail);
 
 private:
     // pushScope's first push at a depth: the slot (when the depth is new) and the storage.
@@ -897,44 +662,14 @@ private:
     // popScope's scope with a recorded cached function: the item the parser adds to the cache once the function is parsed.
     NEVER_INLINE void createRecordedCacheItem(JSParseScopeStorage&);
 
-    using NodeSlot = JSParseNodeSlot;
-    static constexpr uint8_t nullKind = std::tuple_size_v<JSParseNodeTypes>;
-    template<typename T, size_t index = 0> static constexpr uint8_t kindOf()
-    {
-        if constexpr (index == std::tuple_size_v<JSParseNodeTypes>)
-            return nullKind + 1; // Not a kind the table holds: a load of it accepts only subclasses.
-        else if constexpr (std::is_same_v<T, std::tuple_element_t<index, JSParseNodeTypes>>)
-            return index;
-        else
-            return kindOf<T, index + 1>();
-    }
-    // Converts the slot's pointer, which is a Stored*, to T*: when T is a base of Stored the conversion is a constant add (none
-    // for the first base) the compiler folds, since the base classes are non-virtual.
-    template<typename T, typename Stored> static ALWAYS_INLINE bool convertNode(void* pointer, T*& result)
-    {
-        if constexpr (std::is_base_of_v<T, Stored>) {
-            result = static_cast<Stored*>(pointer);
-            return true;
-        } else
-            return false;
-    }
-    // Loads a slot as a base class (or a subclass) of the type it holds, inline in place of a call. The callers took the null
-    // kind; a kind the table does not hold, or one T is no base of, traps.
-    template<typename T, size_t... indices> static ALWAYS_INLINE T* convertedNode(const NodeSlot& slot, std::index_sequence<indices...>)
-    {
-        T* result = nullptr;
-        bool converted = ((slot.kind() == indices && convertNode<T, std::tuple_element_t<indices, JSParseNodeTypes>>(slot.pointer(), result)) || ...);
-        RELEASE_ASSERT(converted);
-        return result;
-    }
-
     VM& m_vm;
     ParserArena& m_arena;
     IdentifierArena& m_identifierArena;
-    ASTBuilder m_builder;
     Vector<UniquedStringImpl*> m_identifiers;
     std::array<uintptr_t, static_cast<size_t>(JSParseWellKnownName::Count)> m_wellKnownKeys { }; // Each one's impl pointer.
-    Vector<NodeSlot> m_nodes;
+    // The private names BuiltinNames returns by value, held here so that their well-known handles point at storage.
+    Identifier m_callPrivateName;
+    Identifier m_applyPrivateName;
     Vector<std::unique_ptr<JSParseScopeStorage>, 16> m_scopes; // Inline: the parse's block holds the first sixteen.
     size_t m_scopeDepth { 1 }; // The live scopes are m_scopes[1, m_scopeDepth).
     Vector<std::unique_ptr<VariableEnvironment>, 16> m_environments;
@@ -946,8 +681,10 @@ private:
     const PrivateNameEnvironment* m_parentScopePrivateNames;
     const FixedVector<UnlinkedFunctionExecutable::ClassElementDefinition>* m_classElementDefinitions;
     StringBuilder m_errorMessage;
-    unsigned m_sourceEndOffset { 0 }; // The end of the SourceCode, in the provider's offsets (the offsets JSParseFunctionInfo and JSParseClassInfo carry).
-    HashSet<uint32_t> m_classElementLists; // The node handles of the property lists with a class element.
+    unsigned m_sourceEndOffset { 0 }; // The end of the SourceCode, in the provider's offsets (the offsets JSParseClassInfo carries).
+    const SourceCode& m_source;
+    std::unique_ptr<ParsedRootStorage> m_rootStorage; // The Swift tree builder's; created on its first use.
+    DeclarationStacks::FunctionStack m_rootFunctions; // adoptRootScope's root function declarations.
 };
 
 static_assert(std::is_empty_v<JSParseFacade>);

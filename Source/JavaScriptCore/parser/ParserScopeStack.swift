@@ -292,7 +292,10 @@ extension Parser {
         // Only when the scope pushed labels: removeSubrange on the shared empty array takes the non-unique path, which
         // makes a new buffer on every pop.
         if labelStack.count > scopes[last].labelsBase {
-            labelStack.removeSubrange(scopes[last].labelsBase...)
+            let labelsBase = scopes[last].labelsBase
+            while labelStack.count > labelsBase {
+                labelStack.removeLast()
+            }
         }
         scopes.removeLast()
         topScope = parent
@@ -502,7 +505,14 @@ extension Parser {
             index -= 1
         }
         // The labels of the scopes from the current one to the enclosing function boundary, innermost first.
-        return labelStack[scopes[index].labelsBase...].last { facade.sameIdentifier($0.label, label) }
+        var position = labelStack.count
+        while position > scopes[index].labelsBase {
+            position -= 1
+            if facade.sameIdentifier(labelStack[position].label, label) {
+                return labelStack[position]
+            }
+        }
+        return nil
     }
 
     /// Moves the parameter expressions' free variables to the parent before the body's declarations hide them.

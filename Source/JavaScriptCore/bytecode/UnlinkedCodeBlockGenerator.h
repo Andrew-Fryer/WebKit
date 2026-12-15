@@ -163,6 +163,8 @@ public:
         return size;
     }
 
+    UnlinkedCodeBlock* codeBlock() { return m_codeBlock.get(); }
+    size_t numberOfConstantRegisters() const { return m_constantRegisters.size(); }
     size_t numberOfIdentifiers() const { return m_identifiers.size(); }
     const Identifier& identifier(int index) const { return m_identifiers[index]; }
     void addIdentifier(const Identifier& i) { return m_identifiers.append(i); }
@@ -183,7 +185,25 @@ public:
 
     size_t metadataSizeInBytes() { return m_codeBlock->metadataSizeInBytes(); }
 
-    void applyModification(BytecodeRewriter&);
+    // The offset updates of a bytecode rewrite (BytecodeRewriter.swift), with the rewriter's adjustAbsoluteOffset as adjust (GA3).
+    template<typename Adjust>
+    void applyOffsetRemap(Vector<unsigned>&& labelPoints, const Adjust& adjust)
+    {
+        for (UnlinkedHandlerInfo& handler : m_exceptionHandlers) {
+            handler.target = adjust(handler.target);
+            handler.start = adjust(handler.start);
+            handler.end = adjust(handler.end);
+        }
+        for (auto& offset : m_opProfileControlFlowBytecodeOffsets)
+            offset = adjust(offset);
+        if (!m_typeProfilerInfoMap.isEmpty()) {
+            HashMap<unsigned, UnlinkedCodeBlock::RareData::TypeProfilerExpressionRange> adjustedTypeProfilerInfoMap;
+            for (auto& entry : m_typeProfilerInfoMap)
+                adjustedTypeProfilerInfoMap.set(adjust(entry.key), entry.value);
+            m_typeProfilerInfoMap.swap(adjustedTypeProfilerInfoMap);
+        }
+        m_expressionInfoEncoder.remap(WTF::move(labelPoints), [&](int32_t offset) { return adjust(offset); });
+    }
 
     [[nodiscard]] bool finalize(std::unique_ptr<JSInstructionStream>);
 

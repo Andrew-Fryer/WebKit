@@ -28,7 +28,7 @@ private enum ForHeader {
 }
 
 extension Parser {
-    mutating func parseDoWhileStatement<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Statement {
+    mutating func parseDoWhileStatement<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Statement {
         assert(match(.doKeyword))
         next([], &facade)
         let statement = parseLoopBody(&context, &facade)
@@ -57,7 +57,7 @@ extension Parser {
         return context.createDoWhileStatement(&facade, location, statement, expr)
     }
 
-    mutating func parseWhileStatement<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Statement {
+    mutating func parseWhileStatement<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Statement {
         assert(match(.whileKeyword))
         let location = tokenLocation
         next([], &facade)
@@ -85,7 +85,7 @@ extension Parser {
     }
 
     /// Pops the for loop's lexical scope, if it pushed one.
-    private mutating func popForLoopLexicalScope<B: TreeBuilder>(
+    private mutating func popForLoopLexicalScope<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ lexicalScope: inout ScopeRef?,
         _ facade: inout JSC.JSParseFacade
@@ -97,7 +97,7 @@ extension Parser {
         return popScope(scope, shouldTrackClosedVariables: B.needsFreeVariableInfo, takeContainers: B.createsAST, &facade).lexicalVariables
     }
 
-    mutating func parseForStatement<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Statement {
+    mutating func parseForStatement<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Statement {
         assert(match(.forKeyword))
         let location = tokenLocation
         var isAwaitFor = false

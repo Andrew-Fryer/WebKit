@@ -167,7 +167,7 @@ bool gatherDebuggerParseData(VM& vm, const SourceCode& source, DebuggerParseData
     JSParserScriptMode scriptMode = DebuggerParseInfo<T>::scriptMode;
 
     ParserError error;
-    std::unique_ptr<RootNode> rootNode = parseRootNode<RootNode>(vm, source, ImplementationVisibility::Public,
+    auto rootNode = parseRootNode<RootNode>(vm, source, ImplementationVisibility::Public,
         JSParserBuiltinMode::NotBuiltin, lexicallyScopedFeatures, scriptMode, parseMode,
         error, ConstructorKind::None, &debuggerParseData);
     if (!rootNode)

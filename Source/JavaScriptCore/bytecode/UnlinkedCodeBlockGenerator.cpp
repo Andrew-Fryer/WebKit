@@ -26,7 +26,6 @@
 #include "config.h"
 #include "UnlinkedCodeBlockGenerator.h"
 
-#include "BytecodeRewriter.h"
 #include "ExpressionInfoInlines.h"
 #include "InstructionStream.h"
 #include "JSCJSValueInlines.h"
@@ -112,42 +111,6 @@ UnlinkedHandlerInfo* UnlinkedCodeBlockGenerator::handlerForBytecodeIndex(Bytecod
 UnlinkedHandlerInfo* UnlinkedCodeBlockGenerator::handlerForIndex(unsigned index, RequiredHandler requiredHandler)
 {
     return UnlinkedHandlerInfo::handlerForIndex<UnlinkedHandlerInfo>(m_exceptionHandlers, index, requiredHandler);
-}
-
-void UnlinkedCodeBlockGenerator::applyModification(BytecodeRewriter& rewriter)
-{
-    // Before applying the changes, we adjust the jumps based on the original bytecode offset, the offset to the jump target, and
-    // the insertion information.
-
-    rewriter.adjustJumpTargets();
-
-    // Then, exception handlers should be adjusted.
-    for (UnlinkedHandlerInfo& handler : m_exceptionHandlers) {
-        handler.target = rewriter.adjustAbsoluteOffset(handler.target);
-        handler.start = rewriter.adjustAbsoluteOffset(handler.start);
-        handler.end = rewriter.adjustAbsoluteOffset(handler.end);
-    }
-
-    for (size_t i = 0; i < m_opProfileControlFlowBytecodeOffsets.size(); ++i)
-        m_opProfileControlFlowBytecodeOffsets[i] = rewriter.adjustAbsoluteOffset(m_opProfileControlFlowBytecodeOffsets[i]);
-
-    if (!m_typeProfilerInfoMap.isEmpty()) {
-        HashMap<unsigned, UnlinkedCodeBlock::RareData::TypeProfilerExpressionRange> adjustedTypeProfilerInfoMap;
-        for (auto& entry : m_typeProfilerInfoMap)
-            adjustedTypeProfilerInfoMap.set(rewriter.adjustAbsoluteOffset(entry.key), entry.value);
-        m_typeProfilerInfoMap.swap(adjustedTypeProfilerInfoMap);
-    }
-
-    Vector<unsigned> bytecodeOffsetAdjustments;
-    rewriter.forEachLabelPoint([&] (int32_t bytecodeOffset) {
-        bytecodeOffsetAdjustments.append(bytecodeOffset);
-    });
-    m_expressionInfoEncoder.remap(WTF::move(bytecodeOffsetAdjustments), [&] (int32_t bytecodeOffset) {
-        return rewriter.adjustAbsoluteOffset(bytecodeOffset);
-    });
-
-    // Then, modify the unlinked instructions.
-    rewriter.applyModification();
 }
 
 void UnlinkedCodeBlockGenerator::addOutOfLineJumpTarget(JSInstructionStream::Offset bytecodeOffset, int target)

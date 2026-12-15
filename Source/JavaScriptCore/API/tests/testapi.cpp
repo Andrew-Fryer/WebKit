@@ -26,6 +26,7 @@
 #include "config.h"
 
 #include "APICast.h"
+#include "BytecodeEmitterRoundTrip.h"
 #include "Completion.h"
 #include "JSGlobalObjectInlines.h"
 #include "JSMarkingConstraintPrivate.h"
@@ -1397,6 +1398,25 @@ int testCAPIViaCpp(const char* filter)
         dataLog("sourceProfiler(): OK!\n");
         failed.exchangeAdd(tester.failed());
     }
+
+#if JSC_EMITTER_ROUND_TRIP_TEST
+    // The stage 1 gate of the Swift bytecode emitters. It needs no VM, and each of its Swift calls writes its own sink.
+    if (shouldRun("bytecodeEmitterRoundTrip()")) {
+        int failures = testBytecodeEmitterRoundTrip();
+        dataLog("bytecodeEmitterRoundTrip(): ", failures ? "FAILED" : "OK!", "\n");
+        failed.exchangeAdd(failures);
+    }
+
+    // The emission microbenchmark, only when named: "bytecodeEmitterBenchCxx", "bytecodeEmitterBenchSwift", "bytecodeEmitterBenchSwiftProd" or "bytecodeEmitterBenchSwiftOwned".
+    if (filter && shouldRun("bytecodeEmitterBenchCxx()"))
+        failed.exchangeAdd(testBytecodeEmitterBench("cxx", 20000));
+    if (filter && shouldRun("bytecodeEmitterBenchSwift()"))
+        failed.exchangeAdd(testBytecodeEmitterBench("swift", 20000));
+    if (filter && shouldRun("bytecodeEmitterBenchSwiftProd()"))
+        failed.exchangeAdd(testBytecodeEmitterBench("swiftprod", 20000));
+    if (filter && shouldRun("bytecodeEmitterBenchSwiftOwned()"))
+        failed.exchangeAdd(testBytecodeEmitterBench("swiftowned", 20000));
+#endif
 
     if (tasks.isEmpty())
         return failed.load();

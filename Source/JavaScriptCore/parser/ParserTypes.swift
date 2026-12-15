@@ -119,7 +119,7 @@ struct DeclarationResult: OptionSet {
 }
 
 /// What parseVariableDeclarationList reports besides the declaration list.
-struct VariableDeclarationListOutput<B: TreeBuilder> {
+struct VariableDeclarationListOutput<B: TreeBuilder & ~Copyable> {
     var declarations = 0
     var lastPattern = B.DestructuringPattern.null
     var lastInitializer = B.Expression.null

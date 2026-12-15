@@ -29,7 +29,6 @@
 
 #include "AbstractModuleRecord.h"
 #include "BuiltinNames.h"
-#include "BytecodeGenerator.h"
 #include "GlobalObjectMethodTable.h"
 #include "IdentifierInlines.h"
 #include "IterationKind.h"
@@ -49,7 +48,6 @@
 #include "JSWrapForValidIterator.h"
 #include "LinkTimeConstant.h"
 #include "Microtask.h"
-#include "Nodes.h"
 #include "StrongInlines.h"
 #include <wtf/TZoneMallocInlines.h>
 
@@ -57,7 +55,7 @@ namespace JSC {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(BytecodeIntrinsicRegistry);
 
-#define INITIALIZE_BYTECODE_INTRINSIC_NAMES_TO_SET(name) m_bytecodeIntrinsicMap.add(vm.propertyNames->builtinNames().name##PrivateName().impl(), Entry(&BytecodeIntrinsicNode::emit_intrinsic_##name));
+#define INITIALIZE_BYTECODE_INTRINSIC_NAMES_TO_SET(name) m_bytecodeIntrinsicMap.add(vm.propertyNames->builtinNames().name##PrivateName().impl(), Entry(BytecodeIntrinsicID::name##Intrinsic));
 #define INITIALIZE_BYTECODE_INTRINSIC_NAMES_TO_SET_FOR_LINK_TIME_CONSTANT(name, code) m_bytecodeIntrinsicMap.add(vm.propertyNames->builtinNames().name##PrivateName().impl(), JSC::LinkTimeConstant::name);
 
 BytecodeIntrinsicRegistry::BytecodeIntrinsicRegistry(VM& vm)
@@ -122,16 +120,16 @@ std::optional<BytecodeIntrinsicRegistry::Entry> BytecodeIntrinsicRegistry::looku
 }
 
 #define JSC_DECLARE_BYTECODE_INTRINSIC_CONSTANT_GENERATORS(name) \
-    JSValue BytecodeIntrinsicRegistry::name##Value(BytecodeGenerator&) \
+    JSValue BytecodeIntrinsicRegistry::name##Value(VM&) \
     { \
         return m_##name.get(); \
     }
     JSC_COMMON_BYTECODE_INTRINSIC_CONSTANTS_SIMPLE_EACH_NAME(JSC_DECLARE_BYTECODE_INTRINSIC_CONSTANT_GENERATORS)
 #undef JSC_DECLARE_BYTECODE_INTRINSIC_CONSTANT_GENERATORS
 
-JSValue BytecodeIntrinsicRegistry::orderedHashTableSentinelValue(BytecodeGenerator& generator)
+JSValue BytecodeIntrinsicRegistry::orderedHashTableSentinelValue(VM& vm)
 {
-    return generator.vm().orderedHashTableSentinel();
+    return vm.orderedHashTableSentinel();
 }
 
 } // namespace JSC

@@ -31,7 +31,6 @@
 #include "BaselineJITRegisters.h"
 #include "BasicBlockLocation.h"
 #include "BinarySwitch.h"
-#include "BytecodeGenerator.h"
 #include "Exception.h"
 #include "JITInlines.h"
 #include "JITThunks.h"

@@ -70,9 +70,9 @@ struct Parser<Unit: LexerCharacter>: ~Copyable, ~Escapable {
     /// The generation of the last Scope pushed: each Scope gets the next, so a ScopeRef to a popped one never matches.
     var scopeGeneration: UInt32 = 0
     /// The start positions of the `new` tokens of the member expressions being parsed, innermost last.
-    var newTokenStartPositions: [JSC.JSTextPosition] = []
+    var newTokenStartPositions = UniqueArray<JSC.JSTextPosition>()
     /// The labels of every scope on `scopes`, outermost first; a scope's are those from its `labelsBase`.
-    var labelStack: [ScopeLabelInfo] = []
+    var labelStack = UniqueArray<ScopeLabelInfo>()
     /// The first failure's message; nil until a production fails.
     var errorMessage: ErrorMessage?
     let hasDebuggerParseData: Bool
@@ -101,9 +101,18 @@ struct Parser<Unit: LexerCharacter>: ~Copyable, ~Escapable {
     var scriptMode: JSC.JSParserScriptMode { modes.scriptMode }
     var superBinding: JSC.SuperBinding { modes.superBinding }
 
+    /// A parser that grows the stacks and the lexer's buffers in `buffers`, a kept parse's, which it leaves empty.
     @_lifetime(copy source)
-    init(source: Span<Unit>, modes: JSC.JSParseModes, _ facade: inout JSC.JSParseFacade) {
+    init(source: Span<Unit>, modes: JSC.JSParseModes, _ facade: inout JSC.JSParseFacade, _ buffers: inout ParserBuffers) {
         lexer = Lexer(source: source, modes: modes)
+        swap(&scopes, &buffers.scopes)
+        swap(&labelStack, &buffers.labelStack)
+        swap(&newTokenStartPositions, &buffers.newTokenStartPositions)
+        swap(&callOrApplyDepthScopes, &buffers.callOrApplyDepthScopes)
+        swap(&lexer.buffer8, &buffers.buffer8)
+        swap(&lexer.buffer16, &buffers.buffer16)
+        swap(&lexer.bufferForRawTemplateString16, &buffers.bufferForRawTemplateString16)
+        lexer.reserveBuffers()
         self.modes = modes
         hasDebuggerParseData = facade.hasDebuggerParseData()
         hasFunctionCache = facade.hasFunctionCache()
@@ -136,6 +145,54 @@ struct Parser<Unit: LexerCharacter>: ~Copyable, ~Escapable {
         topStrictMode = scopes[root.index].strictMode
 
         next([], &facade)
+    }
+}
+
+/// The parser's stacks and its lexer's buffers, which a parse gives to the next one through the table of roots
+/// (`ASTBuilder(reservingFor:parser:)`), so that a run of small parses allocates none of them.
+struct ParserBuffers: ~Copyable {
+    var scopes = UniqueArray<Scope>()
+    var labelStack = UniqueArray<ScopeLabelInfo>()
+    var newTokenStartPositions = UniqueArray<JSC.JSTextPosition>()
+    var callOrApplyDepthScopes = UniqueArray<CallOrApplyDepthScope>()
+    var buffer8 = UniqueArray<UInt8>()
+    var buffer16 = UniqueArray<UInt16>()
+    var bufferForRawTemplateString16 = UniqueArray<UInt16>()
+
+    init() {}
+
+    /// The bytes the buffers hold room for, which a kept set keeps.
+    var reservedBytes: Int {
+        scopes.capacity * MemoryLayout<Scope>.stride
+            + labelStack.capacity * MemoryLayout<ScopeLabelInfo>.stride
+            + newTokenStartPositions.capacity * MemoryLayout<JSC.JSTextPosition>.stride
+            + callOrApplyDepthScopes.capacity * MemoryLayout<CallOrApplyDepthScope>.stride
+            + buffer8.capacity + buffer16.capacity * 2 + bufferForRawTemplateString16.capacity * 2
+    }
+
+    /// Empties the buffers for another parse, keeping their room.
+    mutating func removeAll() {
+        scopes.removeAll()
+        labelStack.removeAll()
+        newTokenStartPositions.removeAll()
+        callOrApplyDepthScopes.removeAll()
+        buffer8.removeAll()
+        buffer16.removeAll()
+        bufferForRawTemplateString16.removeAll()
+    }
+}
+
+extension Parser {
+    /// The end of a parse: the stacks and the lexer's buffers go to `buffers`, empty, for the next parse.
+    mutating func giveBackBuffers(_ buffers: inout ParserBuffers) {
+        swap(&scopes, &buffers.scopes)
+        swap(&labelStack, &buffers.labelStack)
+        swap(&newTokenStartPositions, &buffers.newTokenStartPositions)
+        swap(&callOrApplyDepthScopes, &buffers.callOrApplyDepthScopes)
+        swap(&lexer.buffer8, &buffers.buffer8)
+        swap(&lexer.buffer16, &buffers.buffer16)
+        swap(&lexer.bufferForRawTemplateString16, &buffers.bufferForRawTemplateString16)
+        topScope = -1
     }
 }
 

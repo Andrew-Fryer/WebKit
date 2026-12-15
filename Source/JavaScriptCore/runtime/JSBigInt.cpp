@@ -49,6 +49,7 @@
 #include "JSCJSValueBigInt.h"
 
 #include "BigIntObject.h"
+#include "BytecodeGeneratorContext.h"
 #include "JSCJSValueInlines.h"
 #include "JSObjectInlines.h"
 #include "MathCommon.h"

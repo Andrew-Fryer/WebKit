@@ -27,9 +27,6 @@ bytecode/UnlinkedFunctionExecutable.cpp
 bytecode/UnlinkedModuleProgramCodeBlock.cpp
 bytecode/UnlinkedProgramCodeBlock.cpp
 bytecode/Watchpoint.cpp
-bytecompiler/BytecodeGenerator.cpp
-bytecompiler/BytecodeGenerator.h
-bytecompiler/NodesCodegen.cpp
 debugger/Debugger.cpp
 dfg/DFGByteCodeParser.cpp
 dfg/DFGOSRExitCompilerCommon.cpp
@@ -56,8 +53,6 @@ jit/JITOperations.cpp
 jit/JITStubRoutine.cpp
 jit/JITThunks.cpp
 llint/LLIntSlowPaths.cpp
-parser/ASTBuilder.h
-parser/NodesAnalyzeModule.cpp
 runtime/ArrayBufferView.cpp
 runtime/ArrayStorage.h
 runtime/Butterfly.h

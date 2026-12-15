@@ -26,7 +26,7 @@
 #include "config.h"
 #include "CodeCache.h"
 
-#include "BytecodeGenerator.h"
+#include "BytecodeGeneratorContext.h"
 #include "DirectEvalExecutable.h"
 #include "IndirectEvalExecutable.h"
 #include "ModuleProgramExecutable.h"
@@ -81,14 +81,14 @@ UnlinkedCodeBlockType* generateUnlinkedCodeBlockImpl(VM& vm, const SourceCode& s
     typedef typename CacheTypes<UnlinkedCodeBlockType>::RootNode RootNode;
     bool isInsideOrdinaryFunction = executable && executable->isInsideOrdinaryFunction();
 
-    std::unique_ptr<RootNode> rootNode = parse<RootNode>(
+    auto rootNode = parse<RootNode>(
         vm, source, Identifier(), ImplementationVisibility::Public, JSParserBuiltinMode::NotBuiltin, lexicallyScopedFeatures, scriptMode, CacheTypes<UnlinkedCodeBlockType>::parseMode, FunctionMode::None, SuperBinding::NotNeeded, error, ConstructorKind::None, derivedContextType, evalContextType, privateNameEnvironment, nullptr, isInsideOrdinaryFunction);
 
     if (!rootNode)
         return nullptr;
 
     if (executable)
-        executable->recordParse(rootNode->features(), rootNode->lexicallyScopedFeatures(), rootNode->hasCapturedVariables());
+        executable->recordParse(rootNode.features(), rootNode.lexicallyScopedFeatures(), rootNode.hasCapturedVariables());
 
     NeedsClassFieldInitializer needsClassFieldInitializer = NeedsClassFieldInitializer::No;
     PrivateBrandRequirement privateBrandRequirement = PrivateBrandRequirement::None;
@@ -99,7 +99,7 @@ UnlinkedCodeBlockType* generateUnlinkedCodeBlockImpl(VM& vm, const SourceCode& s
     ExecutableInfo executableInfo(false, privateBrandRequirement, false, ConstructorKind::None, scriptMode, SuperBinding::NotNeeded, CacheTypes<UnlinkedCodeBlockType>::parseMode, derivedContextType, needsClassFieldInitializer, isArrowFunctionContext, false, evalContextType);
 
     UnlinkedCodeBlockType* unlinkedCodeBlock = UnlinkedCodeBlockType::create(vm, executableInfo, codeGenerationMode);
-    unlinkedCodeBlock->recordParse(rootNode->features(), rootNode->lexicallyScopedFeatures(), rootNode->hasCapturedVariables());
+    unlinkedCodeBlock->recordParse(rootNode.features(), rootNode.lexicallyScopedFeatures(), rootNode.hasCapturedVariables());
     if (!source.provider()->sourceURLDirective().isNull())
         unlinkedCodeBlock->setSourceURLDirective(source.provider()->sourceURLDirective());
     if (!source.provider()->sourceMappingURLDirective().isNull())
@@ -108,7 +108,14 @@ UnlinkedCodeBlockType* generateUnlinkedCodeBlockImpl(VM& vm, const SourceCode& s
     RefPtr<TDZEnvironmentLink> parentVariablesUnderTDZ;
     if (variablesUnderTDZ)
         parentVariablesUnderTDZ = TDZEnvironmentLink::create(vm.m_compactVariableMap->get(*variablesUnderTDZ), nullptr);
-    error = BytecodeGenerator::generate(vm, rootNode.get(), source, unlinkedCodeBlock, codeGenerationMode, parentVariablesUnderTDZ, nullptr, privateNameEnvironment);
+    if constexpr (std::is_same_v<RootNode, ProgramNode>)
+        error = generateProgramBytecode(vm, rootNode, source, unlinkedCodeBlock, codeGenerationMode, parentVariablesUnderTDZ, privateNameEnvironment);
+    else if constexpr (std::is_same_v<RootNode, EvalNode>)
+        error = generateEvalBytecode(vm, rootNode, source, unlinkedCodeBlock, codeGenerationMode, parentVariablesUnderTDZ, privateNameEnvironment);
+    else {
+        static_assert(std::is_same_v<RootNode, ModuleProgramNode>);
+        error = generateModuleProgramBytecode(vm, rootNode, source, unlinkedCodeBlock, codeGenerationMode, parentVariablesUnderTDZ, privateNameEnvironment);
+    }
 
     if (error.isValid())
         return nullptr;
@@ -218,26 +225,20 @@ UnlinkedFunctionExecutable* CodeCache::getUnlinkedGlobalFunctionExecutable(VM& v
         return executable;
     }
 
-    std::unique_ptr<ProgramNode> program = parseFunctionForFunctionConstructor(vm, source, lexicallyScopedFeatures, error, functionConstructorParametersEndPosition);
+    auto program = parseFunctionForFunctionConstructor(vm, source, lexicallyScopedFeatures, error, functionConstructorParametersEndPosition);
     if (!program) {
         RELEASE_ASSERT(error.isValid());
         return nullptr;
     }
 
     // This function assumes an input string that would result in a single function declaration.
-    StatementNode* funcDecl = program->singleStatement();
-    if (!funcDecl) [[unlikely]] {
+    FunctionMetadataNode* metadata = program.singleFunctionDeclaration();
+    if (!metadata) [[unlikely]] {
         JSToken token;
         error = ParserError(ParserError::SyntaxError, ParserError::SyntaxErrorIrrecoverable, token, "Parser error"_s, -1);
         return nullptr;
     }
-    ASSERT(funcDecl->isFuncDeclNode());
 
-    FunctionMetadataNode* metadata = static_cast<FuncDeclNode*>(funcDecl)->metadata();
-    ASSERT(metadata);
-    if (!metadata)
-        return nullptr;
-    
     metadata->overrideName(name.impl());
     // The Function constructor only has access to global variables, so no variables will be under TDZ unless they're
     // in the global lexical environment, which we always TDZ check accesses from.
@@ -250,7 +251,7 @@ UnlinkedFunctionExecutable* CodeCache::getUnlinkedGlobalFunctionExecutable(VM& v
         functionExecutable->setSourceMappingURLDirective(source.provider()->sourceMappingURLDirective());
 
     // We initially start with hasCapturedVariables = false.
-    functionExecutable->recordParse(program->features(), metadata->lexicallyScopedFeatures(), /* hasCapturedVariables */ false);
+    functionExecutable->recordParse(program.features(), metadata->lexicallyScopedFeatures(), /* hasCapturedVariables */ false);
 
     if (Options::useCodeCache())
         m_sourceCode.addCache(key, SourceCodeValue(vm, functionExecutable, m_sourceCode.age()));

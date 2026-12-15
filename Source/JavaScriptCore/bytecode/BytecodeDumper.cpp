@@ -27,7 +27,6 @@
 #include "config.h"
 #include "BytecodeDumper.h"
 
-#include "BytecodeGenerator.h"
 #include "BytecodeGraph.h"
 #include "BytecodeStructs.h"
 #include "CodeBlock.h"

@@ -35,7 +35,6 @@
 
 namespace JSC {
 
-class BytecodeGenerator;
 class Label;
 
 class BoundLabel {
@@ -109,14 +108,14 @@ private:
     };
 };
 
+// The label a forward jump of the C++ emitters refers to: the Swift generator places its own labels
+// (Label.swift), and BytecodeEmitterRoundTripTest.cpp drives the emitters with this one.
 class Label {
     WTF_MAKE_NONCOPYABLE(Label);
     using JumpVector = Vector<int, 8>;
 
 public:
     Label() = default;
-
-    void setLocation(BytecodeGenerator&, unsigned location);
 
     BoundLabel bind(JSInstructionStreamWriter& writer)
     {
@@ -141,15 +140,6 @@ public:
         return bind(0u);
     }
 
-    void ref() { ++m_refCount; }
-    void deref()
-    {
-        --m_refCount;
-        ASSERT(m_refCount >= 0);
-    }
-    int refCount() const { return m_refCount; }
-    bool hasOneRef() const { return m_refCount == 1; }
-
     bool isForward() const { return m_location == invalidLocation; }
 
     bool isBound() const { return m_bound; }
@@ -168,7 +158,6 @@ private:
 
     static constexpr unsigned invalidLocation = UINT_MAX;
 
-    int m_refCount { 0 };
     unsigned m_location { invalidLocation };
     mutable bool m_bound { false };
     mutable JumpVector m_unresolvedJumps;

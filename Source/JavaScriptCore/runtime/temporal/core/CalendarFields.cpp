@@ -26,6 +26,7 @@
 #include "config.h"
 #include "CalendarFields.h"
 
+#include "BytecodeGeneratorContext.h"
 #include "TemporalSwiftBoundary.h"
 #include <string_view>
 

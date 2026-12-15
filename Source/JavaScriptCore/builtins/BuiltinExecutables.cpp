@@ -217,20 +217,14 @@ UnlinkedFunctionExecutable* BuiltinExecutables::createExecutable(VM& vm, const S
     if (ASSERT_ENABLED || Options::validateBytecode()) [[unlikely]] {
         ParserError error;
         JSParserBuiltinMode builtinMode = isBuiltinDefaultClassConstructor ? JSParserBuiltinMode::NotBuiltin : JSParserBuiltinMode::Builtin;
-        std::unique_ptr<ProgramNode> program = parseRootNode<ProgramNode>(
+        auto program = parseRootNode<ProgramNode>(
             vm, source, implementationVisibility, builtinMode,
             NoLexicallyScopedFeatures, JSParserScriptMode::Classic, SourceParseMode::ProgramMode, error,
             constructorKind);
 
         if (program) {
-            StatementNode* exprStatement = program->singleStatement();
-            RELEASE_ASSERT(exprStatement);
-            RELEASE_ASSERT(exprStatement->isExprStatement());
-            ExpressionNode* funcExpr = static_cast<ExprStatementNode*>(exprStatement)->expr();
-            RELEASE_ASSERT(funcExpr);
-            RELEASE_ASSERT(funcExpr->isFuncExprNode());
-            FunctionMetadataNode* metadataFromParser = static_cast<FuncExprNode*>(funcExpr)->metadata();
-            RELEASE_ASSERT(!program->hasCapturedVariables());
+            FunctionMetadataNode* metadataFromParser = program.singleFunctionExpression();
+            RELEASE_ASSERT(!program.hasCapturedVariables());
             
             RELEASE_ASSERT(metadataFromParser);
             RELEASE_ASSERT(!metadataFromParser->ident());

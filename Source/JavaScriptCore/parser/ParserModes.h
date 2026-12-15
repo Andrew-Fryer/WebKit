@@ -35,6 +35,9 @@ enum class JSParserScriptMode { Classic, Module };
 
 enum class SuperBinding { Needed, NotNeeded };
 
+// Whether an anonymous function or class takes the name of the binding it is assigned to.
+enum class InferName { Allowed, Disallowed };
+
 enum class PrivateBrandRequirement { None, Needed };
 
 enum class CodeGenerationMode : uint8_t {

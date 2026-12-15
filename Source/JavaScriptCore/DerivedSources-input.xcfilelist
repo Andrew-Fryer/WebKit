@@ -82,6 +82,9 @@ $(PROJECT_DIR)/generator/Opcode.rb
 $(PROJECT_DIR)/generator/OpcodeGroup.rb
 $(PROJECT_DIR)/generator/Options.rb
 $(PROJECT_DIR)/generator/Section.rb
+$(PROJECT_DIR)/generator/RoundTrip.rb
+$(PROJECT_DIR)/generator/Swift.rb
+$(PROJECT_DIR)/API/tests/BytecodeEmitterBenchMix.txt
 $(PROJECT_DIR)/generator/Template.rb
 $(PROJECT_DIR)/generator/Type.rb
 $(PROJECT_DIR)/generator/Wasm.rb

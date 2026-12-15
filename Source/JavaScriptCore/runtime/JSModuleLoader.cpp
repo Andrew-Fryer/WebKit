@@ -41,7 +41,6 @@
 #include "ModuleAnalyzer.h"
 #include "ModuleLoadingContext.h"
 #include "ModuleRegistryEntry.h"
-#include "Nodes.h"
 #include "ObjectConstructor.h"
 #include "Parser.h"
 #include "ParserError.h"
@@ -1153,21 +1152,19 @@ JSPromise* JSModuleLoader::makeModule(JSGlobalObject* globalObject, const Identi
     }
 
     ParserError error;
-    std::unique_ptr<ModuleProgramNode> moduleProgramNode = parseRootNode<ModuleProgramNode>(
-        vm, sourceCode, ImplementationVisibility::Public, JSParserBuiltinMode::NotBuiltin,
-        StrictModeLexicallyScopedFeature, JSParserScriptMode::Module, SourceParseMode::ModuleAnalyzeMode, error);
+    auto moduleProgram = parseModuleForAnalysis(vm, sourceCode, error);
     if (error.isValid()) {
         auto* errorInstance = uncheckedDowncast<ErrorInstance>(error.toErrorObject(globalObject, sourceCode));
         attachErrorInfo(globalObject, errorInstance, nullptr, moduleKey, ScriptFetchParameters::JavaScript, ModuleFailure::Kind::Evaluation);
         promise->reject(vm, errorInstance);
         RELEASE_AND_RETURN(scope, promise);
     }
-    ASSERT(moduleProgramNode);
+    ASSERT(moduleProgram);
 
-    ModuleAnalyzer moduleAnalyzer(globalObject, moduleKey, sourceCode, moduleProgramNode->features());
+    ModuleAnalyzer moduleAnalyzer(globalObject, moduleKey, sourceCode, moduleProgram.features());
     RETURN_IF_EXCEPTION(scope, nullptr);
 
-    auto result = moduleAnalyzer.analyze(*moduleProgramNode);
+    auto result = moduleAnalyzer.analyze(moduleProgram);
     if (!result) {
         auto [errorType, message] = WTF::move(result.error());
         auto* errorInstance = uncheckedDowncast<ErrorInstance>(createError(globalObject, errorType, message));

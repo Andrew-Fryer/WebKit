@@ -157,6 +157,14 @@ WK_ORDER_FILE_LDFLAGS = $(WK_ORDER_FILE_LDFLAGS_$(WK_ENABLE_ORDER_FILE));
 WK_ORDER_FILE_LDFLAGS_YES = -Wl,-order_file,$(WK_ORDER_FILE);
 SECTORDER_FLAGS = $(WK_ORDER_FILE_LDFLAGS);
 
+// A macOS Release build lays out JavaScriptCore's hot parse and bytecode-generation functions together, from the
+// order file made from this tree's own build on the parser benchmarks (one symbol a line, the linker's mangled names).
+// The file must be made again whenever the code it names changes; a name the link no longer has is ignored. A build
+// that links with the WebKitAdditions order file (SECTORDER_FLAGS) does not use it, so the link has one order file.
+ORDER_FILE[config=Release][sdk=macosx*] = $(WK_SOURCE_ORDER_FILE_$(WK_ENABLE_ORDER_FILE));
+WK_SOURCE_ORDER_FILE_ = $(SRCROOT)/JavaScriptCore.order;
+WK_SOURCE_ORDER_FILE_NO = $(SRCROOT)/JavaScriptCore.order;
+
 INFOPLIST_FILE = Info.plist;
 INSTALL_PATH = $(INSTALL_PATH_PREFIX)$(JAVASCRIPTCORE_FRAMEWORKS_DIR);
 DYLIB_INSTALL_NAME_BASE = $(DYLIB_INSTALL_NAME_BASE_$(WK_USE_ALTERNATE_FRAMEWORKS_DIR));

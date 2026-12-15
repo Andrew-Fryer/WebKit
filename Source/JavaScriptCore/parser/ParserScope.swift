@@ -33,17 +33,50 @@ struct VariableTraits: OptionSet {
         rawValue = trait.rawValue
     }
 
-    static var captured: VariableTraits { @inline(always) get { VariableTraits(.Captured) } }
-    static var const: VariableTraits { @inline(always) get { VariableTraits(.Const) } }
-    static var `var`: VariableTraits { @inline(always) get { VariableTraits(.Var) } }
-    static var `let`: VariableTraits { @inline(always) get { VariableTraits(.Let) } }
-    static var exported: VariableTraits { @inline(always) get { VariableTraits(.Exported) } }
-    static var imported: VariableTraits { @inline(always) get { VariableTraits(.Imported) } }
-    static var importedNamespace: VariableTraits { @inline(always) get { VariableTraits(.ImportedNamespace) } }
-    static var function: VariableTraits { @inline(always) get { VariableTraits(.Function) } }
-    static var parameter: VariableTraits { @inline(always) get { VariableTraits(.Parameter) } }
-    static var functionDeclaration: VariableTraits { @inline(always) get { VariableTraits(.FunctionDeclaration) } }
-    static var using: VariableTraits { @inline(always) get { VariableTraits(.Using) } }
+    static var captured: VariableTraits {
+        @inline(always)
+        get { VariableTraits(.Captured) }
+    }
+    static var const: VariableTraits {
+        @inline(always)
+        get { VariableTraits(.Const) }
+    }
+    static var `var`: VariableTraits {
+        @inline(always)
+        get { VariableTraits(.Var) }
+    }
+    static var `let`: VariableTraits {
+        @inline(always)
+        get { VariableTraits(.Let) }
+    }
+    static var exported: VariableTraits {
+        @inline(always)
+        get { VariableTraits(.Exported) }
+    }
+    static var imported: VariableTraits {
+        @inline(always)
+        get { VariableTraits(.Imported) }
+    }
+    static var importedNamespace: VariableTraits {
+        @inline(always)
+        get { VariableTraits(.ImportedNamespace) }
+    }
+    static var function: VariableTraits {
+        @inline(always)
+        get { VariableTraits(.Function) }
+    }
+    static var parameter: VariableTraits {
+        @inline(always)
+        get { VariableTraits(.Parameter) }
+    }
+    static var functionDeclaration: VariableTraits {
+        @inline(always)
+        get { VariableTraits(.FunctionDeclaration) }
+    }
+    static var using: VariableTraits {
+        @inline(always)
+        get { VariableTraits(.Using) }
+    }
 }
 
 /// The kinds a scope's function is and the boundaries its body makes, in one byte.
@@ -533,21 +566,6 @@ struct Scope: ~Copyable {
     func addVariableBeingHoisted(_ ident: JSC.JSParseIdentifier, _ facade: inout JSC.JSParseFacade) {
         assert(!allowsVarDeclarations)
         _ = facade.nameSetAdd(storage, .VariablesBeingHoisted, ident)
-    }
-
-    func addSloppyModeFunctionHoistingCandidate(
-        _ metadata: JSC.JSParseNode,
-        needsDuplicateDeclarationCheck: Bool,
-        _ facade: inout JSC.JSParseFacade
-    ) {
-        assert(!metadata.isNull)
-        assert(!strictMode)
-        facade.addSloppyModeFunctionHoistingCandidate(storage, metadata, needsDuplicateDeclarationCheck)
-    }
-
-    func appendFunction(_ metadata: JSC.JSParseNode, _ facade: inout JSC.JSParseFacade) {
-        assert(!metadata.isNull)
-        facade.appendFunction(storage, metadata)
     }
 
     mutating func declareLexicalVariable(

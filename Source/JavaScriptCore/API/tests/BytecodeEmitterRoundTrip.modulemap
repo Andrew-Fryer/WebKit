@@ -1,0 +1,5 @@
+// The headers the emitter round-trip test's Swift imports besides JSCSwiftBoundary's.
+module JSCEmitterRoundTripBoundary {
+    header "BytecodeEmitterFakeContext.h"
+    export *
+}

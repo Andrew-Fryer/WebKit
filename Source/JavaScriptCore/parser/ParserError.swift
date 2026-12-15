@@ -37,16 +37,106 @@ enum ErrorMessagePart {
     case regularExpressionError(UInt8)
 }
 
+/// The unexpected token an error message starts with: which words the message gives it, and where its characters are.
+///
+/// Nine bytes and no object, so that a failing parse records its token error without allocating; the words and the
+/// characters are joined when the message is printed.
+struct UnexpectedToken {
+    enum Kind: UInt8 {
+        case endOfScript
+        case unterminatedMultilineComment
+        case incompleteUnicodeEscape
+        case unterminatedNumericLiteral
+        case unterminatedStringLiteral
+        case invalidEscape
+        case escapedKeyword
+        case invalidUnicodeEscape
+        case invalidNumericLiteral
+        case octal
+        case invalidStringLiteral
+        case invalidUnicodeEncoding
+        case invalidUnicodeCodePoint
+        case unrecognized
+        case string
+        case number
+        case reservedIfStrict
+        case reserved
+        case invalidPrivateName
+        case privateName
+        case identifier
+        case keyword
+        case token
+    }
+
+    let start: Int32
+    let end: Int32
+    let kind: Kind
+
+    /// Calls `body` with the words before the token, the token's characters and the words after them.
+    func forEachPart(_ body: (ErrorMessagePart) -> Void) {
+        let before: Swift.String
+        var after: Swift.String = "'"
+        switch kind {
+        case .endOfScript:
+            body(.literal("Unexpected end of script"))
+            return
+        case .unterminatedMultilineComment:
+            body(.literal("Unterminated multiline comment"))
+            return
+        case .incompleteUnicodeEscape: before = "Incomplete unicode escape in identifier: '"
+        case .unterminatedNumericLiteral: before = "Unterminated numeric literal '"
+        case .unterminatedStringLiteral: before = "Unterminated string literal '"
+        case .invalidEscape: before = "Invalid escape in identifier: '"
+        case .escapedKeyword: before = "Unexpected escaped characters in keyword token: '"
+        case .invalidUnicodeEscape: before = "Invalid unicode escape in identifier: '"
+        case .invalidNumericLiteral: before = "Invalid numeric literal: '"
+        case .octal: before = "Invalid use of octal: '"
+        case .invalidStringLiteral: before = "Invalid string literal: '"
+        case .invalidUnicodeEncoding: before = "Invalid unicode encoding: '"
+        case .invalidUnicodeCodePoint: before = "Invalid unicode code point in identifier: '"
+        case .unrecognized: before = "Unrecognized token '"
+        case .string:
+            before = "Unexpected string literal "
+            after = ""
+        case .number: before = "Unexpected number '"
+        case .reservedIfStrict:
+            before = "Unexpected use of reserved word '"
+            after = "' in strict mode"
+        case .reserved: before = "Unexpected use of reserved word '"
+        case .invalidPrivateName: before = "Invalid private name '"
+        case .privateName:
+            before = "Unexpected private name "
+            after = ""
+        case .identifier: before = "Unexpected identifier '"
+        case .keyword: before = "Unexpected keyword '"
+        case .token: before = "Unexpected token '"
+        }
+        body(.text(before))
+        body(.source(start: Int(start), end: Int(end)))
+        if !after.isEmpty {
+            body(.text(after))
+        }
+    }
+}
+
 struct ErrorMessage: ExpressibleByStringLiteral {
     /// A literal message is a pointer and a length, so that the grammar's failure paths build no array; the parts are
     /// made when the message is recorded.
+    ///
+    /// No case is indirect and none makes an array of its own: a token error and a semantic error hold the caller's
+    /// message inline, so that recording one allocates nothing. The largest payload is a StaticString (17 bytes) and an
+    /// UnexpectedToken (9 bytes, 4-aligned): 29 bytes, then the tag, so 30 bytes, stride 32.
     enum Storage {
         case literal(StaticString)
         case parts([ErrorMessagePart])
-        /// The unexpected-token head, ". ", the message and ".": one box, so that no array is grown to join them.
-        indirect case tokenError(head: ErrorMessage, message: ErrorMessage)
+        /// The unexpected token alone.
+        case unexpectedToken(UnexpectedToken)
+        /// The unexpected token, ". ", the message and ".".
+        case tokenError(message: StaticString, token: UnexpectedToken)
+        case tokenErrorParts(message: [ErrorMessagePart], token: UnexpectedToken)
         /// The message and ".".
-        indirect case semanticError(ErrorMessage)
+        case semanticError(StaticString)
+        case semanticErrorParts([ErrorMessagePart])
     }
 
     private let storage: Storage
@@ -80,6 +170,10 @@ struct ErrorMessage: ExpressibleByStringLiteral {
         self.init([a, b, c, d, e])
     }
 
+    init(_ token: UnexpectedToken) {
+        storage = .unexpectedToken(token)
+    }
+
     /// Calls `body` with each part in order.
     func forEachPart(_ body: (ErrorMessagePart) -> Void) {
         switch storage {
@@ -89,25 +183,61 @@ struct ErrorMessage: ExpressibleByStringLiteral {
             for part in own {
                 body(part)
             }
-        case .tokenError(let head, let message):
-            head.forEachPart(body)
+        case .unexpectedToken(let token):
+            token.forEachPart(body)
+        case .tokenError(let message, let token):
+            token.forEachPart(body)
             body(.text(". "))
-            message.forEachPart(body)
+            body(.literal(message))
+            body(.text("."))
+        case .tokenErrorParts(let message, let token):
+            token.forEachPart(body)
+            body(.text(". "))
+            for part in message {
+                body(part)
+            }
             body(.text("."))
         case .semanticError(let message):
-            message.forEachPart(body)
+            body(.literal(message))
+            body(.text("."))
+        case .semanticErrorParts(let message):
+            for part in message {
+                body(part)
+            }
             body(.text("."))
         }
     }
 
-    /// The message followed by a full stop.
-    static func semantic(_ message: ErrorMessage) -> ErrorMessage {
-        ErrorMessage(storage: .semanticError(message))
+    /// The parts in order, for a message nested in another.
+    @inline(never)
+    private var flattenedParts: [ErrorMessagePart] {
+        var parts: [ErrorMessagePart] = []
+        forEachPart { parts.append($0) }
+        return parts
     }
 
-    /// The unexpected token's head, then the message.
-    static func tokenError(head: ErrorMessage, message: ErrorMessage) -> ErrorMessage {
-        ErrorMessage(storage: .tokenError(head: head, message: message))
+    /// The message followed by a full stop.
+    static func semantic(_ message: ErrorMessage) -> ErrorMessage {
+        switch message.storage {
+        case .literal(let text):
+            return ErrorMessage(storage: .semanticError(text))
+        case .parts(let parts):
+            return ErrorMessage(storage: .semanticErrorParts(parts))
+        case .unexpectedToken, .tokenError, .tokenErrorParts, .semanticError, .semanticErrorParts:
+            return ErrorMessage(storage: .semanticErrorParts(message.flattenedParts))
+        }
+    }
+
+    /// The unexpected token, then the message.
+    static func tokenError(_ token: UnexpectedToken, message: ErrorMessage) -> ErrorMessage {
+        switch message.storage {
+        case .literal(let text):
+            return ErrorMessage(storage: .tokenError(message: text, token: token))
+        case .parts(let parts):
+            return ErrorMessage(storage: .tokenErrorParts(message: parts, token: token))
+        case .unexpectedToken, .tokenError, .tokenErrorParts, .semanticError, .semanticErrorParts:
+            return ErrorMessage(storage: .tokenErrorParts(message: message.flattenedParts, token: token))
+        }
     }
 
     private init(storage: Storage) {
@@ -118,7 +248,7 @@ struct ErrorMessage: ExpressibleByStringLiteral {
         switch storage {
         case .literal(let text): return text.utf8CodeUnitCount == 0
         case .parts(let parts): return parts.isEmpty
-        case .tokenError, .semanticError: return false
+        case .unexpectedToken, .tokenError, .tokenErrorParts, .semanticError, .semanticErrorParts: return false
         }
     }
 }
@@ -166,11 +296,11 @@ extension Parser {
         if hasError {
             return
         }
-        let head = unexpectedTokenMessage()
+        let head = unexpectedToken()
         if token.type != .eof && !token.type.canBeError {
-            errorMessage = .tokenError(head: head, message: message)
+            errorMessage = .tokenError(head, message: message)
         } else {
-            errorMessage = head
+            errorMessage = ErrorMessage(head)
         }
     }
 
@@ -203,7 +333,7 @@ extension Parser {
     @inline(always)
     private mutating func recordUnexpectedToken() {
         if !hasError {
-            errorMessage = unexpectedTokenMessage()
+            errorMessage = ErrorMessage(unexpectedToken())
         }
     }
 
@@ -275,60 +405,34 @@ extension Parser {
 
     // MARK: Messages and predicates
 
-    /// The text an unexpected-token error starts with.
-    mutating func unexpectedTokenMessage() -> ErrorMessage {
-        let text = ErrorMessagePart.source(start: Int(token.startPosition.offset), end: Int(token.endPosition.offset))
+    /// The token an unexpected-token error starts with.
+    func unexpectedToken() -> UnexpectedToken {
+        let kind: UnexpectedToken.Kind
         switch token.type {
-        case .eof:
-            return "Unexpected end of script"
-        case .unterminatedIdentifierEscapeError, .unterminatedIdentifierUnicodeEscapeError:
-            return ErrorMessage(.text("Incomplete unicode escape in identifier: '"), text, .text("'"))
-        case .unterminatedMultilineCommentError:
-            return "Unterminated multiline comment"
-        case .unterminatedNumericLiteralError:
-            return ErrorMessage(.text("Unterminated numeric literal '"), text, .text("'"))
-        case .unterminatedStringLiteralError:
-            return ErrorMessage(.text("Unterminated string literal '"), text, .text("'"))
-        case .invalidIdentifierEscapeError:
-            return ErrorMessage(.text("Invalid escape in identifier: '"), text, .text("'"))
-        case .escapedKeyword:
-            return ErrorMessage(.text("Unexpected escaped characters in keyword token: '"), text, .text("'"))
-        case .invalidIdentifierUnicodeEscapeError:
-            return ErrorMessage(.text("Invalid unicode escape in identifier: '"), text, .text("'"))
-        case .invalidNumericLiteralError:
-            return ErrorMessage(.text("Invalid numeric literal: '"), text, .text("'"))
-        case .unterminatedOctalNumberError:
-            return ErrorMessage(.text("Invalid use of octal: '"), text, .text("'"))
-        case .invalidStringLiteralError:
-            return ErrorMessage(.text("Invalid string literal: '"), text, .text("'"))
-        case .invalidUnicodeEncodingError:
-            return ErrorMessage(.text("Invalid unicode encoding: '"), text, .text("'"))
-        case .invalidIdentifierUnicodeError:
-            return ErrorMessage(.text("Invalid unicode code point in identifier: '"), text, .text("'"))
-        case .error:
-            return ErrorMessage(.text("Unrecognized token '"), text, .text("'"))
-        case .string:
-            return ErrorMessage(.text("Unexpected string literal "), text)
-        case .integer, .double:
-            return ErrorMessage(.text("Unexpected number '"), text, .text("'"))
-        case .reservedIfStrict:
-            return ErrorMessage(.text("Unexpected use of reserved word '"), text, .text("' in strict mode"))
-        case .reserved:
-            return ErrorMessage(.text("Unexpected use of reserved word '"), text, .text("'"))
-        case .invalidPrivateNameError:
-            return ErrorMessage(.text("Invalid private name '"), text, .text("'"))
-        case .privateName:
-            return ErrorMessage(.text("Unexpected private name "), text)
-        case .awaitKeyword, .identifier:
-            return ErrorMessage(.text("Unexpected identifier '"), text, .text("'"))
-        default:
-            break
+        case .eof: kind = .endOfScript
+        case .unterminatedIdentifierEscapeError, .unterminatedIdentifierUnicodeEscapeError: kind = .incompleteUnicodeEscape
+        case .unterminatedMultilineCommentError: kind = .unterminatedMultilineComment
+        case .unterminatedNumericLiteralError: kind = .unterminatedNumericLiteral
+        case .unterminatedStringLiteralError: kind = .unterminatedStringLiteral
+        case .invalidIdentifierEscapeError: kind = .invalidEscape
+        case .escapedKeyword: kind = .escapedKeyword
+        case .invalidIdentifierUnicodeEscapeError: kind = .invalidUnicodeEscape
+        case .invalidNumericLiteralError: kind = .invalidNumericLiteral
+        case .unterminatedOctalNumberError: kind = .octal
+        case .invalidStringLiteralError: kind = .invalidStringLiteral
+        case .invalidUnicodeEncodingError: kind = .invalidUnicodeEncoding
+        case .invalidIdentifierUnicodeError: kind = .invalidUnicodeCodePoint
+        case .error: kind = .unrecognized
+        case .string: kind = .string
+        case .integer, .double: kind = .number
+        case .reservedIfStrict: kind = .reservedIfStrict
+        case .reserved: kind = .reserved
+        case .invalidPrivateNameError: kind = .invalidPrivateName
+        case .privateName: kind = .privateName
+        case .awaitKeyword, .identifier: kind = .identifier
+        default: kind = token.type.isKeyword ? .keyword : .token
         }
-
-        if token.type.isKeyword {
-            return ErrorMessage(.text("Unexpected keyword '"), text, .text("'"))
-        }
-        return ErrorMessage(.text("Unexpected token '"), text, .text("'"))
+        return UnexpectedToken(start: token.startPosition.offset, end: token.endPosition.offset, kind: kind)
     }
 
     /// Logs the failure and returns true when `token` cannot be used as a `kind`.

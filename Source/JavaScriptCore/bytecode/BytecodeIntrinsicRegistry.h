@@ -35,9 +35,6 @@
 namespace JSC {
 
 class CommonIdentifiers;
-class BytecodeGenerator;
-class BytecodeIntrinsicNode;
-class RegisterID;
 enum class LinkTimeConstant : int32_t;
 
 #define JSC_COMMON_BYTECODE_INTRINSIC_FUNCTIONS_EACH_NAME(macro) \
@@ -155,54 +152,68 @@ enum class LinkTimeConstant : int32_t;
 #define JSC_COMMON_BYTECODE_INTRINSIC_CONSTANTS_CUSTOM_EACH_NAME(macro) \
     macro(orderedHashTableSentinel)
 
+enum class BytecodeIntrinsicType : uint8_t {
+    Emitter = 0,
+    LinkTimeConstant = 1,
+};
+
+// Closed for Swift, whose code generation switches over every id with no default.
+#if defined(__swift__)
+#define JSC_SWIFT_CLOSED_ENUM __attribute__((enum_extensibility(closed)))
+#else
+#define JSC_SWIFT_CLOSED_ENUM
+#endif
+
+// Suffixed: some names (MAX_ARRAY_INDEX) are macros, which pasting keeps from expanding.
+#define JSC_BYTECODE_INTRINSIC_ID_ENUM(name) name##Intrinsic,
+enum class JSC_SWIFT_CLOSED_ENUM BytecodeIntrinsicID : uint16_t {
+    JSC_COMMON_BYTECODE_INTRINSIC_FUNCTIONS_EACH_NAME(JSC_BYTECODE_INTRINSIC_ID_ENUM)
+    JSC_COMMON_BYTECODE_INTRINSIC_CONSTANTS_EACH_NAME(JSC_BYTECODE_INTRINSIC_ID_ENUM)
+};
+#undef JSC_BYTECODE_INTRINSIC_ID_ENUM
+
+class BytecodeIntrinsicEntry {
+public:
+    BytecodeIntrinsicEntry()
+        : m_type(BytecodeIntrinsicType::Emitter)
+        , m_intrinsicID(BytecodeIntrinsicID::argumentIntrinsic)
+    {
+    }
+
+    BytecodeIntrinsicEntry(BytecodeIntrinsicID intrinsicID)
+        : m_type(BytecodeIntrinsicType::Emitter)
+        , m_intrinsicID(intrinsicID)
+    {
+    }
+
+    BytecodeIntrinsicEntry(LinkTimeConstant linkTimeConstant)
+        : m_type(BytecodeIntrinsicType::LinkTimeConstant)
+        , m_linkTimeConstant(linkTimeConstant)
+    {
+    }
+
+    BytecodeIntrinsicType type() const { return m_type; }
+    LinkTimeConstant linkTimeConstant() const { return m_linkTimeConstant; }
+    BytecodeIntrinsicID intrinsicID() const { return m_intrinsicID; }
+
+private:
+    BytecodeIntrinsicType m_type;
+    BytecodeIntrinsicID m_intrinsicID;
+    LinkTimeConstant m_linkTimeConstant { };
+};
+
 class BytecodeIntrinsicRegistry {
     WTF_MAKE_NONCOPYABLE(BytecodeIntrinsicRegistry);
     WTF_MAKE_TZONE_ALLOCATED(BytecodeIntrinsicRegistry);
 public:
     explicit BytecodeIntrinsicRegistry(VM&);
 
-    typedef RegisterID* (BytecodeIntrinsicNode::* EmitterType)(BytecodeGenerator&, RegisterID*);
-
-    enum class Type : uint8_t {
-        Emitter = 0,
-        LinkTimeConstant = 1,
-    };
-
-    class Entry {
-    public:
-        Entry()
-            : m_type(Type::Emitter)
-        {
-            m_emitter = nullptr;
-        }
-
-        Entry(EmitterType emitter)
-            : m_type(Type::Emitter)
-        {
-            m_emitter = emitter;
-        }
-
-        Entry(LinkTimeConstant linkTimeConstant)
-            : m_type(Type::LinkTimeConstant)
-        {
-            m_linkTimeConstant = linkTimeConstant;
-        }
-
-        Type type() const { return m_type; }
-        LinkTimeConstant linkTimeConstant() const { return m_linkTimeConstant; }
-        EmitterType emitter() const { return m_emitter; }
-
-    private:
-        union {
-            EmitterType m_emitter;
-            LinkTimeConstant m_linkTimeConstant;
-        };
-        Type m_type;
-    };
+    using Entry = BytecodeIntrinsicEntry;
+    using Type = BytecodeIntrinsicType;
 
     NODELETE std::optional<Entry> lookup(UniquedStringImpl*) const;
 
-#define JSC_DECLARE_BYTECODE_INTRINSIC_CONSTANT_GENERATORS(name) JSValue name##Value(BytecodeGenerator&);
+#define JSC_DECLARE_BYTECODE_INTRINSIC_CONSTANT_GENERATORS(name) JSValue name##Value(VM&);
     JSC_COMMON_BYTECODE_INTRINSIC_CONSTANTS_EACH_NAME(JSC_DECLARE_BYTECODE_INTRINSIC_CONSTANT_GENERATORS)
 #undef JSC_DECLARE_BYTECODE_INTRINSIC_CONSTANT_GENERATORS
 

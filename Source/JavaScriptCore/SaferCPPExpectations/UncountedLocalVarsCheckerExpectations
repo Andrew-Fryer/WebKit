@@ -19,10 +19,6 @@ bytecode/PutByStatus.cpp
 bytecode/Repatch.cpp
 bytecode/SetPrivateBrandStatus.cpp
 bytecode/Watchpoint.cpp
-bytecompiler/BytecodeGenerator.cpp
-bytecompiler/BytecodeGeneratorInlines.h
-bytecompiler/NodesCodegen.cpp
-bytecompiler/StaticPropertyAnalyzer.h
 debugger/Debugger.cpp
 dfg/DFGAbstractInterpreterInlines.h
 dfg/DFGByteCodeParser.cpp

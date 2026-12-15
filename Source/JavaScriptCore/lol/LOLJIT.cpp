@@ -31,7 +31,6 @@
 #include "BaselineJITPlan.h"
 #include "BaselineJITRegisters.h"
 #include "BinarySwitch.h"
-#include "BytecodeGenerator.h"
 #include "BytecodeGraph.h"
 #include "BytecodeUseDef.h"
 #include "CodeBlock.h"

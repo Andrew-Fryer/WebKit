@@ -305,6 +305,8 @@ set(OFFLINE_ASM
 )
 
 set(GENERATOR
+    API/tests/BytecodeEmitterBenchMix.txt
+
     generator/Argument.rb
     generator/Assertion.rb
     generator/Checkpoints.rb
@@ -315,7 +317,9 @@ set(GENERATOR
     generator/Opcode.rb
     generator/OpcodeGroup.rb
     generator/Options.rb
+    generator/RoundTrip.rb
     generator/Section.rb
+    generator/Swift.rb
     generator/Template.rb
     generator/Type.rb
     generator/Wasm.rb
@@ -323,10 +327,10 @@ set(GENERATOR
 )
 
 add_custom_command(
-    OUTPUT ${JavaScriptCore_DERIVED_SOURCES_DIR}/Bytecodes.h ${JavaScriptCore_DERIVED_SOURCES_DIR}/InitBytecodes.asm ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeStructs.h ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeIndices.h ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeDumperGenerated.cpp
+    OUTPUT ${JavaScriptCore_DERIVED_SOURCES_DIR}/Bytecodes.h ${JavaScriptCore_DERIVED_SOURCES_DIR}/InitBytecodes.asm ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeStructs.h ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeIndices.h ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeDumperGenerated.cpp ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeEmitters.swift ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeEmitterRoundTripCases.h ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeEmitterRoundTripDriver.swift
     MAIN_DEPENDENCY ${JAVASCRIPTCORE_DIR}/generator/main.rb
     DEPENDS ${GENERATOR} bytecode/BytecodeList.rb ${JAVASCRIPTCORE_DIR}/wasm/wasm.json
-    COMMAND ${Ruby_EXECUTABLE} ${JAVASCRIPTCORE_DIR}/generator/main.rb --bytecodes_h ${JavaScriptCore_DERIVED_SOURCES_DIR}/Bytecodes.h --init_bytecodes_asm ${JavaScriptCore_DERIVED_SOURCES_DIR}/InitBytecodes.asm --bytecode_structs_h ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeStructs.h --bytecode_indices_h ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeIndices.h ${JAVASCRIPTCORE_DIR}/bytecode/BytecodeList.rb --wasm_json ${JAVASCRIPTCORE_DIR}/wasm/wasm.json  --bytecode_dumper ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeDumperGenerated.cpp
+    COMMAND ${Ruby_EXECUTABLE} ${JAVASCRIPTCORE_DIR}/generator/main.rb --bytecodes_h ${JavaScriptCore_DERIVED_SOURCES_DIR}/Bytecodes.h --init_bytecodes_asm ${JavaScriptCore_DERIVED_SOURCES_DIR}/InitBytecodes.asm --bytecode_structs_h ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeStructs.h --bytecode_indices_h ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeIndices.h ${JAVASCRIPTCORE_DIR}/bytecode/BytecodeList.rb --wasm_json ${JAVASCRIPTCORE_DIR}/wasm/wasm.json  --bytecode_dumper ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeDumperGenerated.cpp --bytecode_emitters_swift ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeEmitters.swift --bytecode_round_trip_cases_h ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeEmitterRoundTripCases.h --bytecode_round_trip_driver_swift ${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeEmitterRoundTripDriver.swift --bytecode_round_trip_mix ${JAVASCRIPTCORE_DIR}/API/tests/BytecodeEmitterBenchMix.txt
     VERBATIM)
 add_custom_target(Bytecodes DEPENDS "${JavaScriptCore_DERIVED_SOURCES_DIR}/Bytecodes.h")
 
@@ -711,7 +715,6 @@ set(JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS
     bytecode/ArrayProfile.h
     bytecode/BytecodeBasicBlock.h
     bytecode/BytecodeConventions.h
-    bytecode/BytecodeGeneratorification.h
     bytecode/BytecodeIndex.h
     bytecode/BytecodeIntrinsicRegistry.h
     bytecode/CallEdge.h
@@ -792,7 +795,6 @@ set(JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS
     bytecode/VirtualRegister.h
     bytecode/Watchpoint.h
 
-    bytecompiler/StaticPropertyAnalysis.h
 
     debugger/Breakpoint.h
     debugger/Debugger.h
@@ -1910,7 +1912,37 @@ set(_jsc_swift_shared_flags
 # directories its C++ finds the others in, the -D set every Swift target's importer gets, and wtf/Platform.h's and
 # cmakeconfig.h's values.
 set(_jsc_swift_sources
-    parser/ASTBuilderAdapter.swift
+    bytecode/BytecodeGeneratorification.swift
+    bytecode/BytecodeRewriter.swift
+
+    bytecompiler/BytecodeGenerator.swift
+    bytecompiler/BytecodeGeneratorCalls.swift
+    bytecompiler/BytecodeGeneratorControlFlow.swift
+    bytecompiler/BytecodeGeneratorCreation.swift
+    bytecompiler/BytecodeGeneratorEmit.swift
+    bytecompiler/BytecodeGeneratorEntry.swift
+    bytecompiler/BytecodeGeneratorInitialization.swift
+    bytecompiler/BytecodeGeneratorPropertyAccess.swift
+    bytecompiler/BytecodeGeneratorScopeResolution.swift
+    bytecompiler/BytecodeGeneratorScopes.swift
+    bytecompiler/BytecodeInstructionSink.swift
+    bytecompiler/GeneratorInstructionSink.swift
+    bytecompiler/Label.swift
+    bytecompiler/NodesCodegenDestructuring.swift
+    bytecompiler/NodesCodegenExpressions.swift
+    bytecompiler/NodesCodegenIntrinsics.swift
+    bytecompiler/NodesCodegenOperators.swift
+    bytecompiler/NodesCodegenStatements.swift
+    bytecompiler/RegisterID.swift
+    bytecompiler/StaticPropertyAnalyzer.swift
+
+    parser/ASTArena.swift
+    parser/ASTBuilder.swift
+    parser/ASTBuilderStatements.swift
+    parser/ASTExpressionNodes.swift
+    parser/ASTFunctionNodes.swift
+    parser/ASTPatternNodes.swift
+    parser/ASTStatementNodes.swift
     parser/Lexer.swift
     parser/LexerCharacter.swift
     parser/LexerCharacterTypes.swift
@@ -1919,6 +1951,7 @@ set(_jsc_swift_sources
     parser/LexerScanning.swift
     parser/LexerStrings.swift
     parser/LexerVectorScans.swift
+    parser/ParsedRootSwift.swift
     parser/Parser.swift
     parser/ParserClasses.swift
     parser/ParserDeclarations.swift
@@ -1941,15 +1974,16 @@ set(_jsc_swift_sources
     parser/SyntaxChecker.swift
     parser/TreeBuilder.swift
 
+    runtime/ISO8601.swift
+    runtime/ISO8601Parser.swift
     runtime/JSBigIntDigits.swift
     runtime/JSBigIntDigitsAddSub.swift
     runtime/JSBigIntDigitsDivide.swift
     runtime/JSBigIntDigitsFFT.swift
     runtime/JSBigIntDigitsMultiply.swift
     runtime/JSBigIntDigitsPrimitives.swift
-    runtime/ISO8601.swift
-    runtime/ISO8601Parser.swift
     runtime/TemporalSupport.swift
+
     runtime/temporal/core/CalendarFields.swift
     runtime/temporal/core/DurationArithmetic.swift
     runtime/temporal/core/ISOArithmetic.swift
@@ -1964,6 +1998,7 @@ set(_jsc_swift_sources
 list(TRANSFORM _jsc_swift_sources PREPEND "${JAVASCRIPTCORE_DIR}/")
 # The lexer's keyword lookup, generated from Keywords.table, built before the Swift command that lists it in DEPENDS.
 list(APPEND _jsc_swift_sources "${JavaScriptCore_DERIVED_SOURCES_DIR}/KeywordLookup.swift")
+list(APPEND _jsc_swift_sources "${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeEmitters.swift")
 set(_jsc_swift_dir "${JavaScriptCore_DERIVED_SOURCES_DIR}/JSCSwift")
 set(_jsc_swift_obj "${_jsc_swift_dir}/JSCSwift.${_jsc_swift_object_suffix}")
 set(_jsc_swift_hdr "${JavaScriptCore_DERIVED_SOURCES_DIR}/JSCSwift-Swift.h")
@@ -1996,12 +2031,15 @@ endforeach ()
 # directory. Installed, they would join JavaScriptCore_Private.Cxx's umbrella, and every Swift importer would emit the
 # node classes' vtables.
 set(_jsc_swift_boundary_parser_headers
+    bytecode/UnlinkedCodeBlockGenerator.h
+    bytecode/UnlinkedMetadataTableInlines.h
+
+    bytecompiler/BytecodeGeneratorContext.h
     bytecompiler/Label.h
 
-    parser/ASTBuilder.h
     parser/ModuleScopeData.h
-    parser/NodeConstructors.h
     parser/Nodes.h
+    parser/ParsedRoot.h
     parser/Parser.h
     parser/ParserFunctionInfo.h
     parser/ParserSwiftTypes.h
@@ -2089,6 +2127,41 @@ list(APPEND JavaScriptCore_SOURCES "${_jsc_swift_obj}")
 set_source_files_properties("${_jsc_swift_obj}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
 # JSBigInt.cpp, Temporal's C++ and YarrInterpreter.cpp, in unified sources, include the generated header.
 list(APPEND JavaScriptCore_DEPENDENCIES JSCSwift)
+
+# The emitter round-trip test's Swift, apart from JSCSwift so that the production module holds none of the test's
+# instantiations of the emitters: the sink, the generated emitters and driver, and the test's sink and operands, in
+# a module of their own that only testapi links. Its boundary adds API/tests/BytecodeEmitterFakeContext.h.
+if (DEVELOPER_MODE)
+    set(_jsc_emitter_test_dir "${JavaScriptCore_DERIVED_SOURCES_DIR}/JSCEmitterRoundTripSwift")
+    set(_jsc_emitter_test_obj "${_jsc_emitter_test_dir}/JSCEmitterRoundTripSwift.${_jsc_swift_object_suffix}")
+    set(_jsc_emitter_test_hdr "${JavaScriptCore_DERIVED_SOURCES_DIR}/JSCEmitterRoundTripSwift-Swift.h")
+    file(MAKE_DIRECTORY "${_jsc_emitter_test_dir}")
+    set(_jsc_emitter_test_sources
+        "${JAVASCRIPTCORE_DIR}/bytecompiler/BytecodeInstructionSink.swift"
+        "${JAVASCRIPTCORE_DIR}/API/tests/BytecodeEmitterRoundTripSupport.swift"
+        "${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeEmitters.swift"
+        "${JavaScriptCore_DERIVED_SOURCES_DIR}/BytecodeEmitterRoundTripDriver.swift")
+    # The test module's own importer paths, read by its command alone: the module map of the fake context and the
+    # directories of the headers it names.
+    set(_jsc_emitter_test_resp "${_jsc_emitter_test_dir}/JSCEmitterRoundTripSwift.importer.resp")
+    file(GENERATE OUTPUT "${_jsc_emitter_test_resp}"
+        CONTENT "-Xcc\n\"-fmodule-map-file=${JAVASCRIPTCORE_DIR}/API/tests/BytecodeEmitterRoundTrip.modulemap\"\n-Xcc\n\"-I${JAVASCRIPTCORE_DIR}/API/tests\"\n-Xcc\n\"-I${JavaScriptCore_DERIVED_SOURCES_DIR}\"\n")
+    add_custom_command(
+        OUTPUT "${_jsc_emitter_test_obj}" "${_jsc_emitter_test_hdr}"
+        COMMAND "${ORIGINAL_Swift_COMPILER}" ${_jsc_swift_flags} ${_jsc_swift_extra}
+            -module-name JSCEmitterRoundTripSwift
+            "@${_jsc_emitter_test_resp}"
+            -emit-clang-header-path "${_jsc_emitter_test_hdr}"
+            -c ${_jsc_emitter_test_sources} -o "${_jsc_emitter_test_obj}"
+        DEPENDS ${_jsc_emitter_test_sources} ${_jsc_swift_boundary_outputs} "${_jsc_swift_importer_resp}" "${_jsc_swift_platform_resp}"
+            "${_jsc_emitter_test_resp}"
+            "${JAVASCRIPTCORE_DIR}/API/tests/BytecodeEmitterRoundTrip.modulemap"
+            "${JAVASCRIPTCORE_DIR}/API/tests/BytecodeEmitterFakeContext.h"
+        COMMENT "Compiling JSCEmitterRoundTripSwift"
+        VERBATIM)
+    add_custom_target(JSCEmitterRoundTripSwift DEPENDS "${_jsc_emitter_test_obj}" "${_jsc_emitter_test_hdr}")
+    add_dependencies(JSCEmitterRoundTripSwift JSCSwift)
+endif ()
 
 set(_jsc_json_swift_dir "${JavaScriptCore_DERIVED_SOURCES_DIR}/LiteralParserSwift")
 set(_jsc_json_swift_obj "${_jsc_json_swift_dir}/LiteralParserSwift.${_jsc_swift_object_suffix}")

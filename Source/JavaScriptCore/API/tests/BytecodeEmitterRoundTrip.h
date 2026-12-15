@@ -1,6 +1,5 @@
 /*
- * Copyright (C) 2016 Yusuke Suzuki <utatane.tea@gmail.com>
- * Copyright (C) 2016 Apple Inc. All rights reserved.
+ * Copyright (C) 2026 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -26,18 +25,28 @@
 
 #pragma once
 
-namespace JSC {
+// The test's Swift module is built by the CMake developer build only; the Xcode testapi has neither it nor the test.
+#if __has_include("JSCEmitterRoundTripSwift-Swift.h")
+#define JSC_EMITTER_ROUND_TRIP_TEST 1
+#else
+#define JSC_EMITTER_ROUND_TRIP_TEST 0
+#endif
 
-class BytecodeGenerator;
-class SymbolTable;
-class UnlinkedCodeBlockGenerator;
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-struct JSOpcodeTraits;
-template<typename> struct BaseInstruction;
-template<typename> class InstructionStreamWriter;
-using JSInstruction = BaseInstruction<JSOpcodeTraits>;
-using JSInstructionStreamWriter = InstructionStreamWriter<JSInstruction>;
+// The stage 1 gate of the bytecode compiler's port (the Swift emitters): every opcode, operand type, size and value on
+// both sides of each Fits limit emitted through the generated Swift emitters and through OpX::emit into a buffer,
+// byte for byte, decoded by OpX::decode, every setter and its fallback, and a fixed instruction sequence.
+// Returns the number of failures.
+int testBytecodeEmitterRoundTrip(void);
 
-void performGeneratorification(BytecodeGenerator&, UnlinkedCodeBlockGenerator*, JSInstructionStreamWriter&, SymbolTable* generatorFrameSymbolTable);
+// The emission microbenchmark: the opcode mix of BytecodeEmitterBenchMix.txt emitted `rounds` times into a real
+// instruction stream writer, through the C++ emitters (mode "cxx") or the Swift emitters (mode "swift", "swiftprod" with production's append form, "swiftowned" into a sink-owned buffer). Prints the
+// number of instructions it emitted.
+int testBytecodeEmitterBench(const char* mode, unsigned rounds);
 
-} // namespace JSC
+#ifdef __cplusplus
+}
+#endif

@@ -4,6 +4,7 @@ module JSCSwiftBoundary {
     header "runtime/JSBigIntSwiftDigits.h"
     header "runtime/TemporalSwiftBoundary.h"
     header "yarr/YarrInterpreterSwiftTypes.h"
+    header "bytecompiler/ProfileTypeBytecodeFlag.h"
     requires cplusplus
     export *
 }

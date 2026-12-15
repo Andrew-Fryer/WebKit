@@ -90,7 +90,7 @@ extension DestructuringKind {
 }
 
 extension Parser {
-    mutating func parseVariableDeclaration<B: TreeBuilder>(
+    mutating func parseVariableDeclaration<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ declarationType: DeclarationType,
         _ exportType: ExportType = .notExported,
@@ -117,7 +117,7 @@ extension Parser {
         return context.createDeclarationStatement(&facade, location, variableDecls)
     }
 
-    mutating func parseVariableDeclarationList<B: TreeBuilder>(
+    mutating func parseVariableDeclarationList<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ output: inout VariableDeclarationListOutput<B>,
         _ declarationListContext: VarDeclarationListContext,
@@ -403,7 +403,7 @@ extension Parser {
         return true
     }
 
-    mutating func createBindingPattern<B: TreeBuilder>(
+    mutating func createBindingPattern<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ kind: DestructuringKind,
         _ exportType: ExportType,
@@ -469,7 +469,7 @@ extension Parser {
     }
 
     @inline(never)
-    mutating func createAssignmentElement<B: TreeBuilder>(
+    mutating func createAssignmentElement<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ assignmentTarget: B.Expression,
         _ startPosition: JSC.JSTextPosition,
@@ -479,7 +479,7 @@ extension Parser {
         context.createAssignmentElement(&facade, assignmentTarget, startPosition, endPosition)
     }
 
-    mutating func tryParseDestructuringPatternExpression<B: TreeBuilder>(
+    mutating func tryParseDestructuringPatternExpression<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ bindingContext: JSC.AssignmentContext,
         _ facade: inout JSC.JSParseFacade
@@ -498,7 +498,7 @@ extension Parser {
         )
     }
 
-    mutating func parseBindingOrAssignmentElement<B: TreeBuilder>(
+    mutating func parseBindingOrAssignmentElement<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ kind: DestructuringKind,
         _ exportType: ExportType,
@@ -532,7 +532,7 @@ extension Parser {
         )
     }
 
-    mutating func parseObjectRestAssignmentElement<B: TreeBuilder>(
+    mutating func parseObjectRestAssignmentElement<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ facade: inout JSC.JSParseFacade
     ) -> B.DestructuringPattern {
@@ -552,7 +552,7 @@ extension Parser {
         return createAssignmentElement(&context, element, startPosition, lastTokenEndPosition, &facade)
     }
 
-    mutating func parseAssignmentElement<B: TreeBuilder>(
+    mutating func parseAssignmentElement<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ kind: DestructuringKind,
         _ exportType: ExportType,
@@ -599,7 +599,7 @@ extension Parser {
         return createAssignmentElement(&context, element, startPosition, lastTokenEndPosition, &facade)
     }
 
-    mutating func parseObjectRestElement<B: TreeBuilder>(
+    mutating func parseObjectRestElement<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ kind: DestructuringKind,
         _ exportType: ExportType,
@@ -640,7 +640,7 @@ extension Parser {
         return pattern
     }
 
-    mutating func parseObjectRestBindingOrAssignmentElement<B: TreeBuilder>(
+    mutating func parseObjectRestBindingOrAssignmentElement<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ kind: DestructuringKind,
         _ exportType: ExportType,
@@ -654,7 +654,7 @@ extension Parser {
         return parseObjectRestElement(&context, kind, exportType, &duplicateIdentifier, bindingContext, &facade)
     }
 
-    mutating func parseDestructuringPattern<B: TreeBuilder>(
+    mutating func parseDestructuringPattern<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ kind: DestructuringKind,
         _ exportType: ExportType,
@@ -1004,7 +1004,7 @@ extension Parser {
         return pattern
     }
 
-    mutating func parseDefaultValueForDestructuringPattern<B: TreeBuilder>(
+    mutating func parseDefaultValueForDestructuringPattern<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ facade: inout JSC.JSParseFacade
     ) -> B.Expression {

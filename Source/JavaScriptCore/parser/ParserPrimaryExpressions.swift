@@ -24,7 +24,10 @@ internal import JSCSwiftBoundary
 extension Parser {
     // MARK: Class, function and async function expressions
 
-    mutating func parseClassExpression<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.ClassExpression {
+    mutating func parseClassExpression<B: TreeBuilder & ~Copyable>(
+        _ context: inout B,
+        _ facade: inout JSC.JSParseFacade
+    ) -> B.ClassExpression {
         assert(match(.classKeyword))
         let savedNonLHSCount = parserState.nonLHSCount
         defer { parserState.nonLHSCount = savedNonLHSCount }
@@ -33,7 +36,8 @@ extension Parser {
         return parseClass(&context, .none, &info, &facade)
     }
 
-    mutating func parseFunctionExpression<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression {
+    mutating func parseFunctionExpression<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression
+    {
         assert(match(.functionKeyword))
         let savedNonLHSCount = parserState.nonLHSCount
         defer { parserState.nonLHSCount = savedNonLHSCount }
@@ -68,7 +72,7 @@ extension Parser {
         return context.createFunctionExpr(&facade, location, functionInfo)
     }
 
-    mutating func parseAsyncFunctionExpression<B: TreeBuilder>(
+    mutating func parseAsyncFunctionExpression<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ location: JSC.JSTokenLocation,
         _ facade: inout JSC.JSParseFacade
@@ -104,7 +108,7 @@ extension Parser {
 
     // MARK: Template literals
 
-    mutating func parseTemplateString<B: TreeBuilder>(
+    mutating func parseTemplateString<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         isTemplateHead: Bool,
         _ rawStringsBuildMode: RawStringsBuildMode,
@@ -130,7 +134,7 @@ extension Parser {
         return context.createTemplateString(&facade, location, cooked, raw)
     }
 
-    mutating func parseTemplateLiteral<B: TreeBuilder>(
+    mutating func parseTemplateLiteral<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ rawStringsBuildMode: RawStringsBuildMode,
         _ facade: inout JSC.JSParseFacade
@@ -193,7 +197,7 @@ extension Parser {
 
     // MARK: Primary expression
 
-    mutating func createResolveAndUseVariable<B: TreeBuilder>(
+    mutating func createResolveAndUseVariable<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ ident: JSC.JSParseIdentifier,
         isEval: Bool,
@@ -206,7 +210,7 @@ extension Parser {
         return context.createResolve(&facade, location, ident, start, lastTokenEndPosition, true)
     }
 
-    mutating func tryParseArgumentsDotLengthForFastPath<B: TreeBuilder>(
+    mutating func tryParseArgumentsDotLengthForFastPath<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ facade: inout JSC.JSParseFacade
     ) -> B.Expression {
@@ -259,7 +263,10 @@ extension Parser {
         return .null
     }
 
-    private mutating func parseIdentifierExpression<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression {
+    private mutating func parseIdentifierExpression<B: TreeBuilder & ~Copyable>(
+        _ context: inout B,
+        _ facade: inout JSC.JSParseFacade
+    ) -> B.Expression {
         let start = tokenStartPosition
         let ident = token.data.ident
         if ident.matches(.arguments, &facade) {
@@ -278,7 +285,8 @@ extension Parser {
         return createResolveAndUseVariable(&context, ident, isEval: ident.matches(.eval, &facade), start, location, &facade)
     }
 
-    mutating func parsePrimaryExpression<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression {
+    mutating func parsePrimaryExpression<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Expression
+    {
         guard canRecurse(&facade) else {
             return failForStackOverflow()
         }
@@ -436,7 +444,7 @@ extension Parser {
 
     // MARK: Arguments
 
-    mutating func parseArguments<B: TreeBuilder>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Arguments {
+    mutating func parseArguments<B: TreeBuilder & ~Copyable>(_ context: inout B, _ facade: inout JSC.JSParseFacade) -> B.Arguments {
         if !consume(.openParen, B.dontBuildStrings, &facade) {
             return fail("Expected opening '(' at start of argument list")
         }
@@ -505,7 +513,7 @@ extension Parser {
         return context.createArguments(&facade, argList, initialAssignments != parserState.assignmentCount)
     }
 
-    mutating func parseArgument<B: TreeBuilder>(
+    mutating func parseArgument<B: TreeBuilder & ~Copyable>(
         _ context: inout B,
         _ facade: inout JSC.JSParseFacade
     ) -> (expression: B.Expression, type: ArgumentType) {
