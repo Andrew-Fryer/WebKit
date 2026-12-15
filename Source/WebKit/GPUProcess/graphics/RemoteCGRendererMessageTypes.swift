@@ -24,6 +24,7 @@
 #if ENABLE_GPU_PROCESS && ENABLE_GPU_PROCESS_CG_RENDERER_SWIFT
 
 @_spi(WebKitGPU) internal import WebCore
+import Synchronization
 import WebCore_Private
 import WebKit_Internal
 
@@ -88,31 +89,38 @@ extension IPCTypes {
     /// one allocation of the run's own, which the recording keeps with the font that the recorder finds for it.
     struct GlyphRun: IPCCoder, Sendable {
         /// The glyphs and advances of a live dispatch's runs, as many as a run's count.
-        ///
-        /// Unchecked Sendable: only the renderer's stream's work queue decodes into it and reads it, one message at a time.
-        final class Storage: @unchecked Sendable {
-            fileprivate(set) var glyphs = ContiguousArray<CGGlyph>()
-            fileprivate(set) var advances = ContiguousArray<CGSize>()
+        final class Storage: Sendable {
+            private struct Contents {
+                var glyphs = ContiguousArray<CGGlyph>()
+                var advances = ContiguousArray<CGSize>()
+            }
+
+            private let contents = Mutex(Contents())
 
             /// The storage that a live dispatch decodes each run into, which grows to the longest.
             init() {
             }
 
-            fileprivate func makeRoom(for count: Int) {
-                if glyphs.count < count {
-                    glyphs = ContiguousArray(repeating: 0, count: count)
-                    advances = ContiguousArray(repeating: .zero, count: count)
+            var glyphsAndAdvances: (glyphs: ContiguousArray<CGGlyph>, advances: ContiguousArray<CGSize>) {
+                contents.withLock { ($0.glyphs, $0.advances) }
+            }
+
+            fileprivate func decode(count: Int, from decoder: inout IPC.SwiftDecoder) -> Bool {
+                contents.withLock { contents in
+                    if contents.glyphs.count < count {
+                        contents.glyphs = ContiguousArray(repeating: 0, count: count)
+                        contents.advances = ContiguousArray(repeating: .zero, count: count)
+                    }
+                    return decoder.decodeGlyphRun(glyphs: &contents.glyphs, advances: &contents.advances, count: count)
                 }
             }
         }
 
-        /// Unchecked Sendable, for the storage it names. A live run's Storage is the renderer's, which only the renderer's stream's
-        /// work queue decodes into and reads, one message at a time, during the message's dispatch. A recorded run's
-        /// IPCRecordedGlyphRun is written as it is decoded and once more, by setRecordedFont(), from the recorder's record(), before
-        /// record() appends the message that holds it to the recorder's messages; record() does both under the recorder's lock, or
-        /// on its one queue for a recorder without one, and anything that replays the run reaches it only through the recording
-        /// that takeRecording() or currentRecording() gives, under that lock or on that queue, after the append.
-        enum Glyphs: @unchecked Sendable {
+        /// A recorded run's IPCRecordedGlyphRun is written as it is decoded and once more, by setRecordedFont(), from the recorder's
+        /// record(), before record() appends the message that holds it to the recorder's messages; record() does both under the
+        /// recorder's lock, or on its one queue for a recorder without one, and anything that replays the run reaches it only through
+        /// the recording that takeRecording() or currentRecording() gives, under that lock or on that queue, after the append.
+        enum Glyphs: Sendable {
             /// A live dispatch's run, the first count of the storage's glyphs and advances.
             case live(Storage, count: Int)
             case recorded(IPCRecordedGlyphRun)
@@ -124,8 +132,7 @@ extension IPCTypes {
             let count = try decodeCount(from: &decoder)
             // C++ decodes an empty run without aligning the decoder.
             if count > 0 {
-                storage.makeRoom(for: count)
-                guard decoder.decodeGlyphRun(glyphs: &storage.glyphs, advances: &storage.advances, count: count) else {
+                guard storage.decode(count: count, from: &decoder) else {
                     throw IPCDecodingError()
                 }
             }
@@ -148,7 +155,8 @@ extension IPCTypes {
             case .live(let storage, let count):
                 encoder.encode(UInt64(count))
                 if count > 0 {
-                    encoder.encodeGlyphRun(glyphs: storage.glyphs, advances: storage.advances, count: count)
+                    let contents = storage.glyphsAndAdvances
+                    encoder.encodeGlyphRun(glyphs: contents.glyphs, advances: contents.advances, count: count)
                 }
             case .recorded(let run):
                 run.encode(to: encoder)

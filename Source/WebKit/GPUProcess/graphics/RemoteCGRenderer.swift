@@ -1401,8 +1401,7 @@ final class RemoteCGRenderer {
             storage = liveStorage
             count = liveCount
         }
-        let glyphStorage = storage.glyphs
-        let advanceStorage = storage.advances
+        let (glyphStorage, advanceStorage) = storage.glyphsAndAdvances
         let glyphs = glyphStorage.span.extracting(0..<count)
         let advances = advanceStorage.span.extracting(0..<count)
         let cachedFont = resources.cachedFont(key: fontIdentifier.rawValue)

@@ -1708,7 +1708,7 @@ extension IPCTypes {
     /// renderer reuses ('SwiftDecodeContext='), and a recorder's decode into storage of their own; count of its elements are
     /// the lines.
     struct LineStrokes: IPCCoder, Sendable {
-        /// Unchecked Sendable, as IPCTypes.GlyphRun.Storage is: only one queue decodes into and reads a live dispatch's.
+        /// Unchecked Sendable: only one queue decodes into and reads a live dispatch's.
         final class Storage: @unchecked Sendable {
             fileprivate(set) var elements = ContiguousArray<WebCore.PathDataLineColorThickness>()
 
