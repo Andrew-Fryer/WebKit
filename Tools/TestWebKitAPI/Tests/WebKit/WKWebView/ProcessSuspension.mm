@@ -36,7 +36,7 @@
 #import <wtf/Function.h>
 
 #if PLATFORM(MAC)
-#import "AppKitSPI.h"
+#import "Helpers/mac/AppKitSPI.h"
 #endif
 
 TEST(ProcessSuspension, CancelWebProcessSuspension)

@@ -292,7 +292,6 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/CSSRulesBench.cpp
         Tests/WebCore/CSSTokenizerBench.cpp
         Tests/WebCore/CSSTokenizerTests.cpp
-        Tests/WebCore/CSSTypedOMBench.cpp
         Tests/WebCore/CSSValueAggregates.cpp
         Tests/WebCore/CSSValuesBench.cpp
         Tests/WebCore/CachedMatchFinder.cpp
@@ -432,6 +431,10 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/XRCompositionLayer.cpp
     )
 
+    if (NOT APPLE)
+        list(APPEND TestWebCore_SOURCES Tests/WebCore/CSSTypedOMBench.cpp)
+    endif ()
+
     if (APPLE)
         list(APPEND TestWebCore_SOURCES
             Tests/WebCore/AdaptiveDarkModeTests.mm
@@ -516,8 +519,6 @@ if (ENABLE_WEBKIT)
         Helpers/Utilities.cpp
 
         Tests/TestRunnerShared/TestFeaturesTests.cpp
-
-        Tests/WebKit/InspectorAutomationBench.cpp
 
         Tests/WebKit/WKPage/AboutBlankLoad.cpp
         Tests/WebKit/WKPage/CanHandleRequest.cpp
@@ -610,6 +611,9 @@ if (ENABLE_WEBKIT)
     set(TestWebKit_FRAMEWORKS
         WebKit
     )
+    if (NOT APPLE)
+        list(APPEND TestWebKit_SOURCES Tests/WebKit/InspectorAutomationBench.cpp)
+    endif ()
     if (APPLE)
         list(APPEND TestWebKit_FRAMEWORKS WebKitLegacy)
     endif ()
