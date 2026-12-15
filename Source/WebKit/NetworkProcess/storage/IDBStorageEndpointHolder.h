@@ -37,9 +37,9 @@ namespace WebKit {
 // to the router.
 class IDBStorageEndpointHolder : public RefCounted<IDBStorageEndpointHolder> {
 public:
-    static Ref<IDBStorageEndpointHolder> create(std::unique_ptr<IDBStorageConnectionToClient>&& endpoint)
+    static Ref<IDBStorageEndpointHolder> create(IPC::Connection::UniqueID ipcConnection, WebCore::IDBConnectionIdentifier identifier, NetworkStorageManager& networkStorageManager)
     {
-        return adoptRef(*new IDBStorageEndpointHolder(WTF::move(endpoint)));
+        return adoptRef(*new IDBStorageEndpointHolder(makeUnique<IDBStorageConnectionToClient>(ipcConnection, identifier, networkStorageManager)));
     }
 
     WebCore::IDBServer::IDBConnectionToClientDelegate* delegate() const { return m_endpoint.get(); }

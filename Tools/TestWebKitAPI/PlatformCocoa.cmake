@@ -204,6 +204,7 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/ScrollingCoordinationBench.cpp
     Tests/WebCore/SecurityPoliciesBench.cpp
     Tests/WebCore/StringUtilities.mm
+    Tests/WebCore/TestIDBBackingStore.swift
     Tests/WebCore/TextBoundaries.cpp
     Tests/WebCore/UserAgentStringParser.cpp
     Tests/WebCore/YouTubePluginReplacement.cpp
@@ -357,6 +358,7 @@ list(APPEND TestWebKit_SOURCES
     Tests/WebCore/cocoa/PlatformScreenTests.mm
 
     Tests/WebKit/DeviceIdHashSaltStorage.cpp
+    Tests/WebKit/IDBClientBench.cpp
 
     Tests/WebKit/WKPage/DidRemoveFrameFromHiearchyInPageCache.cpp
     Tests/WebKit/WKPage/EnvironmentUtilitiesTest.cpp

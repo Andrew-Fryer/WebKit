@@ -30,7 +30,6 @@
 #include "FrameDestructionObserverInlines.h"
 #include "IDBBindingUtilities.h"
 #include "IDBConnectionProxy.h"
-#include "IDBDatabaseIdentifier.h"
 #include "IDBKey.h"
 #include "IDBOpenDBRequest.h"
 #include "JSDOMConvertDictionary.h"
@@ -41,14 +40,13 @@
 #include "Page.h"
 #include "ScriptExecutionContext.h"
 #include <wtf/TZoneMallocInlines.h>
-#include <wtf/text/TextStream.h>
 
 namespace WebCore {
 using namespace JSC;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(IDBFactory);
 
-static bool shouldThrowSecurityException(ScriptExecutionContext& context)
+bool IDBFactory::shouldThrowSecurityException(ScriptExecutionContext& context)
 {
     ASSERT(is<Document>(context) || context.isWorkerGlobalScope());
     if (auto* document = dynamicDowncast<Document>(context)) {
@@ -72,67 +70,6 @@ IDBFactory::IDBFactory(IDBClient::IDBConnectionProxy& connectionProxy)
 }
 
 IDBFactory::~IDBFactory() = default;
-
-ExceptionOr<Ref<IDBOpenDBRequest>> IDBFactory::open(ScriptExecutionContext& context, const String& name, std::optional<uint64_t> version)
-{
-    LOG(IndexedDB, "IDBFactory::open");
-    
-    if (version && !version.value())
-        return Exception { ExceptionCode::TypeError, "IDBFactory.open() called with a version of 0"_s };
-
-    return openInternal(context, name, version.value_or(0));
-}
-
-Ref<IDBClient::IDBConnectionProxy> IDBFactory::ensureConnectionProxy(ScriptExecutionContext& context)
-{
-    if (RefPtr currentProxy = context.idbConnectionProxy(); currentProxy && currentProxy != m_connectionProxy.ptr())
-        m_connectionProxy = *currentProxy;
-    return m_connectionProxy;
-}
-
-ExceptionOr<Ref<IDBOpenDBRequest>> IDBFactory::openInternal(ScriptExecutionContext& context, const String& name, uint64_t version)
-{
-    Ref connectionProxy = ensureConnectionProxy(context);
-
-    if (name.isNull())
-        return Exception { ExceptionCode::TypeError, "IDBFactory.open() called without a database name"_s };
-
-    if (shouldThrowSecurityException(context))
-        return Exception { ExceptionCode::SecurityError, "IDBFactory.open() called in an invalid security context"_s };
-
-    ASSERT(context.securityOrigin());
-    bool isTransient = (context.canAccessResource(ScriptExecutionContext::ResourceType::IndexedDB) == ScriptExecutionContext::HasResourceAccess::DefaultForThirdParty);
-    IDBDatabaseIdentifier databaseIdentifier(name, SecurityOriginData { context.securityOrigin()->data() }, SecurityOriginData { context.storageTopOrigin().data() }, isTransient);
-    if (!databaseIdentifier.isValid())
-        return Exception { ExceptionCode::TypeError, "IDBFactory.open() called with an invalid security origin"_s };
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB opening database: "_s << name << " "_s << version);
-
-    return connectionProxy->openDatabase(context, databaseIdentifier, version);
-}
-
-ExceptionOr<Ref<IDBOpenDBRequest>> IDBFactory::deleteDatabase(ScriptExecutionContext& context, const String& name)
-{
-    LOG_WITH_STREAM(IndexedDB, stream << "IDBFactory::deleteDatabase - "_s << name);
-
-    Ref connectionProxy = ensureConnectionProxy(context);
-
-    if (name.isNull())
-        return Exception { ExceptionCode::TypeError, "IDBFactory.deleteDatabase() called without a database name"_s };
-
-    if (shouldThrowSecurityException(context))
-        return Exception { ExceptionCode::SecurityError, "IDBFactory.deleteDatabase() called in an invalid security context"_s };
-
-    ASSERT(context.securityOrigin());
-    bool isTransient = (context.canAccessResource(ScriptExecutionContext::ResourceType::IndexedDB) == ScriptExecutionContext::HasResourceAccess::DefaultForThirdParty);
-    IDBDatabaseIdentifier databaseIdentifier(name, SecurityOriginData { context.securityOrigin()->data() }, SecurityOriginData { context.storageTopOrigin().data() }, isTransient);
-    if (!databaseIdentifier.isValid())
-        return Exception { ExceptionCode::TypeError, "IDBFactory.deleteDatabase() called with an invalid security origin"_s };
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB deleting database: "_s << name);
-
-    return connectionProxy->deleteDatabase(context, databaseIdentifier);
-}
 
 ExceptionOr<short> IDBFactory::cmp(JSGlobalObject& execState, JSValue firstValue, JSValue secondValue)
 {

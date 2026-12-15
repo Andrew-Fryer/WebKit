@@ -26,7 +26,9 @@
 #pragma once
 
 #include "IDBCursor.h"
+#include "IDBGetAllOptions.h"
 #include "IDBIndexInfo.h"
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/UniqueRef.h>
 
@@ -40,7 +42,6 @@ class IDBKeyRange;
 class IDBRequest;
 class WebCoreOpaqueRoot;
 
-struct IDBGetAllOptions;
 struct IDBKeyRangeData;
 struct ParsedGetAllQueryOrOptions;
 
@@ -83,19 +84,20 @@ public:
     bool isDeleted() const { return m_deleted; }
 
     // ActiveDOMObject.
-    NODELETE void ref() const final;
-    void deref() const final;
+    NODELETE SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
     NODELETE WebCoreOpaqueRoot opaqueRoot();
 
 private:
     IDBIndex(ScriptExecutionContext&, const IDBIndexInfo&, IDBObjectStore&);
 
-    ExceptionOr<Ref<IDBRequest>> doCount(const IDBKeyRangeData&);
+    ExceptionOr<Ref<IDBRequest>> doCount(IDBKeyRangeData);
     ExceptionOr<Ref<IDBRequest>> doGet(ExceptionOr<IDBKeyRangeData>);
     ExceptionOr<Ref<IDBRequest>> doGetKey(ExceptionOr<IDBKeyRangeData>);
-    ExceptionOr<Ref<IDBRequest>> doOpenCursor(IDBCursorDirection, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>&);
-    ExceptionOr<Ref<IDBRequest>> doOpenKeyCursor(IDBCursorDirection, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>&);
+    ExceptionOr<Ref<IDBRequest>> doOpenCursor(IDBCursorDirection, IndexedDB::CursorType, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>&);
+    ExceptionOr<void> checkOpenCursor(IndexedDB::CursorType);
+    ExceptionOr<Ref<IDBRequest>> finishOpenCursor(IDBCursorDirection, IndexedDB::CursorType, IDBKeyRange*);
     ExceptionOr<Ref<IDBRequest>> doGetAllShared(IndexedDB::GetAllType, NOESCAPE const Function<ExceptionOr<ParsedGetAllQueryOrOptions>()>&);
 
     // ActiveDOMObject.
@@ -109,7 +111,7 @@ private:
     // IDBIndex objects are always owned by their referencing IDBObjectStore.
     // Indexes will never outlive ObjectStores so its okay to keep a raw C++ reference here.
     const CheckedRef<IDBObjectStore> m_objectStore;
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/IDBIndex.swift");
 
 NODELETE WebCoreOpaqueRoot root(IDBIndex*);
 

@@ -84,7 +84,7 @@ IDBDatabase::~IDBDatabase()
     if (!m_closedInServer)
         m_connectionProxy->databaseConnectionClosed(*this);
 
-    m_connectionProxy->unregisterDatabaseConnection(*this);
+    m_connectionProxy->unregisterDatabaseConnection(m_databaseConnectionIdentifier);
 }
 
 bool IDBDatabase::virtualHasPendingActivity() const
@@ -100,18 +100,6 @@ bool IDBDatabase::virtualHasPendingActivity() const
     return hasEventListeners(m_eventNames.abortEvent) || hasEventListeners(m_eventNames.errorEvent) || hasEventListeners(m_eventNames.versionchangeEvent);
 }
 
-const String IDBDatabase::name() const
-{
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-    return m_info.name();
-}
-
-uint64_t IDBDatabase::version() const
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-    return m_info.version();
-}
-
 Ref<DOMStringList> IDBDatabase::objectStoreNames() const
 {
     RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
@@ -119,17 +107,6 @@ Ref<DOMStringList> IDBDatabase::objectStoreNames() const
     auto objectStoreNames = DOMStringList::create(m_info.objectStoreNames());
     objectStoreNames->sort();
     return objectStoreNames;
-}
-
-void IDBDatabase::renameObjectStore(IDBObjectStore& objectStore, const String& newName)
-{
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-    ASSERT(m_versionChangeTransaction);
-    ASSERT(m_info.hasObjectStore(objectStore.info().name()));
-
-    m_info.renameObjectStore(objectStore.info().identifier(), newName);
-
-    protect(m_versionChangeTransaction)->renameObjectStore(objectStore, newName);
 }
 
 void IDBDatabase::renameIndex(IDBIndex& index, const String& newName)
@@ -224,49 +201,6 @@ ExceptionOr<Ref<IDBTransaction>> IDBDatabase::transaction(StringOrVectorOfString
     return transaction;
 }
 
-ExceptionOr<void> IDBDatabase::deleteObjectStore(const String& objectStoreName)
-{
-    LOG(IndexedDB, "IDBDatabase::deleteObjectStore");
-
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    RefPtr versionChangeTransaction = m_versionChangeTransaction;
-    if (!versionChangeTransaction)
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'deleteObjectStore' on 'IDBDatabase': The database is not running a version change transaction."_s };
-
-    if (!versionChangeTransaction->isActive())
-        return Exception { ExceptionCode::TransactionInactiveError };
-
-    if (!m_info.hasObjectStore(objectStoreName))
-        return Exception { ExceptionCode::NotFoundError, "Failed to execute 'deleteObjectStore' on 'IDBDatabase': The specified object store was not found."_s };
-
-    m_info.deleteObjectStore(objectStoreName);
-    versionChangeTransaction->deleteObjectStore(objectStoreName);
-
-    return { };
-}
-
-void IDBDatabase::close()
-{
-    LOG(IndexedDB, "IDBDatabase::close - %" PRIu64, m_databaseConnectionIdentifier.toUInt64());
-
-    ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    if (!m_closePending) {
-        m_closePending = true;
-        m_connectionProxy->databaseConnectionPendingClose(*this);
-    }
-
-    maybeCloseInServer();
-}
-
-void IDBDatabase::didCloseFromServer(const IDBError& error)
-{
-    LOG(IndexedDB, "IDBDatabase::didCloseFromServer - %" PRIu64, m_databaseConnectionIdentifier.toUInt64());
-
-    connectionToServerLost(error);
-}
-
 void IDBDatabase::connectionToServerLost(const IDBError& error)
 {
     LOG(IndexedDB, "IDBDatabase::connectionToServerLost - %" PRIu64, m_databaseConnectionIdentifier.toUInt64());
@@ -295,25 +229,6 @@ void IDBDatabase::connectionToServerLost(const IDBError& error)
 
     if (scriptExecutionContext())
         queueTaskToDispatchEvent(*this, TaskSource::DatabaseAccess, WTF::move(closeEvent));
-}
-
-void IDBDatabase::maybeCloseInServer()
-{
-    LOG(IndexedDB, "IDBDatabase::maybeCloseInServer - %" PRIu64, m_databaseConnectionIdentifier.toUInt64());
-
-    ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    if (m_closedInServer)
-        return;
-
-    // 3.3.9 Database closing steps
-    // Wait for all transactions created using this connection to complete.
-    // Once they are complete, this connection is closed.
-    if (!m_activeTransactions.isEmpty() || !m_committingTransactions.isEmpty())
-        return;
-
-    m_closedInServer = true;
-    m_connectionProxy->databaseConnectionClosed(*this);
 }
 
 void IDBDatabase::stop()
@@ -348,58 +263,14 @@ void IDBDatabase::stop()
         transaction->connectionClosedFromServer(error);
 }
 
-Ref<IDBTransaction> IDBDatabase::startVersionChangeTransaction(const IDBTransactionInfo& info, IDBOpenDBRequest& request)
+void IDBDatabase::addActiveTransaction(IDBTransaction& transaction)
 {
-    LOG_WITH_STREAM(IndexedDB, stream << "IDBDatabase::startVersionChangeTransaction "_s << info.identifier().loggingString());
-
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-    ASSERT(!m_versionChangeTransaction);
-    ASSERT(info.mode() == IDBTransactionMode::Versionchange);
-    ASSERT(!m_closePending);
-    ASSERT(scriptExecutionContext());
-
-    Ref<IDBTransaction> transaction = IDBTransaction::create(*this, info, request);
-    m_versionChangeTransaction = transaction.get();
-
-    m_activeTransactions.set(transaction->info().identifier(), transaction);
-
-    return transaction;
-}
-
-void IDBDatabase::didStartTransaction(IDBTransaction& transaction)
-{
-    LOG_WITH_STREAM(IndexedDB, stream << "IDBDatabase::didStartTransaction "_s << transaction.info().identifier().loggingString());
-    ASSERT(!m_versionChangeTransaction);
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    // It is possible for the client to have aborted or committed a transaction
-    // before the server replies back that it has started.
-    if (m_abortingTransactions.contains(transaction.info().identifier()) || m_committingTransactions.contains(transaction.info().identifier()))
-        return;
-
     m_activeTransactions.set(transaction.info().identifier(), transaction);
 }
 
-void IDBDatabase::willCommitTransaction(IDBTransaction& transaction)
+void IDBDatabase::addCommittingTransaction(IDBTransaction& transaction)
 {
-    LOG_WITH_STREAM(IndexedDB, stream << "IDBDatabase::willCommitTransaction "_s << transaction.info().identifier().loggingString());
-
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    RefPtr refTransaction = m_activeTransactions.take(transaction.info().identifier());
-    m_committingTransactions.set(transaction.info().identifier(), refTransaction.releaseNonNull());
-}
-
-void IDBDatabase::didCommitTransaction(IDBTransaction& transaction)
-{
-    LOG_WITH_STREAM(IndexedDB, stream << "IDBDatabase::didCommitTransaction "_s << transaction.info().identifier().loggingString());
-
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    if (m_versionChangeTransaction == &transaction)
-        m_info.setVersion(transaction.info().newVersion());
-
-    didCommitOrAbortTransaction(transaction);
+    m_committingTransactions.set(transaction.info().identifier(), transaction);
 }
 
 void IDBDatabase::willAbortTransaction(IDBTransaction& transaction)
@@ -437,35 +308,6 @@ void IDBDatabase::didAbortTransaction(IDBTransaction& transaction)
     didCommitOrAbortTransaction(transaction);
 }
 
-void IDBDatabase::didCommitOrAbortTransaction(IDBTransaction& transaction)
-{
-    LOG_WITH_STREAM(IndexedDB, stream << "IDBDatabase::didCommitOrAbortTransaction "_s << transaction.info().identifier().loggingString());
-
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    if (m_versionChangeTransaction == &transaction)
-        m_versionChangeTransaction = nullptr;
-
-#if ASSERT_ENABLED
-    unsigned count = 0;
-    if (m_activeTransactions.contains(transaction.info().identifier()))
-        ++count;
-    if (m_committingTransactions.contains(transaction.info().identifier()))
-        ++count;
-    if (m_abortingTransactions.contains(transaction.info().identifier()))
-        ++count;
-
-    ASSERT(count == 1);
-#endif
-
-    m_activeTransactions.remove(transaction.info().identifier());
-    m_committingTransactions.remove(transaction.info().identifier());
-    m_abortingTransactions.remove(transaction.info().identifier());
-
-    if (m_closePending)
-        maybeCloseInServer();
-}
-
 void IDBDatabase::fireVersionChangeEvent(const IDBResourceIdentifier& requestIdentifier, uint64_t requestedVersion)
 {
     uint64_t currentVersion = m_info.version();
@@ -480,21 +322,6 @@ void IDBDatabase::fireVersionChangeEvent(const IDBResourceIdentifier& requestIde
     
     Ref<Event> event = IDBVersionChangeEvent::create(requestIdentifier, currentVersion, requestedVersion, m_eventNames.versionchangeEvent);
     queueTaskToDispatchEvent(*this, TaskSource::DatabaseAccess, WTF::move(event));
-}
-
-void IDBDatabase::dispatchEvent(Event& event)
-{
-    LOG(IndexedDB, "IDBDatabase::dispatchEvent (%" PRIu64 ") (%p)", m_databaseConnectionIdentifier.toUInt64(), this);
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    Ref protectedThis { *this };
-
-    EventTarget::dispatchEvent(event);
-
-    if (auto* versionChangeEvent = dynamicDowncast<IDBVersionChangeEvent>(event)) {
-        if (versionChangeEvent->type() == m_eventNames.versionchangeEvent)
-            m_connectionProxy->didFireVersionChangeEvent(m_databaseConnectionIdentifier, *versionChangeEvent->requestIdentifier());
-    }
 }
 
 void IDBDatabase::didCreateIndexInfo(const IDBIndexInfo& info)

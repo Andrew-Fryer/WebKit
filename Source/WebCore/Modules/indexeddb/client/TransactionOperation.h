@@ -37,7 +37,10 @@
 #include <wtf/Function.h>
 #include <wtf/MainThread.h>
 #include <wtf/Markable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Threading.h>
+
+IGNORE_CLANG_WARNINGS_BEGIN("nullability-completeness")
 
 namespace WebCore {
 
@@ -58,7 +61,7 @@ public:
         RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
     }
 
-    void perform()
+    SWIFT_UNSAFE void perform()
     {
         RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
         ASSERT(m_performFunction);
@@ -66,15 +69,15 @@ public:
         m_performFunction = { };
     }
 
-    void transitionToCompleteOnThisThread(const IDBResultData& data)
+    SWIFT_UNSAFE void transitionToCompleteOnThisThread(const IDBResultData& data)
     {
         RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
         m_transaction->operationCompletedOnServer(data, *this);
     }
 
-    void transitionToComplete(const IDBResultData&, RefPtr<TransactionOperation>&&);
+    SWIFT_UNSAFE void transitionToComplete(const IDBResultData&, RefPtr<TransactionOperation>&&);
 
-    void doComplete(const IDBResultData& data)
+    SWIFT_UNSAFE void doComplete(const IDBResultData& data)
     {
         RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
 
@@ -174,5 +177,43 @@ private:
     }
 };
 
+// Builds a TransactionOperation whose perform and complete closures Swift keeps in a table under token; the operation
+// drops the token's entry once, when it has dropped both of its functions. hasComplete false gives an operation with no completion.
+using TransactionOperationRef = Ref<TransactionOperation>;
+
+class TransactionOperationToken {
+    WTF_MAKE_NONCOPYABLE(TransactionOperationToken);
+public:
+    explicit TransactionOperationToken(uint64_t token)
+        : m_token(token)
+    {
+    }
+    ~TransactionOperationToken() { IDBTransaction::destroyOperation(m_token); }
+    uint64_t token() const { return m_token; }
+private:
+    uint64_t m_token;
+};
+
+inline TransactionOperationRef createTransactionOperation(IDBTransaction& transaction, IDBRequest* request, bool hasComplete, uint64_t token)
+{
+    auto owner = std::make_shared<TransactionOperationToken>(token);
+    Function<void(TransactionOperation&)> performFunction = [owner](TransactionOperation& operation) {
+        // The call can complete the running operation (connectionClosedFromServer), which drops both lambdas.
+        auto protectedOwner = owner;
+        IDBTransaction::performOperation(protectedOwner->token(), operation);
+    };
+    Function<void(const IDBResultData&)> completeFunction;
+    if (hasComplete) {
+        completeFunction = [owner = WTF::move(owner)](const IDBResultData& result) {
+            IDBTransaction::completeOperation(owner->token(), IDBResultData { result });
+        };
+    }
+    if (request)
+        return TransactionOperationImpl::create(transaction, *request, WTF::move(completeFunction), WTF::move(performFunction));
+    return TransactionOperationImpl::create(transaction, WTF::move(completeFunction), WTF::move(performFunction));
+}
+
 } // namespace IDBClient
 } // namespace WebCore
+
+IGNORE_CLANG_WARNINGS_END

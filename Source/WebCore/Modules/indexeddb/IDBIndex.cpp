@@ -121,18 +121,6 @@ const IDBKeyPath& IDBIndex::keyPath() const
     return m_info.keyPath();
 }
 
-bool IDBIndex::unique() const
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_objectStore->transaction().database().originThread()));
-    return m_info.unique();
-}
-
-bool IDBIndex::multiEntry() const
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_objectStore->transaction().database().originThread()));
-    return m_info.multiEntry();
-}
-
 void IDBIndex::rollbackInfoForVersionChangeAbort()
 {
     RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(protect(m_objectStore->transaction().database())->originThread()));
@@ -151,42 +139,28 @@ void IDBIndex::rollbackInfoForVersionChangeAbort()
     m_deleted = false;
 }
 
-ExceptionOr<Ref<IDBRequest>> IDBIndex::doOpenCursor(IDBCursorDirection direction, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>& function)
+ExceptionOr<Ref<IDBRequest>> IDBIndex::doOpenCursor(IDBCursorDirection direction, IndexedDB::CursorType cursorType, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>& function)
 {
-    LOG(IndexedDB, "IDBIndex::openCursor");
-    Ref transaction = m_objectStore->transaction();
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(transaction->database().originThread()));
-
-    if (m_deleted || m_objectStore->isDeleted())
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'openCursor' on 'IDBIndex': The index or its object store has been deleted."_s };
-
-    if (!transaction->isActive())
-        return Exception { ExceptionCode::TransactionInactiveError, "Failed to execute 'openCursor' on 'IDBIndex': The transaction is inactive or finished."_s };
+    if (auto checked = checkOpenCursor(cursorType); checked.hasException())
+        return checked.releaseException();
 
     auto keyRange = function();
     if (keyRange.hasException())
         return keyRange.releaseException();
-
-    IDBKeyRangeData rangeData = keyRange.returnValue().get();
-    if (rangeData.lowerKey.isNull())
-        rangeData.lowerKey = IDBKeyData::minimum();
-    if (rangeData.upperKey.isNull())
-        rangeData.upperKey = IDBKeyData::maximum();
-
-    auto info = IDBCursorInfo::indexCursor(transaction, m_objectStore->info().identifier(), m_info.identifier(), rangeData, direction, IndexedDB::CursorType::KeyAndValue);
-    return transaction->requestOpenCursor(*this, info);
+    RefPtr range = keyRange.releaseReturnValue();
+    return finishOpenCursor(direction, cursorType, range.get());
 }
 
 ExceptionOr<Ref<IDBRequest>> IDBIndex::openCursor(RefPtr<IDBKeyRange>&& range, IDBCursorDirection direction)
 {
-    return doOpenCursor(direction, [range = WTF::move(range)]() {
+    return doOpenCursor(direction, IndexedDB::CursorType::KeyAndValue, [range = WTF::move(range)] {
         return range;
     });
 }
 
 ExceptionOr<Ref<IDBRequest>> IDBIndex::openCursor(JSGlobalObject& execState, JSValue key, IDBCursorDirection direction)
 {
-    return doOpenCursor(direction, [state = &execState, key]() {
+    return doOpenCursor(direction, IndexedDB::CursorType::KeyAndValue, [state = &execState, key] {
         auto onlyResult = IDBKeyRange::only(*state, key);
         if (onlyResult.hasException())
             return ExceptionOr<RefPtr<IDBKeyRange>> { Exception(ExceptionCode::DataError, "Failed to execute 'openCursor' on 'IDBIndex': The parameter is not a valid key."_s) };
@@ -195,50 +169,22 @@ ExceptionOr<Ref<IDBRequest>> IDBIndex::openCursor(JSGlobalObject& execState, JSV
     });
 }
 
-ExceptionOr<Ref<IDBRequest>> IDBIndex::doOpenKeyCursor(IDBCursorDirection direction, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>& function)
-{
-    LOG(IndexedDB, "IDBIndex::openKeyCursor");
-    Ref transaction = m_objectStore->transaction();
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(transaction->database().originThread()));
-
-    if (m_deleted || m_objectStore->isDeleted())
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'openKeyCursor' on 'IDBIndex': The index or its object store has been deleted."_s };
-
-    if (!transaction->isActive())
-        return Exception { ExceptionCode::TransactionInactiveError, "Failed to execute 'openKeyCursor' on 'IDBIndex': The transaction is inactive or finished."_s };
-
-    auto keyRange = function();
-    if (keyRange.hasException())
-        return keyRange.releaseException();
-
-    RefPtr keyRangePointer = keyRange.returnValue().get();
-    auto info = IDBCursorInfo::indexCursor(transaction, m_objectStore->info().identifier(), m_info.identifier(), keyRangePointer.get(), direction, IndexedDB::CursorType::KeyOnly);
-    return transaction->requestOpenCursor(*this, info);
-}
-
 ExceptionOr<Ref<IDBRequest>> IDBIndex::openKeyCursor(RefPtr<IDBKeyRange>&& range, IDBCursorDirection direction)
 {
-    return doOpenKeyCursor(direction, [range = WTF::move(range)]() {
+    return doOpenCursor(direction, IndexedDB::CursorType::KeyOnly, [range = WTF::move(range)] {
         return range;
     });
 }
 
 ExceptionOr<Ref<IDBRequest>> IDBIndex::openKeyCursor(JSGlobalObject& execState, JSValue key, IDBCursorDirection direction)
 {
-    return doOpenKeyCursor(direction, [state = &execState, key]() {
+    return doOpenCursor(direction, IndexedDB::CursorType::KeyOnly, [state = &execState, key] {
         auto onlyResult = IDBKeyRange::only(*state, key);
         if (onlyResult.hasException())
             return ExceptionOr<RefPtr<IDBKeyRange>> { Exception(ExceptionCode::DataError, "Failed to execute 'openKeyCursor' on 'IDBIndex': The parameter is not a valid key."_s) };
 
         return ExceptionOr<RefPtr<IDBKeyRange>> { onlyResult.releaseReturnValue() };
     });
-}
-
-ExceptionOr<Ref<IDBRequest>> IDBIndex::count(IDBKeyRange* range)
-{
-    LOG(IndexedDB, "IDBIndex::count");
-
-    return doCount(range ? IDBKeyRangeData(range) : IDBKeyRangeData::allKeys());
 }
 
 ExceptionOr<Ref<IDBRequest>> IDBIndex::count(JSGlobalObject& execState, JSValue key)
@@ -249,23 +195,6 @@ ExceptionOr<Ref<IDBRequest>> IDBIndex::count(JSGlobalObject& execState, JSValue 
     RefPtr idbKeyPointer = idbKey->isValid() ? idbKey.ptr() : nullptr;
 
     return doCount(IDBKeyRangeData(idbKeyPointer.get()));
-}
-
-ExceptionOr<Ref<IDBRequest>> IDBIndex::doCount(const IDBKeyRangeData& range)
-{
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(protect(m_objectStore->transaction().database())->originThread()));
-
-    if (m_deleted || m_objectStore->isDeleted())
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'count' on 'IDBIndex': The index or its object store has been deleted."_s };
-
-    Ref transaction = m_objectStore->transaction();
-    if (!transaction->isActive())
-        return Exception { ExceptionCode::TransactionInactiveError, "Failed to execute 'count' on 'IDBIndex': The transaction is inactive or finished."_s };
-
-    if (!range.isValid())
-        return Exception { ExceptionCode::DataError, "Failed to execute 'count' on 'IDBIndex': The parameter is not a valid key."_s };
-
-    return transaction->requestCount(*this, range);
 }
 
 ExceptionOr<Ref<IDBRequest>> IDBIndex::get(IDBKeyRange* range)
@@ -407,14 +336,6 @@ ExceptionOr<Ref<IDBRequest>> IDBIndex::getAllRecords(JSGlobalObject& execState, 
     return doGetAllShared(IndexedDB::GetAllType::Records, [execState = &execState, options]() -> ExceptionOr<ParsedGetAllQueryOrOptions> {
         return parseGetAllOptions(*execState, options);
     });
-}
-
-void IDBIndex::markAsDeleted()
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_objectStore->transaction().database().originThread()));
-
-    ASSERT(!m_deleted);
-    m_deleted = true;
 }
 
 void IDBIndex::ref() const

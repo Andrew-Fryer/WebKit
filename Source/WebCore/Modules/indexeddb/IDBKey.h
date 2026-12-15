@@ -29,6 +29,7 @@
 #include <WebCore/ThreadSafeDataBuffer.h>
 #include <wtf/Forward.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
 #include <wtf/text/WTFString.h>
@@ -140,7 +141,7 @@ private:
 
     // Very rough estimate of minimum key size overhead.
     enum { OverheadSize = 16 };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 inline std::strong_ordering compareBinaryKeyData(const Vector<uint8_t>& a, const Vector<uint8_t>& b)
 {

@@ -23,8 +23,8 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-// The IndexedDB memory backing store. SwiftIDBBackingStore holds one SwiftIDBStore by value, created and destroyed on
-// the store's thread. The methods take their C++ arguments by value and return results; an error is a
+// The IndexedDB memory backing store. IDBServerBackingStore holds one SwiftIDBStore, created and destroyed on the
+// store's thread. The methods take their C++ arguments by value and return results; an error is a
 // MemoryIDBStoreError the caller turns into an IDBError.
 //
 // Cursors hold positions (keys, and the index they were last found at with the store's generation), never iterators
@@ -79,8 +79,9 @@ func memoryIDBKeyArray(_ vector: borrowing WebCore.IDBKeyDataVector) -> [WebCore
 
 // MARK: - The store
 
-@_expose(Cxx)
-final class SwiftIDBStore {
+/// The backing store in memory of one database.
+@_spi(Testing)
+public final class SwiftIDBStore {
     /// Everything the store holds: each entry makes one modify access to it.
     ///
     /// The state is a ~Copyable struct. The object stores, their indexes, the transactions and the cursors are ~Copyable structs or plain values inside it, found by
@@ -89,7 +90,6 @@ final class SwiftIDBStore {
     /// cursor on it finds it there.
     private var state: MemoryIDBDatabaseState
 
-    @_expose(Cxx)
     init(databaseName: consuming WTF.String) {
         state = MemoryIDBDatabaseState(databaseName)
     }
@@ -97,38 +97,32 @@ final class SwiftIDBStore {
     // MARK: Database info
 
     /// The info, created (name, version 0) on first use.
-    @_expose(Cxx)
     func establishDatabaseInfo() -> WebCore.IDBDatabaseInfo {
         state.establishDatabaseInfo()
     }
 
-    @_expose(Cxx)
     func databaseVersion() -> UInt64 {
         state.hasDatabaseInfo ? state.databaseInfo.version() : 0
     }
 
     /// Whether infoForObjectStore has an info to return.
-    @_expose(Cxx)
     func hasObjectStoreInfo(_ identifier: consuming WebCore.IDBObjectStoreIdentifier) -> Bool {
         state.hasObjectStoreInfo(identifier)
     }
 
     /// A copy of the object store's info (hasObjectStoreInfo first).
-    @_expose(Cxx)
     func objectStoreInfo(_ identifier: consuming WebCore.IDBObjectStoreIdentifier) -> WebCore.IDBObjectStoreInfo {
         WebCore.idbDatabaseInfoObjectStore(&state.databaseInfo, identifier)
     }
 
     // MARK: Transactions
 
-    @_expose(Cxx)
     func hasTransaction(_ identifier: consuming WebCore.IDBResourceIdentifier) -> Bool {
         state.transactionIndex(identifier) != nil
     }
 
     /// Takes the transaction info's fields, not the info (its `consuming` form crashes this toolchain's move-only
     /// checker, and only these fields are read).
-    @_expose(Cxx)
     func beginTransaction(
         _ identifier: consuming WebCore.IDBResourceIdentifier,
         _ mode: WebCore.IDBTransactionMode,
@@ -141,12 +135,10 @@ final class SwiftIDBStore {
         return state.beginTransaction(identifier, mode == .Versionchange, mode != .Readonly, names)
     }
 
-    @_expose(Cxx)
     func abortTransaction(_ identifier: consuming WebCore.IDBResourceIdentifier) -> WebCore.MemoryIDBStoreError {
         state.abortTransaction(identifier)
     }
 
-    @_expose(Cxx)
     func commitTransaction(_ identifier: consuming WebCore.IDBResourceIdentifier) -> WebCore.MemoryIDBStoreError {
         state.commitTransaction(identifier)
     }
@@ -154,7 +146,6 @@ final class SwiftIDBStore {
     // MARK: Schema
 
     // `__owned` IDB*Info parameters (here and in the SQLite store): `consuming` crashes the compiler's move-only checker.
-    @_expose(Cxx)
     func createObjectStore(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ info: __owned WebCore.IDBObjectStoreInfo
@@ -162,7 +153,6 @@ final class SwiftIDBStore {
         state.createObjectStore(transactionIdentifier, info)
     }
 
-    @_expose(Cxx)
     func deleteObjectStore(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier
@@ -170,7 +160,6 @@ final class SwiftIDBStore {
         state.deleteObjectStore(transactionIdentifier, objectStoreIdentifier)
     }
 
-    @_expose(Cxx)
     func renameObjectStore(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -179,7 +168,6 @@ final class SwiftIDBStore {
         state.renameObjectStore(transactionIdentifier, objectStoreIdentifier, newName)
     }
 
-    @_expose(Cxx)
     func clearObjectStore(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier
@@ -187,7 +175,6 @@ final class SwiftIDBStore {
         state.clearObjectStore(objectStoreIdentifier)
     }
 
-    @_expose(Cxx)
     func deleteIndex(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -196,7 +183,6 @@ final class SwiftIDBStore {
         state.deleteIndex(transactionIdentifier, objectStoreIdentifier, indexIdentifier)
     }
 
-    @_expose(Cxx)
     func renameIndex(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -206,7 +192,6 @@ final class SwiftIDBStore {
         state.renameIndex(transactionIdentifier, objectStoreIdentifier, indexIdentifier, newName)
     }
 
-    @_expose(Cxx)
     func addIndex(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ indexInfo: __owned WebCore.IDBIndexInfo
@@ -214,7 +199,6 @@ final class SwiftIDBStore {
         state.addIndex(transactionIdentifier, indexInfo)
     }
 
-    @_expose(Cxx)
     func revertAddIndex(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -223,7 +207,6 @@ final class SwiftIDBStore {
         state.revertAddIndex(transactionIdentifier, objectStoreIdentifier, indexIdentifier)
     }
 
-    @_expose(Cxx)
     func updateIndexRecordsWithIndexKey(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ indexInfo: __owned WebCore.IDBIndexInfo,
@@ -235,7 +218,6 @@ final class SwiftIDBStore {
 
     // MARK: Records
 
-    @_expose(Cxx)
     func keyExistsInObjectStore(
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
         _ key: consuming WebCore.IDBKeyData
@@ -246,7 +228,6 @@ final class SwiftIDBStore {
         return state.objectStores[s].containsRecord(key)
     }
 
-    @_expose(Cxx)
     func deleteRange(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -255,7 +236,6 @@ final class SwiftIDBStore {
         state.deleteRange(transactionIdentifier, objectStoreIdentifier.toUInt64(), range)
     }
 
-    @_expose(Cxx)
     func overwriteRecord(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -267,7 +247,6 @@ final class SwiftIDBStore {
     }
 
     /// The error, if any, getRecord and getIndexRecord return; then their result.
-    @_expose(Cxx)
     func getRecordError(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier
@@ -275,7 +254,6 @@ final class SwiftIDBStore {
         state.recordError(transactionIdentifier, objectStoreIdentifier.toUInt64(), .NoTransactionToGetRecord, .NoObjectStore)
     }
 
-    @_expose(Cxx)
     func getRecord(
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
         _ range: consuming WebCore.IDBKeyRangeData,
@@ -284,7 +262,6 @@ final class SwiftIDBStore {
         state.getRecord(objectStoreIdentifier.toUInt64(), range, keyAndValue)
     }
 
-    @_expose(Cxx)
     func getAllRecordsError(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -295,7 +272,6 @@ final class SwiftIDBStore {
     }
 
     /// getAllRecords' result (getAllRecordsError first). `count` 0 means no limit, as an absent one does.
-    @_expose(Cxx)
     func getAllRecords(
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
         _ hasIndex: Bool,
@@ -307,7 +283,6 @@ final class SwiftIDBStore {
         state.getAllRecords(objectStoreIdentifier.toUInt64(), hasIndex, indexIdentifier, range, count, type)
     }
 
-    @_expose(Cxx)
     func getIndexRecord(
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
         _ indexIdentifier: consuming WebCore.IDBIndexIdentifier,
@@ -317,7 +292,6 @@ final class SwiftIDBStore {
         state.getIndexRecord(objectStoreIdentifier.toUInt64(), indexIdentifier.toUInt64(), keyOnly, range)
     }
 
-    @_expose(Cxx)
     func getCount(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -332,7 +306,6 @@ final class SwiftIDBStore {
     // MARK: Key generator
 
     /// The memory store's generator: `keyNumber` is written before the cap check, so also with the error.
-    @_expose(Cxx)
     func generateKeyNumber(
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
         _ keyNumber: inout UInt64
@@ -340,20 +313,17 @@ final class SwiftIDBStore {
         state.generateKeyNumber(objectStoreIdentifier.toUInt64(), &keyNumber)
     }
 
-    @_expose(Cxx)
     func revertGeneratedKeyNumber(_ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier, _ keyNumber: UInt64) {
         state.revertGeneratedKeyNumber(objectStoreIdentifier.toUInt64(), keyNumber)
     }
 
     /// Caps at 2^53 + 1 once the new number reaches 2^53; otherwise the next integer above it.
-    @_expose(Cxx)
     func maybeUpdateKeyGeneratorNumber(_ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier, _ newKeyNumber: Double) {
         state.maybeUpdateKeyGeneratorNumber(objectStoreIdentifier.toUInt64(), newKeyNumber)
     }
 
     // MARK: Cursors
 
-    @_expose(Cxx)
     func openCursorError(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ info: consuming WebCore.IDBCursorInfo
@@ -361,7 +331,6 @@ final class SwiftIDBStore {
         state.openCursorError(transactionIdentifier, info)
     }
 
-    @_expose(Cxx)
     func takeCursorResult() -> WebCore.IDBGetResult {
         // Moved out, not copied: a copy of the result copies its keys and value.
         var result = WebCore.makeEmptyIDBGetResult()
@@ -369,13 +338,11 @@ final class SwiftIDBStore {
         return result
     }
 
-    @_expose(Cxx)
     func takeIterateCursorError() -> WebCore.MemoryIDBStoreError {
         state.iterateCursorError
     }
 
     /// The cursor's next result; the error, if any, is takeIterateCursorError's.
-    @_expose(Cxx)
     func iterateCursor(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ cursorIdentifier: consuming WebCore.IDBResourceIdentifier,
@@ -388,7 +355,6 @@ final class SwiftIDBStore {
 
     // MARK: forEachObjectStoreRecord
 
-    @_expose(Cxx)
     func forEachObjectStoreRecordError(
         _ transactionIdentifier: consuming WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier
@@ -396,12 +362,10 @@ final class SwiftIDBStore {
         state.recordError(transactionIdentifier, objectStoreIdentifier.toUInt64(), .TransactionNotActive, .ObjectStoreNotInBackingStore)
     }
 
-    @_expose(Cxx)
     func objectStoreRecordKeys(_ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier) -> WebCore.IDBKeyDataVector {
         state.objectStoreRecordKeys(objectStoreIdentifier.toUInt64())
     }
 
-    @_expose(Cxx)
     func objectStoreRecordValues(_ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier) -> WebCore.ThreadSafeDataBufferVector
     {
         state.objectStoreRecordValues(objectStoreIdentifier.toUInt64())

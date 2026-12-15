@@ -377,8 +377,11 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/indexeddb/IDBActiveDOMObjectInlines.h
     Modules/indexeddb/IDBCursor.h
     Modules/indexeddb/IDBCursorDirection.h
+    Modules/indexeddb/IDBDatabase.h
     Modules/indexeddb/IDBDatabaseIdentifier.h
     Modules/indexeddb/IDBDatabaseNameAndVersionRequest.h
+    Modules/indexeddb/IDBFactory.h
+    Modules/indexeddb/IDBGetAllOptions.h
     Modules/indexeddb/IDBGetAllResult.h
     Modules/indexeddb/IDBGetResult.h
     Modules/indexeddb/IDBIndex.h
@@ -396,15 +399,14 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     Modules/indexeddb/IDBTransactionDurability.h
     Modules/indexeddb/IDBTransactionMode.h
     Modules/indexeddb/IDBValue.h
+    Modules/indexeddb/IDBVersionChangeEvent.h
     Modules/indexeddb/IndexedDB.h
     Modules/indexeddb/client/IDBConnectionProxy.h
     Modules/indexeddb/client/IDBConnectionToServer.h
     Modules/indexeddb/client/IDBConnectionToServerDelegate.h
     Modules/indexeddb/client/TransactionOperation.h
-    Modules/indexeddb/server/IDBBackingStore.h
     Modules/indexeddb/server/IDBConnectionToClientDelegate.h
     Modules/indexeddb/server/IDBSerialization.h
-    Modules/indexeddb/server/IDBBackingStoreFactories.h
     Modules/indexeddb/server/IDBServer.h
     Modules/indexeddb/server/SQLiteIDBStoreTypes.h
     Modules/indexeddb/server/SwiftIDBTypes.h

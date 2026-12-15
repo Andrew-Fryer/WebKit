@@ -57,18 +57,26 @@ internal import WebCore_Private.Core.IndexedDB
 internal import WebCore_Private.Core.SwiftIDBTypes
 
 /// A database's backing store: the store in memory, or the SQLite store on disk or in memory.
-enum IDBServerBackingStore {
+@_spi(Testing)
+public enum IDBServerBackingStore {
     case memory(SwiftIDBStore)
     case sqlite(SQLiteIDBStore)
 }
 
-struct IDBObjectStoreRecord {
-    let key: WebCore.IDBKeyData
-    let value: WebCore.IDBValue
-    let recordID: Int64?
+/// A record that forEachObjectStoreRecord visits.
+@_spi(Testing)
+public struct IDBObjectStoreRecord {
+    /// The record's key.
+    public let key: WebCore.IDBKeyData
+    /// The record's value.
+    public let value: WebCore.IDBValue
+    /// The record's row in the SQLite store; nil in the store in memory.
+    public let recordID: Int64?
 }
 
-enum IDBObjectStoreRecordOrError {
+/// What forEachObjectStoreRecord visits: a record, or the error that ends the walk.
+@_spi(Testing)
+public enum IDBObjectStoreRecordOrError {
     case record(IDBObjectStoreRecord)
     case error(WebCore.IDBError)
 }
@@ -148,8 +156,10 @@ private func backingStoreError(_ code: WebCore.ExceptionCode, _ message: Swift.S
     WebCore.IDBError(.init(code), sqliteIDBString(message))
 }
 
+@_spi(Testing)
 extension IDBServerBackingStore {
-    init(identifier: WebCore.IDBDatabaseIdentifier, kind: IDBBackingStoreKind) {
+    /// The store `kind` names for the database `identifier` names.
+    public init(identifier: WebCore.IDBDatabaseIdentifier, kind: IDBBackingStoreKind) {
         let databaseName = WebCore.idbDatabaseIdentifierDatabaseName(identifier)
         switch kind {
         case .memory:
@@ -161,7 +171,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func getOrEstablishDatabaseInfo() -> (WebCore.IDBError, WebCore.IDBDatabaseInfo) {
+    /// The database's info, written to the store first if it has none.
+    public func getOrEstablishDatabaseInfo() -> (WebCore.IDBError, WebCore.IDBDatabaseInfo) {
         switch self {
         case .memory(let store):
             return (WebCore.makeIDBServerNoError(), store.establishDatabaseInfo())
@@ -174,7 +185,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func databaseVersion() -> UInt64 {
+    /// The version the store holds.
+    public func databaseVersion() -> UInt64 {
         switch self {
         case .memory(let store):
             store.databaseVersion()
@@ -183,7 +195,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func beginTransaction(_ info: WebCore.IDBTransactionInfo) -> WebCore.IDBError {
+    /// Begins the transaction `info` describes.
+    public func beginTransaction(_ info: WebCore.IDBTransactionInfo) -> WebCore.IDBError {
         switch self {
         case .memory(let store):
             store.beginTransaction(
@@ -197,7 +210,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func abortTransaction(_ transactionIdentifier: WebCore.IDBResourceIdentifier) -> WebCore.IDBError {
+    /// Aborts the transaction, undoing its changes.
+    public func abortTransaction(_ transactionIdentifier: WebCore.IDBResourceIdentifier) -> WebCore.IDBError {
         switch self {
         case .memory(let store):
             store.abortTransaction(transactionIdentifier).idbError
@@ -206,7 +220,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func commitTransaction(_ transactionIdentifier: WebCore.IDBResourceIdentifier) -> WebCore.IDBError {
+    /// Commits the transaction's changes.
+    public func commitTransaction(_ transactionIdentifier: WebCore.IDBResourceIdentifier) -> WebCore.IDBError {
         switch self {
         case .memory(let store):
             store.commitTransaction(transactionIdentifier).idbError
@@ -215,7 +230,11 @@ extension IDBServerBackingStore {
         }
     }
 
-    func createObjectStore(_ transactionIdentifier: WebCore.IDBResourceIdentifier, _ info: WebCore.IDBObjectStoreInfo) -> WebCore.IDBError {
+    /// Adds the object store `info` describes.
+    public func createObjectStore(
+        _ transactionIdentifier: WebCore.IDBResourceIdentifier,
+        _ info: WebCore.IDBObjectStoreInfo
+    ) -> WebCore.IDBError {
         switch self {
         case .memory(let store):
             store.createObjectStore(transactionIdentifier, info).idbError
@@ -224,7 +243,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func deleteObjectStore(
+    /// Deletes the object store and its records.
+    public func deleteObjectStore(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier
     ) -> WebCore.IDBError {
@@ -236,7 +256,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func renameObjectStore(
+    /// Renames the object store.
+    public func renameObjectStore(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier,
         newName: WTF.String
@@ -249,7 +270,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func clearObjectStore(
+    /// Deletes every record of the object store.
+    public func clearObjectStore(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier
     ) -> WebCore.IDBError {
@@ -261,7 +283,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func deleteIndex(
+    /// Deletes the index and its records.
+    public func deleteIndex(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier,
         _ indexIdentifier: WebCore.IDBIndexIdentifier
@@ -274,7 +297,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func renameIndex(
+    /// Renames the index.
+    public func renameIndex(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier,
         _ indexIdentifier: WebCore.IDBIndexIdentifier,
@@ -302,7 +326,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func deleteRange(
+    /// Deletes the object store's records whose keys are in the range.
+    public func deleteRange(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier,
         _ range: WebCore.IDBKeyRangeData
@@ -315,7 +340,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func overwriteRecord(
+    /// Stores the record under `key`, replacing any the object store has with that key.
+    public func overwriteRecord(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreInfo: WebCore.IDBObjectStoreInfo,
         _ key: WebCore.IDBKeyData,
@@ -337,7 +363,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func getRecord(
+    /// The first record in `range`: its key, or its key and value, as `type` says.
+    public func getRecord(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier,
         _ range: WebCore.IDBKeyRangeData,
@@ -360,7 +387,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func getAllRecords(
+    /// The keys or values of the records `data` selects.
+    public func getAllRecords(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ data: WebCore.IDBGetAllRecordsData
     ) -> (WebCore.IDBError, WebCore.IDBGetAllResult) {
@@ -392,7 +420,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func getIndexRecord(
+    /// The first record of the index in `range`.
+    public func getIndexRecord(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier,
         _ indexIdentifier: WebCore.IDBIndexIdentifier,
@@ -417,7 +446,7 @@ extension IDBServerBackingStore {
     }
 
     /// The count is 0 where the store wrote none.
-    func getCount(
+    public func getCount(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier,
         _ indexIdentifier: WebCore.IDBIndexIdentifier?,
@@ -481,7 +510,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func openCursor(
+    /// Opens the cursor `info` describes, with the record it starts at.
+    public func openCursor(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ info: WebCore.IDBCursorInfo
     ) -> (WebCore.IDBError, WebCore.IDBGetResult) {
@@ -501,7 +531,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func iterateCursor(
+    /// Advances the cursor `cursorIdentifier` names.
+    public func iterateCursor(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ cursorIdentifier: WebCore.IDBResourceIdentifier,
         _ data: WebCore.IDBIterateCursorData
@@ -524,7 +555,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func addIndex(_ transactionIdentifier: WebCore.IDBResourceIdentifier, _ info: WebCore.IDBIndexInfo) -> WebCore.IDBError {
+    /// Adds the index `info` describes.
+    public func addIndex(_ transactionIdentifier: WebCore.IDBResourceIdentifier, _ info: WebCore.IDBIndexInfo) -> WebCore.IDBError {
         switch self {
         case .memory(let store):
             store.addIndex(transactionIdentifier, info).idbError
@@ -546,7 +578,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func updateIndexRecordsWithIndexKey(
+    /// Adds the index record `indexKey` gives for the object store record under `key`.
+    public func updateIndexRecordsWithIndexKey(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ info: WebCore.IDBIndexInfo,
         _ key: WebCore.IDBKeyData,
@@ -561,7 +594,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func forEachObjectStoreRecord(
+    /// Visits each record of the object store, or the error that ends the walk.
+    public func forEachObjectStoreRecord(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier,
         _ body: (IDBObjectStoreRecordOrError) -> Void
@@ -597,7 +631,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func infoForObjectStore(_ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier) -> WebCore.IDBObjectStoreInfo? {
+    /// The info of the object store, or nil if the store has none with this identifier.
+    public func infoForObjectStore(_ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier) -> WebCore.IDBObjectStoreInfo? {
         switch self {
         case .memory(let store):
             guard store.hasObjectStoreInfo(objectStoreIdentifier) else {
@@ -642,7 +677,8 @@ extension IDBServerBackingStore {
         }
     }
 
-    func close() {
+    /// Closes the store's database.
+    public func close() {
         if case .sqlite(let store) = self {
             store.close()
         }

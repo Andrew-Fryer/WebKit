@@ -27,169 +27,22 @@
 #include "config.h"
 #include "IDBKeyPath.h"
 
-#include <wtf/ASCIICType.h>
 #include <wtf/Borrow.h>
-#include <wtf/dtoa.h>
 #include <wtf/text/MakeString.h>
 #include <wtf/text/StringBuilder.h>
 
 namespace WebCore {
 
-class IDBKeyPathLexer {
-public:
-    enum TokenType {
-        TokenIdentifier,
-        TokenDot,
-        TokenEnd,
-        TokenError
-    };
-
-    explicit IDBKeyPathLexer(const String& s)
-        : m_string(s)
-        , m_remainingText(s)
-        , m_currentTokenType(TokenError)
-    {
-    }
-
-    NODELETE TokenType currentTokenType() const { return m_currentTokenType; }
-
-    TokenType nextTokenType()
-    {
-        m_currentTokenType = lex(m_currentElement);
-        return m_currentTokenType;
-    }
-
-    NODELETE const String& currentElement() { return m_currentElement; }
-
-private:
-    TokenType lex(String&);
-    TokenType lexIdentifier(String&);
-
-    String m_currentElement;
-    const String m_string;
-    StringView m_remainingText;
-    TokenType m_currentTokenType;
-};
-
-IDBKeyPathLexer::TokenType IDBKeyPathLexer::lex(String& element)
-{
-    if (m_remainingText.isEmpty())
-        return TokenEnd;
-
-    if (m_remainingText[0] == '.') {
-        m_remainingText = m_remainingText.substring(1);
-        return TokenDot;
-    }
-
-    return lexIdentifier(element);
-}
-
-namespace {
-
-// The following correspond to grammar in ECMA-262.
-const uint32_t unicodeLetter = U_GC_L_MASK | U_GC_NL_MASK;
-const uint32_t unicodeCombiningMark = U_GC_MN_MASK | U_GC_MC_MASK;
-const uint32_t unicodeDigit = U_GC_ND_MASK;
-const uint32_t unicodeConnectorPunctuation = U_GC_PC_MASK;
-const char16_t ZWNJ = 0x200C;
-const char16_t ZWJ = 0x200D;
-
-static inline bool isIdentifierStartCharacter(char16_t c)
-{
-    return (U_GET_GC_MASK(c) & unicodeLetter) || (c == '$') || (c == '_');
-}
-
-static inline bool isIdentifierCharacter(char16_t c)
-{
-    return (U_GET_GC_MASK(c) & (unicodeLetter | unicodeCombiningMark | unicodeDigit | unicodeConnectorPunctuation)) || (c == '$') || (c == '_') || (c == ZWNJ) || (c == ZWJ);
-}
-
-} // namespace
-
-IDBKeyPathLexer::TokenType IDBKeyPathLexer::lexIdentifier(String& element)
-{
-    StringView start = m_remainingText;
-    if (!m_remainingText.isEmpty() && isIdentifierStartCharacter(m_remainingText[0]))
-        m_remainingText = m_remainingText.substring(1);
-    else
-        return TokenError;
-
-    while (!m_remainingText.isEmpty() && isIdentifierCharacter(m_remainingText[0]))
-        m_remainingText = m_remainingText.substring(1);
-
-    element = start.left(start.length() - m_remainingText.length()).toString();
-    return TokenIdentifier;
-}
-
 static bool IDBIsValidKeyPath(const String& keyPath)
 {
-    IDBKeyPathParseError error;
-    Vector<String> keyPathElements;
-    IDBParseKeyPath(keyPath, keyPathElements, error);
-    return error == IDBKeyPathParseError::None;
+    return parseIDBKeyPath(keyPath).error == IDBKeyPathParseError::None;
 }
 
 void IDBParseKeyPath(const String& keyPath, Vector<String>& elements, IDBKeyPathParseError& error)
 {
-    // IDBKeyPath ::= EMPTY_STRING | identifier ('.' identifier)*
-    // The basic state machine is:
-    //   Start => {Identifier, End}
-    //   Identifier => {Dot, End}
-    //   Dot => {Identifier}
-    // It bails out as soon as it finds an error, but doesn't discard the bits it managed to parse.
-    enum ParserState { Identifier, Dot, End };
-
-    IDBKeyPathLexer lexer(keyPath);
-    IDBKeyPathLexer::TokenType tokenType = lexer.nextTokenType();
-    ParserState state;
-    if (tokenType == IDBKeyPathLexer::TokenIdentifier)
-        state = Identifier;
-    else if (tokenType == IDBKeyPathLexer::TokenEnd)
-        state = End;
-    else {
-        error = IDBKeyPathParseError::Start;
-        return;
-    }
-
-    while (1) {
-        switch (state) {
-        case Identifier : {
-            IDBKeyPathLexer::TokenType tokenType = lexer.currentTokenType();
-            ASSERT(tokenType == IDBKeyPathLexer::TokenIdentifier);
-
-            String element = lexer.currentElement();
-            elements.append(element);
-
-            tokenType = lexer.nextTokenType();
-            if (tokenType == IDBKeyPathLexer::TokenDot)
-                state = Dot;
-            else if (tokenType == IDBKeyPathLexer::TokenEnd)
-                state = End;
-            else {
-                error = IDBKeyPathParseError::Identifier;
-                return;
-            }
-            break;
-        }
-        case Dot: {
-            IDBKeyPathLexer::TokenType tokenType = lexer.currentTokenType();
-            ASSERT(tokenType == IDBKeyPathLexer::TokenDot);
-
-            tokenType = lexer.nextTokenType();
-            if (tokenType == IDBKeyPathLexer::TokenIdentifier)
-                state = Identifier;
-            else {
-                error = IDBKeyPathParseError::Dot;
-                return;
-            }
-            break;
-        }
-        case End: {
-            error = IDBKeyPathParseError::None;
-            return;
-        }
-        }
-    }
+    auto result = parseIDBKeyPath(keyPath);
+    elements.appendVector(result.elements);
+    error = result.error;
 }
 
 bool isIDBKeyPathValid(const IDBKeyPath& keyPath)

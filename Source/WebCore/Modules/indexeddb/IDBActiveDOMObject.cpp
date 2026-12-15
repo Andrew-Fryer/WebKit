@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2015-2024 Apple Inc. All rights reserved.
+ * Copyright (C) 2016 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -23,31 +23,19 @@
  * THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#pragma once
+#include "config.h"
+#include "IDBActiveDOMObject.h"
 
-#include <WebCore/IDBBackingStore.h>
-#include <WebCore/IDBDatabaseNameAndVersion.h>
-#include <memory>
-#include <wtf/Forward.h>
-#include <wtf/text/WTFString.h>
+#include <wtf/Locker.h>
 
 namespace WebCore {
 
-class IDBDatabaseIdentifier;
+void IDBActiveDOMObject::contextDestroyed()
+{
+    ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
 
-namespace IDBServer {
+    Locker<Lock> lock(m_scriptExecutionContextLock);
+    ActiveDOMObject::contextDestroyed();
+}
 
-// Free functions that create each kind of backing store and expose the SQLite store's
-// static helpers, so callers name no concrete store class.
-WEBCORE_EXPORT std::unique_ptr<IDBBackingStore> makeSQLiteIDBBackingStore(const IDBDatabaseIdentifier&, const String& databaseDirectory);
-WEBCORE_EXPORT std::unique_ptr<IDBBackingStore> makeSQLiteMemoryIDBBackingStore(const IDBDatabaseIdentifier&);
-WEBCORE_EXPORT std::unique_ptr<IDBBackingStore> makeMemoryIDBBackingStore(const IDBDatabaseIdentifier&);
-
-WEBCORE_EXPORT String fullDatabasePathForDirectory(const String& databaseDirectory);
-WEBCORE_EXPORT std::optional<IDBDatabaseNameAndVersion> databaseNameAndVersionFromFile(const String& databasePath);
-WEBCORE_EXPORT uint64_t databasesSizeForDirectory(const String& directory);
-WEBCORE_EXPORT String encodeDatabaseName(const String& databaseName);
-WEBCORE_EXPORT String decodeDatabaseName(const String& encodedDatabaseName);
-
-} // namespace IDBServer
 } // namespace WebCore

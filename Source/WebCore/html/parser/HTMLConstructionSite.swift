@@ -377,7 +377,7 @@ final class HTMLConstructionSite {
     var parser: WebCore.HTMLDocumentParser { parserForCall! }
 
     private var document: WebCore.Document { fragmentDocument ?? documentForCall! }
-    private var attachmentRoot: WebCore.ContainerNode { fragment ?? documentForCall! }
+    private var attachmentRoot: WebCore.ContainerNode { fragment ?? document.asContainerNode() }
 
     private var scriptingContentIsAllowed: Bool {
         parserContentPolicy & WebCore.ParserContentPolicy.AllowScriptingContent.rawValue != 0

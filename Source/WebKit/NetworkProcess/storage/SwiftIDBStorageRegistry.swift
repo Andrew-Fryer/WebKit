@@ -44,33 +44,21 @@ final class IDBStorageEndpoint {
     }
 }
 
-// The C++ lookups of IDBStorageRegistryLookups.h need the metadata accessors of these types, which nothing else in the module
-// references, so -O -wmo would drop them: rdar://179098545.
+// The C++ handlers read a route's databaseIdentifier() as a swift::Optional, which needs the identifier's metadata
+// accessor; nothing else in the module references it, so -O -wmo would drop it: rdar://179098545.
 @used
 @_expose(!Cxx)
 func idbStorageMetadataKeptForCxx() -> [Any.Type] {
-    [IDBTransactionLookup.self, IDBDatabaseConnectionLookup.self, WebCore.IDBDatabaseIdentifier.self]
+    [WebCore.IDBDatabaseIdentifier.self]
 }
 
 /// What a lookup of an identifier from IPC found.
-///
-/// A case has one payload, as C++ can represent it.
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
 enum IDBTransactionLookup {
     case found(IDBTransactionRoute)
     case notFound
     case invalidMessage
 }
 
-#if hasFeature(Embedded)
-@_expose(!Cxx)
-#else
-@_expose(Cxx)
-#endif
 enum IDBDatabaseConnectionLookup {
     case found(IDBDatabaseConnectionRoute)
     case notFound
@@ -422,10 +410,7 @@ final class IDBStorageRegistry {
         return endpoint.ipcConnection == ipcConnection
     }
 
-    #if hasFeature(Embedded)
     @_expose(!Cxx)
-    #endif
-    @used
     func connection(_ identifier: WebCore.IDBDatabaseConnectionIdentifier, ipc ipcConnection: UInt64) -> IDBDatabaseConnectionLookup {
         precondition(queue.isCurrent())
         guard let handle = router.databaseConnection(identifier) else {
@@ -439,10 +424,7 @@ final class IDBStorageRegistry {
         return .found(IDBDatabaseConnectionRoute(handle: handle))
     }
 
-    #if hasFeature(Embedded)
     @_expose(!Cxx)
-    #endif
-    @used
     func transaction(_ identifier: consuming WebCore.IDBResourceIdentifier, ipc ipcConnection: UInt64) -> IDBTransactionLookup {
         precondition(queue.isCurrent())
         if Optional(fromCxx: identifier.connectionIdentifier()) == nil {

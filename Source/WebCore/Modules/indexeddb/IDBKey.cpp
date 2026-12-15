@@ -37,8 +37,6 @@ namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(IDBKey);
 
-using IDBKeyVector = Vector<Ref<IDBKey>>;
-
 Ref<IDBKey> IDBKey::createBinary(const ThreadSafeDataBuffer& buffer)
 {
     return adoptRef(*new IDBKey(buffer));
@@ -91,64 +89,6 @@ IDBKey::IDBKey(const ThreadSafeDataBuffer& buffer)
 }
 
 IDBKey::~IDBKey() = default;
-
-bool IDBKey::isValid() const
-{
-    if (m_type == IndexedDB::KeyType::Invalid)
-        return false;
-
-    if (m_type == IndexedDB::KeyType::Array) {
-        for (auto& key : std::get<IDBKeyVector>(m_value)) {
-            if (!key->isValid())
-                return false;
-        }
-    }
-
-    return true;
-}
-
-std::weak_ordering IDBKey::compare(const IDBKey& other) const
-{
-    if (m_type != other.m_type)
-        return other.m_type <=> m_type;
-
-    switch (m_type) {
-    case IndexedDB::KeyType::Array: {
-        auto& array = std::get<IDBKeyVector>(m_value);
-        auto& otherArray = std::get<IDBKeyVector>(other.m_value);
-        for (size_t i = 0; i < array.size() && i < otherArray.size(); ++i) {
-            if (auto result = Ref { array[i] }->compare(Ref { otherArray[i] }); is_neq(result))
-                return result;
-        }
-        return array.size() <=> otherArray.size();
-    }
-    case IndexedDB::KeyType::Binary:
-        return compareBinaryKeyData(std::get<ThreadSafeDataBuffer>(m_value), std::get<ThreadSafeDataBuffer>(other.m_value));
-    case IndexedDB::KeyType::String:
-        return codePointCompare(std::get<String>(m_value), std::get<String>(other.m_value));
-    case IndexedDB::KeyType::Date:
-    case IndexedDB::KeyType::Number:
-        return weakOrderingCast(std::get<double>(m_value) <=> std::get<double>(other.m_value));
-    case IndexedDB::KeyType::Invalid:
-    case IndexedDB::KeyType::Min:
-    case IndexedDB::KeyType::Max:
-        ASSERT_NOT_REACHED();
-        return std::weak_ordering::equivalent;
-    }
-
-    ASSERT_NOT_REACHED();
-    return std::weak_ordering::equivalent;
-}
-
-bool IDBKey::isLessThan(const IDBKey& other) const
-{
-    return is_lt(compare(other));
-}
-
-bool IDBKey::isEqual(const IDBKey& other) const
-{
-    return is_eq(compare(other));
-}
 
 #if !LOG_DISABLED
 String IDBKey::loggingString() const

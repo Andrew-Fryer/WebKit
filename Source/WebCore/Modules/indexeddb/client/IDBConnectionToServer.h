@@ -28,15 +28,18 @@
 #include <WebCore/IDBConnectionProxy.h>
 #include <WebCore/IDBConnectionToServerDelegate.h>
 #include <WebCore/IDBDatabaseConnectionIdentifier.h>
+#include <WebCore/IDBError.h>
 #include <WebCore/IDBIndexIdentifier.h>
 #include <WebCore/IDBKeyPath.h>
 #include <WebCore/IDBObjectStoreIdentifier.h>
 #include <WebCore/IDBResourceIdentifier.h>
+#include <WebCore/IDBResultData.h>
 #include <WebCore/IndexKey.h>
 #include <pal/SessionID.h>
 #include <wtf/CheckedPtr.h>
 #include <wtf/Function.h>
 #include <wtf/Ref.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/ThreadSafeRefCounted.h>
 
@@ -44,10 +47,8 @@ namespace WebCore {
 
 class IDBCursorInfo;
 class IDBDatabase;
-class IDBError;
 class IDBObjectStoreInfo;
 class IDBOpenRequestData;
-class IDBResultData;
 class IDBValue;
 class SecurityOrigin;
 
@@ -71,74 +72,74 @@ public:
     IDBConnectionProxy& proxy() LIFETIME_BOUND { return m_proxy; }
 
     void deleteDatabase(const IDBOpenRequestData&);
-    WEBCORE_EXPORT void didDeleteDatabase(const IDBResultData&);
+    WEBCORE_EXPORT void didDeleteDatabase(IDBResultData);
 
     void openDatabase(const IDBOpenRequestData&);
-    WEBCORE_EXPORT void didOpenDatabase(const IDBResultData&);
+    WEBCORE_EXPORT void didOpenDatabase(IDBResultData);
 
     void createObjectStore(const IDBRequestData&, const IDBObjectStoreInfo&);
-    WEBCORE_EXPORT void didCreateObjectStore(const IDBResultData&);
+    WEBCORE_EXPORT void didCreateObjectStore(IDBResultData);
 
     void deleteObjectStore(const IDBRequestData&, const String& objectStoreName);
-    WEBCORE_EXPORT void didDeleteObjectStore(const IDBResultData&);
+    WEBCORE_EXPORT void didDeleteObjectStore(IDBResultData);
 
     void renameObjectStore(const IDBRequestData&, IDBObjectStoreIdentifier, const String& newName);
-    WEBCORE_EXPORT void didRenameObjectStore(const IDBResultData&);
+    WEBCORE_EXPORT void didRenameObjectStore(IDBResultData);
 
     void clearObjectStore(const IDBRequestData&, IDBObjectStoreIdentifier);
-    WEBCORE_EXPORT void didClearObjectStore(const IDBResultData&);
+    WEBCORE_EXPORT void didClearObjectStore(IDBResultData);
 
     void createIndex(const IDBRequestData&, const IDBIndexInfo&);
-    WEBCORE_EXPORT void didCreateIndex(const IDBResultData&);
+    WEBCORE_EXPORT void didCreateIndex(IDBResultData);
 
     void deleteIndex(const IDBRequestData&, IDBObjectStoreIdentifier, const String& indexName);
-    WEBCORE_EXPORT void didDeleteIndex(const IDBResultData&);
+    WEBCORE_EXPORT void didDeleteIndex(IDBResultData);
 
     void renameIndex(const IDBRequestData&, IDBObjectStoreIdentifier, IDBIndexIdentifier, const String& newName);
-    WEBCORE_EXPORT void didRenameIndex(const IDBResultData&);
+    WEBCORE_EXPORT void didRenameIndex(IDBResultData);
 
     void putOrAdd(const IDBRequestData&, const IDBKeyData&, const IDBValue&, const IndexIDToIndexKeyMap&, const IndexedDB::ObjectStoreOverwriteMode);
-    WEBCORE_EXPORT void didPutOrAdd(const IDBResultData&);
+    WEBCORE_EXPORT void didPutOrAdd(IDBResultData);
 
     void getRecord(const IDBRequestData&, const IDBGetRecordData&);
-    WEBCORE_EXPORT void didGetRecord(const IDBResultData&);
+    WEBCORE_EXPORT void didGetRecord(IDBResultData);
 
     void getAllRecords(const IDBRequestData&, const IDBGetAllRecordsData&);
-    WEBCORE_EXPORT void didGetAllRecords(const IDBResultData&);
+    WEBCORE_EXPORT void didGetAllRecords(IDBResultData);
 
     void getCount(const IDBRequestData&, const IDBKeyRangeData&);
-    WEBCORE_EXPORT void didGetCount(const IDBResultData&);
+    WEBCORE_EXPORT void didGetCount(IDBResultData);
 
     void deleteRecord(const IDBRequestData&, const IDBKeyRangeData&);
-    WEBCORE_EXPORT void didDeleteRecord(const IDBResultData&);
+    WEBCORE_EXPORT void didDeleteRecord(IDBResultData);
 
     void openCursor(const IDBRequestData&, const IDBCursorInfo&);
-    WEBCORE_EXPORT void didOpenCursor(const IDBResultData&);
+    WEBCORE_EXPORT void didOpenCursor(IDBResultData);
 
     void iterateCursor(const IDBRequestData&, const IDBIterateCursorData&);
-    WEBCORE_EXPORT void didIterateCursor(const IDBResultData&);
+    WEBCORE_EXPORT void didIterateCursor(IDBResultData);
 
     void commitTransaction(const IDBResourceIdentifier& transactionIdentifier, uint64_t handledRequestResultsCount);
-    WEBCORE_EXPORT void didCommitTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError&);
+    WEBCORE_EXPORT void didCommitTransaction(IDBResourceIdentifier transactionIdentifier, IDBError);
 
     void didFinishHandlingVersionChangeTransaction(IDBDatabaseConnectionIdentifier, const IDBResourceIdentifier&);
 
     void abortTransaction(const IDBResourceIdentifier& transactionIdentifier);
-    WEBCORE_EXPORT void didAbortTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError&);
+    WEBCORE_EXPORT void didAbortTransaction(IDBResourceIdentifier transactionIdentifier, IDBError);
 
-    WEBCORE_EXPORT void fireVersionChangeEvent(IDBDatabaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, uint64_t requestedVersion);
+    WEBCORE_EXPORT void fireVersionChangeEvent(IDBDatabaseConnectionIdentifier, IDBResourceIdentifier requestIdentifier, uint64_t requestedVersion);
     void didFireVersionChangeEvent(IDBDatabaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, IndexedDB::ConnectionClosedOnBehalfOfServer);
 
     WEBCORE_EXPORT void generateIndexKeyForRecord(const IDBResourceIdentifier& requestIdentifier, const IDBIndexInfo&, const std::optional<IDBKeyPath>&, const IDBKeyData&, const IDBValue&, std::optional<int64_t> recordID);
     void didGenerateIndexKeyForRecord(const IDBResourceIdentifier& transactionIdentifier, const IDBResourceIdentifier& requestIdentifier, const IDBIndexInfo&, const IDBKeyData&, const IndexKey&, std::optional<int64_t> recordID);
 
-    WEBCORE_EXPORT void didStartTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError&);
+    WEBCORE_EXPORT void didStartTransaction(IDBResourceIdentifier transactionIdentifier, IDBError);
 
-    WEBCORE_EXPORT void didCloseFromServer(IDBDatabaseConnectionIdentifier, const IDBError&);
+    WEBCORE_EXPORT void didCloseFromServer(IDBDatabaseConnectionIdentifier, IDBError);
 
-    WEBCORE_EXPORT void connectionToServerLost(const IDBError&);
+    WEBCORE_EXPORT void connectionToServerLost(IDBError);
 
-    WEBCORE_EXPORT void notifyOpenDBRequestBlocked(const IDBResourceIdentifier& requestIdentifier, uint64_t oldVersion, uint64_t newVersion);
+    WEBCORE_EXPORT void notifyOpenDBRequestBlocked(IDBResourceIdentifier requestIdentifier, uint64_t oldVersion, uint64_t newVersion);
     void openDBRequestCancelled(const IDBOpenRequestData&);
 
     void establishTransaction(IDBDatabaseConnectionIdentifier, const IDBTransactionInfo&);
@@ -156,7 +157,7 @@ public:
 private:
     IDBConnectionToServer(IDBConnectionToServerDelegate&, PAL::SessionID);
 
-    typedef void (IDBConnectionToServer::*ResultFunction)(const IDBResultData&);
+    typedef void (IDBConnectionToServer::*ResultFunction)(IDBResultData);
     void callResultFunctionWithErrorLater(ResultFunction, const IDBResourceIdentifier& requestIdentifier);
 
     WeakRef<IDBConnectionToServerDelegate> m_delegate;
@@ -166,7 +167,7 @@ public:
 private:
 
     const UniqueRef<IDBConnectionProxy> m_proxy;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/IDBConnectionToServer.swift");
 
 } // namespace IDBClient
 } // namespace WebCore

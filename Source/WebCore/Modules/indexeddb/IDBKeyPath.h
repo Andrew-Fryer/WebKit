@@ -41,6 +41,14 @@ enum class IDBKeyPathParseError {
     Dot,
 };
 
+struct IDBKeyPathParseResult {
+    Vector<String> elements;
+    IDBKeyPathParseError error { IDBKeyPathParseError::None };
+};
+
+// Defined in IDBKeyPath.swift.
+IDBKeyPathParseResult parseIDBKeyPath(String);
+
 void IDBParseKeyPath(const String&, Vector<String>&, IDBKeyPathParseError&);
 
 #if !LOG_DISABLED

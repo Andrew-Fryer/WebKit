@@ -47,18 +47,6 @@
 
 namespace WebCore::IDBClient {
 
-template<typename T, typename... Parameters, typename... Arguments>
-static void performCallbackOnOriginThread(Locker<Lock>& locker, Ref<T>&& object, void (T::*method)(Parameters...), Arguments&&... arguments) WTF_IGNORES_THREAD_SAFETY_ANALYSIS
-{
-    if (canCurrentThreadAccessThreadLocalData(object->originThread())) {
-        locker.unlockEarly();
-        (object.get().*method)(std::forward<Arguments>(arguments)...);
-        return;
-    }
-
-    object->performCallbackOnOriginThread(WTF::move(object), method, std::forward<Arguments>(arguments)...);
-}
-
 WTF_MAKE_TZONE_ALLOCATED_IMPL(IDBConnectionProxy);
 
 IDBConnectionProxy::IDBConnectionProxy(IDBConnectionToServer& connection, PAL::SessionID sessionID)
@@ -67,6 +55,11 @@ IDBConnectionProxy::IDBConnectionProxy(IDBConnectionToServer& connection, PAL::S
     , m_sessionID(sessionID)
 {
     ASSERT(isMainThread());
+}
+
+IDBConnectionProxy::~IDBConnectionProxy()
+{
+    destroyState(m_stateKey);
 }
 
 void IDBConnectionProxy::ref()
@@ -91,14 +84,8 @@ PAL::SessionID IDBConnectionProxy::sessionID() const
 
 Ref<IDBOpenDBRequest> IDBConnectionProxy::openDatabase(ScriptExecutionContext& context, const IDBDatabaseIdentifier& databaseIdentifier, uint64_t version)
 {
-    Ref request = [&] {
-        Locker locker { m_openDBRequestMapLock };
-
-        Ref request = IDBOpenDBRequest::createOpenRequest(context, *this, databaseIdentifier, version);
-        ASSERT(!m_openDBRequestMap.contains(request->resourceIdentifier()));
-        m_openDBRequestMap.set(request->resourceIdentifier(), request);
-        return request;
-    }();
+    Ref request = IDBOpenDBRequest::createOpenRequest(context, *this, databaseIdentifier, version);
+    addOpenDBRequest(request, request->resourceIdentifier());
 
     callConnectionOnMainThread(&IDBConnectionToServer::openDatabase, IDBOpenRequestData(*this, request));
 
@@ -107,53 +94,12 @@ Ref<IDBOpenDBRequest> IDBConnectionProxy::openDatabase(ScriptExecutionContext& c
 
 Ref<IDBOpenDBRequest> IDBConnectionProxy::deleteDatabase(ScriptExecutionContext& context, const IDBDatabaseIdentifier& databaseIdentifier)
 {
-    Ref request = [&] {
-        Locker locker { m_openDBRequestMapLock };
-
-        Ref request = IDBOpenDBRequest::createDeleteRequest(context, *this, databaseIdentifier);
-        ASSERT(!m_openDBRequestMap.contains(request->resourceIdentifier()));
-        m_openDBRequestMap.set(request->resourceIdentifier(), request);
-        return request;
-    }();
+    Ref request = IDBOpenDBRequest::createDeleteRequest(context, *this, databaseIdentifier);
+    addOpenDBRequest(request, request->resourceIdentifier());
 
     callConnectionOnMainThread(&IDBConnectionToServer::deleteDatabase, IDBOpenRequestData(*this, request));
 
     return request;
-}
-
-void IDBConnectionProxy::didOpenDatabase(const IDBResultData& resultData)
-{
-    completeOpenDBRequest(resultData);
-}
-
-void IDBConnectionProxy::didDeleteDatabase(const IDBResultData& resultData)
-{
-    completeOpenDBRequest(resultData);
-}
-
-void IDBConnectionProxy::completeOpenDBRequest(const IDBResultData& resultData)
-{
-    ASSERT(isMainThread());
-
-    Locker locker { m_openDBRequestMapLock };
-    RefPtr request = m_openDBRequestMap.take(resultData.requestIdentifier());
-    if (!request)
-        return;
-
-    if (request->isContextSuspended()) {
-        switch (resultData.type()) {
-        case IDBResultType::OpenDatabaseUpgradeNeeded: {
-            abortOpenAndUpgradeNeeded(resultData.databaseConnectionIdentifier(), resultData.transactionInfo().identifier());
-            auto result = IDBResultData::error(resultData.requestIdentifier(), IDBError { ExceptionCode::UnknownError, "Version change transaction on cached page is aborted to unblock other connections"_s });
-            performCallbackOnOriginThread(locker, request.releaseNonNull(), &IDBOpenDBRequest::requestCompleted, result);
-            return;
-        }
-        default:
-            break;
-        }
-    }
-
-    performCallbackOnOriginThread(locker, request.releaseNonNull(), &IDBOpenDBRequest::requestCompleted, resultData);
 }
 
 void IDBConnectionProxy::createObjectStore(TransactionOperation& operation, const IDBObjectStoreInfo& info)
@@ -269,65 +215,9 @@ void IDBConnectionProxy::iterateCursor(TransactionOperation& operation, const ID
     callConnectionOnMainThread(&IDBConnectionToServer::iterateCursor, requestData, data);
 }
 
-void IDBConnectionProxy::saveOperation(TransactionOperation& operation)
-{
-    Locker locker { m_transactionOperationLock };
-
-    ASSERT(!m_activeOperations.contains(operation.identifier()));
-    m_activeOperations.set(operation.identifier(), operation);
-}
-
-void IDBConnectionProxy::completeOperation(const IDBResultData& resultData)
-{
-    Locker locker { m_transactionOperationLock };
-    RefPtr operation = m_activeOperations.take(resultData.requestIdentifier());
-    if (!operation)
-        return;
-
-    if (canCurrentThreadAccessThreadLocalData(operation->originThread())) {
-        locker.unlockEarly();
-        operation->transitionToCompleteOnThisThread(resultData);
-        return;
-    }
-
-    operation->transitionToComplete(resultData, WTF::move(operation));
-}
-
 void IDBConnectionProxy::abortOpenAndUpgradeNeeded(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const std::optional<IDBResourceIdentifier>& transactionIdentifier)
 {
     callConnectionOnMainThread(&IDBConnectionToServer::abortOpenAndUpgradeNeeded, databaseConnectionIdentifier, transactionIdentifier);
-}
-
-std::pair<RefPtr<IDBDatabase>, std::optional<ScriptExecutionContextIdentifier>> IDBConnectionProxy::databaseFromConnectionIdentifier(IDBDatabaseConnectionIdentifier connectionIdentifier)
-{
-    Locker locker { m_databaseConnectionMapLock };
-    auto it = m_databaseConnectionMap.find(connectionIdentifier);
-    if (it == m_databaseConnectionMap.end())
-        return { };
-
-    RefPtr database = it->value.database.get();
-    if (!database) {
-        m_databaseConnectionMap.remove(it);
-        return { };
-    }
-
-    return { database, it->value.contextIdentifier };
-}
-
-void IDBConnectionProxy::fireVersionChangeEvent(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, uint64_t requestedVersion)
-{
-    auto [database, contextIdentifier] = databaseFromConnectionIdentifier(databaseConnectionIdentifier);
-    if (!database)
-        return;
-
-    ASSERT(contextIdentifier);
-    if (database->isContextSuspended()) {
-        didFireVersionChangeEvent(databaseConnectionIdentifier, requestIdentifier, IndexedDB::ConnectionClosedOnBehalfOfServer::Yes);
-        ScriptExecutionContext::ensureOnContextThreadForCrossThreadTask(*contextIdentifier, createCrossThreadTask(*database,  &IDBDatabase::connectionToServerLost, IDBError { ExceptionCode::UnknownError, "Connection on cached page closed to unblock other connections"_s }));
-        return;
-    }
-
-    ScriptExecutionContext::ensureOnContextThreadForCrossThreadTask(*contextIdentifier, createCrossThreadTask(*database,  &IDBDatabase::fireVersionChangeEvent, requestIdentifier, requestedVersion));
 }
 
 void IDBConnectionProxy::didFireVersionChangeEvent(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, IndexedDB::ConnectionClosedOnBehalfOfServer connectionClosed)
@@ -337,8 +227,7 @@ void IDBConnectionProxy::didFireVersionChangeEvent(IDBDatabaseConnectionIdentifi
 
 void IDBConnectionProxy::generateIndexKeyForRecord(const IDBResourceIdentifier& requestIdentifier, const IDBIndexInfo& indexInfo, const std::optional<IDBKeyPath>& keyPath, const IDBKeyData& key, const IDBValue& value, std::optional<int64_t> recordID)
 {
-    Locker locker { m_transactionOperationLock };
-    RefPtr operation = m_activeOperations.get(requestIdentifier);
+    RefPtr operation = activeOperation(requestIdentifier);
     if (!operation)
         return;
 
@@ -354,18 +243,6 @@ void IDBConnectionProxy::didGenerateIndexKeyForRecord(const IDBResourceIdentifie
     callConnectionOnMainThread(&IDBConnectionToServer::didGenerateIndexKeyForRecord, transactionIdentifier, requestIdentifier, indexInfo, key, indexKey, recordID);
 }
 
-void IDBConnectionProxy::notifyOpenDBRequestBlocked(const IDBResourceIdentifier& requestIdentifier, uint64_t oldVersion, uint64_t newVersion)
-{
-    ASSERT(isMainThread());
-
-    Locker locker { m_openDBRequestMapLock };
-    RefPtr request = m_openDBRequestMap.get(requestIdentifier);
-    if (!request)
-        return;
-
-    performCallbackOnOriginThread(locker, request.releaseNonNull(), &IDBOpenDBRequest::requestBlocked, oldVersion, newVersion);
-}
-
 void IDBConnectionProxy::openDBRequestCancelled(const IDBOpenRequestData& requestData)
 {
     callConnectionOnMainThread(&IDBConnectionToServer::openDBRequestCancelled, requestData);
@@ -373,73 +250,23 @@ void IDBConnectionProxy::openDBRequestCancelled(const IDBOpenRequestData& reques
 
 void IDBConnectionProxy::establishTransaction(IDBTransaction& transaction)
 {
-    {
-        Locker locker { m_transactionMapLock };
-        ASSERT(!hasRecordOfTransaction(transaction));
-        m_pendingTransactions.set(transaction.info().identifier(), transaction);
-    }
+    addPendingTransaction(transaction, transaction.info().identifier());
 
     callConnectionOnMainThread(&IDBConnectionToServer::establishTransaction, transaction.database().databaseConnectionIdentifier(), transaction.info());
 }
 
-void IDBConnectionProxy::didStartTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError& error)
-{
-    Locker locker { m_transactionMapLock };
-    RefPtr transaction = m_pendingTransactions.take(transactionIdentifier);
-    if (!transaction)
-        return;
-
-    performCallbackOnOriginThread(locker, transaction.releaseNonNull(), &IDBTransaction::didStart, error);
-}
-
 void IDBConnectionProxy::commitTransaction(IDBTransaction& transaction, uint64_t handledRequestResultsCount)
 {
-    {
-        Locker locker { m_transactionMapLock };
-        ASSERT(!m_committingTransactions.contains(transaction.info().identifier()));
-        m_committingTransactions.set(transaction.info().identifier(), transaction);
-    }
+    addCommittingTransaction(transaction, transaction.info().identifier());
 
     callConnectionOnMainThread(&IDBConnectionToServer::commitTransaction, transaction.info().identifier(), handledRequestResultsCount);
 }
 
-void IDBConnectionProxy::didCommitTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError& error)
-{
-    Locker locker { m_transactionMapLock };
-    RefPtr transaction = m_committingTransactions.take(transactionIdentifier);
-    if (!transaction)
-        return;
-
-    performCallbackOnOriginThread(locker, transaction.releaseNonNull(), &IDBTransaction::didCommit, error);
-}
-
 void IDBConnectionProxy::abortTransaction(IDBTransaction& transaction)
 {
-    {
-        Locker locker { m_transactionMapLock };
-        ASSERT(!m_abortingTransactions.contains(transaction.info().identifier()));
-        m_abortingTransactions.set(transaction.info().identifier(), transaction);
-    }
+    addAbortingTransaction(transaction, transaction.info().identifier());
 
     callConnectionOnMainThread(&IDBConnectionToServer::abortTransaction, transaction.info().identifier());
-}
-
-void IDBConnectionProxy::didAbortTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError& error)
-{
-    Locker locker { m_transactionMapLock };
-    RefPtr transaction = m_abortingTransactions.take(transactionIdentifier);
-    if (!transaction)
-        return;
-
-    performCallbackOnOriginThread(locker, transaction.releaseNonNull(), &IDBTransaction::didAbort, error);
-}
-
-bool IDBConnectionProxy::hasRecordOfTransaction(const IDBTransaction& transaction) const
-{
-    RELEASE_ASSERT(m_transactionMapLock.isLocked());
-
-    auto identifier = transaction.info().identifier();
-    return m_pendingTransactions.contains(identifier) || m_committingTransactions.contains(identifier) || m_abortingTransactions.contains(identifier);
 }
 
 void IDBConnectionProxy::didFinishHandlingVersionChangeTransaction(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, IDBTransaction& transaction)
@@ -457,55 +284,154 @@ void IDBConnectionProxy::databaseConnectionClosed(IDBDatabase& database)
     callConnectionOnMainThread(&IDBConnectionToServer::databaseConnectionClosed, database.databaseConnectionIdentifier());
 }
 
-void IDBConnectionProxy::didCloseFromServer(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const IDBError& error)
+void IDBConnectionProxy::completeOpenDBRequest(IDBConnectionProxyOpenRequest& taken, const IDBResultData& resultData)
 {
-    auto [database, contextIdentifier] = databaseFromConnectionIdentifier(databaseConnectionIdentifier);
-    if (!database)
+    // Takes over the only reference of the calling thread, as the C++ did with request.releaseNonNull().
+    RefPtr request = WTF::move(taken);
+    if (!request)
         return;
 
-    ScriptExecutionContext::ensureOnContextThreadForCrossThreadTask(*contextIdentifier, createCrossThreadTask(*database,  &IDBDatabase::didCloseFromServer, error));
+    auto& object = *request;
+    if (object.isContextSuspended() && resultData.type() == IDBResultType::OpenDatabaseUpgradeNeeded) {
+        abortOpenAndUpgradeNeeded(resultData.databaseConnectionIdentifier(), resultData.transactionInfo().identifier());
+        auto result = IDBResultData::error(resultData.requestIdentifier(), IDBError { ExceptionCode::UnknownError, "Version change transaction on cached page is aborted to unblock other connections"_s });
+        object.performCallbackOnOriginThread(request.releaseNonNull(), &IDBOpenDBRequest::requestCompleted, result);
+        return;
+    }
+
+    object.performCallbackOnOriginThread(request.releaseNonNull(), &IDBOpenDBRequest::requestCompleted, resultData);
 }
 
-void IDBConnectionProxy::connectionToServerLost(const IDBError& error)
+void IDBConnectionProxy::completeOnOriginThread(TransactionOperation& operation, const IDBResultData& resultData)
 {
-    Vector<IDBDatabaseConnectionIdentifier> databaseConnectionIdentifiers;
-    {
-        Locker locker { m_databaseConnectionMapLock };
-        databaseConnectionIdentifiers = copyToVector(m_databaseConnectionMap.keys());
+    if (canCurrentThreadAccessThreadLocalData(operation.originThread())) {
+        operation.transitionToCompleteOnThisThread(resultData);
+        return;
     }
 
-    for (auto connectionIdentifier : databaseConnectionIdentifiers) {
-        auto [database, contextIdentifier] = databaseFromConnectionIdentifier(connectionIdentifier);
-        if (!database)
-            continue;
+    operation.transitionToComplete(resultData, &operation);
+}
 
-        ScriptExecutionContext::ensureOnContextThreadForCrossThreadTask(*contextIdentifier, createCrossThreadTask(*database,  &IDBDatabase::connectionToServerLost, error));
+void IDBConnectionProxy::completeTakenOnOriginThread(IDBConnectionProxyActiveOperation& taken, const IDBResultData& resultData)
+{
+    // Takes over the only reference of the calling thread, as the C++ completeOperation did with WTF::move(operation).
+    RefPtr operation = WTF::move(taken);
+    if (!operation)
+        return;
+
+    if (canCurrentThreadAccessThreadLocalData(operation->originThread())) {
+        operation->transitionToCompleteOnThisThread(resultData);
+        return;
     }
 
-    Vector<IDBResourceIdentifier> openDBRequestIdentifiers;
-    {
-        Locker locker { m_openDBRequestMapLock };
-        openDBRequestIdentifiers = copyToVector(m_openDBRequestMap.keys());
+    operation->transitionToComplete(resultData, WTF::move(operation));
+}
+
+void IDBConnectionProxy::requestFailedOnOriginThread(IDBConnectionProxyOpenRequest& taken, const IDBError& error)
+{
+    RefPtr request = WTF::move(taken);
+    if (!request)
+        return;
+
+    auto& object = *request;
+    object.performCallbackOnOriginThread(request.releaseNonNull(), &IDBOpenDBRequest::requestCompleted, IDBResultData::error(object.resourceIdentifier(), error));
+}
+
+void IDBConnectionProxy::requestBlockedOnOriginThread(IDBConnectionProxyOpenRequest& taken, uint64_t oldVersion, uint64_t newVersion)
+{
+    RefPtr request = WTF::move(taken);
+    if (!request)
+        return;
+
+    auto& object = *request;
+    object.performCallbackOnOriginThread(request.releaseNonNull(), &IDBOpenDBRequest::requestBlocked, oldVersion, newVersion);
+}
+
+void IDBConnectionProxy::didStartOnOriginThread(IDBConnectionProxyTransaction& taken, const IDBError& error)
+{
+    RefPtr transaction = WTF::move(taken);
+    if (!transaction)
+        return;
+
+    auto& object = *transaction;
+    object.performCallbackOnOriginThread(transaction.releaseNonNull(), &IDBTransaction::didStart, error);
+}
+
+void IDBConnectionProxy::didCommitOnOriginThread(IDBConnectionProxyTransaction& taken, const IDBError& error)
+{
+    RefPtr transaction = WTF::move(taken);
+    if (!transaction)
+        return;
+
+    auto& object = *transaction;
+    object.performCallbackOnOriginThread(transaction.releaseNonNull(), &IDBTransaction::didCommit, error);
+}
+
+void IDBConnectionProxy::didAbortOnOriginThread(IDBConnectionProxyTransaction& taken, const IDBError& error)
+{
+    RefPtr transaction = WTF::move(taken);
+    if (!transaction)
+        return;
+
+    auto& object = *transaction;
+    object.performCallbackOnOriginThread(transaction.releaseNonNull(), &IDBTransaction::didAbort, error);
+}
+
+void IDBConnectionProxy::databaseNamesUnavailableOnOriginThread(IDBConnectionProxyDatabaseInfoCallback& taken)
+{
+    RefPtr request = WTF::move(taken);
+    if (!request)
+        return;
+
+    auto& object = *request;
+    object.performCallbackOnOriginThread(request.releaseNonNull(), &IDBDatabaseNameAndVersionRequest::complete, std::optional<Vector<IDBDatabaseNameAndVersion>> { });
+}
+
+bool IDBConnectionProxy::fireVersionChangeEventOnContextThread(const IDBConnectionProxyWeakDatabase& weakDatabase, IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, uint64_t requestedVersion)
+{
+    RefPtr database = weakDatabase.database;
+    if (!database)
+        return false;
+
+    if (database->isContextSuspended()) {
+        didFireVersionChangeEvent(databaseConnectionIdentifier, requestIdentifier, IndexedDB::ConnectionClosedOnBehalfOfServer::Yes);
+        ScriptExecutionContext::ensureOnContextThreadForCrossThreadTask(weakDatabase.contextIdentifier, createCrossThreadTask(*database,  &IDBDatabase::connectionToServerLost, IDBError { ExceptionCode::UnknownError, "Connection on cached page closed to unblock other connections"_s }));
+        return true;
     }
 
-    for (auto& requestIdentifier : borrow(openDBRequestIdentifiers)) {
-        Locker locker { m_openDBRequestMapLock };
-        RefPtr request = m_openDBRequestMap.get(requestIdentifier);
-        if (!request)
-            continue;
+    ScriptExecutionContext::ensureOnContextThreadForCrossThreadTask(weakDatabase.contextIdentifier, createCrossThreadTask(*database,  &IDBDatabase::fireVersionChangeEvent, requestIdentifier, requestedVersion));
+    return true;
+}
 
-        auto result = IDBResultData::error(requestIdentifier, error);
-        performCallbackOnOriginThread(locker, request.releaseNonNull(), &IDBOpenDBRequest::requestCompleted, result);
-    }
+bool IDBConnectionProxy::connectionToServerLostOnContextThread(const IDBConnectionProxyWeakDatabase& weakDatabase, const IDBError& error)
+{
+    RefPtr database = weakDatabase.database;
+    if (database)
+        ScriptExecutionContext::ensureOnContextThreadForCrossThreadTask(weakDatabase.contextIdentifier, createCrossThreadTask(*database,  &IDBDatabase::connectionToServerLost, error));
+    return !!database;
+}
 
-    Vector<IDBResourceIdentifier> infoCallbackIdentifiers;
-    {
-        Locker locker { m_databaseInfoMapLock };
-        infoCallbackIdentifiers = copyToVector(m_databaseInfoCallbacks.keys());
-    }
+bool IDBConnectionProxy::didCloseFromServerOnContextThread(const IDBConnectionProxyWeakDatabase& weakDatabase, const IDBError& error)
+{
+    RefPtr database = weakDatabase.database;
+    if (database)
+        ScriptExecutionContext::ensureOnContextThreadForCrossThreadTask(weakDatabase.contextIdentifier, createCrossThreadTask(*database,  &IDBDatabase::didCloseFromServer, error));
+    return !!database;
+}
 
-    for (auto& requestIdentifier : borrow(infoCallbackIdentifiers))
-        didGetAllDatabaseNamesAndVersions(requestIdentifier, { });
+void IDBConnectionProxy::setContextSuspendedIfInContext(const IDBConnectionProxyWeakDatabase& weakDatabase, ScriptExecutionContext& context, bool isContextSuspended)
+{
+    // Checked before a strong reference is taken: a database of another context must not be released last by this thread.
+    if (weakDatabase.contextIdentifier != context.identifier())
+        return;
+    if (RefPtr database = weakDatabase.database.get())
+        database->setIsContextSuspended(isContextSuspended);
+}
+
+void IDBConnectionProxy::setContextSuspendedIfInContext(IDBOpenDBRequest& request, ScriptExecutionContext& context, bool isContextSuspended)
+{
+    if (request.scriptExecutionContext() == &context)
+        request.setIsContextSuspended(isContextSuspended);
 }
 
 void IDBConnectionProxy::scheduleMainThreadTasks()
@@ -537,156 +463,31 @@ void IDBConnectionProxy::getAllDatabaseNamesAndVersions(ScriptExecutionContext& 
     auto origin = context.storageClientOrigin();
 
     RefPtr<IDBDatabaseNameAndVersionRequest> request;
-    {
-        Locker locker { m_databaseInfoMapLock };
-        auto newRequest = IDBDatabaseNameAndVersionRequest::create(context, *this, WTF::move(callback));
-        ASSERT(!m_databaseInfoCallbacks.contains(newRequest->resourceIdentifier()));
-        request = newRequest.ptr();
-        m_databaseInfoCallbacks.add(newRequest->resourceIdentifier(), WTF::move(newRequest));
-    }
+    auto newRequest = IDBDatabaseNameAndVersionRequest::create(context, *this, WTF::move(callback));
+    request = newRequest.ptr();
+    addDatabaseInfoCallback(newRequest, newRequest->resourceIdentifier());
 
     callConnectionOnMainThread(&IDBConnectionToServer::getAllDatabaseNamesAndVersions, request->resourceIdentifier(), origin);
 }
 
 void IDBConnectionProxy::didGetAllDatabaseNamesAndVersions(const IDBResourceIdentifier& requestIdentifier, std::optional<Vector<IDBDatabaseNameAndVersion>>&& databases)
 {
-    Locker locker { m_databaseInfoMapLock };
-    RefPtr request = m_databaseInfoCallbacks.take(requestIdentifier);
+    RefPtr request = takeDatabaseInfoCallback(requestIdentifier);
     if (!request)
         return;
 
-    performCallbackOnOriginThread(locker, request.releaseNonNull(), &IDBDatabaseNameAndVersionRequest::complete, WTF::move(databases));
+    request->performCallbackOnOriginThread(request.releaseNonNull(), &IDBDatabaseNameAndVersionRequest::complete, WTF::move(databases));
 }
 
 void IDBConnectionProxy::registerDatabaseConnection(IDBDatabase& database, ScriptExecutionContextIdentifier identifier)
 {
-    Locker locker { m_databaseConnectionMapLock };
-
-    ASSERT(!m_databaseConnectionMap.contains(database.databaseConnectionIdentifier()));
-    m_databaseConnectionMap.set(database.databaseConnectionIdentifier(), WeakIDBDatabase { &database, identifier });
-}
-
-void IDBConnectionProxy::unregisterDatabaseConnection(IDBDatabase& database)
-{
-    Locker locker { m_databaseConnectionMapLock };
-
-    m_databaseConnectionMap.remove(database.databaseConnectionIdentifier());
+    addDatabaseConnection(database.databaseConnectionIdentifier(), IDBConnectionProxyWeakDatabase { &database, identifier });
 }
 
 void IDBConnectionProxy::forgetActiveOperations(const Vector<Ref<TransactionOperation>>& operations)
 {
-    Locker locker { m_transactionOperationLock };
-
     for (auto& operation : borrow(operations))
-        m_activeOperations.remove(operation->identifier());
-}
-
-void IDBConnectionProxy::forgetTransaction(IDBTransaction& transaction)
-{
-    Locker locker { m_transactionMapLock };
-
-    m_pendingTransactions.remove(transaction.info().identifier());
-    m_committingTransactions.remove(transaction.info().identifier());
-    m_abortingTransactions.remove(transaction.info().identifier());
-}
-
-template<typename KeyType, typename ValueType, typename FunctionType>
-void removeItemsMatchingCurrentThread(HashMap<KeyType, ValueType>& map, NOESCAPE const FunctionType& cleanupFunction)
-{
-    // FIXME: Revisit when introducing WebThread aware thread comparison.
-    // https://bugs.webkit.org/show_bug.cgi?id=204345
-    map.removeIf([currentThread = RefPtr { &Thread::currentSingleton() }, &cleanupFunction](auto& entry) {
-        if (&entry.value->originThread() == currentThread.get()) {
-            cleanupFunction(entry.value);
-            return true;
-        }
-        return false;
-    });
-}
-
-template<typename KeyType, typename ValueType>
-void setMatchingItemsContextSuspended(ScriptExecutionContext& currentContext, HashMap<KeyType, ValueType>& map, bool isContextSuspended)
-{
-    // FIXME: Revisit when introducing WebThread aware thread comparison.
-    // https://bugs.webkit.org/show_bug.cgi?id=204345
-    auto& currentThread = Thread::currentSingleton();
-    for (auto& iterator : map) {
-        Ref item = iterator.value;
-        if (&item->originThread() != &currentThread)
-            continue;
-
-        RefPtr context = item->scriptExecutionContext();
-        if (!context)
-            continue;
-
-        if (context == &currentContext)
-            item->setIsContextSuspended(isContextSuspended);
-    }
-}
-
-void IDBConnectionProxy::abortActivitiesForCurrentThread()
-{
-    {
-        Locker locker { m_openDBRequestMapLock };
-        removeItemsMatchingCurrentThread(m_openDBRequestMap, [](auto& request) {
-            request->requestCompleted(IDBResultData::error(request->resourceIdentifier(), IDBError { ExceptionCode::InvalidStateError, "Request is removed"_s }));
-        });
-    }
-    {
-        Locker locker { m_transactionMapLock };
-        removeItemsMatchingCurrentThread(m_pendingTransactions, [](auto& transaction) {
-            transaction->didStart(IDBError { ExceptionCode::InvalidStateError, "Transaction is removed"_s });
-        });
-        removeItemsMatchingCurrentThread(m_committingTransactions, [](auto& transaction) {
-            transaction->didCommit(IDBError { ExceptionCode::InvalidStateError, "Transaction is removed"_s });
-        });
-        removeItemsMatchingCurrentThread(m_abortingTransactions, [](auto& transaction) {
-            transaction->didAbort(IDBError { ExceptionCode::InvalidStateError, "Transaction is removed"_s });
-        });
-    }
-
-    HashSet<Ref<TransactionOperation>> activeOperationsForThread;
-    {
-        Locker locker { m_transactionOperationLock };
-        for (auto& operation : m_activeOperations.values()) {
-            if (&operation->originThread() == &Thread::currentSingleton())
-                activeOperationsForThread.add(operation);
-        }
-        for (auto& operation : activeOperationsForThread)
-            m_activeOperations.remove(operation->identifier());
-    }
-
-    for (auto& operation : activeOperationsForThread) {
-        auto result = IDBResultData::error(operation->identifier(), IDBError { ExceptionCode::InvalidStateError, "Operation is removed"_s });
-        operation->transitionToCompleteOnThisThread(result);
-    }
-
-    {
-        Locker locker { m_databaseInfoMapLock };
-        removeItemsMatchingCurrentThread(m_databaseInfoCallbacks, [](auto& request) {
-            request->complete(std::nullopt);
-        });
-    }
-}
-
-void IDBConnectionProxy::setContextSuspended(ScriptExecutionContext& currentContext, bool isContextSuspended)
-{
-    {
-        auto currentContextIdentifier = currentContext.identifier();
-        Locker locker { m_databaseConnectionMapLock };
-        for (auto weakDatabase : m_databaseConnectionMap.values()) {
-            if (RefPtr database = weakDatabase.database.get()) {
-                auto contextIdentifier = weakDatabase.contextIdentifier;
-                if (contextIdentifier && contextIdentifier == currentContextIdentifier)
-                    database->setIsContextSuspended(isContextSuspended);
-            }
-        }
-    }
-
-    {
-        Locker locker { m_openDBRequestMapLock };
-        setMatchingItemsContextSuspended(currentContext, m_openDBRequestMap, isContextSuspended);
-    }
+        forgetActiveOperation(operation->identifier());
 }
 
 } // namespace WebCore::IDBClient

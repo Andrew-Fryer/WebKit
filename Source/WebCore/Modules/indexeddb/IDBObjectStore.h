@@ -27,11 +27,13 @@
 
 #include <WebCore/ActiveDOMObject.h>
 #include <WebCore/IDBCursorDirection.h>
+#include <WebCore/IDBGetAllOptions.h>
 #include <WebCore/IDBIndexIdentifier.h>
 #include <WebCore/IDBKeyPath.h>
 #include <WebCore/IDBObjectStoreInfo.h>
 #include <wtf/CheckedRef.h>
 #include <wtf/Lock.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/UniqueRef.h>
 #include <wtf/WeakRef.h>
@@ -55,7 +57,6 @@ class SerializedScriptValue;
 class WeakPtrImplWithEventTargetData;
 class WebCoreOpaqueRoot;
 
-struct IDBGetAllOptions;
 struct IDBKeyRangeData;
 struct ParsedGetAllQueryOrOptions;
 
@@ -116,8 +117,8 @@ public:
     void rollbackForVersionChangeAbort();
 
     // ActiveDOMObject.
-    NODELETE void ref() const final;
-    void deref() const final;
+    NODELETE SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
     template<typename Visitor> void visitReferencedIndexesInGCThread(Visitor&) const;
     void renameReferencedIndex(IDBIndex&, const String& newName);
@@ -127,10 +128,13 @@ private:
 
     enum class InlineKeyCheck { Perform, DoNotPerform };
     ExceptionOr<Ref<IDBRequest>> putOrAdd(JSC::JSGlobalObject&, JSC::JSValue, RefPtr<IDBKey>, IndexedDB::ObjectStoreOverwriteMode, InlineKeyCheck, RefPtr<SerializedScriptValue>&& = nullptr);
-    ExceptionOr<Ref<IDBRequest>> doCount(const IDBKeyRangeData&);
+    ExceptionOr<Ref<IDBRequest>> doCount(IDBKeyRangeData);
     ExceptionOr<Ref<IDBRequest>> doDelete(NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>&);
-    ExceptionOr<Ref<IDBRequest>> doOpenCursor(IDBCursorDirection, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>&);
-    ExceptionOr<Ref<IDBRequest>> doOpenKeyCursor(IDBCursorDirection, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>&);
+    ExceptionOr<void> checkDelete();
+    ExceptionOr<Ref<IDBRequest>> finishDelete(IDBKeyRange*);
+    ExceptionOr<Ref<IDBRequest>> doOpenCursor(IDBCursorDirection, IndexedDB::CursorType, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>&);
+    ExceptionOr<void> checkOpenCursor(IndexedDB::CursorType);
+    ExceptionOr<Ref<IDBRequest>> finishOpenCursor(IDBCursorDirection, IndexedDB::CursorType, IDBKeyRange*);
     ExceptionOr<Ref<IDBRequest>> doGetAllShared(IndexedDB::GetAllType, NOESCAPE const Function<ExceptionOr<ParsedGetAllQueryOrOptions>()>&);
 
     // ActiveDOMObject.
@@ -146,9 +150,12 @@ private:
     bool m_deleted { false };
 
     mutable Lock m_referencedIndexLock;
-    HashMap<String, std::unique_ptr<IDBIndex>> m_referencedIndexes WTF_GUARDED_BY_LOCK(m_referencedIndexLock);
-    HashMap<IDBIndexIdentifier, std::unique_ptr<IDBIndex>> m_deletedIndexes WTF_GUARDED_BY_LOCK(m_referencedIndexLock);
-};
+    SWIFT_UNSAFE HashMap<String, std::unique_ptr<IDBIndex>> m_referencedIndexes WTF_GUARDED_BY_LOCK(m_referencedIndexLock);
+    SWIFT_UNSAFE HashMap<IDBIndexIdentifier, std::unique_ptr<IDBIndex>> m_deletedIndexes WTF_GUARDED_BY_LOCK(m_referencedIndexLock);
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/IDBObjectStore.swift");
+
+// Swift cannot spell this template instantiation itself.
+using IDBKeyRangeFunction = Function<ExceptionOr<RefPtr<IDBKeyRange>>()>;
 
 NODELETE WebCoreOpaqueRoot root(IDBObjectStore*);
 

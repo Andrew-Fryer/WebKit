@@ -82,12 +82,6 @@ void IDBConnectionToServer::deleteDatabase(const IDBOpenRequestData& request)
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didDeleteDatabase, request.requestIdentifier());
 }
 
-void IDBConnectionToServer::didDeleteDatabase(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didDeleteDatabase");
-    m_proxy->didDeleteDatabase(resultData);
-}
-
 void IDBConnectionToServer::openDatabase(const IDBOpenRequestData& request)
 {
     LOG_WITH_STREAM(IndexedDB, stream << "IDBConnectionToServer::openDatabase - "_s << request.databaseIdentifier().loggingString() << " ("_s << request.requestIdentifier().loggingString() << ") ("_s << request.requestedVersion() << ")"_s);
@@ -96,12 +90,6 @@ void IDBConnectionToServer::openDatabase(const IDBOpenRequestData& request)
         protect(m_delegate)->openDatabase(request);
     else
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didOpenDatabase, request.requestIdentifier());
-}
-
-void IDBConnectionToServer::didOpenDatabase(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didOpenDatabase");
-    m_proxy->didOpenDatabase(resultData);
 }
 
 void IDBConnectionToServer::createObjectStore(const IDBRequestData& requestData, const IDBObjectStoreInfo& info)
@@ -115,12 +103,6 @@ void IDBConnectionToServer::createObjectStore(const IDBRequestData& requestData,
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didCreateObjectStore, requestData.requestIdentifier());
 }
 
-void IDBConnectionToServer::didCreateObjectStore(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didCreateObjectStore");
-    m_proxy->completeOperation(resultData);
-}
-
 void IDBConnectionToServer::deleteObjectStore(const IDBRequestData& requestData, const String& objectStoreName)
 {
     LOG(IndexedDB, "IDBConnectionToServer::deleteObjectStore");
@@ -130,12 +112,6 @@ void IDBConnectionToServer::deleteObjectStore(const IDBRequestData& requestData,
         protect(m_delegate)->deleteObjectStore(requestData, objectStoreName);
     else
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didDeleteObjectStore, requestData.requestIdentifier());
-}
-
-void IDBConnectionToServer::didDeleteObjectStore(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didDeleteObjectStore");
-    m_proxy->completeOperation(resultData);
 }
 
 void IDBConnectionToServer::renameObjectStore(const IDBRequestData& requestData, IDBObjectStoreIdentifier objectStoreIdentifier, const String& newName)
@@ -149,12 +125,6 @@ void IDBConnectionToServer::renameObjectStore(const IDBRequestData& requestData,
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didRenameObjectStore, requestData.requestIdentifier());
 }
 
-void IDBConnectionToServer::didRenameObjectStore(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didRenameObjectStore");
-    m_proxy->completeOperation(resultData);
-}
-
 void IDBConnectionToServer::clearObjectStore(const IDBRequestData& requestData, IDBObjectStoreIdentifier objectStoreIdentifier)
 {
     LOG(IndexedDB, "IDBConnectionToServer::clearObjectStore");
@@ -164,12 +134,6 @@ void IDBConnectionToServer::clearObjectStore(const IDBRequestData& requestData, 
         protect(m_delegate)->clearObjectStore(requestData, objectStoreIdentifier);
     else
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didClearObjectStore, requestData.requestIdentifier());
-}
-
-void IDBConnectionToServer::didClearObjectStore(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didClearObjectStore");
-    m_proxy->completeOperation(resultData);
 }
 
 void IDBConnectionToServer::createIndex(const IDBRequestData& requestData, const IDBIndexInfo& info)
@@ -183,12 +147,6 @@ void IDBConnectionToServer::createIndex(const IDBRequestData& requestData, const
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didCreateIndex, requestData.requestIdentifier());
 }
 
-void IDBConnectionToServer::didCreateIndex(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didCreateIndex");
-    m_proxy->completeOperation(resultData);
-}
-
 void IDBConnectionToServer::deleteIndex(const IDBRequestData& requestData, IDBObjectStoreIdentifier objectStoreIdentifier, const String& indexName)
 {
     LOG(IndexedDB, "IDBConnectionToServer::deleteIndex");
@@ -198,12 +156,6 @@ void IDBConnectionToServer::deleteIndex(const IDBRequestData& requestData, IDBOb
         protect(m_delegate)->deleteIndex(requestData, objectStoreIdentifier, indexName);
     else
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didDeleteIndex, requestData.requestIdentifier());
-}
-
-void IDBConnectionToServer::didDeleteIndex(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didDeleteIndex");
-    m_proxy->completeOperation(resultData);
 }
 
 void IDBConnectionToServer::renameIndex(const IDBRequestData& requestData, IDBObjectStoreIdentifier objectStoreIdentifier, IDBIndexIdentifier indexIdentifier, const String& newName)
@@ -217,12 +169,6 @@ void IDBConnectionToServer::renameIndex(const IDBRequestData& requestData, IDBOb
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didRenameIndex, requestData.requestIdentifier());
 }
 
-void IDBConnectionToServer::didRenameIndex(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didRenameIndex");
-    m_proxy->completeOperation(resultData);
-}
-
 void IDBConnectionToServer::putOrAdd(const IDBRequestData& requestData, const IDBKeyData& key, const IDBValue& value, const IndexIDToIndexKeyMap& indexKeys, const IndexedDB::ObjectStoreOverwriteMode overwriteMode)
 {
     LOG(IndexedDB, "IDBConnectionToServer::putOrAdd");
@@ -232,12 +178,6 @@ void IDBConnectionToServer::putOrAdd(const IDBRequestData& requestData, const ID
         protect(m_delegate)->putOrAdd(requestData, key, value, indexKeys, overwriteMode);
     else
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didPutOrAdd, requestData.requestIdentifier());
-}
-
-void IDBConnectionToServer::didPutOrAdd(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didPutOrAdd");
-    m_proxy->completeOperation(resultData);
 }
 
 void IDBConnectionToServer::getRecord(const IDBRequestData& requestData, const IDBGetRecordData& getRecordData)
@@ -252,12 +192,6 @@ void IDBConnectionToServer::getRecord(const IDBRequestData& requestData, const I
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didGetRecord, requestData.requestIdentifier());
 }
 
-void IDBConnectionToServer::didGetRecord(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didGetRecord");
-    m_proxy->completeOperation(resultData);
-}
-
 void IDBConnectionToServer::getAllRecords(const IDBRequestData& requestData, const IDBGetAllRecordsData& getAllRecordsData)
 {
     LOG(IndexedDB, "IDBConnectionToServer::getAllRecords");
@@ -267,12 +201,6 @@ void IDBConnectionToServer::getAllRecords(const IDBRequestData& requestData, con
         protect(m_delegate)->getAllRecords(requestData, getAllRecordsData);
     else
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didGetAllRecords, requestData.requestIdentifier());
-}
-
-void IDBConnectionToServer::didGetAllRecords(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didGetAllRecords");
-    m_proxy->completeOperation(resultData);
 }
 
 void IDBConnectionToServer::getCount(const IDBRequestData& requestData, const IDBKeyRangeData& keyRangeData)
@@ -287,12 +215,6 @@ void IDBConnectionToServer::getCount(const IDBRequestData& requestData, const ID
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didGetCount, requestData.requestIdentifier());
 }
 
-void IDBConnectionToServer::didGetCount(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didGetCount");
-    m_proxy->completeOperation(resultData);
-}
-
 void IDBConnectionToServer::deleteRecord(const IDBRequestData& requestData, const IDBKeyRangeData& keyRangeData)
 {
     LOG(IndexedDB, "IDBConnectionToServer::deleteRecord");
@@ -303,12 +225,6 @@ void IDBConnectionToServer::deleteRecord(const IDBRequestData& requestData, cons
         protect(m_delegate)->deleteRecord(requestData, keyRangeData);
     else
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didDeleteRecord, requestData.requestIdentifier());
-}
-
-void IDBConnectionToServer::didDeleteRecord(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didDeleteRecord");
-    m_proxy->completeOperation(resultData);
 }
 
 void IDBConnectionToServer::openCursor(const IDBRequestData& requestData, const IDBCursorInfo& info)
@@ -322,12 +238,6 @@ void IDBConnectionToServer::openCursor(const IDBRequestData& requestData, const 
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didOpenCursor, requestData.requestIdentifier());
 }
 
-void IDBConnectionToServer::didOpenCursor(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didOpenCursor");
-    m_proxy->completeOperation(resultData);
-}
-
 void IDBConnectionToServer::iterateCursor(const IDBRequestData& requestData, const IDBIterateCursorData& data)
 {
     LOG(IndexedDB, "IDBConnectionToServer::iterateCursor");
@@ -337,12 +247,6 @@ void IDBConnectionToServer::iterateCursor(const IDBRequestData& requestData, con
         protect(m_delegate)->iterateCursor(requestData, data);
     else
         callResultFunctionWithErrorLater(&IDBConnectionToServer::didIterateCursor, requestData.requestIdentifier());
-}
-
-void IDBConnectionToServer::didIterateCursor(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didIterateCursor");
-    m_proxy->completeOperation(resultData);
 }
 
 void IDBConnectionToServer::establishTransaction(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const IDBTransactionInfo& info)
@@ -368,14 +272,6 @@ void IDBConnectionToServer::commitTransaction(const IDBResourceIdentifier& trans
     }
 }
 
-void IDBConnectionToServer::didCommitTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError& error)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didCommitTransaction");
-    ASSERT(isMainThread());
-
-    m_proxy->didCommitTransaction(transactionIdentifier, error);
-}
-
 void IDBConnectionToServer::didFinishHandlingVersionChangeTransaction(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const IDBResourceIdentifier& transactionIdentifier)
 {
     LOG(IndexedDB, "IDBConnectionToServer::didFinishHandlingVersionChangeTransaction");
@@ -397,22 +293,6 @@ void IDBConnectionToServer::abortTransaction(const IDBResourceIdentifier& transa
             didAbortTransaction(transactionIdentifier, IDBError::serverConnectionLostError());
         });
     }
-}
-
-void IDBConnectionToServer::didAbortTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError& error)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didAbortTransaction");
-    ASSERT(isMainThread());
-
-    m_proxy->didAbortTransaction(transactionIdentifier, error);
-}
-
-void IDBConnectionToServer::fireVersionChangeEvent(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, uint64_t requestedVersion)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::fireVersionChangeEvent");
-    ASSERT(isMainThread());
-
-    m_proxy->fireVersionChangeEvent(databaseConnectionIdentifier, requestIdentifier, requestedVersion);
 }
 
 void IDBConnectionToServer::didFireVersionChangeEvent(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, const IndexedDB::ConnectionClosedOnBehalfOfServer connectionClosed)
@@ -437,40 +317,6 @@ void IDBConnectionToServer::didGenerateIndexKeyForRecord(const IDBResourceIdenti
 
     if (m_serverConnectionIsValid)
         protect(m_delegate)->didGenerateIndexKeyForRecord(transactionIdentifier, requestIdentifier, indexInfo, key, indexKey, recordID);
-}
-
-void IDBConnectionToServer::didStartTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError& error)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didStartTransaction");
-    ASSERT(isMainThread());
-
-    m_proxy->didStartTransaction(transactionIdentifier, error);
-}
-
-void IDBConnectionToServer::didCloseFromServer(IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const IDBError& error)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didCloseFromServer");
-    ASSERT(isMainThread());
-
-    m_proxy->didCloseFromServer(databaseConnectionIdentifier, error);
-}
-
-void IDBConnectionToServer::connectionToServerLost(const IDBError& error)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::connectionToServerLost");
-    ASSERT(isMainThread());
-    ASSERT(m_serverConnectionIsValid);
-
-    m_serverConnectionIsValid = false;
-    m_proxy->connectionToServerLost(error);
-}
-
-void IDBConnectionToServer::notifyOpenDBRequestBlocked(const IDBResourceIdentifier& requestIdentifier, uint64_t oldVersion, uint64_t newVersion)
-{
-    LOG(IndexedDB, "IDBConnectionToServer::didStartTransaction");
-    ASSERT(isMainThread());
-
-    m_proxy->notifyOpenDBRequestBlocked(requestIdentifier, oldVersion, newVersion);
 }
 
 void IDBConnectionToServer::openDBRequestCancelled(const IDBOpenRequestData& requestData)

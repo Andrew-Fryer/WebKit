@@ -31,7 +31,6 @@
 #include "IDBDatabase.h"
 #include "IDBGetResult.h"
 #include "IDBIndex.h"
-#include "IDBIterateCursorData.h"
 #include "IDBObjectStore.h"
 #include "IDBRequest.h"
 #include "IDBTransaction.h"
@@ -82,22 +81,18 @@ IDBCursor::~IDBCursor()
     RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(protect(effectiveObjectStore().transaction().database())->originThread()));
 }
 
-bool IDBCursor::sourcesDeleted() const
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(effectiveObjectStore().transaction().database().originThread()));
-
-    return WTF::switchOn(m_source,
-        [](const Ref<IDBObjectStore>& objectStore) { return objectStore->isDeleted(); },
-        [](const Ref<IDBIndex>& index) { return index->isDeleted() || index->objectStore().isDeleted(); }
-    );
-}
-
 IDBObjectStore& IDBCursor::effectiveObjectStore() const
 {
     return WTF::switchOn(m_source,
         [](const Ref<IDBObjectStore>& objectStore) -> IDBObjectStore& { return objectStore; },
         [](const Ref<IDBIndex>& index) -> IDBObjectStore& { return index->objectStore(); }
     );
+}
+
+RefPtr<IDBIndex> IDBCursor::sourceIndex() const
+{
+    auto* index = std::get_if<Ref<IDBIndex>>(&m_source);
+    return index ? index->ptr() : nullptr;
 }
 
 IDBTransaction& IDBCursor::transaction() const
@@ -160,33 +155,6 @@ ExceptionOr<Ref<IDBRequest>> IDBCursor::update(JSGlobalObject& state, JSValue va
     return request;
 }
 
-ExceptionOr<void> IDBCursor::advance(unsigned count)
-{
-    LOG(IndexedDB, "IDBCursor::advance");
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(protect(effectiveObjectStore().transaction().database())->originThread()));
-
-    if (!m_request)
-        return Exception { ExceptionCode::InvalidStateError };
-
-    if (!count)
-        return Exception { ExceptionCode::TypeError, "Failed to execute 'advance' on 'IDBCursor': A count argument with value 0 (zero) was supplied, must be greater than 0."_s };
-
-    if (!transaction().isActive())
-        return Exception { ExceptionCode::TransactionInactiveError, "Failed to execute 'advance' on 'IDBCursor': The transaction is inactive or finished."_s };
-
-    if (sourcesDeleted())
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'advance' on 'IDBCursor': The cursor's source or effective object store has been deleted."_s };
-
-    if (!m_gotValue)
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'advance' on 'IDBCursor': The cursor is being iterated or has iterated past its end."_s };
-
-    m_gotValue = false;
-
-    uncheckedIterateCursor(IDBKeyData(), count);
-
-    return { };
-}
-
 ExceptionOr<void> IDBCursor::continuePrimaryKey(JSGlobalObject& state, JSValue keyValue, JSValue primaryKeyValue)
 {
     if (!m_request)
@@ -246,61 +214,6 @@ ExceptionOr<void> IDBCursor::continueFunction(JSGlobalObject& execState, JSValue
         key = scriptValueToIDBKey(execState, keyValue);
 
     return continueFunction(key.get());
-}
-
-ExceptionOr<void> IDBCursor::continueFunction(const IDBKeyData& key)
-{
-    LOG_WITH_STREAM(IndexedDB, stream << "IDBCursor::continueFunction (to key "_s << key.loggingString() << ")"_s);
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(protect(effectiveObjectStore().transaction().database())->originThread()));
-
-    if (!m_request)
-        return Exception { ExceptionCode::InvalidStateError };
-
-    if (!transaction().isActive())
-        return Exception { ExceptionCode::TransactionInactiveError, "Failed to execute 'continue' on 'IDBCursor': The transaction is inactive or finished."_s };
-
-    if (sourcesDeleted())
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'continue' on 'IDBCursor': The cursor's source or effective object store has been deleted."_s };
-
-    if (!m_gotValue)
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'continue' on 'IDBCursor': The cursor is being iterated or has iterated past its end."_s };
-
-    if (!key.isNull() && !key.isValid())
-        return Exception { ExceptionCode::DataError, "Failed to execute 'continue' on 'IDBCursor': The parameter is not a valid key."_s };
-
-    if (m_info.isDirectionForward()) {
-        if (!key.isNull() && key <= m_keyData)
-            return Exception { ExceptionCode::DataError, "Failed to execute 'continue' on 'IDBCursor': The parameter is less than or equal to this cursor's position."_s };
-    } else {
-        if (!key.isNull() && key >= m_keyData)
-            return Exception { ExceptionCode::DataError, "Failed to execute 'continue' on 'IDBCursor': The parameter is greater than or equal to this cursor's position."_s };
-    }
-
-    m_gotValue = false;
-
-    uncheckedIterateCursor(key, 0);
-
-    return { };
-}
-
-void IDBCursor::uncheckedIterateCursor(const IDBKeyData& key, unsigned count)
-{
-    RefPtr request = m_request.get();
-    ASSERT(request);
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(protect(effectiveObjectStore().transaction().database())->originThread()));
-
-    request->willIterateCursor(*this);
-    protect(transaction())->iterateCursor(*this, { key, { }, count });
-}
-
-void IDBCursor::uncheckedIterateCursor(const IDBKeyData& key, const IDBKeyData& primaryKey)
-{
-    RefPtr request = m_request.get();
-    ASSERT(request);
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(protect(effectiveObjectStore().transaction().database())->originThread()));
-
-    request->willIterateCursor(*this);
-    protect(transaction())->iterateCursor(*this, { key, primaryKey, 0 });
 }
 
 ExceptionOr<Ref<WebCore::IDBRequest>> IDBCursor::deleteFunction()

@@ -27,7 +27,6 @@
 #include "IDBServer.h"
 
 #include "ClientOrigin.h"
-#include "IDBBackingStore.h"
 #include "IDBConnectionToClientDelegate.h"
 #include "IDBCursorInfo.h"
 #include "IDBGetAllRecordsData.h"
@@ -48,7 +47,6 @@
 
 namespace WebCore::IDBServer {
 
-WTF_MAKE_TZONE_ALLOCATED_IMPL(IDBBackingStore);
 WTF_MAKE_TZONE_ALLOCATED_IMPL(IDBServer);
 
 // Each member forwards to SwiftIDBServer, which checks that the caller is on m_queue.

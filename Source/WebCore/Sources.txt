@@ -137,6 +137,7 @@ Modules/identity/DigitalCredential.cpp @cost:3
 Modules/identity/DigitalCredentialsRequestDataBuilder.cpp
 Modules/identity/DigitalCredentialsSession.cpp
 Modules/identity/dummy/DummyCredentialRequestCoordinatorClient.cpp
+Modules/indexeddb/IDBActiveDOMObject.cpp @no-unify
 Modules/indexeddb/IDBCursor.cpp @cost:3
 Modules/indexeddb/IDBCursorWithValue.cpp
 Modules/indexeddb/IDBDatabase.cpp
@@ -166,8 +167,7 @@ Modules/indexeddb/client/IDBConnectionToServer.cpp
 Modules/indexeddb/client/TransactionOperation.cpp
 Modules/indexeddb/server/IDBSerialization.cpp
 Modules/indexeddb/server/IDBServer.cpp
-Modules/indexeddb/server/IDBBackingStoreFactories.cpp
-Modules/indexeddb/server/SwiftIDBBackingStore.cpp
+Modules/indexeddb/server/SQLiteIDBStoreTypes.cpp
 Modules/indexeddb/shared/IDBCursorInfo.cpp
 Modules/indexeddb/shared/IDBDatabaseInfo.cpp
 Modules/indexeddb/shared/IDBError.cpp

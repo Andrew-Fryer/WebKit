@@ -31,7 +31,6 @@
 #include "Event.h"
 #include "EventDispatcher.h"
 #include "EventNames.h"
-#include "EventTargetInterfaces.h"
 #include "IDBBindingUtilities.h"
 #include "IDBConnectionProxy.h"
 #include "IDBCursor.h"
@@ -189,16 +188,6 @@ void IDBRequest::setSource(IDBCursor& cursor)
     m_source = Source { cursor };
 }
 
-void IDBRequest::setVersionChangeTransaction(IDBTransaction& transaction)
-{
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-    ASSERT(!m_transaction);
-    ASSERT(transaction.isVersionChange());
-    ASSERT(!transaction.isFinishedOrFinishing());
-
-    m_transaction = transaction;
-}
-
 IDBTransaction* IDBRequest::transactionForBindings() const
 {
     ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
@@ -237,32 +226,9 @@ std::optional<IDBIndexIdentifier> IDBRequest::sourceIndexIdentifier() const
     return std::nullopt;
 }
 
-IndexedDB::ObjectStoreRecordType IDBRequest::requestedObjectStoreRecordType() const
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    return m_requestedObjectStoreRecordType;
-}
-
-IndexedDB::IndexRecordType IDBRequest::requestedIndexRecordType() const
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-    ASSERT(m_source);
-    ASSERT(std::holds_alternative<Ref<IDBIndex>>(m_source.value()));
-
-    return m_requestedIndexRecordType;
-}
-
 ScriptExecutionContext* IDBRequest::scriptExecutionContext() const
 {
     return ActiveDOMObject::scriptExecutionContext();
-}
-
-EventTargetInterfaceType IDBRequest::eventTargetInterface() const
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    return EventTargetInterfaceType::IDBRequest;
 }
 
 bool IDBRequest::virtualHasPendingActivity() const
@@ -281,11 +247,6 @@ void IDBRequest::stop()
 
     clearWrappers();
     m_pendingActivity = PendingActivityType::None;
-}
-
-void IDBRequest::cancelForStop()
-{
-    // The base IDBRequest class has nothing additional to do here.
 }
 
 void IDBRequest::enqueueEvent(Ref<Event>&& event)
@@ -359,20 +320,6 @@ void IDBRequest::dispatchEvent(Event& event)
     // The request should only remain in the transaction's request list if it represents a pending cursor operation, or this is an open request that was blocked.
     if (!m_pendingCursor && event.type() != eventNames().blockedEvent)
         transaction->removeRequest(*this);
-}
-
-void IDBRequest::uncaughtExceptionInEventHandler()
-{
-    LOG(IndexedDB, "IDBRequest::uncaughtExceptionInEventHandler");
-
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    if (m_eventBeingDispatched) {
-        m_hasUncaughtException = true;
-        return;
-    }
-    if (m_transaction && m_idbError.code() != ExceptionCode::AbortError)
-        protect(transaction())->abortDueToFailedRequest(DOMException::create(ExceptionCode::AbortError, "IDBTransaction will abort due to uncaught exception in an event handler"_s));
 }
 
 void IDBRequest::setResult(const IDBKeyData& keyData)
@@ -596,16 +543,6 @@ bool IDBRequest::willAbortTransactionAfterDispatchingEvent() const
 WebCoreOpaqueRoot root(IDBRequest* request)
 {
     return WebCoreOpaqueRoot { request };
-}
-
-void IDBRequest::transactionTransitionedToFinishing()
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    if (m_pendingActivity != PendingActivityType::CursorIteration)
-        return;
-
-    m_pendingActivity = PendingActivityType::None;
 }
 
 } // namespace WebCore

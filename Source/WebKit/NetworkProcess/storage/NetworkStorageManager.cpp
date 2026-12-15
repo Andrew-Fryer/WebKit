@@ -71,9 +71,8 @@
 #include <wtf/text/Base64.h>
 #include <wtf/text/MakeString.h>
 
-// Last: the generated header needs the declarations above (rdar://165068038), and the lookups need it.
+// Last: the generated header needs the declarations above (rdar://165068038).
 #include "WebKit-Swift.h" // NOLINT(build/include_order)
-#include "IDBStorageRegistryLookups.h" // NOLINT(build/include_order)
 
 #define MESSAGE_CHECK(assertion, connection) MESSAGE_CHECK_BASE(assertion, connection)
 #define MESSAGE_CHECK_COMPLETION(assertion, connection, completion) MESSAGE_CHECK_COMPLETION_BASE(assertion, connection, completion)
@@ -1893,13 +1892,29 @@ void NetworkStorageManager::registerFileSystemHandleRecordsForOrigin(const WebCo
     fileSystemStorageManager->registerPersistedHandlesAndAddReferences(records);
 }
 
+// Embedded Swift's C++ header has no swift::Optional, so there Swift answers with a Bool, and the identifier is the request's own.
+static std::optional<WebCore::IDBConnectionIdentifier> ensureIDBConnectionToClient(IDBStorageRegistry& registry, IPC::Connection& connection, const WebCore::IDBResourceIdentifier& requestIdentifier, NetworkStorageManager& networkStorageManager)
+{
+#if USE(SWIFT_EMBEDDED)
+    if (!idbEnsureConnectionToClientChecked(registry, &connection, requestIdentifier, &networkStorageManager))
+        return std::nullopt;
+    return requestIdentifier.connectionIdentifier();
+#else
+    auto identifier = idbEnsureConnectionToClient(registry, &connection, requestIdentifier, &networkStorageManager);
+    if (!identifier)
+        return std::nullopt;
+    return identifier.get();
+#endif
+}
+
+// FIXME: (rdar://192229219) Swift cannot get back the IDBStorageRegistry this class holds, so each handler passes it to its Swift body.
 void NetworkStorageManager::openDatabase(IPC::Connection& connection, const WebCore::IDBOpenRequestData& requestData)
 {
     auto origin = requestData.databaseIdentifier().origin();
     MESSAGE_CHECK(isSiteAllowedForConnection(connection.uniqueID(), WebCore::RegistrableDomain { origin.topOrigin }), connection);
     MESSAGE_CHECK(requestData.requestIdentifier().connectionIdentifier(), connection);
 
-    auto connectionToClient = idbEnsureConnectionToClient(*m_idbStorageRegistry, connection, requestData.requestIdentifier(), *this);
+    auto connectionToClient = ensureIDBConnectionToClient(*m_idbStorageRegistry, connection, requestData.requestIdentifier(), *this);
     if (!connectionToClient)
         return;
 
@@ -1920,7 +1935,7 @@ void NetworkStorageManager::deleteDatabase(IPC::Connection& connection, const We
     STORAGE_MESSAGE_CHECK(isSiteAllowedForConnection(connection.uniqueID(), WebCore::RegistrableDomain { origin.topOrigin }), connection);
     MESSAGE_CHECK(requestData.requestIdentifier().connectionIdentifier(), connection);
 
-    auto connectionToClient = idbEnsureConnectionToClient(*m_idbStorageRegistry, connection, requestData.requestIdentifier(), *this);
+    auto connectionToClient = ensureIDBConnectionToClient(*m_idbStorageRegistry, connection, requestData.requestIdentifier(), *this);
     if (!connectionToClient)
         return;
 
@@ -1929,38 +1944,36 @@ void NetworkStorageManager::deleteDatabase(IPC::Connection& connection, const We
 
 void NetworkStorageManager::establishTransaction(IPC::Connection& ipcConnection, WebCore::IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const WebCore::IDBTransactionInfo& transactionInfo)
 {
-    auto databaseConnection = idbDatabaseConnectionRoute(*m_idbStorageRegistry, databaseConnectionIdentifier, ipcConnection);
-    if (!databaseConnection)
-        return;
-
-    // FIXME: consider converting this early return to MESSAGE_CHECK.
-    if (databaseConnection->isVersionChangeTransactionActive())
-        return;
-
-    databaseConnection->establishTransaction(transactionInfo);
+    idbEstablishTransaction(*m_idbStorageRegistry, &ipcConnection, databaseConnectionIdentifier, transactionInfo);
 }
 
 void NetworkStorageManager::databaseConnectionPendingClose(IPC::Connection& ipcConnection, WebCore::IDBDatabaseConnectionIdentifier databaseConnectionIdentifier)
 {
-    if (auto connection = idbDatabaseConnectionRoute(*m_idbStorageRegistry, databaseConnectionIdentifier, ipcConnection))
-        connection->connectionPendingCloseFromClient();
+    idbDatabaseConnectionPendingClose(*m_idbStorageRegistry, &ipcConnection, databaseConnectionIdentifier);
 }
 
 void NetworkStorageManager::databaseConnectionClosed(IPC::Connection& ipcConnection, WebCore::IDBDatabaseConnectionIdentifier databaseConnectionIdentifier)
 {
-    auto connection = idbDatabaseConnectionRoute(*m_idbStorageRegistry, databaseConnectionIdentifier, ipcConnection);
-    if (!connection)
-        return;
-
     WebCore::IDBDatabaseIdentifier databaseIdentifier;
 #if USE(SWIFT_EMBEDDED)
-    if (connection->databaseIdentifier(databaseIdentifier)) {
+    auto lookup = idbDatabaseConnectionLookup(*m_idbStorageRegistry, databaseConnectionIdentifier, &ipcConnection);
+    if (!lookup.isFound())
+        return;
+    auto connection = lookup.getFound();
+    if (connection.databaseIdentifier(databaseIdentifier)) {
 #else
-    if (auto connectionDatabaseIdentifier = connection->databaseIdentifier()) {
+    auto connection = idbDatabaseConnectionRoute(*m_idbStorageRegistry, databaseConnectionIdentifier, &ipcConnection);
+    if (!connection)
+        return;
+    if (auto connectionDatabaseIdentifier = connection.get().databaseIdentifier()) {
         databaseIdentifier = connectionDatabaseIdentifier.get();
 #endif
         STORAGE_MESSAGE_CHECK(isSiteAllowedForConnection(ipcConnection.uniqueID(), WebCore::RegistrableDomain { databaseIdentifier.origin().topOrigin }), ipcConnection);
-        connection->connectionClosedFromClient();
+#if USE(SWIFT_EMBEDDED)
+        connection.connectionClosedFromClient();
+#else
+        connection.get().connectionClosedFromClient();
+#endif
     }
 
     if (databaseIdentifier.isValid())
@@ -1969,128 +1982,74 @@ void NetworkStorageManager::databaseConnectionClosed(IPC::Connection& ipcConnect
 
 void NetworkStorageManager::abortOpenAndUpgradeNeeded(IPC::Connection& ipcConnection, WebCore::IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const std::optional<WebCore::IDBResourceIdentifier>& transactionIdentifier)
 {
-    if (transactionIdentifier) {
-        if (auto transaction = idbTransactionRoute(*m_idbStorageRegistry, *transactionIdentifier, ipcConnection))
-            transaction->abortWithoutCallback();
-    }
-
-    if (auto connection = idbDatabaseConnectionRoute(*m_idbStorageRegistry, databaseConnectionIdentifier, ipcConnection))
-        connection->connectionClosedFromClient();
+    if (transactionIdentifier)
+        idbAbortOpenAndUpgradeNeeded(*m_idbStorageRegistry, &ipcConnection, databaseConnectionIdentifier, *transactionIdentifier);
+    else
+        idbAbortOpenWithoutTransaction(*m_idbStorageRegistry, &ipcConnection, databaseConnectionIdentifier);
 }
 
 void NetworkStorageManager::didFireVersionChangeEvent(IPC::Connection& ipcConnection, WebCore::IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const WebCore::IDBResourceIdentifier& requestIdentifier, const WebCore::IndexedDB::ConnectionClosedOnBehalfOfServer connectionClosed)
 {
-    if (auto connection = idbDatabaseConnectionRoute(*m_idbStorageRegistry, databaseConnectionIdentifier, ipcConnection))
-        connection->didFireVersionChangeEvent(requestIdentifier, connectionClosed);
+    idbDidFireVersionChangeEvent(*m_idbStorageRegistry, &ipcConnection, databaseConnectionIdentifier, requestIdentifier, connectionClosed);
 }
 
 void NetworkStorageManager::didGenerateIndexKeyForRecord(IPC::Connection& connection, const WebCore::IDBResourceIdentifier& transactionIdentifier, const WebCore::IDBResourceIdentifier& requestIdentifier, const WebCore::IDBIndexInfo& indexInfo, const WebCore::IDBKeyData& key, const WebCore::IndexKey& indexKey, std::optional<int64_t> recordID)
 {
-    if (auto transaction = idbTransactionRoute(*m_idbStorageRegistry, transactionIdentifier, connection))
 #if USE(SWIFT_EMBEDDED)
-        transaction->didGenerateIndexKeyForRecord(requestIdentifier, indexInfo, key, indexKey, recordID.has_value(), recordID.value_or(0));
+    idbDidGenerateIndexKeyForRecord(*m_idbStorageRegistry, &connection, transactionIdentifier, requestIdentifier, indexInfo, key, indexKey, recordID.has_value(), recordID.value_or(0));
 #else
-        transaction->didGenerateIndexKeyForRecord(requestIdentifier, indexInfo, key, indexKey, recordID ? swift::Optional<int64_t>::init(*recordID) : swift::Optional<int64_t>::none());
+    idbDidGenerateIndexKeyForRecord(*m_idbStorageRegistry, &connection, transactionIdentifier, requestIdentifier, indexInfo, key, indexKey, recordID ? swift::Optional<int64_t>::init(*recordID) : swift::Optional<int64_t>::none());
 #endif
 }
 
 void NetworkStorageManager::abortTransaction(IPC::Connection& connection, const WebCore::IDBResourceIdentifier& transactionIdentifier)
 {
-    if (auto transaction = idbTransactionRoute(*m_idbStorageRegistry, transactionIdentifier, connection))
-        transaction->abort();
+    idbAbortTransaction(*m_idbStorageRegistry, &connection, transactionIdentifier);
 }
 
 void NetworkStorageManager::commitTransaction(IPC::Connection& connection, const WebCore::IDBResourceIdentifier& transactionIdentifier, uint64_t handledRequestResultsCount)
 {
-    if (auto transaction = idbTransactionRoute(*m_idbStorageRegistry, transactionIdentifier, connection))
-        transaction->commit(handledRequestResultsCount);
+    idbCommitTransaction(*m_idbStorageRegistry, &connection, transactionIdentifier, handledRequestResultsCount);
 }
 
 void NetworkStorageManager::didFinishHandlingVersionChangeTransaction(IPC::Connection& ipcConnection, WebCore::IDBDatabaseConnectionIdentifier databaseConnectionIdentifier, const WebCore::IDBResourceIdentifier& transactionIdentifier)
 {
-    if (auto databaseConnection = idbDatabaseConnectionRoute(*m_idbStorageRegistry, databaseConnectionIdentifier, ipcConnection)) {
-        if (!databaseConnection->isVersionChangeTransactionFinishingOrFinished(transactionIdentifier)) {
-            RELEASE_LOG_FAULT(IndexedDB, "NetworkStorageManager::didFinishHandlingVersionChangeTransaction: version change transaction %" PUBLIC_LOG_STRING " is not finishing or finished", makeUTF8CString(transactionIdentifier.loggingString()));
-            return;
-        }
-        databaseConnection->didFinishHandlingVersionChange(transactionIdentifier);
-    }
-}
-
-#if USE(SWIFT_EMBEDDED)
-std::optional<IDBTransactionRouteBox> NetworkStorageManager::idbTransaction(const WebCore::IDBRequestData& requestData, IPC::Connection& connection)
-#else
-std::optional<IDBTransactionRoute> NetworkStorageManager::idbTransaction(const WebCore::IDBRequestData& requestData, IPC::Connection& connection)
-#endif
-{
-    return idbTransactionRoute(*m_idbStorageRegistry, requestData.transactionIdentifier(), connection);
+    idbDidFinishHandlingVersionChangeTransaction(*m_idbStorageRegistry, &ipcConnection, databaseConnectionIdentifier, transactionIdentifier);
 }
 
 void NetworkStorageManager::createObjectStore(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, const WebCore::IDBObjectStoreInfo& objectStoreInfo)
 {
-    auto transaction = idbTransaction(requestData, connection);
-    if (!transaction)
-        return;
-    MESSAGE_CHECK(transaction->isVersionChange(), connection);
-
-    transaction->createObjectStore(requestData, objectStoreInfo);
+    idbCreateObjectStore(*m_idbStorageRegistry, &connection, requestData, objectStoreInfo);
 }
 
 void NetworkStorageManager::deleteObjectStore(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, const String& objectStoreName)
 {
-    auto transaction = idbTransaction(requestData, connection);
-    if (!transaction)
-        return;
-    MESSAGE_CHECK(transaction->isVersionChange(), connection);
-
-    transaction->deleteObjectStore(requestData, objectStoreName);
+    idbDeleteObjectStore(*m_idbStorageRegistry, &connection, requestData, objectStoreName);
 }
 
 void NetworkStorageManager::renameObjectStore(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, WebCore::IDBObjectStoreIdentifier objectStoreIdentifier, const String& newName)
 {
-    auto transaction = idbTransaction(requestData, connection);
-    if (!transaction)
-        return;
-    MESSAGE_CHECK(transaction->isVersionChange(), connection);
-
-    transaction->renameObjectStore(requestData, objectStoreIdentifier, newName);
+    idbRenameObjectStore(*m_idbStorageRegistry, &connection, requestData, objectStoreIdentifier, newName);
 }
 
 void NetworkStorageManager::clearObjectStore(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, WebCore::IDBObjectStoreIdentifier objectStoreIdentifier)
 {
-    if (auto transaction = idbTransaction(requestData, connection))
-        transaction->clearObjectStore(requestData, objectStoreIdentifier);
+    idbClearObjectStore(*m_idbStorageRegistry, &connection, requestData, objectStoreIdentifier);
 }
 
 void NetworkStorageManager::createIndex(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, const WebCore::IDBIndexInfo& indexInfo)
 {
-    MESSAGE_CHECK(!requestData.requestIdentifier().isEmpty(), connection);
-    auto transaction = idbTransaction(requestData, connection);
-    if (!transaction)
-        return;
-    MESSAGE_CHECK(transaction->isVersionChange(), connection);
-
-    transaction->createIndex(requestData, indexInfo);
+    idbCreateIndex(*m_idbStorageRegistry, &connection, requestData, indexInfo);
 }
 
 void NetworkStorageManager::deleteIndex(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, WebCore::IDBObjectStoreIdentifier objectStoreIdentifier, const String& indexName)
 {
-    auto transaction = idbTransaction(requestData, connection);
-    if (!transaction)
-        return;
-    MESSAGE_CHECK(transaction->isVersionChange(), connection);
-
-    transaction->deleteIndex(requestData, objectStoreIdentifier, indexName);
+    idbDeleteIndex(*m_idbStorageRegistry, &connection, requestData, objectStoreIdentifier, indexName);
 }
 
 void NetworkStorageManager::renameIndex(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, WebCore::IDBObjectStoreIdentifier objectStoreIdentifier, WebCore::IDBIndexIdentifier indexIdentifier, const String& newName)
 {
-    auto transaction = idbTransaction(requestData, connection);
-    if (!transaction)
-        return;
-    MESSAGE_CHECK(transaction->isVersionChange(), connection);
-
-    transaction->renameIndex(requestData, objectStoreIdentifier, indexIdentifier, newName);
+    idbRenameIndex(*m_idbStorageRegistry, &connection, requestData, objectStoreIdentifier, indexIdentifier, newName);
 }
 
 void NetworkStorageManager::putOrAdd(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, const WebCore::IDBKeyData& keyData, const WebCore::IDBValue& value, const WebCore::IndexIDToIndexKeyMap& indexKeys, WebCore::IndexedDB::ObjectStoreOverwriteMode overwriteMode)
@@ -2103,9 +2062,16 @@ void NetworkStorageManager::putOrAdd(IPC::Connection& connection, const WebCore:
     // placeholder (nullptr_t + isPlaceholder=true) for auto-generated keys,
     // which are replaced server-side before the key reaches the HashMap.
     MESSAGE_CHECK(keyData.isPlaceholder() || keyData.isValid(), connection);
-    auto transaction = idbTransaction(requestData, connection);
+#if USE(SWIFT_EMBEDDED)
+    auto transactionLookup = idbTransactionLookup(*m_idbStorageRegistry, requestData.transactionIdentifier(), &connection);
+    if (!transactionLookup.isFound())
+        return;
+    auto transaction = transactionLookup.getFound();
+#else
+    auto transaction = idbTransactionRoute(*m_idbStorageRegistry, requestData.transactionIdentifier(), &connection);
     if (!transaction)
         return;
+#endif
 
     if (value.blobURLs().size() != value.blobFilePaths().size()) {
         RELEASE_LOG_FAULT(IndexedDB, "NetworkStorageManager::putOrAdd: Number of blob URLs doesn't match the number of blob file paths.");
@@ -2143,11 +2109,11 @@ void NetworkStorageManager::putOrAdd(IPC::Connection& connection, const WebCore:
         }
 #if USE(SWIFT_EMBEDDED)
         WebCore::IDBDatabaseIdentifier databaseIdentifier;
-        if (!transaction->databaseIdentifier(databaseIdentifier))
+        if (!transaction.databaseIdentifier(databaseIdentifier))
             return;
         auto origin = databaseIdentifier.origin();
 #else
-        auto databaseIdentifier = transaction->databaseIdentifier();
+        auto databaseIdentifier = transaction.get().databaseIdentifier();
         if (!databaseIdentifier)
             return;
         auto origin = databaseIdentifier.get().origin();
@@ -2164,43 +2130,41 @@ void NetworkStorageManager::putOrAdd(IPC::Connection& connection, const WebCore:
         value.setFileSystemHandleRecords(WTF::move(*records));
     }
 
-    transaction->putOrAdd(requestData, keyData, value, indexKeys, overwriteMode);
+#if USE(SWIFT_EMBEDDED)
+    transaction.putOrAdd(requestData, keyData, value, indexKeys, overwriteMode);
+#else
+    transaction.get().putOrAdd(requestData, keyData, value, indexKeys, overwriteMode);
+#endif
 }
 
 void NetworkStorageManager::getRecord(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, const WebCore::IDBGetRecordData& getRecordData)
 {
-    if (auto transaction = idbTransaction(requestData, connection))
-        transaction->getRecord(requestData, getRecordData);
+    idbGetRecord(*m_idbStorageRegistry, &connection, requestData, getRecordData);
 }
 
 void NetworkStorageManager::getAllRecords(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, const WebCore::IDBGetAllRecordsData& getAllRecordsData)
 {
-    if (auto transaction = idbTransaction(requestData, connection))
-        transaction->getAllRecords(requestData, getAllRecordsData);
+    idbGetAllRecords(*m_idbStorageRegistry, &connection, requestData, getAllRecordsData);
 }
 
 void NetworkStorageManager::getCount(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, const WebCore::IDBKeyRangeData& keyRangeData)
 {
-    if (auto transaction = idbTransaction(requestData, connection))
-        transaction->getCount(requestData, keyRangeData);
+    idbGetCount(*m_idbStorageRegistry, &connection, requestData, keyRangeData);
 }
 
 void NetworkStorageManager::deleteRecord(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, const WebCore::IDBKeyRangeData& keyRangeData)
 {
-    if (auto transaction = idbTransaction(requestData, connection))
-        transaction->deleteRecord(requestData, keyRangeData);
+    idbDeleteRecord(*m_idbStorageRegistry, &connection, requestData, keyRangeData);
 }
 
 void NetworkStorageManager::openCursor(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, const WebCore::IDBCursorInfo& cursorInfo)
 {
-    if (auto transaction = idbTransaction(requestData, connection))
-        transaction->openCursor(requestData, cursorInfo);
+    idbOpenCursor(*m_idbStorageRegistry, &connection, requestData, cursorInfo);
 }
 
 void NetworkStorageManager::iterateCursor(IPC::Connection& connection, const WebCore::IDBRequestData& requestData, const WebCore::IDBIterateCursorData& cursorData)
 {
-    if (auto transaction = idbTransaction(requestData, connection))
-        transaction->iterateCursor(requestData, cursorData);
+    idbIterateCursor(*m_idbStorageRegistry, &connection, requestData, cursorData);
 }
 
 void NetworkStorageManager::getAllDatabaseNamesAndVersions(IPC::Connection& connection, const WebCore::IDBResourceIdentifier& requestIdentifier, IPC::Untrusted<WebCore::ClientOrigin>&& untrustedOrigin)
@@ -2209,7 +2173,7 @@ void NetworkStorageManager::getAllDatabaseNamesAndVersions(IPC::Connection& conn
     STORAGE_MESSAGE_CHECK(isSiteAllowedForConnection(connection.uniqueID(), WebCore::RegistrableDomain { origin.topOrigin }), connection);
     MESSAGE_CHECK(requestIdentifier.connectionIdentifier(), connection);
 
-    auto connectionToClient = idbEnsureConnectionToClient(*m_idbStorageRegistry, connection, requestIdentifier, *this);
+    auto connectionToClient = ensureIDBConnectionToClient(*m_idbStorageRegistry, connection, requestIdentifier, *this);
     if (!connectionToClient)
         return;
 

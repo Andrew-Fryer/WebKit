@@ -448,7 +448,7 @@ private:
     WeakPtr<Document, WeakPtrImplWithEventTargetData> m_document;
 };
 
-class Document
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT Document
     : public ContainerNode
     , public TreeScope
     , public ScriptExecutionContext
@@ -522,6 +522,8 @@ public:
     using ContainerNode::ref;
     using ContainerNode::deref;
     using TreeScope::rootNode;
+    // Swift cannot upcast a Document (two shared-reference bases: Node and ScriptExecutionContext).
+    ContainerNode& asContainerNode() SWIFT_RETURNS_UNRETAINED { return *this; }
 
 #if ENABLE(FULLSCREEN_API) || ENABLE(MODEL_ELEMENT_IMMERSIVE)
     class CompletionHandlerScope final {

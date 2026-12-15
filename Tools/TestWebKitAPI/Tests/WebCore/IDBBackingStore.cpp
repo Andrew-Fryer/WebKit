@@ -26,8 +26,6 @@
 #include "config.h"
 
 #include "IDBBackingStoreTestSupport.h"
-#include <WebCore/IDBBackingStore.h>
-#include <WebCore/IDBBackingStoreFactories.h>
 #include <WebCore/IDBConnectionToClientDelegate.h>
 #include <WebCore/IDBCursorInfo.h>
 #include <WebCore/IDBDatabaseIdentifier.h>
@@ -59,11 +57,13 @@
 #include <atomic>
 #include <cmath>
 #include <wtf/Threading.h>
+#include "TestWebKitAPILibrary-Swift.h" // NOLINT(build/include_order)
 
 namespace TestWebKitAPI {
 
 using namespace WebCore;
 using namespace WebCore::IDBServer;
+using TestWebKitAPILibrary::TestIDBBackingStore;
 
 namespace {
 
@@ -80,7 +80,7 @@ public:
     explicit TestStore(StoreKind kind)
     {
         IDBDatabaseIdentifier identifier { "IDBBackingStoreTest"_s, SecurityOriginData { "https"_s, "test.example"_s, std::nullopt }, SecurityOriginData { "https"_s, "test.example"_s, std::nullopt } };
-        m_store = kind == StoreKind::Memory ? makeMemoryIDBBackingStore(identifier) : makeSQLiteMemoryIDBBackingStore(identifier);
+        m_store = kind == StoreKind::Memory ? TestIDBBackingStore::makeMemory(identifier) : TestIDBBackingStore::makeSQLiteMemory(identifier);
         EXPECT_TRUE(m_store->getOrEstablishDatabaseInfo(m_info).isNull());
 
         auto versionChange = begin(IDBTransactionMode::Versionchange);
@@ -92,10 +92,10 @@ public:
     ~TestStore()
     {
         m_store->close();
-        m_store = nullptr;
+        m_store.reset();
     }
 
-    IDBBackingStore& store() { return *m_store; }
+    TestIDBBackingStore& store() { return *m_store; }
     IDBObjectStoreIdentifier objectStore() const { return m_objectStoreInfo->identifier(); }
     IDBConnectionIdentifier connectionIdentifier() const { return *m_delegate->identifier(); }
 
@@ -131,7 +131,7 @@ public:
 
 private:
     std::unique_ptr<NullDelegate> m_delegate { makeUnique<NullDelegate>() };
-    std::unique_ptr<IDBBackingStore> m_store;
+    std::optional<TestIDBBackingStore> m_store;
     IDBDatabaseInfo m_info;
     std::optional<IDBObjectStoreInfo> m_objectStoreInfo;
 };
@@ -191,11 +191,12 @@ std::pair<String, uint64_t> indexAfterAbortedRenameOverAddedIndex(StoreKind kind
         EXPECT_TRUE(store.renameIndex(renames, test.objectStore(), addedIndex, "z"_s).isNull());
         EXPECT_TRUE(store.abortTransaction(renames).isNull());
 
-        auto& indexes = store.infoForObjectStore(test.objectStore())->indexMap();
+        auto objectStoreInfo = store.infoForObjectStore(test.objectStore());
+        auto& indexes = objectStoreInfo.indexMap();
         if (auto indexInfo = indexes.find(index); indexInfo != indexes.end())
             result.first = indexInfo->value.name();
         auto read = test.begin(IDBTransactionMode::Readonly);
-        EXPECT_TRUE(store.getCount(read, test.objectStore(), index, IDBKeyRangeData::allKeys(), result.second).isNull());
+        EXPECT_TRUE(store.getIndexCount(read, test.objectStore(), index, IDBKeyRangeData::allKeys(), result.second).isNull());
         EXPECT_TRUE(store.commitTransaction(read).isNull());
     });
     return result;
@@ -217,7 +218,7 @@ Vector<double> keysReadAroundRandomOrderWrites(StoreKind kind)
             for (auto& key : result.keys())
                 keys.append(key.number());
             uint64_t count = 0;
-            EXPECT_TRUE(store.getCount(transaction, test.objectStore(), std::nullopt, IDBKeyRangeData::allKeys(), count).isNull());
+            EXPECT_TRUE(store.getCount(transaction, test.objectStore(), IDBKeyRangeData::allKeys(), count).isNull());
             keys.append(static_cast<double>(count));
         };
         auto readCursor = [&](const IDBResourceIdentifier& transaction, const IDBResourceIdentifier& cursor, unsigned count) {
@@ -303,7 +304,7 @@ Vector<double> indexRecordsReadAroundRandomOrderWrites(StoreKind kind)
             for (auto& key : result.keys())
                 records.append(key.number());
             uint64_t count = 0;
-            EXPECT_TRUE(store.getCount(transaction, test.objectStore(), index, numberRange(10000, 90000), count).isNull());
+            EXPECT_TRUE(store.getIndexCount(transaction, test.objectStore(), index, numberRange(10000, 90000), count).isNull());
             records.append(static_cast<double>(count));
         };
         auto readCursor = [&](const IDBResourceIdentifier& transaction, const IDBResourceIdentifier& cursor, unsigned count) {

@@ -42,6 +42,7 @@
 #include <optional>
 #include <wtf/Function.h>
 #include <wtf/Scope.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/WeakPtr.h>
@@ -110,8 +111,8 @@ public:
     NODELETE ScriptExecutionContext* scriptExecutionContext() const final;
 
     // ActiveDOMObject.
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
     void completeRequestAndDispatchEvent(const IDBResultData&);
 
@@ -210,7 +211,12 @@ private:
     PendingActivityType m_pendingActivity { PendingActivityType::EndingEvent };
     bool m_hasUncaughtException { false };
     RefPtr<Event> m_eventBeingDispatched;
-};
+} SWIFT_PRIVATE_FILEID("WebCore/IDBRequest.swift");
+
+// Swift cannot spell these template instantiations itself.
+using IDBRequestRef = Ref<IDBRequest>;
+using IDBRequestResult = ExceptionOr<Ref<IDBRequest>>;
+using IDBCheckResult = ExceptionOr<void>;
 
 NODELETE WebCoreOpaqueRoot root(IDBRequest*);
 

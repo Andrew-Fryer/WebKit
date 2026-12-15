@@ -143,43 +143,40 @@ IDBTransaction& IDBObjectStore::transaction()
     return m_transaction.get();
 }
 
-bool IDBObjectStore::autoIncrement() const
+ExceptionOr<Ref<IDBRequest>> IDBObjectStore::doOpenCursor(IDBCursorDirection direction, IndexedDB::CursorType cursorType, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>& function)
 {
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_transaction->database().originThread()));
-    return m_info.autoIncrement();
-}
-
-ExceptionOr<Ref<IDBRequest>> IDBObjectStore::doOpenCursor(IDBCursorDirection direction, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>& function)
-{
-    LOG(IndexedDB, "IDBObjectStore::openCursor");
-    Ref transaction = m_transaction.get();
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(transaction->database().originThread()));
-
-    if (m_deleted)
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'openCursor' on 'IDBObjectStore': The object store has been deleted."_s };
-
-    if (!transaction->isActive())
-        return Exception { ExceptionCode::TransactionInactiveError, "Failed to execute 'openCursor' on 'IDBObjectStore': The transaction is inactive or finished."_s };
+    if (auto checked = checkOpenCursor(cursorType); checked.hasException())
+        return checked.releaseException();
 
     auto keyRange = function();
     if (keyRange.hasException())
         return keyRange.releaseException();
-    RefPtr keyRangePointer = keyRange.returnValue();
+    RefPtr range = keyRange.releaseReturnValue();
+    return finishOpenCursor(direction, cursorType, range.get());
+}
 
-    auto info = IDBCursorInfo::objectStoreCursor(transaction, m_info.identifier(), keyRangePointer.get(), direction, IndexedDB::CursorType::KeyAndValue);
-    return transaction->requestOpenCursor(*this, info);
+ExceptionOr<Ref<IDBRequest>> IDBObjectStore::doDelete(NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>& function)
+{
+    if (auto checked = checkDelete(); checked.hasException())
+        return checked.releaseException();
+
+    auto keyRange = function();
+    if (keyRange.hasException())
+        return keyRange.releaseException();
+    RefPtr range = keyRange.releaseReturnValue();
+    return finishDelete(range.get());
 }
 
 ExceptionOr<Ref<IDBRequest>> IDBObjectStore::openCursor(RefPtr<IDBKeyRange>&& range, IDBCursorDirection direction)
 {
-    return doOpenCursor(direction, [range = WTF::move(range)]() {
+    return doOpenCursor(direction, IndexedDB::CursorType::KeyAndValue, [range = WTF::move(range)] {
         return range;
     });
 }
 
 ExceptionOr<Ref<IDBRequest>> IDBObjectStore::openCursor(JSGlobalObject& execState, JSValue key, IDBCursorDirection direction)
 {
-    return doOpenCursor(direction, [state = &execState, key]() {
+    return doOpenCursor(direction, IndexedDB::CursorType::KeyAndValue, [state = &execState, key] {
         auto onlyResult = IDBKeyRange::only(*state, key);
         if (onlyResult.hasException())
             return ExceptionOr<RefPtr<IDBKeyRange>> { Exception(ExceptionCode::DataError, "Failed to execute 'openCursor' on 'IDBObjectStore': The parameter is not a valid key."_s) };
@@ -188,37 +185,16 @@ ExceptionOr<Ref<IDBRequest>> IDBObjectStore::openCursor(JSGlobalObject& execStat
     });
 }
 
-ExceptionOr<Ref<IDBRequest>> IDBObjectStore::doOpenKeyCursor(IDBCursorDirection direction, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>& function)
-{
-    LOG(IndexedDB, "IDBObjectStore::openKeyCursor");
-    Ref transaction = m_transaction.get();
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(transaction->database().originThread()));
-
-    if (m_deleted)
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'openKeyCursor' on 'IDBObjectStore': The object store has been deleted."_s };
-
-    if (!transaction->isActive())
-        return Exception { ExceptionCode::TransactionInactiveError, "Failed to execute 'openKeyCursor' on 'IDBObjectStore': The transaction is inactive or finished."_s };
-
-    auto keyRange = function();
-    if (keyRange.hasException())
-        return keyRange.releaseException();
-
-    RefPtr keyRangePointer = keyRange.returnValue();
-    auto info = IDBCursorInfo::objectStoreCursor(transaction, m_info.identifier(), keyRangePointer.get(), direction, IndexedDB::CursorType::KeyOnly);
-    return transaction->requestOpenCursor(*this, info);
-}
-
 ExceptionOr<Ref<IDBRequest>> IDBObjectStore::openKeyCursor(RefPtr<IDBKeyRange>&& range, IDBCursorDirection direction)
 {
-    return doOpenKeyCursor(direction, [range = WTF::move(range)]() {
+    return doOpenCursor(direction, IndexedDB::CursorType::KeyOnly, [range = WTF::move(range)] {
         return range;
     });
 }
 
 ExceptionOr<Ref<IDBRequest>> IDBObjectStore::openKeyCursor(JSGlobalObject& execState, JSValue key, IDBCursorDirection direction)
 {
-    return doOpenKeyCursor(direction, [state = &execState, key]() {
+    return doOpenCursor(direction, IndexedDB::CursorType::KeyOnly, [state = &execState, key] {
         auto onlyResult = IDBKeyRange::only(*state, key);
         if (onlyResult.hasException())
             return ExceptionOr<RefPtr<IDBKeyRange>> { Exception(ExceptionCode::DataError, "Failed to execute 'openKeyCursor' on 'IDBObjectStore': The parameter is not a valid key."_s) };
@@ -246,25 +222,6 @@ ExceptionOr<Ref<IDBRequest>> IDBObjectStore::get(JSGlobalObject& execState, JSVa
     return transaction->requestGetRecord(*this, { idbKey.ptr(), IDBGetRecordDataType::KeyAndValue });
 }
 
-ExceptionOr<Ref<IDBRequest>> IDBObjectStore::get(IDBKeyRange* keyRange)
-{
-    LOG(IndexedDB, "IDBObjectStore::get");
-    Ref transaction = m_transaction.get();
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(transaction->database().originThread()));
-
-    if (m_deleted)
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'get' on 'IDBObjectStore': The object store has been deleted."_s };
-
-    if (!transaction->isActive())
-        return Exception { ExceptionCode::TransactionInactiveError };
-
-    IDBKeyRangeData keyRangeData(keyRange);
-    if (!keyRangeData.isValid())
-        return Exception { ExceptionCode::DataError };
-
-    return transaction->requestGetRecord(*this, { keyRangeData, IDBGetRecordDataType::KeyAndValue });
-}
-
 ExceptionOr<Ref<IDBRequest>> IDBObjectStore::getKey(JSGlobalObject& execState, JSValue key)
 {
     LOG(IndexedDB, "IDBObjectStore::getKey");
@@ -282,25 +239,6 @@ ExceptionOr<Ref<IDBRequest>> IDBObjectStore::getKey(JSGlobalObject& execState, J
         return Exception { ExceptionCode::DataError, "Failed to execute 'getKey' on 'IDBObjectStore': The parameter is not a valid key."_s };
 
     return transaction->requestGetRecord(*this, { idbKey.ptr(), IDBGetRecordDataType::KeyOnly });
-}
-
-ExceptionOr<Ref<IDBRequest>> IDBObjectStore::getKey(IDBKeyRange* keyRange)
-{
-    LOG(IndexedDB, "IDBObjectStore::getKey");
-    Ref transaction = m_transaction.get();
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(transaction->database().originThread()));
-
-    if (m_deleted)
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'getKey' on 'IDBObjectStore': The object store has been deleted."_s };
-
-    if (!transaction->isActive())
-        return Exception { ExceptionCode::TransactionInactiveError, "Failed to execute 'getKey' on 'IDBObjectStore': The transaction is inactive or finished."_s };
-
-    IDBKeyRangeData keyRangeData(keyRange);
-    if (!keyRangeData.isValid())
-        return Exception { ExceptionCode::DataError, "Failed to execute 'getKey' on 'IDBObjectStore': The parameter is not a valid key range."_s };
-
-    return transaction->requestGetRecord(*this, { keyRangeData, IDBGetRecordDataType::KeyOnly });
 }
 
 ExceptionOr<Ref<IDBRequest>> IDBObjectStore::add(JSGlobalObject& execState, JSValue value, JSValue key)
@@ -393,37 +331,6 @@ ExceptionOr<Ref<IDBRequest>> IDBObjectStore::deleteFunction(IDBKeyRange* keyRang
     });
 }
 
-ExceptionOr<Ref<IDBRequest>> IDBObjectStore::doDelete(NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>& function)
-{
-    LOG(IndexedDB, "IDBObjectStore::deleteFunction");
-    Ref transaction = m_transaction.get();
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(transaction->database().originThread()));
-
-    // The IDB spec for several IDBObjectStore methods states that transaction related exceptions should fire before
-    // the exception for an object store being deleted.
-    // However, a handful of W3C IDB tests expect the deleted exception even though the transaction inactive exception also applies.
-    // Additionally, Chrome and Edge agree with the test, as does Legacy IDB in WebKit.
-    // Until this is sorted out, we'll agree with the test and the majority share browsers.
-    if (m_deleted)
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'delete' on 'IDBObjectStore': The object store has been deleted."_s };
-
-    if (!transaction->isActive())
-        return Exception { ExceptionCode::TransactionInactiveError, "Failed to execute 'delete' on 'IDBObjectStore': The transaction is inactive or finished."_s };
-
-    if (transaction->isReadOnly())
-        return Exception { ExceptionCode::ReadonlyError, "Failed to execute 'delete' on 'IDBObjectStore': The transaction is read-only."_s };
-
-    auto keyRange = function();
-    if (keyRange.hasException())
-        return keyRange.releaseException();
-
-    IDBKeyRangeData keyRangeData = keyRange.returnValue().get();
-    if (!keyRangeData.isValid())
-        return Exception { ExceptionCode::DataError, "Failed to execute 'delete' on 'IDBObjectStore': The parameter is not a valid key range."_s };
-
-    return transaction->requestDeleteRecord(*this, keyRangeData);
-}
-
 ExceptionOr<Ref<IDBRequest>> IDBObjectStore::deleteFunction(JSGlobalObject& execState, JSValue key)
 {
     return doDelete([state = &execState, key]() {
@@ -432,29 +339,6 @@ ExceptionOr<Ref<IDBRequest>> IDBObjectStore::deleteFunction(JSGlobalObject& exec
             return ExceptionOr<RefPtr<IDBKeyRange>> { Exception(ExceptionCode::DataError, "Failed to execute 'delete' on 'IDBObjectStore': The parameter is not a valid key."_s) };
         return ExceptionOr<RefPtr<IDBKeyRange>> { (IDBKeyRange::create(WTF::move(idbKey))).ptr() };
     });
-}
-
-ExceptionOr<Ref<IDBRequest>> IDBObjectStore::clear()
-{
-    LOG(IndexedDB, "IDBObjectStore::clear");
-    Ref transaction = m_transaction.get();
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(transaction->database().originThread()));
-
-    // The IDB spec for several IDBObjectStore methods states that transaction related exceptions should fire before
-    // the exception for an object store being deleted.
-    // However, a handful of W3C IDB tests expect the deleted exception even though the transaction inactive exception also applies.
-    // Additionally, Chrome and Edge agree with the test, as does Legacy IDB in WebKit.
-    // Until this is sorted out, we'll agree with the test and the majority share browsers.
-    if (m_deleted)
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'clear' on 'IDBObjectStore': The object store has been deleted."_s };
-
-    if (!transaction->isActive())
-        return Exception { ExceptionCode::TransactionInactiveError, "Failed to execute 'clear' on 'IDBObjectStore': The transaction is inactive or finished."_s };
-
-    if (transaction->isReadOnly())
-        return Exception { ExceptionCode::ReadonlyError, "Failed to execute 'clear' on 'IDBObjectStore': The transaction is read-only."_s };
-
-    return transaction->requestClearObjectStore(*this);
 }
 
 ExceptionOr<Ref<IDBIndex>> IDBObjectStore::createIndex(const String& name, IDBKeyPath&& keyPath, const IndexParameters& parameters)
@@ -578,35 +462,6 @@ ExceptionOr<Ref<IDBRequest>> IDBObjectStore::count(JSGlobalObject& execState, JS
     return doCount(IDBKeyRangeData(idbKey->isValid() ? idbKey.ptr() : nullptr));
 }
 
-ExceptionOr<Ref<IDBRequest>> IDBObjectStore::count(IDBKeyRange* range)
-{
-    LOG(IndexedDB, "IDBObjectStore::count");
-
-    return doCount(range ? IDBKeyRangeData(range) : IDBKeyRangeData::allKeys());
-}
-
-ExceptionOr<Ref<IDBRequest>> IDBObjectStore::doCount(const IDBKeyRangeData& range)
-{
-    Ref transaction = m_transaction.get();
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(transaction->database().originThread()));
-
-    // The IDB spec for several IDBObjectStore methods states that transaction related exceptions should fire before
-    // the exception for an object store being deleted.
-    // However, a handful of W3C IDB tests expect the deleted exception even though the transaction inactive exception also applies.
-    // Additionally, Chrome and Edge agree with the test, as does Legacy IDB in WebKit.
-    // Until this is sorted out, we'll agree with the test and the majority share browsers.
-    if (m_deleted)
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'count' on 'IDBObjectStore': The object store has been deleted."_s };
-
-    if (!transaction->isActive())
-        return Exception { ExceptionCode::TransactionInactiveError, "Failed to execute 'count' on 'IDBObjectStore': The transaction is inactive or finished."_s };
-
-    if (!range.isValid())
-        return Exception { ExceptionCode::DataError, "Failed to execute 'count' on 'IDBObjectStore': The parameter is not a valid key."_s };
-
-    return transaction->requestCount(*this, range);
-}
-
 // https://w3c.github.io/IndexedDB/#create-a-request-to-retrieve-multiple-items
 ExceptionOr<Ref<IDBRequest>> IDBObjectStore::doGetAllShared(IndexedDB::GetAllType getAllType, NOESCAPE const Function<ExceptionOr<ParsedGetAllQueryOrOptions>()>& function)
 {
@@ -668,12 +523,6 @@ ExceptionOr<Ref<IDBRequest>> IDBObjectStore::getAllRecords(JSGlobalObject& execS
     return doGetAllShared(IndexedDB::GetAllType::Records, [execState = &execState, options]() -> ExceptionOr<ParsedGetAllQueryOrOptions> {
         return parseGetAllOptions(*execState, options);
     });
-}
-
-void IDBObjectStore::markAsDeleted()
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_transaction->database().originThread()));
-    m_deleted = true;
 }
 
 void IDBObjectStore::rollbackForVersionChangeAbort()

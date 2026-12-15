@@ -100,7 +100,7 @@ inline WebCore::IDBKeyData numberKey(double number)
     return WebCore::IDBKeyData { WebCore::IDBKeyData::ValueVariant { number } };
 }
 
-// Stores run off the main thread: IDBBackingStore's constructor and destructor RELEASE_ASSERT(!isMainThread()).
+// Stores run off the main thread, as the server runs them.
 template<typename Function>
 void runOffMainThread(Function&& function)
 {

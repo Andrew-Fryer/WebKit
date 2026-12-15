@@ -202,9 +202,9 @@ struct MemoryIDBDatabaseState: ~Copyable {
     /// and taking a store out takes whichever store is under its name.
     var objectStoreNames: [(name: WTF.String, objectStore: UInt64)] = []
     var cursors = UniqueArray<MemoryIDBCursorEntry>()
-    /// The result of the last openCursorError that succeeded, taken once by SwiftIDBBackingStore.
+    /// The result of the last openCursorError that succeeded, taken once by SwiftIDBStore.
     var openedCursorResult = WebCore.makeEmptyIDBGetResult()
-    /// The error of the last iterateCursor call, read once by SwiftIDBBackingStore after it.
+    /// The error of the last iterateCursor call, read once by SwiftIDBStore after it.
     var iterateCursorError = WebCore.MemoryIDBStoreError.None
 
     /// Counts the object stores and indexes created; each starts its generations at the count times 2^32, so two

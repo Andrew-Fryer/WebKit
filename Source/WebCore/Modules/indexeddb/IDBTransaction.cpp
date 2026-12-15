@@ -180,18 +180,6 @@ ExceptionOr<Ref<IDBObjectStore>> IDBTransaction::objectStore(const String& objec
 }
 
 
-void IDBTransaction::abortDueToFailedRequest(DOMException& error)
-{
-    LOG(IndexedDB, "IDBTransaction::abortDueToFailedRequest");
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    if (isFinishedOrFinishing())
-        return;
-
-    m_domError = error;
-    abortInternal();
-}
-
 void IDBTransaction::transitionedToFinishing(IndexedDB::TransactionState state)
 {
     RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
@@ -204,19 +192,6 @@ void IDBTransaction::transitionedToFinishing(IndexedDB::TransactionState state)
         for (auto& request : m_cursorRequests)
             request.transactionTransitionedToFinishing();
     }
-}
-
-ExceptionOr<void> IDBTransaction::abort()
-{
-    LOG(IndexedDB, "IDBTransaction::abort");
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    if (isFinishedOrFinishing())
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'abort' on 'IDBTransaction': The transaction is inactive or finished."_s };
-
-    abortInternal();
-
-    return { };
 }
 
 void IDBTransaction::abortInternal()
@@ -435,48 +410,6 @@ void IDBTransaction::completeNoncursorRequest(IDBRequest& request, const IDBResu
     m_currentlyCompletingRequest = request;
 }
 
-void IDBTransaction::completeCursorRequest(IDBRequest& request, const IDBResultData& result)
-{
-    ASSERT(!m_currentlyCompletingRequest);
-
-    request.didOpenOrIterateCursor(result);
-
-    if (m_isStopped) {
-        ++m_handledRequestResultsCount;
-        return;
-    }
-
-    m_currentlyCompletingRequest = request;
-}
-
-void IDBTransaction::finishedDispatchEventForRequest(IDBRequest& request)
-{
-    if (isFinished())
-        return;
-
-    ASSERT_UNUSED(request, !m_currentlyCompletingRequest || m_currentlyCompletingRequest == &request);
-
-    ++m_handledRequestResultsCount;
-    m_currentlyCompletingRequest = nullptr;
-    handleOperationsCompletedOnServer();
-}
-
-ExceptionOr<void> IDBTransaction::commit()
-{
-    LOG(IndexedDB, "IDBTransaction::commit");
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    if (!isActive())
-        return Exception { ExceptionCode::InvalidStateError, "Failed to execute 'commit' on 'IDBTransaction': The transaction is inactive."_s };
-
-    if (m_currentlyCompletingRequest && Ref { *m_currentlyCompletingRequest }->willAbortTransactionAfterDispatchingEvent())
-        return { };
-
-    commitInternal();
-
-    return { };
-}
-
 void IDBTransaction::commitInternal()
 {
     LOG(IndexedDB, "IDBTransaction::commitInternal");
@@ -515,14 +448,6 @@ void IDBTransaction::commitOnServer(IDBClient::TransactionOperation& operation, 
     m_transactionOperationMap.remove(operation.identifier());
 }
 
-void IDBTransaction::finishAbortOrCommit()
-{
-    ASSERT(m_state != IndexedDB::TransactionState::Finished);
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    m_state = IndexedDB::TransactionState::Finished;
-}
-
 void IDBTransaction::didStart(const IDBError& error)
 {
     LOG(IndexedDB, "IDBTransaction::didStart");
@@ -559,19 +484,6 @@ void IDBTransaction::notifyDidAbort(const IDBError& error)
         ASSERT(m_openDBRequest);
         Ref { *m_openDBRequest }->fireErrorAfterVersionChangeCompletion();
     }
-}
-
-void IDBTransaction::didAbort(const IDBError& error)
-{
-    LOG(IndexedDB, "IDBTransaction::didAbort");
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    if (m_state == IndexedDB::TransactionState::Finished)
-        return;
-
-    notifyDidAbort(error);
-
-    finishAbortOrCommit();
 }
 
 void IDBTransaction::didCommit(const IDBError& error)
@@ -689,15 +601,6 @@ Ref<IDBObjectStore> IDBTransaction::createObjectStore(const IDBObjectStoreInfo& 
     return objectStoreRef;
 }
 
-void IDBTransaction::createObjectStoreOnServer(IDBClient::TransactionOperation& operation, const IDBObjectStoreInfo& info)
-{
-    LOG(IndexedDB, "IDBTransaction::createObjectStoreOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-    ASSERT(isVersionChange());
-
-    m_database->connectionProxy().createObjectStore(operation, info);
-}
-
 void IDBTransaction::didCreateObjectStoreOnServer(const IDBResultData& resultData)
 {
     LOG(IndexedDB, "IDBTransaction::didCreateObjectStoreOnServer");
@@ -731,15 +634,6 @@ void IDBTransaction::renameObjectStore(IDBObjectStore& objectStore, const String
     m_referencedObjectStores.set(newName, m_referencedObjectStores.take(objectStore.info().name()));
 }
 
-void IDBTransaction::renameObjectStoreOnServer(IDBClient::TransactionOperation& operation, IDBObjectStoreIdentifier objectStoreIdentifier, const String& newName)
-{
-    LOG(IndexedDB, "IDBTransaction::renameObjectStoreOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-    ASSERT(isVersionChange());
-
-    m_database->connectionProxy().renameObjectStore(operation, objectStoreIdentifier, newName);
-}
-
 void IDBTransaction::didRenameObjectStoreOnServer(const IDBResultData& resultData)
 {
     LOG(IndexedDB, "IDBTransaction::didRenameObjectStoreOnServer");
@@ -764,16 +658,6 @@ std::unique_ptr<IDBIndex> IDBTransaction::createIndex(IDBObjectStore& objectStor
     }), IsWriteOperation::Yes);
 
     return IDBIndex::create(*protect(scriptExecutionContext()), info, objectStore).moveToUniquePtr();
-}
-
-void IDBTransaction::createIndexOnServer(IDBClient::TransactionOperation& operation, const IDBIndexInfo& info)
-{
-    LOG(IndexedDB, "IDBTransaction::createIndexOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-    ASSERT(isVersionChange());
-
-    operation.setNextRequestCanGoToServer(false);
-    m_database->connectionProxy().createIndex(operation, info);
 }
 
 void IDBTransaction::didCreateIndexOnServer(const IDBResultData& resultData)
@@ -819,15 +703,6 @@ void IDBTransaction::renameIndex(IDBIndex& index, const String& newName)
     }), IsWriteOperation::Yes);
 }
 
-void IDBTransaction::renameIndexOnServer(IDBClient::TransactionOperation& operation, IDBObjectStoreIdentifier objectStoreIdentifier, IDBIndexIdentifier indexIdentifier, const String& newName)
-{
-    LOG(IndexedDB, "IDBTransaction::renameIndexOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-    ASSERT(isVersionChange());
-
-    m_database->connectionProxy().renameIndex(operation, objectStoreIdentifier, indexIdentifier, newName);
-}
-
 void IDBTransaction::didRenameIndexOnServer(const IDBResultData& resultData)
 {
     LOG(IndexedDB, "IDBTransaction::didRenameIndexOnServer");
@@ -841,9 +716,9 @@ Ref<IDBRequest> IDBTransaction::requestOpenCursor(IDBObjectStore& objectStore, c
     RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
 
     if (info.cursorType() == IndexedDB::CursorType::KeyOnly)
-        return doRequestOpenCursor(IDBCursor::create(objectStore, info));
+        return doRequestOpenCursor(IDBCursor::create(objectStore, info).get());
 
-    return doRequestOpenCursor(IDBCursorWithValue::create(objectStore, info));
+    return doRequestOpenCursor(IDBCursorWithValue::create(objectStore, info).get());
 }
 
 Ref<IDBRequest> IDBTransaction::requestOpenCursor(IDBIndex& index, const IDBCursorInfo& info)
@@ -852,62 +727,9 @@ Ref<IDBRequest> IDBTransaction::requestOpenCursor(IDBIndex& index, const IDBCurs
     RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
 
     if (info.cursorType() == IndexedDB::CursorType::KeyOnly)
-        return doRequestOpenCursor(IDBCursor::create(index, info));
+        return doRequestOpenCursor(IDBCursor::create(index, info).get());
 
-    return doRequestOpenCursor(IDBCursorWithValue::create(index, info));
-}
-
-Ref<IDBRequest> IDBTransaction::doRequestOpenCursor(Ref<IDBCursor>&& cursor)
-{
-    ASSERT(isActive());
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    auto request = IDBRequest::create(*protect(scriptExecutionContext()), cursor.get(), *this);
-    addRequest(request.get());
-    addCursorRequest(request.get());
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB open cursor operation: "_s << cursor->info().loggingString());
-    scheduleOperation(IDBClient::TransactionOperationImpl::create(*this, request.get(), [protectedThis = Ref { *this }, request] (const auto& result) {
-        protectedThis->didOpenCursorOnServer(request.get(), result);
-    }, [protectedThis = Ref { *this }, info = cursor->info().isolatedCopy()] (auto& operation) {
-        protectedThis->openCursorOnServer(operation, info);
-    }));
-
-    return request;
-}
-
-void IDBTransaction::openCursorOnServer(IDBClient::TransactionOperation& operation, const IDBCursorInfo& info)
-{
-    LOG(IndexedDB, "IDBTransaction::openCursorOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    m_database->connectionProxy().openCursor(operation, info);
-}
-
-void IDBTransaction::didOpenCursorOnServer(IDBRequest& request, const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBTransaction::didOpenCursorOnServer");
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    completeCursorRequest(request, resultData);
-}
-
-void IDBTransaction::iterateCursor(IDBCursor& cursor, const IDBIterateCursorData& data)
-{
-    LOG(IndexedDB, "IDBTransaction::iterateCursor");
-    ASSERT(isActive());
-    RefPtr request = cursor.request();
-    ASSERT(request);
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    addRequest(*request);
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB iterate cursor operation: "_s << cursor.info().loggingString() << " "_s << data.loggingString());
-    scheduleOperation(IDBClient::TransactionOperationImpl::create(*this, *request, [protectedThis = Ref { *this }, request] (const auto& result) {
-        protectedThis->didIterateCursorOnServer(*request, result);
-    }, [protectedThis = Ref { *this }, data = data.isolatedCopy()] (auto& operation) {
-        protectedThis->iterateCursorOnServer(operation, data);
-    }));
+    return doRequestOpenCursor(IDBCursorWithValue::create(index, info).get());
 }
 
 // FIXME: changes here
@@ -933,64 +755,6 @@ void IDBTransaction::iterateCursorOnServer(IDBClient::TransactionOperation& oper
 
     ASSERT(data.option == IndexedDB::CursorIterateOption::Reply);
     m_database->connectionProxy().iterateCursor(operation, data);
-}
-
-void IDBTransaction::didIterateCursorOnServer(IDBRequest& request, const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBTransaction::didIterateCursorOnServer");
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    completeCursorRequest(request, resultData);
-}
-
-Ref<IDBRequest> IDBTransaction::requestGetAllObjectStoreRecords(IDBObjectStore& objectStore, const IDBKeyRangeData& keyRangeData, IndexedDB::GetAllType getAllType, std::optional<uint32_t> count, IndexedDB::CursorDirection cursorDirection)
-{
-    LOG(IndexedDB, "IDBTransaction::requestGetAllObjectStoreRecords");
-    ASSERT(isActive());
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    auto request = IDBRequest::create(*protect(scriptExecutionContext()), objectStore, *this);
-    addRequest(request.get());
-
-    IDBGetAllRecordsData getAllRecordsData { keyRangeData, getAllType, count, cursorDirection, objectStore.info().identifier() };
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB get all object store records operation: "_s << getAllRecordsData.loggingString());
-    scheduleOperation(IDBClient::TransactionOperationImpl::create(*this, request.get(), [protectedThis = Ref { *this }, request] (const auto& result) {
-        protectedThis->didGetAllRecordsOnServer(request.get(), result);
-    }, [protectedThis = Ref { *this }, getAllRecordsData = WTF::move(getAllRecordsData).isolatedCopy()] (auto& operation) {
-        protectedThis->getAllRecordsOnServer(operation, getAllRecordsData);
-    }));
-
-    return request;
-}
-
-Ref<IDBRequest> IDBTransaction::requestGetAllIndexRecords(IDBIndex& index, const IDBKeyRangeData& keyRangeData, IndexedDB::GetAllType getAllType, std::optional<uint32_t> count, IndexedDB::CursorDirection cursorDirection)
-{
-    LOG(IndexedDB, "IDBTransaction::requestGetAllIndexRecords");
-    ASSERT(isActive());
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    auto request = IDBRequest::create(*protect(scriptExecutionContext()), index, *this);
-    addRequest(request.get());
-
-    IDBGetAllRecordsData getAllRecordsData { keyRangeData, getAllType, count, cursorDirection, index.objectStore().info().identifier(), index.info().identifier() };
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB get all index records operation: "_s << getAllRecordsData.loggingString());
-    scheduleOperation(IDBClient::TransactionOperationImpl::create(*this, request.get(), [protectedThis = Ref { *this }, request] (const auto& result) {
-        protectedThis->didGetAllRecordsOnServer(request.get(), result);
-    }, [protectedThis = Ref { *this }, getAllRecordsData = WTF::move(getAllRecordsData).isolatedCopy()] (auto& operation) {
-        protectedThis->getAllRecordsOnServer(operation, getAllRecordsData);
-    }));
-
-    return request;
-}
-
-void IDBTransaction::getAllRecordsOnServer(IDBClient::TransactionOperation& operation, const IDBGetAllRecordsData& getAllRecordsData)
-{
-    LOG(IndexedDB, "IDBTransaction::getAllRecordsOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    m_database->connectionProxy().getAllRecords(operation, getAllRecordsData);
 }
 
 void IDBTransaction::didGetAllRecordsOnServer(IDBRequest& request, const IDBResultData& resultData)
@@ -1019,74 +783,6 @@ void IDBTransaction::didGetAllRecordsOnServer(IDBRequest& request, const IDBResu
     }
 
     completeNoncursorRequest(request, resultData);
-}
-
-Ref<IDBRequest> IDBTransaction::requestGetRecord(IDBObjectStore& objectStore, const IDBGetRecordData& getRecordData)
-{
-    LOG(IndexedDB, "IDBTransaction::requestGetRecord");
-    ASSERT(isActive());
-    ASSERT(!getRecordData.keyRangeData.isNull());
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    IndexedDB::ObjectStoreRecordType type = getRecordData.type == IDBGetRecordDataType::KeyAndValue ? IndexedDB::ObjectStoreRecordType::ValueOnly : IndexedDB::ObjectStoreRecordType::KeyOnly;
-
-    auto request = IDBRequest::createObjectStoreGet(*protect(scriptExecutionContext()), objectStore, type, *this);
-    addRequest(request.get());
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB get record operation: "_s << objectStore.info().condensedLoggingString() << " "_s << getRecordData.loggingString());
-    scheduleOperation(IDBClient::TransactionOperationImpl::create(*this, request.get(), [protectedThis = Ref { *this }, request] (const auto& result) {
-        protectedThis->didGetRecordOnServer(request.get(), result);
-    }, [protectedThis = Ref { *this }, getRecordData = getRecordData.isolatedCopy()] (auto& operation) {
-        protectedThis->getRecordOnServer(operation, getRecordData);
-    }));
-
-    return request;
-}
-
-Ref<IDBRequest> IDBTransaction::requestGetValue(IDBIndex& index, const IDBKeyRangeData& range)
-{
-    LOG(IndexedDB, "IDBTransaction::requestGetValue");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    return requestIndexRecord(index, IndexedDB::IndexRecordType::Value, range);
-}
-
-Ref<IDBRequest> IDBTransaction::requestGetKey(IDBIndex& index, const IDBKeyRangeData& range)
-{
-    LOG(IndexedDB, "IDBTransaction::requestGetValue");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    return requestIndexRecord(index, IndexedDB::IndexRecordType::Key, range);
-}
-
-Ref<IDBRequest> IDBTransaction::requestIndexRecord(IDBIndex& index, IndexedDB::IndexRecordType type, const IDBKeyRangeData& range)
-{
-    LOG(IndexedDB, "IDBTransaction::requestGetValue");
-    ASSERT(isActive());
-    ASSERT(!range.isNull());
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    auto request = IDBRequest::createIndexGet(*protect(scriptExecutionContext()), index, type, *this);
-    addRequest(request.get());
-
-    IDBGetRecordData getRecordData = { range, IDBGetRecordDataType::KeyAndValue };
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB get index record operation: "_s << index.info().condensedLoggingString() << " "_s << getRecordData.loggingString());
-    scheduleOperation(IDBClient::TransactionOperationImpl::create(*this, request.get(), [protectedThis = Ref { *this }, request] (const auto& result) {
-        protectedThis->didGetRecordOnServer(request.get(), result);
-    }, [protectedThis = Ref { *this }, getRecordData = getRecordData.isolatedCopy()] (auto& operation) {
-        protectedThis->getRecordOnServer(operation, getRecordData);
-    }));
-
-    return request;
-}
-
-void IDBTransaction::getRecordOnServer(IDBClient::TransactionOperation& operation, const IDBGetRecordData& getRecordData)
-{
-    LOG(IndexedDB, "IDBTransaction::getRecordOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    m_database->connectionProxy().getRecord(operation, getRecordData);
 }
 
 void IDBTransaction::didGetRecordOnServer(IDBRequest& request, const IDBResultData& resultData)
@@ -1119,137 +815,6 @@ void IDBTransaction::didGetRecordOnServer(IDBRequest& request, const IDBResultDa
             request.setResultToUndefined();
     }
 
-    completeNoncursorRequest(request, resultData);
-}
-
-Ref<IDBRequest> IDBTransaction::requestCount(IDBObjectStore& objectStore, const IDBKeyRangeData& range)
-{
-    LOG(IndexedDB, "IDBTransaction::requestCount (IDBObjectStore)");
-    ASSERT(isActive());
-    ASSERT(!range.isNull());
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    auto request = IDBRequest::create(*protect(scriptExecutionContext()), objectStore, *this);
-    addRequest(request.get());
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB object store count operation: "_s << objectStore.info().condensedLoggingString() << ", range "_s << range.loggingString());
-    scheduleOperation(IDBClient::TransactionOperationImpl::create(*this, request.get(), [protectedThis = Ref { *this }, request] (const auto& result) {
-        protectedThis->didGetCountOnServer(request.get(), result);
-    }, [protectedThis = Ref { *this }, range = range.isolatedCopy()] (auto& operation) {
-        protectedThis->getCountOnServer(operation, range);
-    }));
-
-    return request;
-}
-
-Ref<IDBRequest> IDBTransaction::requestCount(IDBIndex& index, const IDBKeyRangeData& range)
-{
-    LOG(IndexedDB, "IDBTransaction::requestCount (IDBIndex)");
-    ASSERT(isActive());
-    ASSERT(!range.isNull());
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    auto request = IDBRequest::create(*protect(scriptExecutionContext()), index, *this);
-    addRequest(request.get());
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB index count operation: "_s << index.info().condensedLoggingString() << ", range "_s << range.loggingString());
-    scheduleOperation(IDBClient::TransactionOperationImpl::create(*this, request.get(), [protectedThis = Ref { *this }, request] (const auto& result) {
-        protectedThis->didGetCountOnServer(request.get(), result);
-    }, [protectedThis = Ref { *this }, range = range.isolatedCopy()] (auto& operation) {
-        protectedThis->getCountOnServer(operation, range);
-    }));
-
-    return request;
-}
-
-void IDBTransaction::getCountOnServer(IDBClient::TransactionOperation& operation, const IDBKeyRangeData& keyRange)
-{
-    LOG(IndexedDB, "IDBTransaction::getCountOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    m_database->connectionProxy().getCount(operation, keyRange);
-}
-
-void IDBTransaction::didGetCountOnServer(IDBRequest& request, const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBTransaction::didGetCountOnServer");
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    request.setResult(resultData.resultInteger());
-    completeNoncursorRequest(request, resultData);
-}
-
-Ref<IDBRequest> IDBTransaction::requestDeleteRecord(IDBObjectStore& objectStore, const IDBKeyRangeData& range)
-{
-    LOG(IndexedDB, "IDBTransaction::requestDeleteRecord");
-    ASSERT(isActive());
-    ASSERT(!range.isNull());
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    auto request = IDBRequest::create(*protect(scriptExecutionContext()), objectStore, *this);
-    addRequest(request.get());
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB delete record operation: "_s << objectStore.info().condensedLoggingString() << ", range "_s << range.loggingString());
-    scheduleOperation(IDBClient::TransactionOperationImpl::create(*this, request.get(), [protectedThis = Ref { *this }, request] (const auto& result) {
-        protectedThis->didDeleteRecordOnServer(request.get(), result);
-    }, [protectedThis = Ref { *this }, range = range.isolatedCopy()] (auto& operation) {
-        protectedThis->deleteRecordOnServer(operation, range);
-    }), IsWriteOperation::Yes);
-    return request;
-}
-
-void IDBTransaction::deleteRecordOnServer(IDBClient::TransactionOperation& operation, const IDBKeyRangeData& keyRange)
-{
-    LOG(IndexedDB, "IDBTransaction::deleteRecordOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    m_database->connectionProxy().deleteRecord(operation, keyRange);
-}
-
-void IDBTransaction::didDeleteRecordOnServer(IDBRequest& request, const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBTransaction::didDeleteRecordOnServer");
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    request.setResultToUndefined();
-    completeNoncursorRequest(request, resultData);
-}
-
-Ref<IDBRequest> IDBTransaction::requestClearObjectStore(IDBObjectStore& objectStore)
-{
-    LOG(IndexedDB, "IDBTransaction::requestClearObjectStore");
-    ASSERT(isActive());
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    auto request = IDBRequest::create(*protect(scriptExecutionContext()), objectStore, *this);
-    addRequest(request.get());
-
-    auto objectStoreIdentifier = objectStore.info().identifier();
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB clear object store operation: "_s << objectStore.info().condensedLoggingString());
-    scheduleOperation(IDBClient::TransactionOperationImpl::create(*this, request.get(), [protectedThis = Ref { *this }, request] (const auto& result) {
-        protectedThis->didClearObjectStoreOnServer(request.get(), result);
-    }, [protectedThis = Ref { *this }, objectStoreIdentifier] (auto& operation) {
-        protectedThis->clearObjectStoreOnServer(operation, objectStoreIdentifier);
-    }), IsWriteOperation::Yes);
-
-    return request;
-}
-
-void IDBTransaction::clearObjectStoreOnServer(IDBClient::TransactionOperation& operation, IDBObjectStoreIdentifier objectStoreIdentifier)
-{
-    LOG(IndexedDB, "IDBTransaction::clearObjectStoreOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    m_database->connectionProxy().clearObjectStore(operation, objectStoreIdentifier);
-}
-
-void IDBTransaction::didClearObjectStoreOnServer(IDBRequest& request, const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBTransaction::didClearObjectStoreOnServer");
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    request.setResultToUndefined();
     completeNoncursorRequest(request, resultData);
 }
 
@@ -1379,50 +944,11 @@ void IDBTransaction::deleteObjectStore(const String& objectStoreName)
     }), IsWriteOperation::Yes);
 }
 
-void IDBTransaction::deleteObjectStoreOnServer(IDBClient::TransactionOperation& operation, const String& objectStoreName)
-{
-    LOG(IndexedDB, "IDBTransaction::deleteObjectStoreOnServer");
-    ASSERT(isVersionChange());
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    m_database->connectionProxy().deleteObjectStore(operation, objectStoreName);
-}
-
 void IDBTransaction::didDeleteObjectStoreOnServer(const IDBResultData& resultData)
 {
     LOG(IndexedDB, "IDBTransaction::didDeleteObjectStoreOnServer");
     ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
     ASSERT_UNUSED(resultData, resultData.type() == IDBResultType::DeleteObjectStoreSuccess || resultData.type() == IDBResultType::Error);
-}
-
-void IDBTransaction::deleteIndex(IDBObjectStoreIdentifier objectStoreIdentifier, const String& indexName)
-{
-    LOG(IndexedDB, "IDBTransaction::deleteIndex");
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-    ASSERT(isVersionChange());
-
-    LOG_WITH_STREAM(IndexedDBOperations, stream << "IDB delete index operation: "_s << indexName << " ("_s << objectStoreIdentifier.toUInt64() << ")"_s);
-    scheduleOperation(IDBClient::TransactionOperationImpl::create(*this, [protectedThis = Ref { *this }] (const auto& result) {
-        protectedThis->didDeleteIndexOnServer(result);
-    }, [protectedThis = Ref { *this }, objectStoreIdentifier, indexName = indexName.isolatedCopy()] (auto& operation) {
-        protectedThis->deleteIndexOnServer(operation, objectStoreIdentifier, indexName);
-    }), IsWriteOperation::Yes);
-}
-
-void IDBTransaction::deleteIndexOnServer(IDBClient::TransactionOperation& operation, IDBObjectStoreIdentifier objectStoreIdentifier, const String& indexName)
-{
-    LOG(IndexedDB, "IDBTransaction::deleteIndexOnServer");
-    ASSERT(isVersionChange());
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    m_database->connectionProxy().deleteIndex(operation, objectStoreIdentifier, indexName);
-}
-
-void IDBTransaction::didDeleteIndexOnServer(const IDBResultData& resultData)
-{
-    LOG(IndexedDB, "IDBTransaction::didDeleteIndexOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-    ASSERT_UNUSED(resultData, resultData.type() == IDBResultType::DeleteIndexSuccess || resultData.type() == IDBResultType::Error);
 }
 
 void IDBTransaction::operationCompletedOnClient(IDBClient::TransactionOperation& operation)
@@ -1446,34 +972,6 @@ void IDBTransaction::operationCompletedOnClient(IDBClient::TransactionOperation&
 
     if (m_transactionOperationsInProgressQueue.isEmpty())
         handlePendingOperations();
-
-    autoCommit();
-}
-
-void IDBTransaction::establishOnServer()
-{
-    LOG(IndexedDB, "IDBTransaction::establishOnServer");
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    m_database->connectionProxy().establishTransaction(*this);
-}
-
-void IDBTransaction::activate()
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    if (isFinishedOrFinishing())
-        return;
-
-    m_state = IndexedDB::TransactionState::Active;
-}
-
-void IDBTransaction::deactivate()
-{
-    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(m_database->originThread()));
-
-    if (m_state == IndexedDB::TransactionState::Active)
-        m_state = IndexedDB::TransactionState::Inactive;
 
     autoCommit();
 }

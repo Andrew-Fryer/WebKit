@@ -34,12 +34,10 @@ class IDBActiveDOMObject : public ActiveDOMObject {
 public:
     Thread& originThread() const LIFETIME_BOUND { return m_originThread.get(); }
 
-    void contextDestroyed() final {
-        ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-        Locker<Lock> lock(m_scriptExecutionContextLock);
-        ActiveDOMObject::contextDestroyed();
-    }
+    // Defined out of line in IDBActiveDOMObject.cpp so this class has a key function: without one every
+    // translation unit that uses it emits its vtable and typeinfo, and Swift's clang (which builds with RTTI)
+    // then needs a typeinfo for ActiveDOMObject that WebCore's -fno-rtti objects never emit (Debug link failure).
+    void contextDestroyed() final;
 
     template<typename T, typename... Parameters, typename... Arguments>
     inline void performCallbackOnOriginThread(Ref<T>&&, void (T::*)(Parameters...), Arguments&&...);

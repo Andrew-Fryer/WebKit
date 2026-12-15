@@ -25,7 +25,10 @@
 
 import Foundation
 
+// Swift only: the C++ header Swift generates for this module names the nested Quad wrongly from TextInfo.
+// FIXME: Expose this to C++ again once the generated header names nested types correctly.
 /// An object that contains information about both the location and content of text and glyphs that the framework recognizes in an image.
+@_expose(!Cxx)
 public struct ImageAnalysisResult: Codable, Sendable {
     /// Information about regions of text that an image-analysis request detects.
     public struct Line: Codable, Sendable {

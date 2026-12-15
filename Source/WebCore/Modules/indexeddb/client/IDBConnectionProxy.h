@@ -29,7 +29,10 @@
 #include <WebCore/IDBDatabaseNameAndVersionRequest.h>
 #include <WebCore/IDBIndexIdentifier.h>
 #include <WebCore/IDBObjectStoreIdentifier.h>
+#include <WebCore/IDBOpenDBRequest.h>
 #include <WebCore/IDBResourceIdentifier.h>
+#include <WebCore/IDBResultData.h>
+#include <WebCore/IDBTransaction.h>
 #include <WebCore/IndexKey.h>
 #include <WebCore/ScriptExecutionContext.h>
 #include <WebCore/TransactionOperation.h>
@@ -42,7 +45,9 @@
 #include <wtf/Lock.h>
 #include <wtf/MainThread.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/ThreadSafeWeakPtr.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
@@ -64,16 +69,39 @@ namespace IDBClient {
 
 class IDBConnectionToServer;
 
-class IDBConnectionProxy final {
+// A database connection the proxy delivers to, without keeping its database alive.
+struct IDBConnectionProxyWeakDatabase {
+    ThreadSafeWeakPtr<IDBDatabase> database;
+    ScriptExecutionContextIdentifier contextIdentifier;
+};
+
+using IDBConnectionProxyActiveOperation = RefPtr<TransactionOperation>;
+using IDBConnectionProxyDatabaseInfoCallback = RefPtr<IDBDatabaseNameAndVersionRequest>;
+// The references the proxy hands to an origin thread: Swift stores the one it took or copied under the lock straight
+// into one of these, and the hand-off function moves it into the posted task, so that no reference of the calling
+// thread outlives the hand-off (the destructors of these types assert the origin thread).
+using IDBConnectionProxyOpenRequest = RefPtr<IDBOpenDBRequest>;
+using IDBConnectionProxyTransaction = RefPtr<IDBTransaction>;
+
+// The proxy's database connections in the order a WTF HashMap of them iterates, which is the order connectionToServerLost
+// closes them in; the keys function takes the map non-const so Swift does not pass a copy, whose layout can differ.
+using IDBDatabaseConnectionIdentifierHashOrder = HashMap<IDBDatabaseConnectionIdentifier, bool>;
+using IDBDatabaseConnectionIdentifierVector = Vector<IDBDatabaseConnectionIdentifier>;
+inline void idbDatabaseConnectionIdentifierHashOrderAdd(IDBDatabaseConnectionIdentifierHashOrder& order, IDBDatabaseConnectionIdentifier identifier) { order.set(identifier, true); }
+inline void idbDatabaseConnectionIdentifierHashOrderRemove(IDBDatabaseConnectionIdentifierHashOrder& order, IDBDatabaseConnectionIdentifier identifier) { order.remove(identifier); }
+inline IDBDatabaseConnectionIdentifierVector idbDatabaseConnectionIdentifierHashOrderKeys(IDBDatabaseConnectionIdentifierHashOrder& order) { return copyToVector(order.keys()); }
+inline size_t idbDatabaseConnectionIdentifierVectorSize(const IDBDatabaseConnectionIdentifierVector& vector) { return vector.size(); }
+inline IDBDatabaseConnectionIdentifier idbDatabaseConnectionIdentifierVectorAt(const IDBDatabaseConnectionIdentifierVector& vector, size_t index) { return vector[index]; }
+
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT IDBConnectionProxy final {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(IDBConnectionProxy, WEBCORE_EXPORT);
 public:
     IDBConnectionProxy(IDBConnectionToServer&, PAL::SessionID);
+    ~IDBConnectionProxy();
 
     Ref<IDBOpenDBRequest> openDatabase(ScriptExecutionContext&, const IDBDatabaseIdentifier&, uint64_t version);
-    void didOpenDatabase(const IDBResultData&);
 
     Ref<IDBOpenDBRequest> deleteDatabase(ScriptExecutionContext&, const IDBDatabaseIdentifier&);
-    void didDeleteDatabase(const IDBResultData&);
 
     void createObjectStore(TransactionOperation&, const IDBObjectStoreInfo&);
     void deleteObjectStore(TransactionOperation&, const String& objectStoreName);
@@ -90,60 +118,89 @@ public:
     void renameObjectStore(TransactionOperation&, IDBObjectStoreIdentifier, const String& newName);
     void renameIndex(TransactionOperation&, IDBObjectStoreIdentifier, IDBIndexIdentifier, const String& newName);
 
-    void fireVersionChangeEvent(IDBDatabaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, uint64_t requestedVersion);
     void didFireVersionChangeEvent(IDBDatabaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, const IndexedDB::ConnectionClosedOnBehalfOfServer = IndexedDB::ConnectionClosedOnBehalfOfServer::No);
     void generateIndexKeyForRecord(const IDBResourceIdentifier& requestIdentifier, const IDBIndexInfo&, const std::optional<IDBKeyPath>&, const IDBKeyData&, const IDBValue&, std::optional<int64_t> recordID);
     void didGenerateIndexKeyForRecord(const IDBResourceIdentifier& transactionIdentifier, const IDBResourceIdentifier& requestIdentifier, const WebCore::IDBIndexInfo&, const IDBKeyData&, const IndexKey&, std::optional<int64_t> recordID);
 
-    void notifyOpenDBRequestBlocked(const IDBResourceIdentifier& requestIdentifier, uint64_t oldVersion, uint64_t newVersion);
     void openDBRequestCancelled(const IDBOpenRequestData&);
 
     void establishTransaction(IDBTransaction&);
     void commitTransaction(IDBTransaction&, uint64_t handledRequestResultsCount);
     void abortTransaction(IDBTransaction&);
 
-    void didStartTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError&);
-    void didCommitTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError&);
-    void didAbortTransaction(const IDBResourceIdentifier& transactionIdentifier, const IDBError&);
-
     void didFinishHandlingVersionChangeTransaction(IDBDatabaseConnectionIdentifier, IDBTransaction&);
     void databaseConnectionPendingClose(IDBDatabase&);
     void databaseConnectionClosed(IDBDatabase&);
 
-    void didCloseFromServer(IDBDatabaseConnectionIdentifier, const IDBError&);
-
-    void connectionToServerLost(const IDBError&);
-
     void abortOpenAndUpgradeNeeded(IDBDatabaseConnectionIdentifier, const std::optional<IDBResourceIdentifier>& transactionIdentifier);
-
-    void completeOperation(const IDBResultData&);
 
     IDBConnectionIdentifier serverConnectionIdentifier() const { return m_serverConnectionIdentifier; }
 
     NODELETE bool isValid() const;
 
-    NODELETE void ref();
-    WEBCORE_EXPORT void deref();
+    NODELETE SWIFT_UNSAFE void ref();
+    SWIFT_UNSAFE WEBCORE_EXPORT void deref();
 
     void getAllDatabaseNamesAndVersions(ScriptExecutionContext&, Function<void(std::optional<Vector<IDBDatabaseNameAndVersion>>&&)>&&);
     void didGetAllDatabaseNamesAndVersions(const IDBResourceIdentifier&, std::optional<Vector<IDBDatabaseNameAndVersion>>&&);
 
     void registerDatabaseConnection(IDBDatabase&, ScriptExecutionContextIdentifier);
-    void unregisterDatabaseConnection(IDBDatabase&);
+    void unregisterDatabaseConnection(IDBDatabaseConnectionIdentifier);
 
     void forgetActiveOperations(const Vector<Ref<TransactionOperation>>&);
-    void forgetTransaction(IDBTransaction&);
+    void forgetTransaction(IDBTransaction& transaction) { forgetTransactionRecords(transaction.info().identifier()); }
     void abortActivitiesForCurrentThread();
     void setContextSuspended(ScriptExecutionContext& currentContext, bool isContextSuspended);
 
     NODELETE PAL::SessionID sessionID() const;
 
 private:
-    void completeOpenDBRequest(const IDBResultData&);
-    NODELETE bool hasRecordOfTransaction(const IDBTransaction&) const WTF_REQUIRES_LOCK(m_transactionMapLock);
+    void saveOperation(TransactionOperation& operation) { addActiveOperation(operation, operation.identifier()); }
+    void addActiveOperation(TransactionOperation&, IDBResourceIdentifier);
+    void forgetActiveOperation(IDBResourceIdentifier);
+    void forgetTransactionRecords(IDBResourceIdentifier);
 
-    void saveOperation(TransactionOperation&);
-    std::pair<RefPtr<IDBDatabase>, std::optional<ScriptExecutionContextIdentifier>> databaseFromConnectionIdentifier(IDBDatabaseConnectionIdentifier);
+    static uint64_t createState();
+    static void destroyState(uint64_t);
+    void addOpenDBRequest(IDBOpenDBRequest&, IDBResourceIdentifier);
+    void addPendingTransaction(IDBTransaction&, IDBResourceIdentifier);
+    void addCommittingTransaction(IDBTransaction&, IDBResourceIdentifier);
+    void addAbortingTransaction(IDBTransaction&, IDBResourceIdentifier);
+    void addDatabaseInfoCallback(IDBDatabaseNameAndVersionRequest&, IDBResourceIdentifier);
+    void addDatabaseConnection(IDBDatabaseConnectionIdentifier, IDBConnectionProxyWeakDatabase);
+    IDBConnectionProxyActiveOperation activeOperation(IDBResourceIdentifier);
+    IDBConnectionProxyDatabaseInfoCallback takeDatabaseInfoCallback(IDBResourceIdentifier);
+
+    void completeOpenDBRequest(IDBConnectionProxyOpenRequest&, const IDBResultData&);
+    bool fireVersionChangeEventOnContextThread(const IDBConnectionProxyWeakDatabase&, IDBDatabaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, uint64_t requestedVersion);
+    static bool connectionToServerLostOnContextThread(const IDBConnectionProxyWeakDatabase&, const IDBError&);
+    static bool didCloseFromServerOnContextThread(const IDBConnectionProxyWeakDatabase&, const IDBError&);
+    static void setContextSuspendedIfInContext(const IDBConnectionProxyWeakDatabase&, ScriptExecutionContext&, bool isContextSuspended);
+
+    static bool isOnCurrentThread(IDBOpenDBRequest& request) { return &request.originThread() == &Thread::currentSingleton(); }
+    static bool isOnCurrentThread(IDBTransaction& transaction) { return &transaction.originThread() == &Thread::currentSingleton(); }
+    static bool isOnCurrentThread(IDBDatabaseNameAndVersionRequest& request) { return &request.originThread() == &Thread::currentSingleton(); }
+    static bool isOnCurrentThread(TransactionOperation& operation) { return &operation.originThread() == &Thread::currentSingleton(); }
+    static void setContextSuspendedIfInContext(IDBOpenDBRequest&, ScriptExecutionContext&, bool isContextSuspended);
+
+    // Out of line: performCallbackOnOriginThread is in IDBActiveDOMObjectInlines.h, a project header.
+    // Each takes over the reference it is given, as the C++ passed WTF::move(ref) into the posted task.
+    static void requestFailedOnOriginThread(IDBConnectionProxyOpenRequest&, const IDBError&);
+    static void requestBlockedOnOriginThread(IDBConnectionProxyOpenRequest&, uint64_t oldVersion, uint64_t newVersion);
+    static void didStartOnOriginThread(IDBConnectionProxyTransaction&, const IDBError&);
+    static void didCommitOnOriginThread(IDBConnectionProxyTransaction&, const IDBError&);
+    static void didAbortOnOriginThread(IDBConnectionProxyTransaction&, const IDBError&);
+    static void databaseNamesUnavailableOnOriginThread(IDBConnectionProxyDatabaseInfoCallback&);
+    static void completeOnOriginThread(TransactionOperation&, const IDBResultData&);
+    static void completeTakenOnOriginThread(IDBConnectionProxyActiveOperation&, const IDBResultData&);
+
+    // What a worker's teardown delivers to the activities it removes.
+    static void requestRemoved(IDBOpenDBRequest& request) { request.requestCompleted(IDBResultData::error(request.resourceIdentifier(), IDBError { ExceptionCode::InvalidStateError, "Request is removed"_s })); }
+    static void pendingTransactionRemoved(IDBTransaction& transaction) { transaction.didStart(IDBError { ExceptionCode::InvalidStateError, "Transaction is removed"_s }); }
+    static void committingTransactionRemoved(IDBTransaction& transaction) { transaction.didCommit(IDBError { ExceptionCode::InvalidStateError, "Transaction is removed"_s }); }
+    static void abortingTransactionRemoved(IDBTransaction& transaction) { transaction.didAbort(IDBError { ExceptionCode::InvalidStateError, "Transaction is removed"_s }); }
+    static void operationRemoved(TransactionOperation& operation) { operation.transitionToCompleteOnThisThread(IDBResultData::error(operation.identifier(), IDBError { ExceptionCode::InvalidStateError, "Operation is removed"_s })); }
+    static void databaseInfoCallbackRemoved(IDBDatabaseNameAndVersionRequest& request) { request.complete(std::nullopt); }
 
     template<typename... Parameters, typename... Arguments>
     void callConnectionOnMainThread(void (IDBConnectionToServer::*method)(Parameters...), Arguments&&... arguments)
@@ -169,29 +226,13 @@ private:
     const CheckedRef<IDBConnectionToServer> m_connectionToServer;
     IDBConnectionIdentifier m_serverConnectionIdentifier;
 
-    Lock m_databaseConnectionMapLock;
-    Lock m_openDBRequestMapLock;
-    Lock m_transactionMapLock;
-    Lock m_transactionOperationLock;
-    Lock m_databaseInfoMapLock;
+    const uint64_t m_stateKey { createState() };
     Lock m_mainThreadTaskLock;
-
-    struct WeakIDBDatabase {
-        ThreadSafeWeakPtr<IDBDatabase> database;
-        std::optional<ScriptExecutionContextIdentifier> contextIdentifier;
-    };
-    HashMap<IDBDatabaseConnectionIdentifier, WeakIDBDatabase> m_databaseConnectionMap WTF_GUARDED_BY_LOCK(m_databaseConnectionMapLock);
-    HashMap<IDBResourceIdentifier, Ref<IDBOpenDBRequest>> m_openDBRequestMap WTF_GUARDED_BY_LOCK(m_openDBRequestMapLock);
-    HashMap<IDBResourceIdentifier, Ref<IDBTransaction>> m_pendingTransactions WTF_GUARDED_BY_LOCK(m_transactionMapLock);
-    HashMap<IDBResourceIdentifier, Ref<IDBTransaction>> m_committingTransactions WTF_GUARDED_BY_LOCK(m_transactionMapLock);
-    HashMap<IDBResourceIdentifier, Ref<IDBTransaction>> m_abortingTransactions WTF_GUARDED_BY_LOCK(m_transactionMapLock);
-    HashMap<IDBResourceIdentifier, Ref<TransactionOperation>> m_activeOperations WTF_GUARDED_BY_LOCK(m_transactionOperationLock);
-    HashMap<IDBResourceIdentifier, Ref<IDBDatabaseNameAndVersionRequest>> m_databaseInfoCallbacks WTF_GUARDED_BY_LOCK(m_databaseInfoMapLock);
 
     CrossThreadQueue<CrossThreadTask> m_mainThreadQueue;
     bool m_hasScheduledMainThreadTasks WTF_GUARDED_BY_LOCK(m_mainThreadTaskLock) { false };
     PAL::SessionID m_sessionID;
-};
+} SWIFT_PRIVATE_FILEID("WebCore/IDBConnectionProxy.swift");
 
 } // namespace IDBClient
 } // namespace WebCore

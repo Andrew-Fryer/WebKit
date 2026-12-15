@@ -447,7 +447,7 @@ ALWAYS_INLINE uint64_t sqliteIDBDatabaseFileSize(const String& path)
     return SQLiteFileSystem::databaseFileSize(path);
 }
 
-// Defined in SwiftIDBBackingStore.cpp.
+// Defined in SQLiteIDBStoreTypes.cpp.
 
 // Opens ":memory:", logging when it fails.
 bool sqliteIDBOpenMemoryDatabase(SQLiteDatabase&);

@@ -1348,6 +1348,7 @@
 		393AA34E56E04754804D2D66 /* FileSystemStorageHandle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DAAAF89C7504B46968D2ED9 /* FileSystemStorageHandle.swift */; };
 		1904EEA06DF9483B89ABE744 /* FileSystemStorageManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7902A73BAA4F464884C9DAC8 /* FileSystemStorageManager.swift */; };
 		3535DEBDF2314022BE098637 /* NetworkStorageManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8BCFB38741D4D7B85F5B8CF /* NetworkStorageManager.swift */; };
+		29C9AB3316088A225ADE906B /* NetworkStorageManager+IndexedDB.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FB4983F1A15348557CB152F /* NetworkStorageManager+IndexedDB.swift */; };
 		B0EA45604F2D4477AAEB3FBE /* BackgroundFetchStoreManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C295AF20A56A4F5A909B14F0 /* BackgroundFetchStoreManager.swift */; };
 		ABDA362A75394D14881A83FF /* CacheStorageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20F2C2F521484A6E909989BE /* CacheStorageCache.swift */; };
 		053E8C2D8DDD48FCB952A66C /* CacheStorageDiskStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAFC470BB11A4BCA8022F577 /* CacheStorageDiskStore.swift */; };
@@ -2278,7 +2279,6 @@
 		93B631E527ABA62800443A44 /* IDBStorageConnectionToClient.h in Headers */ = {isa = PBXBuildFile; fileRef = 93B631E427ABA62700443A44 /* IDBStorageConnectionToClient.h */; };
 		71179F35EC78F0FFFCFEC179 /* IDBQuotaCheckHolder.h in Headers */ = {isa = PBXBuildFile; fileRef = C80EF67D6B04B6DF102795FF /* IDBQuotaCheckHolder.h */; };
 		59A55B7C1F4C3B525E68DDA8 /* IDBStorageEndpointHolder.h in Headers */ = {isa = PBXBuildFile; fileRef = 61E2A109A90DE663B31323F6 /* IDBStorageEndpointHolder.h */; };
-		4272650F6A9F5D5CD6DB92A9 /* IDBStorageRegistryLookups.h in Headers */ = {isa = PBXBuildFile; fileRef = F0FC05870CD23D760825965C /* IDBStorageRegistryLookups.h */; };
 		DFBB9718F1707A5125F69646 /* SwiftIDBStorageManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEAAA90AAE1E0D09280017EA /* SwiftIDBStorageManager.swift */; };
 		F23109F080925A007C87FA54 /* SwiftIDBStorageRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0519D0CCF5D7D8BA98E462B /* SwiftIDBStorageRegistry.swift */; };
 		93B631F327ABAD8000443A44 /* QuotaIncreaseRequestIdentifier.h in Headers */ = {isa = PBXBuildFile; fileRef = 93B631F227ABAD7F00443A44 /* QuotaIncreaseRequestIdentifier.h */; };
@@ -6292,6 +6292,7 @@
 		6DAAAF89C7504B46968D2ED9 /* FileSystemStorageHandle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSystemStorageHandle.swift; sourceTree = "<group>"; };
 		7902A73BAA4F464884C9DAC8 /* FileSystemStorageManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSystemStorageManager.swift; sourceTree = "<group>"; };
 		F8BCFB38741D4D7B85F5B8CF /* NetworkStorageManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkStorageManager.swift; sourceTree = "<group>"; };
+		2FB4983F1A15348557CB152F /* NetworkStorageManager+IndexedDB.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NetworkStorageManager+IndexedDB.swift"; sourceTree = "<group>"; };
 		C295AF20A56A4F5A909B14F0 /* BackgroundFetchStoreManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundFetchStoreManager.swift; sourceTree = "<group>"; };
 		20F2C2F521484A6E909989BE /* CacheStorageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheStorageCache.swift; sourceTree = "<group>"; };
 		FAFC470BB11A4BCA8022F577 /* CacheStorageDiskStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheStorageDiskStore.swift; sourceTree = "<group>"; };
@@ -8386,7 +8387,6 @@
 		93B631E427ABA62700443A44 /* IDBStorageConnectionToClient.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = IDBStorageConnectionToClient.h; sourceTree = "<group>"; };
 		C80EF67D6B04B6DF102795FF /* IDBQuotaCheckHolder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = IDBQuotaCheckHolder.h; sourceTree = "<group>"; };
 		61E2A109A90DE663B31323F6 /* IDBStorageEndpointHolder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = IDBStorageEndpointHolder.h; sourceTree = "<group>"; };
-		F0FC05870CD23D760825965C /* IDBStorageRegistryLookups.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = IDBStorageRegistryLookups.h; sourceTree = "<group>"; };
 		EEAAA90AAE1E0D09280017EA /* SwiftIDBStorageManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftIDBStorageManager.swift; sourceTree = "<group>"; };
 		C0519D0CCF5D7D8BA98E462B /* SwiftIDBStorageRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftIDBStorageRegistry.swift; sourceTree = "<group>"; };
 		93B631F227ABAD7F00443A44 /* QuotaIncreaseRequestIdentifier.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = QuotaIncreaseRequestIdentifier.h; sourceTree = "<group>"; };
@@ -16816,7 +16816,6 @@
 				93B631E327ABA5F700443A44 /* IDBStorageConnectionToClient.cpp */,
 				93B631E427ABA62700443A44 /* IDBStorageConnectionToClient.h */,
 				61E2A109A90DE663B31323F6 /* IDBStorageEndpointHolder.h */,
-				F0FC05870CD23D760825965C /* IDBStorageRegistryLookups.h */,
 				93E799C92760497A0074008A /* LocalStorageManager.cpp */,
 				93E799CB2760497A0074008A /* LocalStorageManager.h */,
 				93E799D8276121080074008A /* MemoryStorageArea.cpp */,
@@ -16825,6 +16824,7 @@
 				93085DC426E1BBBD000EC6A7 /* NetworkStorageManager.h */,
 				93085DC726E1C6EE000EC6A7 /* NetworkStorageManager.messages.in */,
 				F8BCFB38741D4D7B85F5B8CF /* NetworkStorageManager.swift */,
+				2FB4983F1A15348557CB152F /* NetworkStorageManager+IndexedDB.swift */,
 				4494E86513B34EC9822D4D11 /* NetworkStorageSwiftTypes.h */,
 				3AE104BD29CBC8BA00661165 /* OriginQuotaManager.cpp */,
 				3AE104BE29CBC8BB00661165 /* OriginQuotaManager.h */,
@@ -19994,7 +19994,6 @@
 				71179F35EC78F0FFFCFEC179 /* IDBQuotaCheckHolder.h in Headers */,
 				93B631E527ABA62800443A44 /* IDBStorageConnectionToClient.h in Headers */,
 				59A55B7C1F4C3B525E68DDA8 /* IDBStorageEndpointHolder.h in Headers */,
-				4272650F6A9F5D5CD6DB92A9 /* IDBStorageRegistryLookups.h in Headers */,
 				51E351CB180F2CCC00E53BE9 /* IDBUtilities.h in Headers */,
 				F4351B9E25EEC84C00D63892 /* ImageAnalysisUtilities.h in Headers */,
 				A78A5FE42B0EB39E005036D3 /* ImageBufferSetIdentifier.h in Headers */,
@@ -23988,6 +23987,7 @@
 				41E242E026E0C908009A8C64 /* NetworkRTCUtilitiesCocoa.mm in Sources */,
 				FA5AAE9C2E6A217A00FE693D /* NetworkSoftLink.mm in Sources */,
 				3535DEBDF2314022BE098637 /* NetworkStorageManager.swift in Sources */,
+				29C9AB3316088A225ADE906B /* NetworkStorageManager+IndexedDB.swift in Sources */,
 				555910C7E10A494BA1BDE627 /* NetworkStorageManagerMessageReceiver.swift in Sources */,
 				24B50133D8AC4C51A2E64506 /* NfcConnection.swift in Sources */,
 				54163C77398B4D5F9BF2D8EA /* NfcService.swift in Sources */,

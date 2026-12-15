@@ -28,6 +28,7 @@
 #include <WebCore/ScriptWrappable.h>
 #include <wtf/RefCounted.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 
 namespace JSC {
 class CallFrame;
@@ -75,6 +76,6 @@ private:
     const RefPtr<IDBKey> m_upper;
     bool m_isLowerOpen;
     bool m_isUpperOpen;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebCore

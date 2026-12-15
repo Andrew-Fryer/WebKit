@@ -74,7 +74,7 @@ private:
 
     bool m_isContextSuspended { false };
     bool m_isBlocked { false };
-};
+} SWIFT_PRIVATE_FILEID("WebCore/IDBRequest.swift");
 
 } // namespace WebCore
 

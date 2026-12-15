@@ -25,15 +25,12 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-// The IndexedDB SQLite backing store, on a file or on ":memory:", which SwiftSQLiteIDBBackingStore
-// (SwiftIDBBackingStore.cpp) holds. The cursors are SQLiteIDBStoreCursor.swift, the transactions
+// The IndexedDB SQLite backing store, on a file or on ":memory:", which IDBServerBackingStore holds. The cursors are SQLiteIDBStoreCursor.swift, the transactions
 // SQLiteIDBStoreTransaction.swift.
 //
 // The SQLite wrapper stays C++. Swift holds only its owners (SQLiteDatabaseOwner, SQLiteStatementOwner),
 // reaches the objects through get() in locals and parameters, and drops statements and transactions before the
 // database. The SQL text is IDB's on-disk format; do not change it.
-//
-// Every method the C++ calls is in the class body: @_expose(Cxx) does not reach an extension's members.
 
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
 internal import JavaScriptCore_Private.Cxx.DOMJITCallDOMGetterSnippet
@@ -60,7 +57,7 @@ internal import WebCore_Private.Core.SwiftIDBTypes
 
 // MARK: - Constants
 
-// SQLITE_OK, SQLITE_ROW and SQLITE_DONE, which SwiftIDBBackingStore.cpp checks with a static_assert.
+// SQLITE_OK, SQLITE_ROW and SQLITE_DONE, which SQLiteIDBStoreTypes.cpp checks with a static_assert.
 let sqliteIDBResultOK: Int32 = 0
 let sqliteIDBResultRow: Int32 = 100
 let sqliteIDBResultDone: Int32 = 101
@@ -258,8 +255,9 @@ struct SQLiteIDBIndexKey: Hashable {
     let indexID: UInt64
 }
 
-@_expose(Cxx)
-final class SQLiteIDBStore {
+/// The SQLite backing store of one database.
+@_spi(Testing)
+public final class SQLiteIDBStore {
     private let databaseName: WTF.String
     private let databaseDirectory: WTF.String
     /// The store on ":memory:", with no directory, file or blob files.
@@ -276,7 +274,7 @@ final class SQLiteIDBStore {
     private var transactions: ContiguousArray<SQLiteIDBStoreTransaction> = []
     /// The cursors the page opened, by identifier; each transaction unregisters its own as it closes them.
     private var registeredCursors: ContiguousArray<SQLiteIDBStoreCursor> = []
-    /// forEachObjectStoreRecord's walk: its cursor and transaction while SwiftSQLiteIDBBackingStore applies each record.
+    /// forEachObjectStoreRecord's walk: its cursor and transaction while IDBServerBackingStore applies each record.
     private var forEachCursor: SQLiteIDBStoreCursor? = nil
     private var forEachTransaction: SQLiteIDBStoreTransaction? = nil
     /// What its transactions hold instead of a weak reference to the store.
@@ -289,7 +287,6 @@ final class SQLiteIDBStore {
     private var pendingNumberWritten = false
     private var pendingKeyExists = false
 
-    @_expose(Cxx)
     init(databaseName: consuming WTF.String, databaseDirectory: consuming WTF.String, isInMemory: Bool) {
         self.databaseName = databaseName
         self.databaseDirectory = isInMemory ? WebCore.sqliteIDBEmptyString() : databaseDirectory
@@ -982,7 +979,6 @@ final class SQLiteIDBStore {
 
     // MARK: Opening and closing
 
-    @_expose(Cxx)
     func databasePath() -> WTF.String {
         fullDatabasePath
     }
@@ -1095,7 +1091,6 @@ final class SQLiteIDBStore {
     }
 
     /// The info's, or the file's without opening the store.
-    @_expose(Cxx)
     func databaseVersion() -> UInt64 {
         if hasDatabaseInfo {
             return databaseInfo.version()
@@ -1157,7 +1152,6 @@ final class SQLiteIDBStore {
         sqliteDB = nil
     }
 
-    @_expose(Cxx)
     func close() {
         closeSQLiteDB()
     }
@@ -1165,7 +1159,6 @@ final class SQLiteIDBStore {
     /// The blob files the database names, then the database file and its directory if empty.
     ///
     /// Opens the file to read the blob files' names when the store has not.
-    @_expose(Cxx)
     func deleteBackingStore() {
         if isInMemory {
             return
@@ -1203,12 +1196,10 @@ final class SQLiteIDBStore {
         WebCore.sqliteIDBDeleteDatabaseFileAndEmptyDirectory(databasePath, databaseDirectory)
     }
 
-    @_expose(Cxx)
     func handleLowMemoryWarning() {
         sqliteDB?.get()?.releaseMemory()
     }
 
-    @_expose(Cxx)
     func hasTransaction(_ identifier: WebCore.IDBResourceIdentifier) -> Bool {
         transaction(identifier) != nil
     }
@@ -1217,7 +1208,6 @@ final class SQLiteIDBStore {
 
     /// Takes the transaction info's fields, not the info (its `consuming` form crashes this toolchain's move-only
     /// checker, and only these fields are read).
-    @_expose(Cxx)
     func beginTransaction(
         _ identifier: consuming WebCore.IDBResourceIdentifier,
         _ mode: WebCore.IDBTransactionMode,
@@ -1270,7 +1260,6 @@ final class SQLiteIDBStore {
         hasOriginalDatabaseInfoBeforeVersionChange = false
     }
 
-    @_expose(Cxx)
     func abortTransaction(_ identifier: consuming WebCore.IDBResourceIdentifier) -> WebCore.IDBError {
         guard let transaction = takeTransaction(identifier) else {
             return sqliteIDBUnknownError("Attempt to abort a transaction that hasn't been established")
@@ -1281,7 +1270,6 @@ final class SQLiteIDBStore {
         return transaction.abort()
     }
 
-    @_expose(Cxx)
     func commitTransaction(_ identifier: consuming WebCore.IDBResourceIdentifier) -> WebCore.IDBError {
         guard let transaction = takeTransaction(identifier) else {
             return sqliteIDBUnknownError("Attempt to commit a transaction that hasn't been established")
@@ -1309,7 +1297,6 @@ final class SQLiteIDBStore {
 
     // MARK: Object stores
 
-    @_expose(Cxx)
     func createObjectStore(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ info: __owned WebCore.IDBObjectStoreInfo
@@ -1355,7 +1342,6 @@ final class SQLiteIDBStore {
     }
 
     /// The object store's records and index records; its cursors are told.
-    @_expose(Cxx)
     func clearObjectStore(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier
@@ -1462,7 +1448,6 @@ final class SQLiteIDBStore {
         return WebCore.makeSQLiteIDBNoError()
     }
 
-    @_expose(Cxx)
     func deleteObjectStore(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier
@@ -1541,7 +1526,6 @@ final class SQLiteIDBStore {
         return WebCore.makeSQLiteIDBNoError()
     }
 
-    @_expose(Cxx)
     func renameObjectStore(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -1572,7 +1556,6 @@ final class SQLiteIDBStore {
 
     // MARK: Indexes
 
-    @_expose(Cxx)
     func addIndex(_ transactionIdentifier: WebCore.IDBResourceIdentifier, _ indexInfo: __owned WebCore.IDBIndexInfo) -> WebCore.IDBError {
         guard let database = sqliteDB?.get(), database.isOpen() else {
             return sqliteIDBUnknownError("Database connection is closed.")
@@ -1620,7 +1603,6 @@ final class SQLiteIDBStore {
         return WebCore.makeSQLiteIDBNoError()
     }
 
-    @_expose(Cxx)
     func revertAddIndex(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -1629,7 +1611,6 @@ final class SQLiteIDBStore {
         _ = deleteIndex(transactionIdentifier, objectStoreIdentifier, indexIdentifier)
     }
 
-    @_expose(Cxx)
     func deleteIndex(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -1668,7 +1649,6 @@ final class SQLiteIDBStore {
         return WebCore.makeSQLiteIDBNoError()
     }
 
-    @_expose(Cxx)
     func renameIndex(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -1733,8 +1713,8 @@ final class SQLiteIDBStore {
         return stored ? WebCore.makeSQLiteIDBNoError() : sqliteIDBConstraintError("Error storing new key generator value in database")
     }
 
-    /// The third element: whether the number was generated, so SwiftSQLiteIDBBackingStore writes it to its out-parameter
-    /// even when storing it then failed.
+    /// The third element: whether the number was generated, so IDBServerBackingStore returns it even when storing it then
+    /// failed.
     func generateKeyNumber(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: WebCore.IDBObjectStoreIdentifier
@@ -1758,7 +1738,6 @@ final class SQLiteIDBStore {
         return (writeKeyGeneratorValue(objectStoreID, generatedKey), generatedKey, true)
     }
 
-    @_expose(Cxx)
     func revertGeneratedKeyNumber(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -1773,7 +1752,6 @@ final class SQLiteIDBStore {
         return writeKeyGeneratorValue(objectStoreIdentifier.toUInt64(), newKeyNumber &- 1)
     }
 
-    @_expose(Cxx)
     func maybeUpdateKeyGeneratorNumber(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -1801,12 +1779,10 @@ final class SQLiteIDBStore {
     // MARK: Cursor support
 
     /// The open database, for the cursors' statements.
-    @_expose(!Cxx) // For the cursors only: SQLiteDatabase is not declared in SwiftIDBTypes.h.
     func currentDatabase() -> WebCore.SQLiteDatabase? {
         sqliteDB?.get()
     }
 
-    @_expose(!Cxx)
     func unregisterCursor(_ cursor: SQLiteIDBStoreCursor) {
         registeredCursors.removeAll { WebCore.idbResourceIdentifierEqual($0.identifier, cursor.identifier) }
     }
@@ -1856,7 +1832,6 @@ final class SQLiteIDBStore {
     // MARK: Blobs and file system handles
 
     /// The record's blob URLs (distinct, in a HashSet's order) and their files.
-    @_expose(!Cxx)
     func getBlobRecordsForObjectStoreRecord(
         _ recordID: Int64
     ) -> (WebCore.IDBError, WebCore.SQLiteIDBStringVector, WebCore.SQLiteIDBStringVector) {
@@ -1932,7 +1907,6 @@ final class SQLiteIDBStore {
     }
 
     /// The value with its blobs and its file system handle records.
-    @_expose(!Cxx)
     func buildIDBValueForRecord(
         _ recordID: Int64,
         _ data: WebCore.ThreadSafeDataBuffer,
@@ -2232,7 +2206,6 @@ final class SQLiteIDBStore {
         return WebCore.makeSQLiteIDBNoError()
     }
 
-    @_expose(Cxx)
     func deleteRange(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -2377,7 +2350,6 @@ final class SQLiteIDBStore {
     }
 
     /// The uniqueness checks, then the old record's deletion, then the new record.
-    @_expose(Cxx)
     func overwriteRecord(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreInfo: __owned WebCore.IDBObjectStoreInfo,
@@ -2403,7 +2375,6 @@ final class SQLiteIDBStore {
         return addRecord(transaction, &info, key, indexKeys, value)
     }
 
-    @_expose(Cxx)
     func keyExistsInObjectStore(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -2444,32 +2415,27 @@ final class SQLiteIDBStore {
         }
     }
 
-    @_expose(Cxx)
     func takeKeyExists() -> Bool {
         pendingKeyExists
     }
 
-    @_expose(Cxx)
     func takeGetResult() -> WebCore.IDBGetResult {
         // Moved out (take), not copied: a copy of an IDBGetResult copies its value and every prefetched record. No result
         // pending is an empty one.
         pendingGetResult.take() ?? WebCore.makeEmptyIDBGetResult()
     }
 
-    @_expose(Cxx)
     func takeGetAllResult() -> WebCore.IDBGetAllResult {
         var result = WebCore.IDBGetAllResult()
         swap(&result, &pendingGetAllResult)
         return result
     }
 
-    @_expose(Cxx)
     func takeNumber() -> UInt64 {
         pendingNumber
     }
 
     /// Whether getCount wrote its result (takeNumber).
-    @_expose(Cxx)
     func countWritten() -> Bool {
         pendingNumberWritten
     }
@@ -2503,7 +2469,6 @@ final class SQLiteIDBStore {
     /// The result is taken with takeGetResult. `keyRange` is the backing store's `const IDBKeyRangeData&` from
     /// UniqueIDBDatabase, read only through its fields here: the SQLite statements, `valueForRecord` and the result
     /// builders reach no path back to it.
-    @_expose(Cxx)
     func getRecord(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -2588,7 +2553,6 @@ final class SQLiteIDBStore {
     /// An object store's records in the range, or an index's.
     ///
     /// The result is taken with takeGetAllResult.
-    @_expose(Cxx)
     func getAllRecords(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -2724,7 +2688,6 @@ final class SQLiteIDBStore {
     /// The first index record in the range, its primary key alone or with the value.
     ///
     /// Taken with takeGetResult.
-    @_expose(Cxx)
     func getIndexRecord(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -2840,7 +2803,6 @@ final class SQLiteIDBStore {
     /// The records (or index records) in the range.
     ///
     /// Taken with takeNumber.
-    @_expose(Cxx)
     func getCount(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier,
@@ -2900,7 +2862,6 @@ final class SQLiteIDBStore {
         }
     }
 
-    @_expose(Cxx)
     func generateKeyNumberEntry(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier
@@ -2911,24 +2872,20 @@ final class SQLiteIDBStore {
         return error
     }
 
-    @_expose(Cxx)
     func establishDatabaseInfo() -> WebCore.IDBError {
         getOrEstablishDatabaseInfo().0
     }
 
     /// The info after establishDatabaseInfo succeeded.
-    @_expose(Cxx)
     func currentDatabaseInfo() -> WebCore.IDBDatabaseInfo {
         databaseInfo
     }
 
-    @_expose(Cxx)
     func hasObjectStore(_ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier) -> Bool {
         requireDatabaseInfo()
         return WebCore.idbDatabaseInfoHasObjectStore(&databaseInfo, objectStoreIdentifier)
     }
 
-    @_expose(Cxx)
     func objectStoreInfo(_ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier) -> WebCore.IDBObjectStoreInfo {
         WebCore.idbDatabaseInfoObjectStore(&databaseInfo, objectStoreIdentifier)
     }
@@ -2956,7 +2913,6 @@ final class SQLiteIDBStore {
     // MARK: Cursors
 
     /// The cursor's first record, taken with takeGetResult.
-    @_expose(Cxx)
     func openCursor(_ transactionIdentifier: WebCore.IDBResourceIdentifier, _ info: consuming WebCore.IDBCursorInfo) -> WebCore.IDBError {
         pendingGetResult = nil
         guard let transaction = transaction(transactionIdentifier), transaction.inProgressOrReadOnly else {
@@ -2988,7 +2944,6 @@ final class SQLiteIDBStore {
     }
 
     /// Moves the cursor to a key (and primary key), or by a count; the record, when asked for, taken with takeGetResult.
-    @_expose(Cxx)
     func iterateCursor(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ cursorIdentifier: consuming WebCore.IDBResourceIdentifier,
@@ -3030,7 +2985,6 @@ final class SQLiteIDBStore {
 
     // MARK: Indexes built from the records (UniqueIDBDatabase's index creation)
 
-    @_expose(Cxx)
     func updateIndexRecordsWithIndexKey(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ indexInfo: __owned WebCore.IDBIndexInfo,
@@ -3055,9 +3009,8 @@ final class SQLiteIDBStore {
         return putIndexKey(indexInfo, key, indexKey, recordID)
     }
 
-    /// forEachObjectStoreRecord, a step at a time so that SwiftSQLiteIDBBackingStore applies each record before the next is read: the
+    /// forEachObjectStoreRecord, a step at a time so that IDBServerBackingStore applies each record before the next is read: the
     /// error that ends the walk before it starts, or none with the cursor on the first record.
-    @_expose(Cxx)
     func beginForEachObjectStoreRecord(
         _ transactionIdentifier: WebCore.IDBResourceIdentifier,
         _ objectStoreIdentifier: consuming WebCore.IDBObjectStoreIdentifier
@@ -3075,7 +3028,6 @@ final class SQLiteIDBStore {
         return WebCore.makeSQLiteIDBNoError()
     }
 
-    @_expose(Cxx)
     func forEachHasRecord() -> Bool {
         guard let cursor = forEachCursor else {
             return false
@@ -3083,28 +3035,23 @@ final class SQLiteIDBStore {
         return !cursor.currentKey.isNull()
     }
 
-    @_expose(Cxx)
     func forEachKey() -> WebCore.IDBKeyData {
         forEachCursor?.currentKey ?? WebCore.IDBKeyData()
     }
 
-    @_expose(Cxx)
     func forEachValue() -> WebCore.IDBValue {
         forEachCursor?.currentValue ?? WebCore.IDBValue()
     }
 
-    @_expose(Cxx)
     func forEachRowID() -> Int64 {
         forEachCursor?.currentRecordRowID ?? 0
     }
 
     /// Advances the walk: false (the walk ends with an error) when the cursor fails.
-    @_expose(Cxx)
     func forEachAdvance() -> Bool {
         forEachCursor?.advance(1) ?? false
     }
 
-    @_expose(Cxx)
     func endForEachObjectStoreRecord() {
         if let cursor = forEachCursor, let transaction = forEachTransaction {
             transaction.closeBackingStoreCursor(cursor)
@@ -3115,7 +3062,6 @@ final class SQLiteIDBStore {
 
     // MARK: Database names and sizes
 
-    @_expose(Cxx)
     static func encodeDatabaseName(_ databaseName: consuming WTF.String) -> WTF.String {
         if databaseName.isEmpty() {
             return sqliteIDBString("%00")
@@ -3123,7 +3069,6 @@ final class SQLiteIDBStore {
         return WebCore.sqliteIDBReplacingAll(WebCore.sqliteIDBEncodeForFileName(databaseName), sqliteIDBString("."), sqliteIDBString("%2E"))
     }
 
-    @_expose(Cxx)
     static func decodeDatabaseName(_ encodedName: consuming WTF.String) -> WTF.String {
         if WebCore.idbStringEqual(encodedName, sqliteIDBString("%00")) {
             return WebCore.sqliteIDBEmptyString()
@@ -3131,21 +3076,10 @@ final class SQLiteIDBStore {
         return WebCore.sqliteIDBDecodeFromFilename(WebCore.sqliteIDBReplacingAll(encodedName, sqliteIDBString("%2E"), sqliteIDBString(".")))
     }
 
-    /// A version of 0 stands for no value (the file has no usable metadata).
-    @_expose(Cxx)
-    static func nameAndVersionFromFile(_ databasePath: consuming WTF.String) -> WebCore.IDBDatabaseNameAndVersion {
-        if let (name, version) = databaseNameAndVersionFromFile(databasePath) {
-            return WebCore.makeSQLiteIDBNameAndVersion(name, version)
-        }
-        return WebCore.makeSQLiteIDBNameAndVersion(WTF.String(), 0)
-    }
-
-    @_expose(Cxx)
     static func fullDatabasePathForDirectory(_ directory: consuming WTF.String) -> WTF.String {
         WebCore.sqliteIDBFullDatabasePath(directory)
     }
 
-    @_expose(Cxx)
     static func databasesSizeForDirectory(_ directory: consuming WTF.String) -> UInt64 {
         var diskUsage: UInt64 = 0
         let databaseDirectories = WebCore.sqliteIDBListDirectory(directory)

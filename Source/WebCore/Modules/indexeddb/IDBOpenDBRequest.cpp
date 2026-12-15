@@ -33,7 +33,6 @@
 #include "IDBConnectionToServer.h"
 #include "IDBDatabase.h"
 #include "IDBError.h"
-#include "IDBOpenRequestData.h"
 #include "IDBRequestCompletionEvent.h"
 #include "IDBResultData.h"
 #include "IDBTransaction.h"
@@ -73,28 +72,12 @@ IDBOpenDBRequest::~IDBOpenDBRequest()
     ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
 }
 
-EventTargetInterfaceType IDBOpenDBRequest::eventTargetInterface() const
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    return EventTargetInterfaceType::IDBOpenDBRequest;
-}
-
 void IDBOpenDBRequest::onError(const IDBResultData& data)
 {
     RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
 
     m_domError = data.error().toDOMException();
     enqueueEvent(IDBRequestCompletionEvent::create(eventNames().errorEvent, Event::CanBubble::Yes, Event::IsCancelable::Yes, *this));
-}
-
-void IDBOpenDBRequest::versionChangeTransactionDidFinish()
-{
-    ASSERT(canCurrentThreadAccessThreadLocalData(originThread()));
-
-    // 3.3.7 "versionchange" transaction steps
-    // When the transaction is finished, after firing complete/abort on the transaction, immediately set request's transaction property to null.
-    setShouldExposeTransactionToDOM(false);
 }
 
 void IDBOpenDBRequest::fireSuccessAfterVersionChangeCommit()
@@ -124,11 +107,6 @@ void IDBOpenDBRequest::fireErrorAfterVersionChangeCompletion()
 
     protect(transaction())->addRequest(*this);
     enqueueEvent(IDBRequestCompletionEvent::create(eventNames().errorEvent, Event::CanBubble::Yes, Event::IsCancelable::Yes, *this));
-}
-
-void IDBOpenDBRequest::cancelForStop()
-{
-    connectionProxy().openDBRequestCancelled({ connectionProxy(), *this });
 }
 
 void IDBOpenDBRequest::dispatchEvent(Event& event)
@@ -250,20 +228,6 @@ void IDBOpenDBRequest::requestBlocked(uint64_t oldVersion, uint64_t newVersion)
 
     LOG(IndexedDB, "IDBOpenDBRequest::requestBlocked");
     enqueueEvent(IDBVersionChangeEvent::create(oldVersion, newVersion, eventNames().blockedEvent));
-}
-
-void IDBOpenDBRequest::setIsContextSuspended(bool isContextSuspended)
-{
-    m_isContextSuspended = isContextSuspended;
-
-    // If this request is blocked, it means this request is being processed on the server.
-    // The client needs to actively stop the request so it doesn't blocks the processing of subsequent requests.
-    if (m_isBlocked) {
-        IDBOpenRequestData requestData(connectionProxy(), *this);
-        connectionProxy().openDBRequestCancelled(requestData);
-        auto result = IDBResultData::error(requestData.requestIdentifier(), IDBError { ExceptionCode::UnknownError, "Blocked open request on cached page is aborted to unblock other requests"_s });
-        requestCompleted(result);
-    }
 }
 
 } // namespace WebCore

@@ -40,6 +40,7 @@
 #include <WebCore/IDBGetResult.h>
 #include <WebCore/IDBIndexInfo.h>
 #include <WebCore/IDBIterateCursorData.h>
+#include <WebCore/IDBKey.h>
 #include <WebCore/IDBKeyData.h>
 #include <WebCore/IDBKeyPath.h>
 #include <WebCore/IDBKeyRangeData.h>
@@ -146,8 +147,8 @@ ALWAYS_INLINE IDBKeyData makeInvalidIDBKeyData()
     return IDBKeyData { IDBKeyData::Invalid { } };
 }
 
-// The memory store (SwiftIDBStore). Errors: the store returns one of these and SwiftIDBBackingStore makes the
-// IDBError (makeMemoryIDBStoreError).
+// The memory store (SwiftIDBStore). Errors: the store returns one of these and IDBServerBackingStore makes the
+// IDBError.
 enum class MemoryIDBStoreError : uint8_t {
     None,
     Constraint,
@@ -195,6 +196,13 @@ ALWAYS_INLINE void appendThreadSafeDataBuffer(ThreadSafeDataBufferVector& vector
 ALWAYS_INLINE bool threadSafeDataBufferHasData(const ThreadSafeDataBuffer& buffer)
 {
     return !!buffer.data();
+}
+
+// The bytes of a buffer that has data (IDBKey's order); threadSafeDataBufferHasData tells whether it has.
+ALWAYS_INLINE std::span<const uint8_t> threadSafeDataBufferBytes(const ThreadSafeDataBuffer& buffer LIFETIME_BOUND)
+{
+    auto* bytes = buffer.data();
+    return bytes ? bytes->span() : std::span<const uint8_t> { };
 }
 
 // A value's data, copied: Swift imports the LIFETIME_BOUND getter as a pointer.

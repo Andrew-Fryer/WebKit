@@ -32,6 +32,7 @@
 #include <WebCore/IDBRequest.h>
 #include <WebCore/IDBValue.h>
 #include <WebCore/JSValueInWrappedObject.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebCore {
@@ -69,7 +70,7 @@ public:
     ExceptionOr<void> continuePrimaryKey(JSC::JSGlobalObject&, JSC::JSValue key, JSC::JSValue primaryKey);
     ExceptionOr<Ref<IDBRequest>> deleteFunction();
 
-    ExceptionOr<void> continueFunction(const IDBKeyData&);
+    ExceptionOr<void> continueFunction(IDBKeyData);
 
     const IDBCursorInfo& info() const LIFETIME_BOUND { return m_info; }
 
@@ -93,9 +94,11 @@ private:
     bool sourcesDeleted() const;
     IDBObjectStore& effectiveObjectStore() const;
     IDBTransaction& transaction() const;
+    // FIXME: (rdar://155050719) Swift cannot read a Variant, so it reads the source through this.
+    RefPtr<IDBIndex> sourceIndex() const;
 
-    void uncheckedIterateCursor(const IDBKeyData&, unsigned count);
-    void uncheckedIterateCursor(const IDBKeyData&, const IDBKeyData&);
+    void uncheckedIterateCursor(IDBKeyData, unsigned count);
+    void uncheckedIterateCursor(IDBKeyData, IDBKeyData);
 
     IDBCursorInfo m_info;
     Source m_source;
@@ -116,7 +119,7 @@ private:
 
     Deque<IDBCursorRecord> m_prefetchedRecords;
     uint64_t m_prefetchOperationID { 0 };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/IDBCursor.swift");
 
 
 inline const IDBCursor::Source& IDBCursor::source() const

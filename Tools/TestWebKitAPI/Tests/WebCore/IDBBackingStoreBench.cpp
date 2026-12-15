@@ -23,8 +23,8 @@
  * THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-// Speed of IndexedDB's backing stores, one test per workload, through the IDBBackingStore interface and the
-// factories in IDBBackingStoreFactories.h (no page, no script, no IPC). The tests name no store class.
+// Speed of IndexedDB's backing stores, one test per workload, through TestIDBBackingStore (TestIDBBackingStore.swift),
+// which calls the server's backing store (no page, no script, no IPC).
 //
 // Each pass makes a fresh store (a fresh temporary directory for the file store), runs the workload's operations
 // with deterministic inputs and feeds every result (errors, keys, values, counts, database info) to an FNV-1a
@@ -36,13 +36,11 @@
 // Set-up and tear-down inside a pass (making the directory, filling a store a read workload reads, deleting the
 // files) is measured and left out of the time.
 //
-// Stores run on a WTF::Thread: IDBBackingStore's constructor and destructor RELEASE_ASSERT(!isMainThread()).
+// Stores run on a WTF::Thread, as the server's do.
 
 #include "config.h"
 
 #include "IDBBackingStoreTestSupport.h"
-#include <WebCore/IDBBackingStore.h>
-#include <WebCore/IDBBackingStoreFactories.h>
 #include <WebCore/IDBConnectionToClientDelegate.h>
 #include <WebCore/IDBCursorInfo.h>
 #include <WebCore/IDBDatabaseIdentifier.h>
@@ -85,11 +83,13 @@
 #include <wtf/Vector.h>
 #include <wtf/text/StringBuilder.h>
 #include <wtf/text/WTFString.h>
+#include "TestWebKitAPILibrary-Swift.h" // NOLINT(build/include_order)
 
 namespace TestWebKitAPI {
 
 using namespace WebCore;
 using namespace WebCore::IDBServer;
+using TestWebKitAPILibrary::TestIDBBackingStore;
 
 namespace IDBBackingStoreBenchmark {
 
@@ -176,13 +176,13 @@ public:
     {
         switch (kind) {
         case StoreKind::SQLiteFile:
-            m_store = makeSQLiteIDBBackingStore(m_identifier, directory);
+            m_store = TestIDBBackingStore::makeSQLite(m_identifier, directory);
             break;
         case StoreKind::SQLiteMemory:
-            m_store = makeSQLiteMemoryIDBBackingStore(m_identifier);
+            m_store = TestIDBBackingStore::makeSQLiteMemory(m_identifier);
             break;
         case StoreKind::Memory:
-            m_store = makeMemoryIDBBackingStore(m_identifier);
+            m_store = TestIDBBackingStore::makeMemory(m_identifier);
             break;
         }
     }
@@ -196,7 +196,7 @@ public:
     {
         if (m_store)
             m_store->close();
-        m_store = nullptr; // Destroyed on this (non-main) thread.
+        m_store.reset(); // Destroyed on this (non-main) thread.
     }
 
     void open(Digest& digest)
@@ -205,7 +205,7 @@ public:
         digest.addInteger(m_store->databaseVersion());
     }
 
-    IDBBackingStore& store() { return *m_store; }
+    TestIDBBackingStore& store() { return *m_store; }
 
     IDBResourceIdentifier newIdentifier() { return IDBResourceIdentifier { *m_delegate->identifier() }; }
 
@@ -277,7 +277,7 @@ public:
     void count(Digest& digest, const IDBResourceIdentifier& transaction, IDBObjectStoreIdentifier objectStore, const IDBKeyRangeData& range)
     {
         uint64_t count = 0;
-        digest.addError(m_store->getCount(transaction, objectStore, std::nullopt, range, count));
+        digest.addError(m_store->getCount(transaction, objectStore, range, count));
         digest.addInteger(count);
     }
 
@@ -350,7 +350,7 @@ private:
     // On the heap: a CheckedPtr-capable object destroyed on the stack asserts in Debug (m_didBeginDeletion).
     std::unique_ptr<NullDelegate> m_delegate { makeUnique<NullDelegate>() };
     IDBDatabaseIdentifier m_identifier;
-    std::unique_ptr<IDBBackingStore> m_store;
+    std::optional<TestIDBBackingStore> m_store;
 };
 
 // One object store ("bench") with the given indexes, in one version-change transaction.
@@ -579,7 +579,7 @@ static String buildV1Database(const String& directory)
         session.commit(scratch, transaction);
         session.close();
     }
-    String path = fullDatabasePathForDirectory(directory);
+    String path = TestIDBBackingStore::fullDatabasePathForDirectory(directory);
     rewriteToV1(path);
     return path;
 }
@@ -852,18 +852,21 @@ TEST(IDBBackingStoreBench, CreateIndexOverRecords)
             std::optional<int64_t> recordID;
         };
         Vector<Record> records;
-        session.store().forEachObjectStoreRecord(versionChange, objectStore, [&](IDBBackingStore::RecordOrError&& record) {
-            if (!record) {
-                digest.addError(record.error());
-                return;
+        auto storeRecords = session.store().objectStoreRecords(versionChange, objectStore);
+        for (ptrdiff_t i = 0; i < storeRecords.size(); ++i) {
+            if (auto error = storeRecords.error(i); !error.isNull()) {
+                digest.addError(error);
+                continue;
             }
-            digest.addRecord(record->key, record->key, record->value);
-            bytes += 8 + valueSize(record->value);
-            records.append({ record->key, record->recordID });
-        });
+            auto key = storeRecords.key(i);
+            auto value = storeRecords.value(i);
+            digest.addRecord(key, key, value);
+            bytes += 8 + valueSize(value);
+            records.append({ key, storeRecords.hasRecordID(i) ? std::optional { storeRecords.recordID(i) } : std::nullopt });
+        }
         for (auto& record : records) {
             IndexSpec spec { indexInfo.identifier(), true };
-            digest.addError(session.store().updateIndexRecordsWithIndexKey(versionChange, indexInfo, record.key, indexKeyFor(spec, static_cast<unsigned>(record.key.number())), record.recordID));
+            digest.addError(session.store().updateIndexRecordsWithIndexKey(versionChange, indexInfo, record.key, indexKeyFor(spec, static_cast<unsigned>(record.key.number())), !!record.recordID, record.recordID.value_or(0)));
         }
         session.commit(digest, versionChange);
         excluded.measure([&] {
@@ -947,18 +950,20 @@ TEST(IDBBackingStoreBench, OpenWithMigration)
         String path;
         excluded.measure([&] {
             directory = new TemporaryDirectory;
-            path = fullDatabasePathForDirectory(directory->path());
+            path = TestIDBBackingStore::fullDatabasePathForDirectory(directory->path());
             bool copied = FileSystem::copyFile(path, templatePath);
             RELEASE_ASSERT(copied);
         });
         // The static helper reads the v1 file's name and version without migrating it.
-        auto nameAndVersion = databaseNameAndVersionFromFile(path);
-        digest.addInteger(!!nameAndVersion);
-        if (nameAndVersion) {
-            digest.addString(nameAndVersion->name);
-            digest.addInteger(nameAndVersion->version);
+        String name;
+        uint64_t version = 0;
+        bool hasNameAndVersion = TestIDBBackingStore::databaseNameAndVersionFromFile(path, name, version);
+        digest.addInteger(hasNameAndVersion);
+        if (hasNameAndVersion) {
+            digest.addString(name);
+            digest.addInteger(version);
         }
-        digest.addInteger(databasesSizeForDirectory(directory->path()) > 0);
+        digest.addInteger(TestIDBBackingStore::databasesSizeForDirectory(directory->path()) > 0);
 
         Session session(StoreKind::SQLiteFile, directory->path());
         session.open(digest); // Migrates Records, IndexRecords, ObjectStoreInfo, the metadata and the index ids.
@@ -1151,9 +1156,9 @@ TEST(IDBBackingStoreBench, MemoryStoreAbortVersionChange)
             session.abort(digest, versionChange);
             session.info = WTF::move(saved);
             for (auto objectStore : baseline)
-                digest.addInteger(!!session.store().infoForObjectStore(objectStore));
+                digest.addInteger(session.store().hasObjectStore(objectStore));
             for (auto objectStore : created)
-                digest.addInteger(!!session.store().infoForObjectStore(objectStore));
+                digest.addInteger(session.store().hasObjectStore(objectStore));
         }
         excluded.measure([&] {
             session.close();

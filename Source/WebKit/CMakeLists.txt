@@ -1921,6 +1921,7 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/NetworkProcess/storage/FileSystemStorageHandle.swift
     ${WEBKIT_DIR}/NetworkProcess/storage/FileSystemStorageManager.swift
     ${WEBKIT_DIR}/NetworkProcess/storage/NetworkStorageManager.swift
+    ${WEBKIT_DIR}/NetworkProcess/storage/NetworkStorageManager+IndexedDB.swift
     ${WEBKIT_DIR}/NetworkProcess/storage/OriginQuotaManager.swift
     ${WEBKIT_DIR}/NetworkProcess/storage/StateTable.swift
     ${WEBKIT_DIR}/NetworkProcess/storage/SwiftIDBStorageManager.swift

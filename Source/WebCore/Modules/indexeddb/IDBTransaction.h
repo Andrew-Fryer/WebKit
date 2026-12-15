@@ -43,6 +43,7 @@
 #include <wtf/Deque.h>
 #include <wtf/HashMap.h>
 #include <wtf/Lock.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -76,6 +77,10 @@ public:
     USING_CAN_MAKE_WEAKPTR(EventTarget);
 
     NODELETE static uint64_t generateOperationID();
+    // The operation builder's closures, which Swift keeps in a table by token (TransactionOperation.h).
+    static void performOperation(uint64_t token, IDBClient::TransactionOperation&);
+    static void completeOperation(uint64_t token, IDBResultData);
+    static void destroyOperation(uint64_t token);
 
     WEBCORE_EXPORT ~IDBTransaction() final;
 
@@ -91,8 +96,8 @@ public:
 
     enum EventTargetInterfaceType eventTargetInterface() const final { return EventTargetInterfaceType::IDBTransaction; }
     NODELETE ScriptExecutionContext* scriptExecutionContext() const final;
-    void refEventTarget() final { ThreadSafeRefCounted::ref(); }
-    void derefEventTarget() final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void refEventTarget() final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void derefEventTarget() final { ThreadSafeRefCounted::deref(); }
     using EventTarget::dispatchEvent;
     void dispatchEvent(Event&) final;
 
@@ -102,7 +107,7 @@ public:
     IDBDatabaseInfo* originalDatabaseInfo() const LIFETIME_BOUND { return m_info.originalDatabaseInfo().get(); }
 
     void didStart(const IDBError&);
-    void didAbort(const IDBError&);
+    void didAbort(IDBError);
     void didCommit(const IDBError&);
 
     bool isVersionChange() const { return mode() == IDBTransactionMode::Versionchange; }
@@ -115,21 +120,21 @@ public:
     void renameIndex(IDBIndex&, const String& newName);
 
     Ref<IDBRequest> requestPutOrAdd(IDBObjectStore&, RefPtr<IDBKey>&&, SerializedScriptValue&, IndexedDB::ObjectStoreOverwriteMode);
-    Ref<IDBRequest> requestGetRecord(IDBObjectStore&, const IDBGetRecordData&);
-    Ref<IDBRequest> requestGetAllObjectStoreRecords(IDBObjectStore&, const IDBKeyRangeData&, IndexedDB::GetAllType, std::optional<uint32_t> count, IndexedDB::CursorDirection);
-    Ref<IDBRequest> requestGetAllIndexRecords(IDBIndex&, const IDBKeyRangeData&, IndexedDB::GetAllType, std::optional<uint32_t> count, IndexedDB::CursorDirection);
-    Ref<IDBRequest> requestDeleteRecord(IDBObjectStore&, const IDBKeyRangeData&);
+    Ref<IDBRequest> requestGetRecord(IDBObjectStore&, IDBGetRecordData);
+    Ref<IDBRequest> requestGetAllObjectStoreRecords(IDBObjectStore&, IDBKeyRangeData, IndexedDB::GetAllType, std::optional<uint32_t> count, IndexedDB::CursorDirection);
+    Ref<IDBRequest> requestGetAllIndexRecords(IDBIndex&, IDBKeyRangeData, IndexedDB::GetAllType, std::optional<uint32_t> count, IndexedDB::CursorDirection);
+    Ref<IDBRequest> requestDeleteRecord(IDBObjectStore&, IDBKeyRangeData);
     Ref<IDBRequest> requestClearObjectStore(IDBObjectStore&);
-    Ref<IDBRequest> requestCount(IDBObjectStore&, const IDBKeyRangeData&);
-    Ref<IDBRequest> requestCount(IDBIndex&, const IDBKeyRangeData&);
-    Ref<IDBRequest> requestGetValue(IDBIndex&, const IDBKeyRangeData&);
-    Ref<IDBRequest> requestGetKey(IDBIndex&, const IDBKeyRangeData&);
+    Ref<IDBRequest> requestCount(IDBObjectStore&, IDBKeyRangeData);
+    Ref<IDBRequest> requestCount(IDBIndex&, IDBKeyRangeData);
+    Ref<IDBRequest> requestGetValue(IDBIndex&, IDBKeyRangeData);
+    Ref<IDBRequest> requestGetKey(IDBIndex&, IDBKeyRangeData);
     Ref<IDBRequest> requestOpenCursor(IDBObjectStore&, const IDBCursorInfo&);
     Ref<IDBRequest> requestOpenCursor(IDBIndex&, const IDBCursorInfo&);
-    void iterateCursor(IDBCursor&, const IDBIterateCursorData&);
+    void iterateCursor(IDBCursor&, IDBIterateCursorData);
 
     void deleteObjectStore(const String& objectStoreName);
-    void deleteIndex(IDBObjectStoreIdentifier, const String& indexName);
+    void deleteIndex(IDBObjectStoreIdentifier, String indexName);
 
     void addRequest(IDBRequest&);
     void removeRequest(IDBRequest&);
@@ -158,8 +163,8 @@ public:
 
     // ActiveDOMObject.
     void stop() final;
-    void ref() const final { ThreadSafeRefCounted::ref(); }
-    void deref() const final { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { ThreadSafeRefCounted::deref(); }
 
 private:
     IDBTransaction(IDBDatabase&, const IDBTransactionInfo&, IDBOpenDBRequest*);
@@ -183,60 +188,51 @@ private:
     void fireOnAbort();
     void enqueueEvent(Ref<Event>&&);
 
-    Ref<IDBRequest> requestIndexRecord(IDBIndex&, IndexedDB::IndexRecordType, const IDBKeyRangeData&);
-
     void commitOnServer(IDBClient::TransactionOperation&, uint64_t handledRequestResultsCount);
     void abortOnServerAndCancelRequests(IDBClient::TransactionOperation&);
 
-    void createObjectStoreOnServer(IDBClient::TransactionOperation&, const IDBObjectStoreInfo&);
+    void createObjectStoreOnServer(IDBClient::TransactionOperation&, IDBObjectStoreInfo);
     NODELETE void didCreateObjectStoreOnServer(const IDBResultData&);
 
-    void renameObjectStoreOnServer(IDBClient::TransactionOperation&, IDBObjectStoreIdentifier, const String& newName);
+    void renameObjectStoreOnServer(IDBClient::TransactionOperation&, IDBObjectStoreIdentifier, String newName);
     NODELETE void didRenameObjectStoreOnServer(const IDBResultData&);
 
-    void createIndexOnServer(IDBClient::TransactionOperation&, const IDBIndexInfo&);
+    void createIndexOnServer(IDBClient::TransactionOperation&, IDBIndexInfo);
     void didCreateIndexOnServer(const IDBResultData&);
 
-    void renameIndexOnServer(IDBClient::TransactionOperation&, IDBObjectStoreIdentifier, IDBIndexIdentifier, const String& newName);
+    void renameIndexOnServer(IDBClient::TransactionOperation&, IDBObjectStoreIdentifier, IDBIndexIdentifier, String newName);
     NODELETE void didRenameIndexOnServer(const IDBResultData&);
 
     void clearObjectStoreOnServer(IDBClient::TransactionOperation&, IDBObjectStoreIdentifier);
-    void didClearObjectStoreOnServer(IDBRequest&, const IDBResultData&);
 
     void putOrAddOnServer(IDBClient::TransactionOperation&, const IDBObjectStoreInfo&, RefPtr<IDBKey>&&, Ref<SerializedScriptValue>&&, const IndexedDB::ObjectStoreOverwriteMode&);
     void didPutOrAddOnServer(IDBRequest&, const IDBResultData&);
 
-    void getRecordOnServer(IDBClient::TransactionOperation&, const IDBGetRecordData&);
+    void getRecordOnServer(IDBClient::TransactionOperation&, IDBGetRecordData);
     void didGetRecordOnServer(IDBRequest&, const IDBResultData&);
 
-    void getAllRecordsOnServer(IDBClient::TransactionOperation&, const IDBGetAllRecordsData&);
+    void getAllRecordsOnServer(IDBClient::TransactionOperation&, IDBGetAllRecordsData);
     void didGetAllRecordsOnServer(IDBRequest&, const IDBResultData&);
 
-    void getCountOnServer(IDBClient::TransactionOperation&, const IDBKeyRangeData&);
-    void didGetCountOnServer(IDBRequest&, const IDBResultData&);
+    void getCountOnServer(IDBClient::TransactionOperation&, IDBKeyRangeData);
 
-    void deleteRecordOnServer(IDBClient::TransactionOperation&, const IDBKeyRangeData&);
-    void didDeleteRecordOnServer(IDBRequest&, const IDBResultData&);
+    void deleteRecordOnServer(IDBClient::TransactionOperation&, IDBKeyRangeData);
 
-    void deleteObjectStoreOnServer(IDBClient::TransactionOperation&, const String& objectStoreName);
+    void deleteObjectStoreOnServer(IDBClient::TransactionOperation&, String objectStoreName);
     NODELETE void didDeleteObjectStoreOnServer(const IDBResultData&);
 
-    void deleteIndexOnServer(IDBClient::TransactionOperation&, IDBObjectStoreIdentifier, const String& indexName);
-    NODELETE void didDeleteIndexOnServer(const IDBResultData&);
+    void deleteIndexOnServer(IDBClient::TransactionOperation&, IDBObjectStoreIdentifier, String indexName);
 
-    Ref<IDBRequest> doRequestOpenCursor(Ref<IDBCursor>&&);
-    void openCursorOnServer(IDBClient::TransactionOperation&, const IDBCursorInfo&);
-    void didOpenCursorOnServer(IDBRequest&, const IDBResultData&);
+    Ref<IDBRequest> doRequestOpenCursor(IDBCursor&);
+    void openCursorOnServer(IDBClient::TransactionOperation&, IDBCursorInfo);
 
     void iterateCursorOnServer(IDBClient::TransactionOperation&, const IDBIterateCursorData&);
-    void didIterateCursorOnServer(IDBRequest&, const IDBResultData&);
 
     NODELETE void transitionedToFinishing(IndexedDB::TransactionState);
 
     void establishOnServer();
 
     void completeNoncursorRequest(IDBRequest&, const IDBResultData&);
-    void completeCursorRequest(IDBRequest&, const IDBResultData&);
 
     void trySchedulePendingOperationTimer();
     void addCursorRequest(IDBRequest&);
@@ -262,8 +258,8 @@ private:
     HashMap<IDBResourceIdentifier, Ref<IDBClient::TransactionOperation>> m_transactionOperationMap;
 
     mutable Lock m_objectStoresLock;
-    HashMap<String, std::unique_ptr<IDBObjectStore>> m_referencedObjectStores WTF_GUARDED_BY_LOCK(m_objectStoresLock);
-    HashMap<IDBObjectStoreIdentifier, std::unique_ptr<IDBObjectStore>> m_deletedObjectStores WTF_GUARDED_BY_LOCK(m_objectStoresLock);;
+    SWIFT_UNSAFE HashMap<String, std::unique_ptr<IDBObjectStore>> m_referencedObjectStores WTF_GUARDED_BY_LOCK(m_objectStoresLock);
+    SWIFT_UNSAFE HashMap<IDBObjectStoreIdentifier, std::unique_ptr<IDBObjectStore>> m_deletedObjectStores WTF_GUARDED_BY_LOCK(m_objectStoresLock);
 
     HashSet<Ref<IDBRequest>> m_openRequests;
     RefPtr<IDBRequest> m_currentlyCompletingRequest;
@@ -275,7 +271,12 @@ private:
     std::optional<IDBResourceIdentifier> m_lastTransactionOperationBeforeCommit;
     std::optional<IDBError> m_commitResult;
     uint64_t m_handledRequestResultsCount { 0 };
-};
+} SWIFT_PRIVATE_FILEID("WebCore/IDBTransaction.swift");
+
+// Swift cannot spell these template instantiations itself.
+using IDBVoidResult = ExceptionOr<void>;
+using IDBTransactionRef = Ref<IDBTransaction>;
+using IDBOptionalCount = std::optional<uint32_t>;
 
 class TransactionActivator {
     WTF_MAKE_NONCOPYABLE(TransactionActivator);

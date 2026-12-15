@@ -35,6 +35,7 @@
 #include <wtf/Function.h>
 #include <wtf/HashSet.h>
 #include <wtf/OrderedHashSet.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeWeakHashSet.h>
 #include <wtf/WeakHashSet.h>
 #include <wtf/text/WTFString.h>
@@ -134,7 +135,7 @@ enum class ScriptExecutionContextType : uint8_t {
     EmptyScriptExecutionContext
 };
 
-class ScriptExecutionContext : public SecurityContext, public TimerAlignment {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT ScriptExecutionContext : public SecurityContext, public TimerAlignment {
     WTF_MAKE_TZONE_ALLOCATED(ScriptExecutionContext);
 public:
     using Type = ScriptExecutionContextType;
@@ -252,8 +253,8 @@ public:
     virtual bool crossOriginIsolated() const { return false; }
     virtual String agentClusterID() const = 0;
 
-    NODELETE WEBCORE_EXPORT void ref();
-    WEBCORE_EXPORT void deref();
+    NODELETE SWIFT_UNSAFE WEBCORE_EXPORT void ref();
+    SWIFT_UNSAFE WEBCORE_EXPORT void deref();
 
     enum class IncludeConsoleLog : bool { No, Yes };
     WEBCORE_EXPORT bool requiresScriptTrackingPrivacyProtection(ScriptTrackingPrivacyCategory, IncludeConsoleLog = IncludeConsoleLog::Yes);
