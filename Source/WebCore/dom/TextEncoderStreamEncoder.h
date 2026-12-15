@@ -36,8 +36,8 @@ class TextEncoderStreamEncoder : public RefCounted<TextEncoderStreamEncoder> {
 public:
     static Ref<TextEncoderStreamEncoder> create() { return adoptRef(*new TextEncoderStreamEncoder); }
 
-    RefPtr<Uint8Array> encode(const String&);
-    RefPtr<Uint8Array> flush();
+    WEBCORE_EXPORT RefPtr<Uint8Array> encode(const String&);
+    WEBCORE_EXPORT RefPtr<Uint8Array> flush();
 
 private:
     TextEncoderStreamEncoder() = default;
