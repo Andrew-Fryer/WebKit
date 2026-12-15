@@ -1549,10 +1549,8 @@ extension IPC.SwiftDecoder {
         guard decodeElements(into: &glyphs, count: count), decodeElements(into: &advances, count: count) else {
             return false
         }
-        advances.withUnsafeMutableBufferPointer { buffer in
-            // Sound: the count advances are within the array, which lends them for this call.
-            unsafe roundAdvancesToFloatPrecision(UnsafeMutableBufferPointer(rebasing: buffer[0..<count]))
-        }
+        var span = advances.mutableSpan
+        roundAdvancesToFloatPrecision(&span, count: count)
         return true
     }
 }
@@ -1571,15 +1569,12 @@ extension IPC.SwiftReplyEncoder {
     }
 }
 
-// Rounds each advance to float precision, as RemoteGraphicsContext's DrawGlyphs has advances. Unsafe: the advances must be valid
-// for this call.
-@unsafe
-private func roundAdvancesToFloatPrecision(_ advances: UnsafeMutableBufferPointer<CGSize>) {
-    for index in advances.indices {
-        // Safety: index comes from advances.indices, and the buffer is valid for the call, as the declaration requires.
-        let advance = unsafe advances[index]
-        // Safety: see above.
-        unsafe advances[index] = CGSize(width: CGFloat(Float(advance.width)), height: CGFloat(Float(advance.height)))
+// Rounds the first count advances to float precision, as RemoteGraphicsContext's DrawGlyphs has advances.
+private func roundAdvancesToFloatPrecision(_ advances: inout MutableSpan<CGSize>, count: Int) {
+    precondition(count <= advances.count)
+    for index in 0..<count {
+        let advance = advances[index]
+        advances[index] = CGSize(width: CGFloat(Float(advance.width)), height: CGFloat(Float(advance.height)))
     }
 }
 
@@ -1635,7 +1630,8 @@ struct IPCRecordedGlyphRun: @unchecked Sendable {
                 return false
             }
             // Safety: the buffer covers the count advances that were just decoded, within that capacity.
-            unsafe roundAdvancesToFloatPrecision(UnsafeMutableBufferPointer(start: elements, count: count))
+            var advances = unsafe UnsafeMutableBufferPointer(start: elements, count: count).mutableSpan
+            roundAdvancesToFloatPrecision(&advances, count: count)
             return true
         }
         return decoded ? IPCRecordedGlyphRun(buffer: buffer) : nil
