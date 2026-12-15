@@ -67,7 +67,7 @@ extension TemporalOperations {
         // within ±2^28.
         dateTime.append(decimal: year < 0 ? 0 &- year : year, paddedTo: yearLength)
         dateTime.append(UInt8(ascii: "-"))
-        dateTime.append(decimal: gregorianDateTime.month() &+ 1, paddedTo: 2) // Cannot overflow: a month index is 0-11.
+        dateTime.append(decimal: gregorianDateTime.month() + 1, paddedTo: 2) // Cannot overflow: a month index is 0-11.
         dateTime.append(UInt8(ascii: "-"))
         dateTime.append(decimal: gregorianDateTime.monthDay(), paddedTo: 2)
         dateTime.append(UInt8(ascii: "T"))

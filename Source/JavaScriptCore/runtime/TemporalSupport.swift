@@ -291,7 +291,7 @@ struct TemporalStringBuilder: ~Copyable {
         var magnitude = value.magnitude
         repeat {
             // A digit 0-9 plus '0' is at most '9'.
-            digits[digitCount] = UInt8(truncatingIfNeeded: magnitude % 10) &+ UInt8(ascii: "0")
+            digits[digitCount] = UInt8(truncatingIfNeeded: magnitude % 10) + UInt8(ascii: "0")
             digitCount += 1
             magnitude /= 10
         } while magnitude != 0

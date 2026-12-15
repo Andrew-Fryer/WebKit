@@ -93,7 +93,7 @@ extension TemporalOperations {
             return JSC.ISO8601.PlainDate.sentinel()
         }
         // Cannot overflow: ymd.month is a month index in [0, 11].
-        return JSC.ISO8601.PlainDate(ymd.year, UInt32(truncatingIfNeeded: ymd.month &+ 1), UInt32(truncatingIfNeeded: ymd.day))
+        return JSC.ISO8601.PlainDate(ymd.year, UInt32(truncatingIfNeeded: ymd.month + 1), UInt32(truncatingIfNeeded: ymd.day))
     }
 
     /// RegulateISODate's ~constrain~ branch (steps 1.a-1.c and 3), which cannot fail. `diffISODate` uses it in place
@@ -300,7 +300,7 @@ extension TemporalOperations {
     ) -> JSC.ISO8601.Duration {
         // 1. Let sign be CompareISODate(one, two).
         // 3.a. Set sign to -sign.  (combined: negate upfront, zero check is equivalent since -0 = 0)
-        let sign = 0 &- isoDateCompare(one, two) // Cannot overflow: the comparison is -1, 0 or 1.
+        let sign = 0 - isoDateCompare(one, two) // Cannot overflow: the comparison is -1, 0 or 1.
         // 2. If sign = 0, return ZeroDateDuration().
         if sign == 0 {
             return JSC.ISO8601.Duration()
