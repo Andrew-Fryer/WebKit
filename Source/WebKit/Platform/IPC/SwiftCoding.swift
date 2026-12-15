@@ -1596,8 +1596,7 @@ fileprivate struct IPCRecordedGlyphRunHeader {
 
 // A recorded glyph run's advances and glyphs, in one allocation: count advances, then count glyphs. Only IPCRecordedGlyphRun
 // reaches it, so that nothing else can change its header, which the unsafe accesses below rely on.
-fileprivate final class IPCRecordedGlyphRunBuffer: ManagedBuffer<IPCRecordedGlyphRunHeader, CGSize> {
-}
+private typealias IPCRecordedGlyphRunBuffer = ManagedBuffer<IPCRecordedGlyphRunHeader, CGSize>
 
 /// A recorded glyph run's advances and glyphs, in one allocation, with the font that the recorder found for it.
 ///
@@ -1610,9 +1609,9 @@ struct IPCRecordedGlyphRun: @unchecked Sendable {
     static func decode(count: Int, from decoder: inout IPC.SwiftDecoder) -> IPCRecordedGlyphRun? {
         precondition(count >= 0)
         let glyphSlots = (count * MemoryLayout<CGGlyph>.stride + MemoryLayout<CGSize>.stride - 1) / MemoryLayout<CGSize>.stride
-        let created = IPCRecordedGlyphRunBuffer.create(minimumCapacity: max(count + glyphSlots, 1)) { _ in IPCRecordedGlyphRunHeader(count: count) }
-        // Sound: create() makes an instance of the class it is called on.
-        let buffer = unsafe unsafeDowncast(created, to: IPCRecordedGlyphRunBuffer.self)
+        let buffer = IPCRecordedGlyphRunBuffer.create(minimumCapacity: max(count + glyphSlots, 1)) { _ in
+            IPCRecordedGlyphRunHeader(count: count)
+        }
         if count == 0 {
             return IPCRecordedGlyphRun(buffer: buffer)
         }
