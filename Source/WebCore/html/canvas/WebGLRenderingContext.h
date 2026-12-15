@@ -42,7 +42,7 @@ public:
 
     ~WebGLRenderingContext();
 
-    std::optional<WebGLExtensionAny> getExtension(const String&) final;
+    std::optional<WebGLExtensionAny> getExtension(String) final;
     std::optional<Vector<String>> getSupportedExtensions() final;
 
     WebGLAny getFramebufferAttachmentParameter(GCGLenum target, GCGLenum attachment, GCGLenum pname) final;

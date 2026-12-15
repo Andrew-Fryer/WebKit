@@ -46,9 +46,9 @@ public:
 
     static bool supported(GraphicsContextGL&);
 
-    void multiDrawArraysInstancedBaseInstanceWEBGL(GCGLenum mode, Int32List&& firstsList, GCGLuint firstsOffset, Int32List&& countsList, GCGLuint countsOffset, Int32List&& instanceCountsList, GCGLuint instanceCountsOffset, Uint32List&& baseInstancesList, GCGLuint baseInstancesOffset, GCGLsizei drawcount);
+    void multiDrawArraysInstancedBaseInstanceWEBGL(GCGLenum mode, Int32List firstsList, GCGLuint firstsOffset, Int32List countsList, GCGLuint countsOffset, Int32List instanceCountsList, GCGLuint instanceCountsOffset, Uint32List baseInstancesList, GCGLuint baseInstancesOffset, GCGLsizei drawcount);
 
-    void multiDrawElementsInstancedBaseVertexBaseInstanceWEBGL(GCGLenum mode, Int32List&& countsList, GCGLuint countsOffset, GCGLenum type, Int32List&& offsetsList, GCGLuint offsetsOffset, Int32List&& instanceCountsList, GCGLuint instanceCountsOffset, Int32List&& baseVerticesList, GCGLuint baseVerticesOffset, Uint32List&& baseInstancesList, GCGLuint baseInstancesOffset, GCGLsizei drawcount);
+    void multiDrawElementsInstancedBaseVertexBaseInstanceWEBGL(GCGLenum mode, Int32List countsList, GCGLuint countsOffset, GCGLenum type, Int32List offsetsList, GCGLuint offsetsOffset, Int32List instanceCountsList, GCGLuint instanceCountsOffset, Int32List baseVerticesList, GCGLuint baseVerticesOffset, Uint32List baseInstancesList, GCGLuint baseInstancesOffset, GCGLsizei drawcount);
 
 private:
     void multiDrawArraysInstancedBaseInstanceWEBGLBody(GCGLenum mode, WebGLLentInts firstsList, GCGLuint firstsOffset, WebGLLentInts countsList, GCGLuint countsOffset, WebGLLentInts instanceCountsList, GCGLuint instanceCountsOffset, WebGLLentUints baseInstancesList, GCGLuint baseInstancesOffset, GCGLsizei drawcount);

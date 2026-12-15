@@ -43,9 +43,9 @@ public:
     static bool supported(GraphicsContextGL&);
 
     Ref<WebGLVertexArrayObjectOES> createVertexArrayOES();
-    void deleteVertexArrayOES(WebGLVertexArrayObjectOES*);
-    GCGLboolean isVertexArrayOES(WebGLVertexArrayObjectOES*);
-    void bindVertexArrayOES(WebGLVertexArrayObjectOES*);
+    void deleteVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES>);
+    GCGLboolean isVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES>);
+    void bindVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES>);
 };
 
 } // namespace WebCore

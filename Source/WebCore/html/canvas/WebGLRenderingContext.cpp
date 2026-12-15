@@ -139,7 +139,7 @@ void WebGLRenderingContext::detachAndRemoveAllObjects()
     m_activeQuery = nullptr;
 }
 
-std::optional<WebGLExtensionAny> WebGLRenderingContext::getExtension(const String& name)
+std::optional<WebGLExtensionAny> WebGLRenderingContext::getExtension(String name)
 {
     if (isContextLost())
         return std::nullopt;

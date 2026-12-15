@@ -77,7 +77,7 @@ void WebGLTransformFeedback::setProgram(const AbstractLocker&, WebGLProgram& pro
     m_programLinkCount = program.getLinkCount();
 }
 
-void WebGLTransformFeedback::setBoundIndexedTransformFeedbackBuffer(const AbstractLocker&, GCGLuint index, WebGLBuffer* buffer)
+void WebGLTransformFeedback::setBoundIndexedTransformFeedbackBuffer(const AbstractLocker&, GCGLuint index, RefPtr<WebGLBuffer> buffer)
 {
     ASSERT(index < m_boundIndexedTransformFeedbackBuffers.size());
     m_boundIndexedTransformFeedbackBuffers[index] = buffer;
@@ -120,7 +120,7 @@ void WebGLTransformFeedback::unbindBuffer(const AbstractLocker&, WebGLBuffer& bu
     }
 }
 
-bool WebGLTransformFeedback::validateProgramForResume(WebGLProgram* program) const
+bool WebGLTransformFeedback::validateProgramForResume(RefPtr<WebGLProgram> program) const
 {
     return program && m_program == program && program->getLinkCount() == m_programLinkCount;
 }

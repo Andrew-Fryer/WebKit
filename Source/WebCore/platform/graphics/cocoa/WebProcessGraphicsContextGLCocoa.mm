@@ -105,16 +105,16 @@ public:
         return GraphicsLayer::CompositingCoordinatesOrientation::BottomUp;
     }
 
-    void setDisplayBuffer(IOSurface* displayBuffer, RefPtr<DisplayBufferFence> finishedFence)
+    void setDisplayBuffer(IOSurfaceRef displayBuffer, RefPtr<DisplayBufferFence> finishedFence)
     {
         if (!displayBuffer) {
             m_finishedFence = nullptr;
             m_displayBuffer.reset();
             return;
         }
-        if (m_displayBuffer && displayBuffer->surface() == m_displayBuffer->surface())
+        if (m_displayBuffer && displayBuffer == m_displayBuffer->surface())
             return;
-        m_displayBuffer = IOSurface::createFromSurface(protect(displayBuffer->surface()).get(), { });
+        m_displayBuffer = IOSurface::createFromSurface(protect(displayBuffer).get(), { });
         m_finishedFence = WTF::move(finishedFence);
     }
 
@@ -167,7 +167,8 @@ void WebProcessGraphicsContextGLCocoa::prepareForDisplay()
     // Currently there's no mechanism to detect if scheduled commands were lost, so we
     // assume that scheduled fence will always be signalled. 
     // Here we trust that compositor does not advance too far with multiple frames.
-    m_layerContentsDisplayDelegate->setDisplayBuffer(displayBufferSurface(), WTF::move(finishedFence));
+    IOSurface* displayBuffer = displayBufferSurface();
+    m_layerContentsDisplayDelegate->setDisplayBuffer(displayBuffer ? displayBuffer->surface() : nullptr, WTF::move(finishedFence));
 }
 
 }

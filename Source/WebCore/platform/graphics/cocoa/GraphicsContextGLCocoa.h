@@ -38,6 +38,9 @@
 #include <wtf/EnumeratedArray.h>
 #endif
 
+// WebCoreANGLE.h's handle for an EGL surface.
+class ANGLESurface;
+
 OBJC_CLASS MTLSharedEventListener;
 #if ENABLE(WEBXR)
 OBJC_PROTOCOL(MTLRasterizationRateMap);
@@ -132,6 +135,11 @@ protected:
     static constexpr size_t maxSpareDrawingBuffers { 5 };
 
 private:
+    // The two members above take the unit tests' untyped handle and forward to these, which take WebCoreANGLE.h's typed
+    // one. They stay inside WebCore, so they are not exported.
+    WTF_INTERNAL ANGLESurface createPbufferAndAttachIOSurfaceBody(GCGLenum target, PbufferAttachmentUsage, GCGLenum internalFormat, GCGLsizei width, GCGLsizei height, GCGLenum type, IOSurfaceRef, GCGLuint plane);
+    WTF_INTERNAL void destroyPbufferAndDetachIOSurfaceBody(ANGLESurface handle);
+
     // Implemented in GraphicsContextGLCocoa.swift. The states are +1 references to IOSurfaceCores, or 0, which the
     // caller adopts with IOSurface::adoptSwiftState().
     // Makes the island's Cocoa platform, whose drawing buffers Swift makes of the context's colour space, alpha and owner.

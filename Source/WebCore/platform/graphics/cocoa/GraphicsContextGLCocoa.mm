@@ -214,9 +214,19 @@ size_t GraphicsContextGLCocoa::volatileSpareDrawingBufferCountForTesting() const
 
 void* GraphicsContextGLCocoa::createPbufferAndAttachIOSurface(GCGLenum target, PbufferAttachmentUsage usage, GCGLenum internalFormat, GCGLsizei width, GCGLsizei height, GCGLenum type, IOSurfaceRef surface, GCGLuint plane)
 {
+    return ANGLEHandles::unwrap(createPbufferAndAttachIOSurfaceBody(target, usage, internalFormat, width, height, type, surface, plane));
+}
+
+void GraphicsContextGLCocoa::destroyPbufferAndDetachIOSurface(void* handle)
+{
+    destroyPbufferAndDetachIOSurfaceBody(ANGLEHandles::wrap<ANGLESurface>(handle));
+}
+
+ANGLESurface GraphicsContextGLCocoa::createPbufferAndAttachIOSurfaceBody(GCGLenum target, PbufferAttachmentUsage usage, GCGLenum internalFormat, GCGLsizei width, GCGLsizei height, GCGLenum type, IOSurfaceRef surface, GCGLuint plane)
+{
     if (target != GraphicsContextGL::TEXTURE_2D) {
         LOG(WebGL, "Unknown texture target %d.", static_cast<int>(target));
-        return nullptr;
+        return { };
     }
 
     auto usageHint = [&] () -> EGLint {
@@ -227,12 +237,12 @@ void* GraphicsContextGLCocoa::createPbufferAndAttachIOSurface(GCGLenum target, P
         return EGL_IOSURFACE_READ_HINT_ANGLE | EGL_IOSURFACE_WRITE_HINT_ANGLE;
     }();
 
-    return WebCore::createPbufferAndAttachIOSurface(m_displayObj, m_configObj, target, usageHint, internalFormat, width, height, type, surface, plane);
+    return ANGLEHandles::wrap<ANGLESurface>(WebCore::createPbufferAndAttachIOSurface(m_displayObj, m_configObj, target, usageHint, internalFormat, width, height, type, surface, plane));
 }
 
-void GraphicsContextGLCocoa::destroyPbufferAndDetachIOSurface(void* handle)
+void GraphicsContextGLCocoa::destroyPbufferAndDetachIOSurfaceBody(ANGLESurface handle)
 {
-    WebCore::destroyPbufferAndDetachIOSurface(m_displayObj, handle);
+    WebCore::destroyPbufferAndDetachIOSurface(m_displayObj, ANGLEHandles::unwrap(handle));
 }
 
 #if ENABLE(WEBXR)

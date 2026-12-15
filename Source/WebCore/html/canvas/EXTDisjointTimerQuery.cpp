@@ -63,7 +63,7 @@ Ref<WebGLTimerQueryEXT> EXTDisjointTimerQuery::createQueryEXT()
     return WebGLTimerQueryEXT::create(context().get());
 }
 
-void EXTDisjointTimerQuery::deleteQueryEXT(WebGLTimerQueryEXT* query)
+void EXTDisjointTimerQuery::deleteQueryEXT(RefPtr<WebGLTimerQueryEXT> query)
 {
     if (isContextLost())
         return;
@@ -91,7 +91,7 @@ void EXTDisjointTimerQuery::deleteQueryEXT(WebGLTimerQueryEXT* query)
     query->deleteObject(locker, protect(context->graphicsContextGL()));
 }
 
-GCGLboolean EXTDisjointTimerQuery::isQueryEXT(WebGLTimerQueryEXT* query)
+GCGLboolean EXTDisjointTimerQuery::isQueryEXT(RefPtr<WebGLTimerQueryEXT> query)
 {
     if (isContextLost())
         return false;

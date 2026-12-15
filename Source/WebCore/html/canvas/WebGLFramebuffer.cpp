@@ -229,9 +229,9 @@ bool WebGLFramebuffer::isBound(GCGLenum target) const
     return context()->getFramebufferBinding(target) == this;
 }
 
-void WebGLFramebuffer::drawBuffers(const Vector<GCGLenum>& bufs)
+void WebGLFramebuffer::drawBuffers(Vector<GCGLenum> bufs)
 {
-    m_drawBuffers = bufs;
+    m_drawBuffers = WTF::move(bufs);
     // ANGLE handles filtering of draw buffers for unattached color attachments internally,
     // so we pass the user-specified buffers directly.
     RefPtr context = this->context();

@@ -88,7 +88,7 @@ public:
     void didBind() { m_hasEverBeenBound = true; }
 
     // Set draw buffers for this framebuffer. ANGLE handles filtering internally.
-    void drawBuffers(const Vector<GCGLenum>& bufs);
+    void drawBuffers(Vector<GCGLenum> bufs);
 
     NODELETE GCGLenum getDrawBuffer(GCGLenum);
 

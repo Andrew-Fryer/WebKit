@@ -56,7 +56,7 @@ Ref<WebGLVertexArrayObjectOES> OESVertexArrayObject::createVertexArrayOES()
     return WebGLVertexArrayObjectOES::createUser(context().get());
 }
 
-void OESVertexArrayObject::deleteVertexArrayOES(WebGLVertexArrayObjectOES* arrayObject)
+void OESVertexArrayObject::deleteVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES> arrayObject)
 {
     if (isContextLost())
         return;
@@ -75,13 +75,13 @@ void OESVertexArrayObject::deleteVertexArrayOES(WebGLVertexArrayObjectOES* array
     if (arrayObject->isDeleted())
         return;
 
-    if (!arrayObject->isDefaultObject() && arrayObject == context->m_boundVertexArrayObject)
+    if (!arrayObject->isDefaultObject() && arrayObject.get() == context->m_boundVertexArrayObject)
         context->setBoundVertexArrayObject(locker, nullptr);
 
     arrayObject->deleteObject(locker, protect(context->graphicsContextGL()));
 }
 
-GCGLboolean OESVertexArrayObject::isVertexArrayOES(WebGLVertexArrayObjectOES* arrayObject)
+GCGLboolean OESVertexArrayObject::isVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES> arrayObject)
 {
     if (isContextLost())
         return false;
@@ -91,7 +91,7 @@ GCGLboolean OESVertexArrayObject::isVertexArrayOES(WebGLVertexArrayObjectOES* ar
     return protect(context->graphicsContextGL())->isVertexArray(arrayObject->object());
 }
 
-void OESVertexArrayObject::bindVertexArrayOES(WebGLVertexArrayObjectOES* arrayObject)
+void OESVertexArrayObject::bindVertexArrayOES(RefPtr<WebGLVertexArrayObjectOES> arrayObject)
 {
     if (isContextLost())
         return;
@@ -105,7 +105,7 @@ void OESVertexArrayObject::bindVertexArrayOES(WebGLVertexArrayObjectOES* arrayOb
     Ref contextGL = *context->graphicsContextGL();
     if (arrayObject && !arrayObject->isDefaultObject() && arrayObject->object()) {
         contextGL->bindVertexArray(arrayObject->object());
-        context->setBoundVertexArrayObject(locker, arrayObject);
+        context->setBoundVertexArrayObject(locker, WTF::move(arrayObject));
     } else {
         contextGL->bindVertexArray(0);
         context->setBoundVertexArrayObject(locker, nullptr);

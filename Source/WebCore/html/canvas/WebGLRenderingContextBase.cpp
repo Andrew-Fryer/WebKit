@@ -1102,7 +1102,7 @@ void WebGLRenderingContextBase::attachShader(WebGLProgram& program, WebGLShader&
     shader.onAttached();
 }
 
-void WebGLRenderingContextBase::bindAttribLocation(WebGLProgram& program, GCGLuint index, const String& name)
+void WebGLRenderingContextBase::bindAttribLocation(WebGLProgram& program, GCGLuint index, String name)
 {
     if (isContextLost())
         return;
@@ -1156,7 +1156,7 @@ RefPtr<WebGLBuffer> WebGLRenderingContextBase::validateBufferDataTarget(ASCIILit
     return buffer;
 }
 
-bool WebGLRenderingContextBase::validateAndCacheBufferBinding(const AbstractLocker& locker, ASCIILiteral functionName, GCGLenum target, WebGLBuffer* buffer)
+bool WebGLRenderingContextBase::validateAndCacheBufferBinding(const AbstractLocker& locker, ASCIILiteral functionName, GCGLenum target, RefPtr<WebGLBuffer> buffer)
 {
     if (!validateBufferTarget(functionName, target))
         return false;
@@ -1167,16 +1167,16 @@ bool WebGLRenderingContextBase::validateAndCacheBufferBinding(const AbstractLock
     }
 
     if (target == GraphicsContextGL::ARRAY_BUFFER)
-        m_boundArrayBuffer = buffer;
+        m_boundArrayBuffer = WTF::move(buffer);
     else {
         ASSERT(target == GraphicsContextGL::ELEMENT_ARRAY_BUFFER);
-        protect(m_boundVertexArrayObject)->setElementArrayBuffer(locker, buffer);
+        protect(m_boundVertexArrayObject)->setElementArrayBuffer(locker, WTF::move(buffer));
     }
 
     return true;
 }
 
-void WebGLRenderingContextBase::bindBuffer(GCGLenum target, WebGLBuffer* buffer)
+void WebGLRenderingContextBase::bindBuffer(GCGLenum target, RefPtr<WebGLBuffer> buffer)
 {
     if (isContextLost())
         return;
@@ -1184,13 +1184,14 @@ void WebGLRenderingContextBase::bindBuffer(GCGLenum target, WebGLBuffer* buffer)
     if (!validateNullableWebGLObject("bindBuffer"_s, buffer))
         return;
 
-    if (!validateAndCacheBufferBinding(locker, "bindBuffer"_s, target, buffer))
+    auto bufferObject = objectOrZero(buffer);
+    if (!validateAndCacheBufferBinding(locker, "bindBuffer"_s, target, WTF::move(buffer)))
         return;
 
-    protect(graphicsContextGL())->bindBuffer(target, objectOrZero(buffer));
+    protect(graphicsContextGL())->bindBuffer(target, bufferObject);
 }
 
-void WebGLRenderingContextBase::bindFramebuffer(GCGLenum target, WebGLFramebuffer* buffer)
+void WebGLRenderingContextBase::bindFramebuffer(GCGLenum target, RefPtr<WebGLFramebuffer> buffer)
 {
     if (isContextLost())
         return;
@@ -1203,10 +1204,10 @@ void WebGLRenderingContextBase::bindFramebuffer(GCGLenum target, WebGLFramebuffe
         return;
     }
 
-    setFramebuffer(locker, target, buffer);
+    setFramebuffer(locker, target, WTF::move(buffer));
 }
 
-void WebGLRenderingContextBase::bindRenderbuffer(GCGLenum target, WebGLRenderbuffer* renderBuffer)
+void WebGLRenderingContextBase::bindRenderbuffer(GCGLenum target, RefPtr<WebGLRenderbuffer> renderBuffer)
 {
     if (isContextLost())
         return;
@@ -1221,7 +1222,7 @@ void WebGLRenderingContextBase::bindRenderbuffer(GCGLenum target, WebGLRenderbuf
     protect(graphicsContextGL())->bindRenderbuffer(target, objectOrZero(renderBuffer));
 }
 
-void WebGLRenderingContextBase::bindTexture(GCGLenum target, WebGLTexture* texture)
+void WebGLRenderingContextBase::bindTexture(GCGLenum target, RefPtr<WebGLTexture> texture)
 {
     if (isContextLost())
         return;
@@ -1311,7 +1312,7 @@ void WebGLRenderingContextBase::bufferData(GCGLenum target, long long size, GCGL
     protect(graphicsContextGL())->bufferData(target, static_cast<GCGLsizeiptr>(size), usage);
 }
 
-void WebGLRenderingContextBase::bufferData(GCGLenum target, std::optional<BufferSource>&& data, GCGLenum usage)
+void WebGLRenderingContextBase::bufferData(GCGLenum target, std::optional<BufferSource> data, GCGLenum usage)
 {
     if (isContextLost())
         return;
@@ -1325,7 +1326,7 @@ void WebGLRenderingContextBase::bufferData(GCGLenum target, std::optional<Buffer
     protect(graphicsContextGL())->bufferData(target, data->span(), usage);
 }
 
-void WebGLRenderingContextBase::bufferSubData(GCGLenum target, long long offset, BufferSource&& data)
+void WebGLRenderingContextBase::bufferSubData(GCGLenum target, long long offset, BufferSource data)
 {
     if (isContextLost())
         return;
@@ -1549,7 +1550,7 @@ void WebGLRenderingContextBase::cullFace(GCGLenum mode)
     protect(graphicsContextGL())->cullFace(mode);
 }
 
-bool WebGLRenderingContextBase::deleteObject(const AbstractLocker& locker, WebGLObject* object)
+bool WebGLRenderingContextBase::deleteObject(const AbstractLocker& locker, RefPtr<WebGLObject> object)
 {
     if (isContextLost() || !object)
         return false;
@@ -1570,32 +1571,32 @@ bool WebGLRenderingContextBase::deleteObject(const AbstractLocker& locker, WebGL
     if (binding == buffer) \
         binding = nullptr;
 
-void WebGLRenderingContextBase::uncacheDeletedBuffer(const AbstractLocker& locker, WebGLBuffer* buffer)
+void WebGLRenderingContextBase::uncacheDeletedBuffer(const AbstractLocker& locker, RefPtr<WebGLBuffer> buffer)
 {
     REMOVE_BUFFER_FROM_BINDING(m_boundArrayBuffer);
 
     protect(m_boundVertexArrayObject)->unbindBuffer(locker, *buffer);
 }
 
-void WebGLRenderingContextBase::setBoundVertexArrayObject(const AbstractLocker&, WebGLVertexArrayObjectBase* arrayObject)
+void WebGLRenderingContextBase::setBoundVertexArrayObject(const AbstractLocker&, RefPtr<WebGLVertexArrayObjectBase> arrayObject)
 {
     ASSERT(m_defaultVertexArrayObject);
-    m_boundVertexArrayObject = arrayObject ? protect(arrayObject) : m_defaultVertexArrayObject;
+    m_boundVertexArrayObject = arrayObject ? WTF::move(arrayObject) : m_defaultVertexArrayObject;
 }
 
 #undef REMOVE_BUFFER_FROM_BINDING
 
-void WebGLRenderingContextBase::deleteBuffer(WebGLBuffer* buffer)
+void WebGLRenderingContextBase::deleteBuffer(RefPtr<WebGLBuffer> buffer)
 {
     Locker locker { objectGraphLock() };
 
     if (!deleteObject(locker, buffer))
         return;
 
-    uncacheDeletedBuffer(locker, buffer);
+    uncacheDeletedBuffer(locker, WTF::move(buffer));
 }
 
-void WebGLRenderingContextBase::deleteFramebuffer(WebGLFramebuffer* framebuffer)
+void WebGLRenderingContextBase::deleteFramebuffer(RefPtr<WebGLFramebuffer> framebuffer)
 {
     Locker locker { objectGraphLock() };
 
@@ -1613,19 +1614,19 @@ void WebGLRenderingContextBase::deleteFramebuffer(WebGLFramebuffer* framebuffer)
         setFramebuffer(locker, GraphicsContextGL::FRAMEBUFFER, nullptr);
 }
 
-void WebGLRenderingContextBase::deleteProgram(WebGLProgram* program)
+void WebGLRenderingContextBase::deleteProgram(RefPtr<WebGLProgram> program)
 {
     if (program)
         InspectorInstrumentation::willDestroyWebGLProgram(*program);
 
     Locker locker { objectGraphLock() };
 
-    deleteObject(locker, program);
+    deleteObject(locker, WTF::move(program));
     // We don't reset m_currentProgram to 0 here because the deletion of the
     // current program is delayed.
 }
 
-void WebGLRenderingContextBase::deleteRenderbuffer(WebGLRenderbuffer* renderbuffer)
+void WebGLRenderingContextBase::deleteRenderbuffer(RefPtr<WebGLRenderbuffer> renderbuffer)
 {
     Locker locker { objectGraphLock() };
 
@@ -1639,13 +1640,13 @@ void WebGLRenderingContextBase::deleteRenderbuffer(WebGLRenderbuffer* renderbuff
         readFramebufferBinding->removeAttachmentFromBoundFramebuffer(locker, GraphicsContextGL::READ_FRAMEBUFFER, renderbuffer);
 }
 
-void WebGLRenderingContextBase::deleteShader(WebGLShader* shader)
+void WebGLRenderingContextBase::deleteShader(RefPtr<WebGLShader> shader)
 {
     Locker locker { objectGraphLock() };
-    deleteObject(locker, shader);
+    deleteObject(locker, WTF::move(shader));
 }
 
-void WebGLRenderingContextBase::deleteTexture(WebGLTexture* texture)
+void WebGLRenderingContextBase::deleteTexture(RefPtr<WebGLTexture> texture)
 {
     Locker locker { objectGraphLock() };
 
@@ -1827,7 +1828,7 @@ void WebGLRenderingContextBase::flush()
     protect(graphicsContextGL())->flush();
 }
 
-void WebGLRenderingContextBase::framebufferRenderbuffer(GCGLenum target, GCGLenum attachment, GCGLenum renderbuffertarget, WebGLRenderbuffer* buffer)
+void WebGLRenderingContextBase::framebufferRenderbuffer(GCGLenum target, GCGLenum attachment, GCGLenum renderbuffertarget, RefPtr<WebGLRenderbuffer> buffer)
 {
     if (isContextLost() || !validateFramebufferFuncParameters("framebufferRenderbuffer"_s, target, attachment))
         return;
@@ -1861,7 +1862,7 @@ void WebGLRenderingContextBase::framebufferRenderbuffer(GCGLenum target, GCGLenu
     framebufferBinding->setAttachmentForBoundFramebuffer(target, attachment, protect(buffer));
 }
 
-void WebGLRenderingContextBase::framebufferTexture2D(GCGLenum target, GCGLenum attachment, GCGLenum texTarget, WebGLTexture* texture, GCGLint level)
+void WebGLRenderingContextBase::framebufferTexture2D(GCGLenum target, GCGLenum attachment, GCGLenum texTarget, RefPtr<WebGLTexture> texture, GCGLint level)
 {
     if (isContextLost() || !validateFramebufferFuncParameters("framebufferTexture2D"_s, target, attachment))
         return;
@@ -1950,7 +1951,7 @@ std::optional<Vector<Ref<WebGLShader>>> WebGLRenderingContextBase::getAttachedSh
     return result;
 }
 
-GCGLint WebGLRenderingContextBase::getAttribLocation(WebGLProgram& program, const String& name)
+GCGLint WebGLRenderingContextBase::getAttribLocation(WebGLProgram& program, String name)
 {
     if (isContextLost())
         return -1;
@@ -2789,7 +2790,7 @@ WebGLAny WebGLRenderingContextBase::getUniform(WebGLProgram& program, WebGLUnifo
     return nullptr;
 }
 
-RefPtr<WebGLUniformLocation> WebGLRenderingContextBase::getUniformLocation(WebGLProgram& program, const String& name)
+RefPtr<WebGLUniformLocation> WebGLRenderingContextBase::getUniformLocation(WebGLProgram& program, String name)
 {
     if (isContextLost())
         return nullptr;
@@ -2870,7 +2871,7 @@ long long WebGLRenderingContextBase::getVertexAttribOffset(GCGLuint index, GCGLe
 }
 
 // This function is used by InspectorCanvasAgent to list currently enabled extensions
-bool WebGLRenderingContextBase::extensionIsEnabled(const String& name)
+bool WebGLRenderingContextBase::extensionIsEnabled(String name)
 {
 #define CHECK_EXTENSION(variable, nameLiteral) \
     if (equalIgnoringASCIICase(name, nameLiteral ## _s)) \
@@ -2941,7 +2942,7 @@ void WebGLRenderingContextBase::hint(GCGLenum target, GCGLenum mode)
     protect(graphicsContextGL())->hint(target, mode);
 }
 
-GCGLboolean WebGLRenderingContextBase::isBuffer(WebGLBuffer* buffer)
+GCGLboolean WebGLRenderingContextBase::isBuffer(RefPtr<WebGLBuffer> buffer)
 {
     if (isContextLost())
         return false;
@@ -2962,7 +2963,7 @@ GCGLboolean WebGLRenderingContextBase::isEnabled(GCGLenum cap)
     return protect(graphicsContextGL())->isEnabled(cap);
 }
 
-GCGLboolean WebGLRenderingContextBase::isFramebuffer(WebGLFramebuffer* framebuffer)
+GCGLboolean WebGLRenderingContextBase::isFramebuffer(RefPtr<WebGLFramebuffer> framebuffer)
 {
     if (isContextLost())
         return false;
@@ -2971,7 +2972,7 @@ GCGLboolean WebGLRenderingContextBase::isFramebuffer(WebGLFramebuffer* framebuff
     return protect(graphicsContextGL())->isFramebuffer(framebuffer->object());
 }
 
-GCGLboolean WebGLRenderingContextBase::isProgram(WebGLProgram* program)
+GCGLboolean WebGLRenderingContextBase::isProgram(RefPtr<WebGLProgram> program)
 {
     if (isContextLost())
         return false;
@@ -2980,7 +2981,7 @@ GCGLboolean WebGLRenderingContextBase::isProgram(WebGLProgram* program)
     return protect(graphicsContextGL())->isProgram(program->object());
 }
 
-GCGLboolean WebGLRenderingContextBase::isRenderbuffer(WebGLRenderbuffer* renderbuffer)
+GCGLboolean WebGLRenderingContextBase::isRenderbuffer(RefPtr<WebGLRenderbuffer> renderbuffer)
 {
     if (isContextLost())
         return false;
@@ -2989,7 +2990,7 @@ GCGLboolean WebGLRenderingContextBase::isRenderbuffer(WebGLRenderbuffer* renderb
     return protect(graphicsContextGL())->isRenderbuffer(renderbuffer->object());
 }
 
-GCGLboolean WebGLRenderingContextBase::isShader(WebGLShader* shader)
+GCGLboolean WebGLRenderingContextBase::isShader(RefPtr<WebGLShader> shader)
 {
     if (isContextLost())
         return 0;
@@ -2998,7 +2999,7 @@ GCGLboolean WebGLRenderingContextBase::isShader(WebGLShader* shader)
     return protect(graphicsContextGL())->isShader(shader->object());
 }
 
-GCGLboolean WebGLRenderingContextBase::isTexture(WebGLTexture* texture)
+GCGLboolean WebGLRenderingContextBase::isTexture(RefPtr<WebGLTexture> texture)
 {
     if (isContextLost())
         return false;
@@ -3140,7 +3141,7 @@ void WebGLRenderingContextBase::polygonOffset(GCGLfloat factor, GCGLfloat units)
     protect(graphicsContextGL())->polygonOffset(factor, units);
 }
 
-void WebGLRenderingContextBase::readPixels(GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView>&& maybePixels)
+void WebGLRenderingContextBase::readPixels(GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView> maybePixels)
 {
     if (isContextLost())
         return;
@@ -3272,7 +3273,7 @@ void WebGLRenderingContextBase::scissor(GCGLint x, GCGLint y, GCGLsizei width, G
     protect(graphicsContextGL())->scissor(x, y, width, height);
 }
 
-void WebGLRenderingContextBase::shaderSource(WebGLShader& shader, const String& string)
+void WebGLRenderingContextBase::shaderSource(WebGLShader& shader, String string)
 {
     if (isContextLost())
         return;
@@ -3381,7 +3382,7 @@ static TexImageSourceImage nativeImageForTexImageSource(Image& image, ConcreteOb
     return { image.currentNativeImage(ImageDrawDescriptor { concreteObjectSize }), std::nullopt };
 }
 
-ExceptionOr<void> WebGLRenderingContextBase::texImageSourceHelper(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, TexImageSource&& source)
+ExceptionOr<void> WebGLRenderingContextBase::texImageSourceHelper(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, TexImageSource source)
 {
     if (isContextLost())
         return { };
@@ -3391,7 +3392,7 @@ ExceptionOr<void> WebGLRenderingContextBase::texImageSourceHelper(TexImageFuncti
     }, source);
 }
 
-ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, ImageBitmap& source)
+ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, ImageBitmap& source)
 {
     auto functionName = texImageFunctionName(functionID);
     auto validationResult = validateImageBitmap(functionName, source);
@@ -3429,7 +3430,7 @@ ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID f
     return { };
 }
 
-ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, ImageData& source)
+ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, ImageData& source)
 {
     auto functionName = texImageFunctionName(functionID);
 
@@ -3498,7 +3499,7 @@ ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID f
     return { };
 }
 
-ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLImageElement& source)
+ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLImageElement& source)
 {
     auto functionName = texImageFunctionName(functionID);
     auto validationResult = validateHTMLImageElement(functionName, source);
@@ -3538,7 +3539,7 @@ ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID f
     return { };
 }
 
-ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLCanvasElement& source)
+ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLCanvasElement& source)
 {
     auto validationResult = validateHTMLCanvasElement(source);
     if (validationResult.hasException())
@@ -3657,7 +3658,7 @@ std::optional<WebGLRenderingContextBase::VideoUploadRecordForTesting> WebGLRende
     return record;
 }
 
-ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLVideoElement& source)
+ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLVideoElement& source)
 {
     auto functionName = texImageFunctionName(functionID);
 
@@ -3704,7 +3705,7 @@ ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID f
 #endif
 
 #if ENABLE(OFFSCREEN_CANVAS)
-ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, OffscreenCanvas& source)
+ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, OffscreenCanvas& source)
 {
     auto validationResult = validateOffscreenCanvas(source);
     if (validationResult.hasException())
@@ -3731,7 +3732,7 @@ ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID f
 #endif
 
 #if ENABLE(WEB_CODECS)
-ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, WebCodecsVideoFrame& source)
+ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, WebCodecsVideoFrame& source)
 {
     auto functionName = texImageFunctionName(functionID);
     if (source.isDetached()) {
@@ -3777,7 +3778,7 @@ ExceptionOr<void> WebGLRenderingContextBase::texImageSource(TexImageFunctionID f
 }
 #endif
 
-void WebGLRenderingContextBase::texImageArrayBufferViewHelper(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, RefPtr<ArrayBufferView>&& pixels, NullDisposition nullDisposition, uint64_t srcOffset)
+void WebGLRenderingContextBase::texImageArrayBufferViewHelper(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, RefPtr<ArrayBufferView> pixels, NullDisposition nullDisposition, uint64_t srcOffset)
 {
     if (isContextLost())
         return;
@@ -3833,7 +3834,7 @@ void WebGLRenderingContextBase::texImageArrayBufferViewHelper(TexImageFunctionID
     }
 }
 
-void WebGLRenderingContextBase::texImageImpl(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLenum format, GCGLenum type, NativeImage& image, std::optional<AlphaPremultiplication> sourceAlphaPremultiplication, bool flipY, bool premultiplyAlpha, const IntRect& sourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight)
+void WebGLRenderingContextBase::texImageImpl(TexImageFunctionID functionID, GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLenum format, GCGLenum type, NativeImage& image, std::optional<AlphaPremultiplication> sourceAlphaPremultiplication, bool flipY, bool premultiplyAlpha, IntRect sourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight)
 {
     auto functionName = texImageFunctionName(functionID);
     // All calling functions check isContextLost, so a duplicate check is not
@@ -3961,7 +3962,7 @@ bool WebGLRenderingContextBase::validateReadPixelsDimensions(GCGLint width, GCGL
     return true;
 }
 
-bool WebGLRenderingContextBase::validateTexImageSubRectangle(TexImageFunctionID functionID, const IntRect& imageSize, const IntRect& subRect, GCGLsizei depth, GCGLint unpackImageHeight, bool* selectingSubRectangle)
+bool WebGLRenderingContextBase::validateTexImageSubRectangle(TexImageFunctionID functionID, IntRect imageSize, IntRect subRect, GCGLsizei depth, GCGLint unpackImageHeight, bool* selectingSubRectangle)
 {
     auto functionName = texImageFunctionName(functionID);
     ASSERT(selectingSubRectangle);
@@ -4058,17 +4059,17 @@ bool WebGLRenderingContextBase::validateCompressedTexFormat(ASCIILiteral functio
     return true;
 }
 
-void WebGLRenderingContextBase::texImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView>&& pixels)
+void WebGLRenderingContextBase::texImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView> pixels)
 {
     texImageArrayBufferViewHelper(TexImageFunctionID::TexImage2D, target, level, internalformat, width, height, 1, border, format, type, 0, 0, 0, WTF::move(pixels), NullAllowed, 0);
 }
 
-void WebGLRenderingContextBase::texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView>&& pixels)
+void WebGLRenderingContextBase::texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView> pixels)
 {
     texImageArrayBufferViewHelper(TexImageFunctionID::TexSubImage2D, target, level, 0, width, height, 1, 0, format, type, xoffset, yoffset, 0, WTF::move(pixels), NullNotAllowed, 0);
 }
 
-ExceptionOr<void> WebGLRenderingContextBase::texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLenum format, GCGLenum type, std::optional<TexImageSource>&& source)
+ExceptionOr<void> WebGLRenderingContextBase::texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLenum format, GCGLenum type, std::optional<TexImageSource> source)
 {
     if (isContextLost())
         return { };
@@ -4081,7 +4082,7 @@ ExceptionOr<void> WebGLRenderingContextBase::texSubImage2D(GCGLenum target, GCGL
     return texImageSourceHelper(TexImageFunctionID::TexSubImage2D, target, level, 0, 0, format, type, xoffset, yoffset, 0, sentinelEmptyRect(), 1, 0, WTF::move(*source));
 }
 
-ExceptionOr<void> WebGLRenderingContextBase::texElementSnapshot2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, const CanvasElementSnapshot& snapshot, std::optional<WebGLCopyElementImageConfig> config)
+ExceptionOr<void> WebGLRenderingContextBase::texElementSnapshot2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, CanvasElementSnapshot snapshot, std::optional<WebGLCopyElementImageConfig> config)
 {
     auto snapshotRect = FloatRect { { }, snapshot.size };
     auto srcRect = snapshotRect;
@@ -4597,7 +4598,7 @@ ExceptionOr<void> WebGLRenderingContextBase::texImage2D(GCGLenum target, GCGLint
     return texImageSourceHelper(TexImageFunctionID::TexImage2D, target, level, internalformat, 0, format, type, 0, 0, 0, sentinelEmptyRect(), 1, 0, WTF::move(*source));
 }
 
-RefPtr<NativeImage> WebGLRenderingContextBase::drawImageIntoBuffer(const SizedImage& sizedImage, int width, int height, int deviceScaleFactor, ASCIILiteral functionName)
+RefPtr<NativeImage> WebGLRenderingContextBase::drawImageIntoBuffer(SizedImage sizedImage, int width, int height, int deviceScaleFactor, ASCIILiteral functionName)
 {
     IntSize size(width, height);
     size.scale(deviceScaleFactor);
@@ -4749,7 +4750,7 @@ void WebGLRenderingContextBase::texParameteri(GCGLenum target, GCGLenum pname, G
     texParameter(target, pname, 0, param, false);
 }
 
-bool WebGLRenderingContextBase::validateUniformLocation(ASCIILiteral functionName, const WebGLUniformLocation* location)
+bool WebGLRenderingContextBase::validateUniformLocation(ASCIILiteral functionName, RefPtr<WebGLUniformLocation> location)
 {
     if (!location)
         return false;
@@ -4765,7 +4766,7 @@ bool WebGLRenderingContextBase::validateUniformLocation(ASCIILiteral functionNam
     return true;
 }
 
-void WebGLRenderingContextBase::uniform1f(const WebGLUniformLocation* location, GCGLfloat x)
+void WebGLRenderingContextBase::uniform1f(RefPtr<WebGLUniformLocation> location, GCGLfloat x)
 {
     if (isContextLost() || !validateUniformLocation("uniform1f"_s, location))
         return;
@@ -4773,7 +4774,7 @@ void WebGLRenderingContextBase::uniform1f(const WebGLUniformLocation* location, 
     protect(graphicsContextGL())->uniform1f(location->location(), x);
 }
 
-void WebGLRenderingContextBase::uniform2f(const WebGLUniformLocation* location, GCGLfloat x, GCGLfloat y)
+void WebGLRenderingContextBase::uniform2f(RefPtr<WebGLUniformLocation> location, GCGLfloat x, GCGLfloat y)
 {
     if (isContextLost() || !validateUniformLocation("uniform2f"_s, location))
         return;
@@ -4781,7 +4782,7 @@ void WebGLRenderingContextBase::uniform2f(const WebGLUniformLocation* location, 
     protect(graphicsContextGL())->uniform2f(location->location(), x, y);
 }
 
-void WebGLRenderingContextBase::uniform3f(const WebGLUniformLocation* location, GCGLfloat x, GCGLfloat y, GCGLfloat z)
+void WebGLRenderingContextBase::uniform3f(RefPtr<WebGLUniformLocation> location, GCGLfloat x, GCGLfloat y, GCGLfloat z)
 {
     if (isContextLost() || !validateUniformLocation("uniform3f"_s, location))
         return;
@@ -4789,7 +4790,7 @@ void WebGLRenderingContextBase::uniform3f(const WebGLUniformLocation* location, 
     protect(graphicsContextGL())->uniform3f(location->location(), x, y, z);
 }
 
-void WebGLRenderingContextBase::uniform4f(const WebGLUniformLocation* location, GCGLfloat x, GCGLfloat y, GCGLfloat z, GCGLfloat w)
+void WebGLRenderingContextBase::uniform4f(RefPtr<WebGLUniformLocation> location, GCGLfloat x, GCGLfloat y, GCGLfloat z, GCGLfloat w)
 {
     if (isContextLost() || !validateUniformLocation("uniform4f"_s, location))
         return;
@@ -4797,14 +4798,14 @@ void WebGLRenderingContextBase::uniform4f(const WebGLUniformLocation* location, 
     protect(graphicsContextGL())->uniform4f(location->location(), x, y, z, w);
 }
 
-void WebGLRenderingContextBase::uniform1i(const WebGLUniformLocation* location, GCGLint x)
+void WebGLRenderingContextBase::uniform1i(RefPtr<WebGLUniformLocation> location, GCGLint x)
 {
     if (isContextLost() || !validateUniformLocation("uniform1i"_s, location))
         return;
     protect(graphicsContextGL())->uniform1i(location->location(), x);
 }
 
-void WebGLRenderingContextBase::uniform2i(const WebGLUniformLocation* location, GCGLint x, GCGLint y)
+void WebGLRenderingContextBase::uniform2i(RefPtr<WebGLUniformLocation> location, GCGLint x, GCGLint y)
 {
     if (isContextLost() || !validateUniformLocation("uniform2i"_s, location))
         return;
@@ -4812,7 +4813,7 @@ void WebGLRenderingContextBase::uniform2i(const WebGLUniformLocation* location, 
     protect(graphicsContextGL())->uniform2i(location->location(), x, y);
 }
 
-void WebGLRenderingContextBase::uniform3i(const WebGLUniformLocation* location, GCGLint x, GCGLint y, GCGLint z)
+void WebGLRenderingContextBase::uniform3i(RefPtr<WebGLUniformLocation> location, GCGLint x, GCGLint y, GCGLint z)
 {
     if (isContextLost() || !validateUniformLocation("uniform3i"_s, location))
         return;
@@ -4820,7 +4821,7 @@ void WebGLRenderingContextBase::uniform3i(const WebGLUniformLocation* location, 
     protect(graphicsContextGL())->uniform3i(location->location(), x, y, z);
 }
 
-void WebGLRenderingContextBase::uniform4i(const WebGLUniformLocation* location, GCGLint x, GCGLint y, GCGLint z, GCGLint w)
+void WebGLRenderingContextBase::uniform4i(RefPtr<WebGLUniformLocation> location, GCGLint x, GCGLint y, GCGLint z, GCGLint w)
 {
     if (isContextLost() || !validateUniformLocation("uniform4i"_s, location))
         return;
@@ -4828,7 +4829,7 @@ void WebGLRenderingContextBase::uniform4i(const WebGLUniformLocation* location, 
     protect(graphicsContextGL())->uniform4i(location->location(), x, y, z, w);
 }
 
-void WebGLRenderingContextBase::uniform1fv(const WebGLUniformLocation* location, Float32List&& v)
+void WebGLRenderingContextBase::uniform1fv(RefPtr<WebGLUniformLocation> location, Float32List v)
 {
     if (isContextLost())
         return;
@@ -4838,7 +4839,7 @@ void WebGLRenderingContextBase::uniform1fv(const WebGLUniformLocation* location,
     protect(graphicsContextGL())->uniform1fv(location->location(), data.value());
 }
 
-void WebGLRenderingContextBase::uniform2fv(const WebGLUniformLocation* location, Float32List&& v)
+void WebGLRenderingContextBase::uniform2fv(RefPtr<WebGLUniformLocation> location, Float32List v)
 {
     if (isContextLost())
         return;
@@ -4848,7 +4849,7 @@ void WebGLRenderingContextBase::uniform2fv(const WebGLUniformLocation* location,
     protect(graphicsContextGL())->uniform2fv(location->location(), data.value());
 }
 
-void WebGLRenderingContextBase::uniform3fv(const WebGLUniformLocation* location, Float32List&& v)
+void WebGLRenderingContextBase::uniform3fv(RefPtr<WebGLUniformLocation> location, Float32List v)
 {
     if (isContextLost())
         return;
@@ -4858,7 +4859,7 @@ void WebGLRenderingContextBase::uniform3fv(const WebGLUniformLocation* location,
     protect(graphicsContextGL())->uniform3fv(location->location(), data.value());
 }
 
-void WebGLRenderingContextBase::uniform4fv(const WebGLUniformLocation* location, Float32List&& v)
+void WebGLRenderingContextBase::uniform4fv(RefPtr<WebGLUniformLocation> location, Float32List v)
 {
     if (isContextLost())
         return;
@@ -4868,7 +4869,7 @@ void WebGLRenderingContextBase::uniform4fv(const WebGLUniformLocation* location,
     protect(graphicsContextGL())->uniform4fv(location->location(), data.value());
 }
 
-void WebGLRenderingContextBase::uniform1iv(const WebGLUniformLocation* location, Int32List&& v)
+void WebGLRenderingContextBase::uniform1iv(RefPtr<WebGLUniformLocation> location, Int32List v)
 {
     if (isContextLost())
         return;
@@ -4881,7 +4882,7 @@ void WebGLRenderingContextBase::uniform1iv(const WebGLUniformLocation* location,
     protect(graphicsContextGL())->uniform1iv(location->location(), data);
 }
 
-void WebGLRenderingContextBase::uniform2iv(const WebGLUniformLocation* location, Int32List&& v)
+void WebGLRenderingContextBase::uniform2iv(RefPtr<WebGLUniformLocation> location, Int32List v)
 {
     if (isContextLost())
         return;
@@ -4891,7 +4892,7 @@ void WebGLRenderingContextBase::uniform2iv(const WebGLUniformLocation* location,
     protect(graphicsContextGL())->uniform2iv(location->location(), data.value());
 }
 
-void WebGLRenderingContextBase::uniform3iv(const WebGLUniformLocation* location, Int32List&& v)
+void WebGLRenderingContextBase::uniform3iv(RefPtr<WebGLUniformLocation> location, Int32List v)
 {
     if (isContextLost())
         return;
@@ -4901,7 +4902,7 @@ void WebGLRenderingContextBase::uniform3iv(const WebGLUniformLocation* location,
     protect(graphicsContextGL())->uniform3iv(location->location(), data.value());
 }
 
-void WebGLRenderingContextBase::uniform4iv(const WebGLUniformLocation* location, Int32List&& v)
+void WebGLRenderingContextBase::uniform4iv(RefPtr<WebGLUniformLocation> location, Int32List v)
 {
     if (isContextLost())
         return;
@@ -4911,7 +4912,7 @@ void WebGLRenderingContextBase::uniform4iv(const WebGLUniformLocation* location,
     protect(graphicsContextGL())->uniform4iv(location->location(), data.value());
 }
 
-void WebGLRenderingContextBase::uniformMatrix2fv(const WebGLUniformLocation* location, GCGLboolean transpose, Float32List&& v)
+void WebGLRenderingContextBase::uniformMatrix2fv(RefPtr<WebGLUniformLocation> location, GCGLboolean transpose, Float32List v)
 {
     if (isContextLost())
         return;
@@ -4921,7 +4922,7 @@ void WebGLRenderingContextBase::uniformMatrix2fv(const WebGLUniformLocation* loc
     protect(graphicsContextGL())->uniformMatrix2fv(location->location(), transpose, data.value());
 }
 
-void WebGLRenderingContextBase::uniformMatrix3fv(const WebGLUniformLocation* location, GCGLboolean transpose, Float32List&& v)
+void WebGLRenderingContextBase::uniformMatrix3fv(RefPtr<WebGLUniformLocation> location, GCGLboolean transpose, Float32List v)
 {
     if (isContextLost())
         return;
@@ -4931,7 +4932,7 @@ void WebGLRenderingContextBase::uniformMatrix3fv(const WebGLUniformLocation* loc
     protect(graphicsContextGL())->uniformMatrix3fv(location->location(), transpose, data.value());
 }
 
-void WebGLRenderingContextBase::uniformMatrix4fv(const WebGLUniformLocation* location, GCGLboolean transpose, Float32List&& v)
+void WebGLRenderingContextBase::uniformMatrix4fv(RefPtr<WebGLUniformLocation> location, GCGLboolean transpose, Float32List v)
 {
     if (isContextLost())
         return;
@@ -4941,7 +4942,7 @@ void WebGLRenderingContextBase::uniformMatrix4fv(const WebGLUniformLocation* loc
     protect(graphicsContextGL())->uniformMatrix4fv(location->location(), transpose, data.value());
 }
 
-void WebGLRenderingContextBase::useProgram(WebGLProgram* program)
+void WebGLRenderingContextBase::useProgram(RefPtr<WebGLProgram> program)
 {
     if (isContextLost())
         return;
@@ -5002,22 +5003,22 @@ void WebGLRenderingContextBase::vertexAttrib4f(GCGLuint index, GCGLfloat v0, GCG
     vertexAttribfImpl("vertexAttrib4f"_s, index, 4, v0, v1, v2, v3);
 }
 
-void WebGLRenderingContextBase::vertexAttrib1fv(GCGLuint index, Float32List&& v)
+void WebGLRenderingContextBase::vertexAttrib1fv(GCGLuint index, Float32List v)
 {
     vertexAttribfvImpl("vertexAttrib1fv"_s, index, WTF::move(v), 1);
 }
 
-void WebGLRenderingContextBase::vertexAttrib2fv(GCGLuint index, Float32List&& v)
+void WebGLRenderingContextBase::vertexAttrib2fv(GCGLuint index, Float32List v)
 {
     vertexAttribfvImpl("vertexAttrib2fv"_s, index, WTF::move(v), 2);
 }
 
-void WebGLRenderingContextBase::vertexAttrib3fv(GCGLuint index, Float32List&& v)
+void WebGLRenderingContextBase::vertexAttrib3fv(GCGLuint index, Float32List v)
 {
     vertexAttribfvImpl("vertexAttrib3fv"_s, index, WTF::move(v), 3);
 }
 
-void WebGLRenderingContextBase::vertexAttrib4fv(GCGLuint index, Float32List&& v)
+void WebGLRenderingContextBase::vertexAttrib4fv(GCGLuint index, Float32List v)
 {
     vertexAttribfvImpl("vertexAttrib4fv"_s, index, WTF::move(v), 4);
 }
@@ -5317,7 +5318,7 @@ RefPtr<WebGLTexture> WebGLRenderingContextBase::validateTexture2DBinding(ASCIILi
     return texture;
 }
 
-bool WebGLRenderingContextBase::validateLocationLength(ASCIILiteral functionName, const String& string)
+bool WebGLRenderingContextBase::validateLocationLength(ASCIILiteral functionName, String string)
 {
     unsigned maxWebGLLocationLength = isWebGL2() ? 1024 : 256;
     if (string.length() > maxWebGLLocationLength) {
@@ -5336,7 +5337,7 @@ bool WebGLRenderingContextBase::validateSize(ASCIILiteral functionName, GCGLint 
     return true;
 }
 
-bool WebGLRenderingContextBase::validateString(ASCIILiteral functionName, const String& string)
+bool WebGLRenderingContextBase::validateString(ASCIILiteral functionName, String string)
 {
     for (size_t i = 0; i < string.length(); ++i) {
         if (!validateCharacter(string[i])) {
@@ -5385,7 +5386,7 @@ bool WebGLRenderingContextBase::shouldPrintToConsole() const
 }
 
 // Frequent call sites should use above condition before constructing the message for the printToConsole().
-void WebGLRenderingContextBase::printToConsole(MessageLevel level, String&& message)
+void WebGLRenderingContextBase::printToConsole(MessageLevel level, String message)
 {
     if (!shouldPrintToConsole())
         return;
@@ -5507,7 +5508,7 @@ bool WebGLRenderingContextBase::validateCapability(ASCIILiteral functionName, GC
 }
 
 template<typename T, typename TypedListType>
-std::optional<std::span<const T>> WebGLRenderingContextBase::validateUniformMatrixParameters(ASCIILiteral functionName, const WebGLUniformLocation* location, GCGLboolean transpose, const TypedList<TypedListType, T>& values, GCGLsizei requiredMinSize, uint64_t srcOffset, GCGLuint srcLength)
+std::optional<std::span<const T>> WebGLRenderingContextBase::validateUniformMatrixParameters(ASCIILiteral functionName, const RefPtr<WebGLUniformLocation>& location, GCGLboolean transpose, const TypedList<TypedListType, T>& values, GCGLsizei requiredMinSize, uint64_t srcOffset, GCGLuint srcLength)
 {
     if (!validateUniformLocation(functionName, location))
         return { };
@@ -5542,13 +5543,13 @@ std::optional<std::span<const T>> WebGLRenderingContextBase::validateUniformMatr
 }
 
 template
-std::optional<std::span<const GCGLuint>> WebGLRenderingContextBase::validateUniformMatrixParameters<GCGLuint, Uint32Array>(ASCIILiteral functionName, const WebGLUniformLocation*, GCGLboolean transpose, const TypedList<Uint32Array, uint32_t>& values, GCGLsizei requiredMinSize, uint64_t srcOffset, GCGLuint srcLength);
+std::optional<std::span<const GCGLuint>> WebGLRenderingContextBase::validateUniformMatrixParameters<GCGLuint, Uint32Array>(ASCIILiteral functionName, const RefPtr<WebGLUniformLocation>&, GCGLboolean transpose, const TypedList<Uint32Array, uint32_t>& values, GCGLsizei requiredMinSize, uint64_t srcOffset, GCGLuint srcLength);
 
 template
-std::optional<std::span<const GCGLint>> WebGLRenderingContextBase::validateUniformMatrixParameters<GCGLint, Int32Array>(ASCIILiteral functionName, const WebGLUniformLocation*, GCGLboolean transpose, const TypedList<Int32Array, int32_t>& values, GCGLsizei requiredMinSize, uint64_t srcOffset, GCGLuint srcLength);
+std::optional<std::span<const GCGLint>> WebGLRenderingContextBase::validateUniformMatrixParameters<GCGLint, Int32Array>(ASCIILiteral functionName, const RefPtr<WebGLUniformLocation>&, GCGLboolean transpose, const TypedList<Int32Array, int32_t>& values, GCGLsizei requiredMinSize, uint64_t srcOffset, GCGLuint srcLength);
 
 template
-std::optional<std::span<const GCGLfloat>> WebGLRenderingContextBase::validateUniformMatrixParameters<GCGLfloat, Float32Array>(ASCIILiteral functionName, const WebGLUniformLocation*, GCGLboolean transpose, const TypedList<Float32Array, float>& values, GCGLsizei requiredMinSize, uint64_t srcOffset, GCGLuint srcLength);
+std::optional<std::span<const GCGLfloat>> WebGLRenderingContextBase::validateUniformMatrixParameters<GCGLfloat, Float32Array>(ASCIILiteral functionName, const RefPtr<WebGLUniformLocation>&, GCGLboolean transpose, const TypedList<Float32Array, float>& values, GCGLsizei requiredMinSize, uint64_t srcOffset, GCGLuint srcLength);
 
 RefPtr<WebGLBuffer> WebGLRenderingContextBase::validateBufferDataParameters(ASCIILiteral functionName, GCGLenum target, GCGLenum usage)
 {
@@ -5659,7 +5660,7 @@ void WebGLRenderingContextBase::vertexAttribfImpl(ASCIILiteral functionName, GCG
     attribValue.fValue[3] = v3;
 }
 
-void WebGLRenderingContextBase::vertexAttribfvImpl(ASCIILiteral functionName, GCGLuint index, Float32List&& list, GCGLsizei expectedSize)
+void WebGLRenderingContextBase::vertexAttribfvImpl(ASCIILiteral functionName, GCGLuint index, Float32List list, GCGLsizei expectedSize)
 {
     if (isContextLost())
         return;
@@ -5872,7 +5873,7 @@ GCGLint WebGLRenderingContextBase::maxColorAttachments()
     return m_maxColorAttachments;
 }
 
-void WebGLRenderingContextBase::setFramebuffer(const AbstractLocker&, GCGLenum target, WebGLFramebuffer* buffer)
+void WebGLRenderingContextBase::setFramebuffer(const AbstractLocker&, GCGLenum target, RefPtr<WebGLFramebuffer> buffer)
 {
     if (target == GraphicsContextGL::FRAMEBUFFER || target == GraphicsContextGL::DRAW_FRAMEBUFFER)
         m_framebufferBinding = buffer;

@@ -47,7 +47,7 @@ WebGLVertexArrayObjectBase::WebGLVertexArrayObjectBase()
 {
 }
 
-void WebGLVertexArrayObjectBase::setElementArrayBuffer(const AbstractLocker& locker, WebGLBuffer* buffer)
+void WebGLVertexArrayObjectBase::setElementArrayBuffer(const AbstractLocker& locker, RefPtr<WebGLBuffer> buffer)
 {
     if (buffer)
         buffer->onAttached();
@@ -68,7 +68,7 @@ void WebGLVertexArrayObjectBase::setVertexAttribEnabled(int index, bool flag)
         m_allEnabledAttribBuffersBoundCache.reset();
 }
 
-void WebGLVertexArrayObjectBase::setVertexAttribState(const AbstractLocker& locker, GCGLuint index, GCGLsizei bytesPerElement, GCGLint size, GCGLenum type, GCGLboolean normalized, GCGLsizei stride, GCGLintptr offset, bool isInteger, WebGLBuffer* buffer)
+void WebGLVertexArrayObjectBase::setVertexAttribState(const AbstractLocker& locker, GCGLuint index, GCGLsizei bytesPerElement, GCGLint size, GCGLenum type, GCGLboolean normalized, GCGLsizei stride, GCGLintptr offset, bool isInteger, RefPtr<WebGLBuffer> buffer)
 {
     auto& state = m_vertexAttribState[index];
     bool bindingWasValid = state.validateBinding();

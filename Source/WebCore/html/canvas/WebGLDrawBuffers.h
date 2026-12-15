@@ -40,7 +40,7 @@ public:
 
     static bool supported(WebGLRenderingContextBase&);
 
-    void drawBuffersWEBGL(const Vector<GCGLenum>& buffers);
+    void drawBuffersWEBGL(Vector<GCGLenum> buffers);
 };
 
 } // namespace WebCore

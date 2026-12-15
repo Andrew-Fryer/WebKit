@@ -62,11 +62,11 @@ public:
     // These are the indexed bind points for transform feedback buffers.
     // Returns false if index is out of range and the caller should
     // synthesize a GL error.
-    void setBoundIndexedTransformFeedbackBuffer(const AbstractLocker&, GCGLuint index, WebGLBuffer*);
+    void setBoundIndexedTransformFeedbackBuffer(const AbstractLocker&, GCGLuint index, RefPtr<WebGLBuffer>);
     bool getBoundIndexedTransformFeedbackBuffer(GCGLuint index, RefPtr<WebGLBuffer>& outBuffer);
     bool hasBoundIndexedTransformFeedbackBuffer(const WebGLBuffer* buffer) { return m_boundIndexedTransformFeedbackBuffers.contains(buffer); }
 
-    NODELETE bool validateProgramForResume(WebGLProgram*) const;
+    NODELETE bool validateProgramForResume(RefPtr<WebGLProgram>) const;
 
     void didBind() { m_hasEverBeenBound = true; }
 

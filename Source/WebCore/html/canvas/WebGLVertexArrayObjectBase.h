@@ -71,11 +71,11 @@ public:
     void didBind() { m_hasEverBeenBound = true; }
 
     WebGLBuffer* getElementArrayBuffer() const { return m_boundElementArrayBuffer.get(); }
-    void setElementArrayBuffer(const AbstractLocker&, WebGLBuffer*);
+    void setElementArrayBuffer(const AbstractLocker&, RefPtr<WebGLBuffer>);
 
     NODELETE void setVertexAttribEnabled(int index, bool flag);
     const VertexAttribState& getVertexAttribState(int index) LIFETIME_BOUND { return m_vertexAttribState[index]; }
-    void setVertexAttribState(const AbstractLocker&, GCGLuint, GCGLsizei, GCGLint, GCGLenum, GCGLboolean, GCGLsizei, GCGLintptr, bool, WebGLBuffer*);
+    void setVertexAttribState(const AbstractLocker&, GCGLuint, GCGLsizei, GCGLint, GCGLenum, GCGLboolean, GCGLsizei, GCGLintptr, bool, RefPtr<WebGLBuffer>);
     bool hasArrayBuffer(WebGLBuffer* buffer) { return m_vertexAttribState.containsIf([&](auto& item) { return item.bufferBinding == buffer; }); }
     void unbindBuffer(const AbstractLocker&, WebGLBuffer&);
 

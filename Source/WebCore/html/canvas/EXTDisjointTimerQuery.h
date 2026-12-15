@@ -44,8 +44,8 @@ public:
     static bool supported(GraphicsContextGL&);
 
     Ref<WebGLTimerQueryEXT> createQueryEXT();
-    void deleteQueryEXT(WebGLTimerQueryEXT*);
-    GCGLboolean isQueryEXT(WebGLTimerQueryEXT*);
+    void deleteQueryEXT(RefPtr<WebGLTimerQueryEXT>);
+    GCGLboolean isQueryEXT(RefPtr<WebGLTimerQueryEXT>);
     void beginQueryEXT(GCGLenum target, WebGLTimerQueryEXT&);
     void endQueryEXT(ScriptExecutionContext&, GCGLenum target);
     void queryCounterEXT(ScriptExecutionContext&, WebGLTimerQueryEXT&, GCGLenum target);

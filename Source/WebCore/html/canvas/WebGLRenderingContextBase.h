@@ -218,11 +218,11 @@ public:
 
     void activeTexture(GCGLenum texture);
     void attachShader(WebGLProgram&, WebGLShader&);
-    void bindAttribLocation(WebGLProgram&, GCGLuint index, const String& name);
-    void bindBuffer(GCGLenum target, WebGLBuffer*);
-    virtual void bindFramebuffer(GCGLenum target, WebGLFramebuffer*);
-    void bindRenderbuffer(GCGLenum target, WebGLRenderbuffer*);
-    void bindTexture(GCGLenum target, WebGLTexture*);
+    void bindAttribLocation(WebGLProgram&, GCGLuint index, String name);
+    void bindBuffer(GCGLenum target, RefPtr<WebGLBuffer>);
+    virtual void bindFramebuffer(GCGLenum target, RefPtr<WebGLFramebuffer>);
+    void bindRenderbuffer(GCGLenum target, RefPtr<WebGLRenderbuffer>);
+    void bindTexture(GCGLenum target, RefPtr<WebGLTexture>);
     void blendColor(GCGLfloat red, GCGLfloat green, GCGLfloat blue, GCGLfloat alpha);
     void blendEquation(GCGLenum mode);
     void blendEquationSeparate(GCGLenum modeRGB, GCGLenum modeAlpha);
@@ -230,8 +230,8 @@ public:
     void blendFuncSeparate(GCGLenum srcRGB, GCGLenum dstRGB, GCGLenum srcAlpha, GCGLenum dstAlpha);
 
     void bufferData(GCGLenum target, long long size, GCGLenum usage);
-    void bufferData(GCGLenum target, std::optional<BufferSource>&&, GCGLenum usage);
-    void bufferSubData(GCGLenum target, long long offset, BufferSource&&);
+    void bufferData(GCGLenum target, std::optional<BufferSource>, GCGLenum usage);
+    void bufferSubData(GCGLenum target, long long offset, BufferSource);
 
     GCGLenum checkFramebufferStatus(GCGLenum target);
     void clear(GCGLbitfield mask);
@@ -256,12 +256,12 @@ public:
 
     void cullFace(GCGLenum mode);
 
-    void deleteBuffer(WebGLBuffer*);
-    virtual void deleteFramebuffer(WebGLFramebuffer*);
-    void deleteProgram(WebGLProgram*);
-    void deleteRenderbuffer(WebGLRenderbuffer*);
-    void deleteShader(WebGLShader*);
-    void deleteTexture(WebGLTexture*);
+    void deleteBuffer(RefPtr<WebGLBuffer>);
+    virtual void deleteFramebuffer(RefPtr<WebGLFramebuffer>);
+    void deleteProgram(RefPtr<WebGLProgram>);
+    void deleteRenderbuffer(RefPtr<WebGLRenderbuffer>);
+    void deleteShader(RefPtr<WebGLShader>);
+    void deleteTexture(RefPtr<WebGLTexture>);
 
     void depthFunc(GCGLenum);
     void depthMask(GCGLboolean);
@@ -276,21 +276,21 @@ public:
     void enableVertexAttribArray(GCGLuint index);
     void finish();
     void flush();
-    void framebufferRenderbuffer(GCGLenum target, GCGLenum attachment, GCGLenum renderbuffertarget, WebGLRenderbuffer*);
-    void framebufferTexture2D(GCGLenum target, GCGLenum attachment, GCGLenum textarget, WebGLTexture*, GCGLint level);
+    void framebufferRenderbuffer(GCGLenum target, GCGLenum attachment, GCGLenum renderbuffertarget, RefPtr<WebGLRenderbuffer>);
+    void framebufferTexture2D(GCGLenum target, GCGLenum attachment, GCGLenum textarget, RefPtr<WebGLTexture>, GCGLint level);
     void frontFace(GCGLenum mode);
     void generateMipmap(GCGLenum target);
 
     RefPtr<WebGLActiveInfo> getActiveAttrib(WebGLProgram&, GCGLuint index);
     RefPtr<WebGLActiveInfo> getActiveUniform(WebGLProgram&, GCGLuint index);
     std::optional<Vector<Ref<WebGLShader>>> getAttachedShaders(WebGLProgram&);
-    GCGLint getAttribLocation(WebGLProgram&, const String& name);
+    GCGLint getAttribLocation(WebGLProgram&, String name);
     WebGLAny getBufferParameter(GCGLenum target, GCGLenum pname);
     NODELETE WEBCORE_EXPORT std::optional<WebGLContextAttributes> getContextAttributes();
     WebGLContextAttributes creationAttributes() const { return m_creationAttributes; }
     const WebGLContextAttributes& attributes() const { return m_attributes; }
     GCGLenum getError();
-    virtual std::optional<WebGLExtensionAny> getExtension(const String& name) = 0;
+    virtual std::optional<WebGLExtensionAny> getExtension(String name) = 0;
     virtual WebGLAny getFramebufferAttachmentParameter(GCGLenum target, GCGLenum attachment, GCGLenum pname) = 0;
     virtual WebGLAny getParameter(GCGLenum pname);
     WebGLAny getProgramParameter(WebGLProgram&, GCGLenum pname);
@@ -303,23 +303,23 @@ public:
     virtual std::optional<Vector<String>> getSupportedExtensions() = 0;
     virtual WebGLAny getTexParameter(GCGLenum target, GCGLenum pname);
     WebGLAny getUniform(WebGLProgram&, WebGLUniformLocation&);
-    RefPtr<WebGLUniformLocation> getUniformLocation(WebGLProgram&, const String&);
+    RefPtr<WebGLUniformLocation> getUniformLocation(WebGLProgram&, String);
     WebGLAny getVertexAttrib(GCGLuint index, GCGLenum pname);
     long long getVertexAttribOffset(GCGLuint index, GCGLenum pname);
 
-    bool extensionIsEnabled(const String&);
+    bool extensionIsEnabled(String);
 
     bool isPreservingDrawingBuffer() const { return m_attributes.preserveDrawingBuffer; }
 
     void hint(GCGLenum target, GCGLenum mode);
-    GCGLboolean isBuffer(WebGLBuffer*);
+    GCGLboolean isBuffer(RefPtr<WebGLBuffer>);
     NODELETE bool isContextLost() const;
     GCGLboolean isEnabled(GCGLenum cap);
-    GCGLboolean isFramebuffer(WebGLFramebuffer*);
-    GCGLboolean isProgram(WebGLProgram*);
-    GCGLboolean isRenderbuffer(WebGLRenderbuffer*);
-    GCGLboolean isShader(WebGLShader*);
-    GCGLboolean isTexture(WebGLTexture*);
+    GCGLboolean isFramebuffer(RefPtr<WebGLFramebuffer>);
+    GCGLboolean isProgram(RefPtr<WebGLProgram>);
+    GCGLboolean isRenderbuffer(RefPtr<WebGLRenderbuffer>);
+    GCGLboolean isShader(RefPtr<WebGLShader>);
+    GCGLboolean isTexture(RefPtr<WebGLTexture>);
 
     void lineWidth(GCGLfloat);
     void linkProgram(WebGLProgram&);
@@ -332,12 +332,12 @@ public:
 #endif
     void polygonOffset(GCGLfloat factor, GCGLfloat units);
     // This must be virtual so more validation can be added in WebGL 2.0.
-    virtual void readPixels(GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView>&& pixels);
+    virtual void readPixels(GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView> pixels);
     void renderbufferStorage(GCGLenum target, GCGLenum internalformat, GCGLsizei width, GCGLsizei height);
     virtual void renderbufferStorageImpl(GCGLenum target, GCGLsizei samples, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, ASCIILiteral functionName);
     void sampleCoverage(GCGLfloat value, GCGLboolean invert);
     void scissor(GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height);
-    void shaderSource(WebGLShader&, const String&);
+    void shaderSource(WebGLShader&, String);
     void stencilFunc(GCGLenum func, GCGLint ref, GCGLuint mask);
     void stencilFuncSeparate(GCGLenum face, GCGLenum func, GCGLint ref, GCGLuint mask);
     void stencilMask(GCGLuint);
@@ -346,7 +346,7 @@ public:
     void stencilOpSeparate(GCGLenum face, GCGLenum fail, GCGLenum zfail, GCGLenum zpass);
 
     // These must be virtual so more validation can be added in WebGL 2.0.
-    virtual void texImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView>&&);
+    virtual void texImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView>);
 
     using TexImageSource = Variant<
           Ref<ImageBitmap>
@@ -370,8 +370,8 @@ public:
     void texParameteri(GCGLenum target, GCGLenum pname, GCGLint param);
 
     // These must be virtual so more validation can be added in WebGL 2.0.
-    virtual void texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView>&&);
-    virtual ExceptionOr<void> texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLenum format, GCGLenum type, std::optional<TexImageSource>&&);
+    virtual void texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, RefPtr<ArrayBufferView>);
+    virtual ExceptionOr<void> texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLenum format, GCGLenum type, std::optional<TexImageSource>);
 
     virtual ExceptionOr<void> texElementSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, std::optional<CanvasElementImageSource>, std::optional<WebGLCopyElementImageConfig>);
 
@@ -411,31 +411,31 @@ public:
     using Int32List = TypedList<Int32Array, int>;
     using Uint32List = TypedList<Uint32Array, uint32_t>;
 
-    void uniform1f(const WebGLUniformLocation*, GCGLfloat x);
-    void uniform2f(const WebGLUniformLocation*, GCGLfloat x, GCGLfloat y);
-    void uniform3f(const WebGLUniformLocation*, GCGLfloat x, GCGLfloat y, GCGLfloat z);
-    void uniform4f(const WebGLUniformLocation*, GCGLfloat x, GCGLfloat y, GCGLfloat z, GCGLfloat w);
+    void uniform1f(RefPtr<WebGLUniformLocation>, GCGLfloat x);
+    void uniform2f(RefPtr<WebGLUniformLocation>, GCGLfloat x, GCGLfloat y);
+    void uniform3f(RefPtr<WebGLUniformLocation>, GCGLfloat x, GCGLfloat y, GCGLfloat z);
+    void uniform4f(RefPtr<WebGLUniformLocation>, GCGLfloat x, GCGLfloat y, GCGLfloat z, GCGLfloat w);
 
-    void uniform1i(const WebGLUniformLocation*, GCGLint x);
-    void uniform2i(const WebGLUniformLocation*, GCGLint x, GCGLint y);
-    void uniform3i(const WebGLUniformLocation*, GCGLint x, GCGLint y, GCGLint z);
-    void uniform4i(const WebGLUniformLocation*, GCGLint x, GCGLint y, GCGLint z, GCGLint w);
+    void uniform1i(RefPtr<WebGLUniformLocation>, GCGLint x);
+    void uniform2i(RefPtr<WebGLUniformLocation>, GCGLint x, GCGLint y);
+    void uniform3i(RefPtr<WebGLUniformLocation>, GCGLint x, GCGLint y, GCGLint z);
+    void uniform4i(RefPtr<WebGLUniformLocation>, GCGLint x, GCGLint y, GCGLint z, GCGLint w);
 
-    void uniform1fv(const WebGLUniformLocation*, Float32List&&);
-    void uniform2fv(const WebGLUniformLocation*, Float32List&&);
-    void uniform3fv(const WebGLUniformLocation*, Float32List&&);
-    void uniform4fv(const WebGLUniformLocation*, Float32List&&);
+    void uniform1fv(RefPtr<WebGLUniformLocation>, Float32List);
+    void uniform2fv(RefPtr<WebGLUniformLocation>, Float32List);
+    void uniform3fv(RefPtr<WebGLUniformLocation>, Float32List);
+    void uniform4fv(RefPtr<WebGLUniformLocation>, Float32List);
 
-    void uniform1iv(const WebGLUniformLocation*, Int32List&&);
-    void uniform2iv(const WebGLUniformLocation*, Int32List&&);
-    void uniform3iv(const WebGLUniformLocation*, Int32List&&);
-    void uniform4iv(const WebGLUniformLocation*, Int32List&&);
+    void uniform1iv(RefPtr<WebGLUniformLocation>, Int32List);
+    void uniform2iv(RefPtr<WebGLUniformLocation>, Int32List);
+    void uniform3iv(RefPtr<WebGLUniformLocation>, Int32List);
+    void uniform4iv(RefPtr<WebGLUniformLocation>, Int32List);
 
-    void uniformMatrix2fv(const WebGLUniformLocation*, GCGLboolean transpose, Float32List&&);
-    void uniformMatrix3fv(const WebGLUniformLocation*, GCGLboolean transpose, Float32List&&);
-    void uniformMatrix4fv(const WebGLUniformLocation*, GCGLboolean transpose, Float32List&&);
+    void uniformMatrix2fv(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, Float32List);
+    void uniformMatrix3fv(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, Float32List);
+    void uniformMatrix4fv(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, Float32List);
 
-    void useProgram(WebGLProgram*);
+    void useProgram(RefPtr<WebGLProgram>);
     void validateProgram(WebGLProgram&);
 
     void vertexAttrib1f(GCGLuint index, GCGLfloat x);
@@ -443,10 +443,10 @@ public:
     void vertexAttrib3f(GCGLuint index, GCGLfloat x, GCGLfloat y, GCGLfloat z);
     void vertexAttrib4f(GCGLuint index, GCGLfloat x, GCGLfloat y, GCGLfloat z, GCGLfloat w);
 
-    void vertexAttrib1fv(GCGLuint index, Float32List&&);
-    void vertexAttrib2fv(GCGLuint index, Float32List&&);
-    void vertexAttrib3fv(GCGLuint index, Float32List&&);
-    void vertexAttrib4fv(GCGLuint index, Float32List&&);
+    void vertexAttrib1fv(GCGLuint index, Float32List);
+    void vertexAttrib2fv(GCGLuint index, Float32List);
+    void vertexAttrib3fv(GCGLuint index, Float32List);
+    void vertexAttrib4fv(GCGLuint index, Float32List);
 
     void vertexAttribPointer(GCGLuint index, GCGLint size, GCGLenum type, GCGLboolean normalized,
         GCGLsizei stride, long long offset);
@@ -647,6 +647,8 @@ protected:
     // This returns true for null WebGLObject arguments!
     template<typename T> bool validateNullableWebGLObject(ASCIILiteral, const T*);
     template<typename T> GCGLboolean validateIsWebGLObject(const T*) const;
+    template<typename T> bool validateNullableWebGLObject(ASCIILiteral functionName, const RefPtr<T>& object) { return validateNullableWebGLObject(functionName, object.get()); }
+    template<typename T> GCGLboolean validateIsWebGLObject(const RefPtr<T>& object) const { return validateIsWebGLObject(object.get()); }
 
     // Validates the incoming WebGL program or shader, which is assumed to be
     // non-null. OpenGL ES's validation rules differ for these types of objects
@@ -658,7 +660,7 @@ protected:
     // Adds a compressed texture format.
     void addCompressedTextureFormat(GCGLenum);
 
-    RefPtr<NativeImage> drawImageIntoBuffer(const SizedImage&, int width, int height, int deviceScaleFactor, ASCIILiteral functionName);
+    RefPtr<NativeImage> drawImageIntoBuffer(SizedImage, int width, int height, int deviceScaleFactor, ASCIILiteral functionName);
 
 #if ENABLE(VIDEO)
     RefPtr<NativeImage> videoFrameToNativeImage(HTMLVideoElement&, ASCIILiteral functionName);
@@ -666,7 +668,7 @@ protected:
 
     void loseExtensions(LostContextMode);
 
-    virtual void uncacheDeletedBuffer(const AbstractLocker&, WebGLBuffer*);
+    virtual void uncacheDeletedBuffer(const AbstractLocker&, RefPtr<WebGLBuffer>);
     bool needsPreparationForDisplay() const final { return true; }
     NODELETE void updateActiveOrdinal();
     void scheduleMemoryCostUpdate();
@@ -695,7 +697,7 @@ protected:
     RefPtr<WebGLVertexArrayObjectBase> m_defaultVertexArrayObject;
     WebGLBindingPoint<WebGLVertexArrayObjectBase> m_boundVertexArrayObject;
 
-    void setBoundVertexArrayObject(const AbstractLocker&, WebGLVertexArrayObjectBase*);
+    void setBoundVertexArrayObject(const AbstractLocker&, RefPtr<WebGLVertexArrayObjectBase>);
 
     class VertexAttribValue {
     public:
@@ -948,14 +950,14 @@ protected:
 
     // Validates size and pack sizes.
     bool validateReadPixelsDimensions(GCGLint width, GCGLint height);
-    bool validateTexImageSubRectangle(TexImageFunctionID, const IntRect& imageSize, const IntRect& subRect, GCGLsizei depth, GCGLint unpackImageHeight, bool* selectingSubRectangle);
+    bool validateTexImageSubRectangle(TexImageFunctionID, IntRect imageSize, IntRect subRect, GCGLsizei depth, GCGLint unpackImageHeight, bool* selectingSubRectangle);
 
     NODELETE IntRect sentinelEmptyRect();
     NODELETE IntRect getImageDataSize(ImageData*);
 
-    ExceptionOr<void> texImageSourceHelper(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& sourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, TexImageSource&&);
-    void texImageArrayBufferViewHelper(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, RefPtr<ArrayBufferView>&& pixels, NullDisposition, uint64_t srcOffset);
-    void texImageImpl(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLenum format, GCGLenum type, NativeImage&, std::optional<AlphaPremultiplication> sourceAlphaPremultiplication, bool flipY, bool premultiplyAlpha, const IntRect&, GCGLsizei depth, GCGLint unpackImageHeight);
+    ExceptionOr<void> texImageSourceHelper(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect sourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, TexImageSource);
+    void texImageArrayBufferViewHelper(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, RefPtr<ArrayBufferView> pixels, NullDisposition, uint64_t srcOffset);
+    void texImageImpl(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLenum format, GCGLenum type, NativeImage&, std::optional<AlphaPremultiplication> sourceAlphaPremultiplication, bool flipY, bool premultiplyAlpha, IntRect, GCGLsizei depth, GCGLint unpackImageHeight);
     void texImage2DBase(GCGLenum target, GCGLint level, GCGLenum internalFormat, GCGLsizei width, GCGLsizei height, GCGLint border, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels);
     void texSubImage2DBase(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum internalFormat, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels);
     static ASCIILiteral texImageFunctionName(TexImageFunctionID);
@@ -964,7 +966,7 @@ protected:
     NODELETE PixelStoreParameters computeUnpackPixelStoreParameters(TexImageDimension) const;
 
     // Helper function to verify limits on the length of uniform and attribute locations.
-    bool validateLocationLength(ASCIILiteral functionName, const String&);
+    bool validateLocationLength(ASCIILiteral functionName, String);
 
     // Helper function to check if size is non-negative.
     // Generate GL error and return false for negative inputs; otherwise, return true.
@@ -972,7 +974,7 @@ protected:
 
     // Helper function to check if all characters in the string belong to the
     // ASCII subset as defined in GLSL ES 1.0 spec section 3.1.
-    bool validateString(ASCIILiteral functionName, const String&);
+    bool validateString(ASCIILiteral functionName, String);
 
     // Helper function to check target and texture bound to the target.
     // Generate GL errors and return 0 if target is invalid or texture bound is
@@ -1049,7 +1051,7 @@ protected:
 
     // Helper function to print errors and warnings to console.
     NODELETE bool shouldPrintToConsole() const;
-    void printToConsole(MessageLevel, String&&);
+    void printToConsole(MessageLevel, String);
 
     // Helper function to validate the target for checkFramebufferStatus and
     // validateFramebufferFuncParameters.
@@ -1078,14 +1080,14 @@ protected:
     virtual bool validateCapability(ASCIILiteral functionName, GCGLenum);
 
     // Helper function to validate input parameters for uniform functions.
-    bool validateUniformLocation(ASCIILiteral functionName, const WebGLUniformLocation*);
+    bool validateUniformLocation(ASCIILiteral functionName, RefPtr<WebGLUniformLocation>);
     template<typename T, typename TypedListType>
-    std::optional<std::span<const T>> validateUniformParameters(ASCIILiteral functionName, const WebGLUniformLocation* location, const TypedList<TypedListType, T>& values, GCGLsizei requiredMinSize, uint64_t srcOffset = 0, GCGLuint srcLength = 0)
+    std::optional<std::span<const T>> validateUniformParameters(ASCIILiteral functionName, const RefPtr<WebGLUniformLocation>& location, const TypedList<TypedListType, T>& values, GCGLsizei requiredMinSize, uint64_t srcOffset = 0, GCGLuint srcLength = 0)
     {
         return validateUniformMatrixParameters(functionName, location, false, values, requiredMinSize, srcOffset, srcLength);
     }
     template<typename T, typename TypedListType>
-    std::optional<std::span<const T>> validateUniformMatrixParameters(ASCIILiteral functionName, const WebGLUniformLocation*, GCGLboolean transpose, const TypedList<TypedListType, T>&, GCGLsizei requiredMinSize, uint64_t srcOffset = 0, GCGLuint srcLength = 0);
+    std::optional<std::span<const T>> validateUniformMatrixParameters(ASCIILiteral functionName, const RefPtr<WebGLUniformLocation>&, GCGLboolean transpose, const TypedList<TypedListType, T>&, GCGLsizei requiredMinSize, uint64_t srcOffset = 0, GCGLuint srcLength = 0);
 
     // Helper function to validate parameters for bufferData.
     // Return the current bound buffer to target, or 0 if parameters are invalid.
@@ -1104,11 +1106,11 @@ protected:
 
     // Helper functions for vertexAttribNf{v}.
     void vertexAttribfImpl(ASCIILiteral functionName, GCGLuint index, GCGLsizei expectedSize, GCGLfloat, GCGLfloat, GCGLfloat, GCGLfloat);
-    void vertexAttribfvImpl(ASCIILiteral functionName, GCGLuint index, Float32List&&, GCGLsizei expectedSize);
+    void vertexAttribfvImpl(ASCIILiteral functionName, GCGLuint index, Float32List, GCGLsizei expectedSize);
 
     // Helper function for delete* (deleteBuffer, deleteProgram, etc) functions.
     // Return false if caller should return without further processing.
-    bool deleteObject(const AbstractLocker&, WebGLObject*);
+    bool deleteObject(const AbstractLocker&, RefPtr<WebGLObject>);
 
     // Helper function to validate the target for bufferData and
     // getBufferParameter.
@@ -1118,7 +1120,7 @@ protected:
     // Return the current bound buffer to target, or 0 if the target is invalid.
     virtual RefPtr<WebGLBuffer> validateBufferDataTarget(ASCIILiteral functionName, GCGLenum target);
 
-    virtual bool validateAndCacheBufferBinding(const AbstractLocker&, ASCIILiteral functionName, GCGLenum target, WebGLBuffer*);
+    virtual bool validateAndCacheBufferBinding(const AbstractLocker&, ASCIILiteral functionName, GCGLenum target, RefPtr<WebGLBuffer>);
 
     // Wrapper for GraphicsContextGLOpenGL::synthesizeGLError that sends a message to the JavaScript console.
     void synthesizeGLError(GCGLenum, ASCIILiteral functionName, ASCIILiteral description);
@@ -1127,7 +1129,7 @@ protected:
     // Clamp the width and height to GL_MAX_VIEWPORT_DIMS.
     NODELETE IntSize clampedCanvasSize();
 
-    void setFramebuffer(const AbstractLocker&, GCGLenum, WebGLFramebuffer*);
+    void setFramebuffer(const AbstractLocker&, GCGLenum, RefPtr<WebGLFramebuffer>);
 
     // Check if EXT_draw_buffers extension is supported and if it satisfies the WebGL requirements.
     bool supportsDrawBuffers();
@@ -1144,17 +1146,17 @@ protected:
     bool updateErrors();
 
 private:
-    void uniform1fvBody(const WebGLUniformLocation*, WebGLLentFloats data);
-    void uniform2fvBody(const WebGLUniformLocation*, WebGLLentFloats data);
-    void uniform3fvBody(const WebGLUniformLocation*, WebGLLentFloats data);
-    void uniform4fvBody(const WebGLUniformLocation*, WebGLLentFloats data);
-    void uniform1ivBody(const WebGLUniformLocation*, WebGLLentInts data);
-    void uniform2ivBody(const WebGLUniformLocation*, WebGLLentInts data);
-    void uniform3ivBody(const WebGLUniformLocation*, WebGLLentInts data);
-    void uniform4ivBody(const WebGLUniformLocation*, WebGLLentInts data);
-    void uniformMatrix2fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats data);
-    void uniformMatrix3fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats data);
-    void uniformMatrix4fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats data);
+    void uniform1fvBody(RefPtr<WebGLUniformLocation>, WebGLLentFloats data);
+    void uniform2fvBody(RefPtr<WebGLUniformLocation>, WebGLLentFloats data);
+    void uniform3fvBody(RefPtr<WebGLUniformLocation>, WebGLLentFloats data);
+    void uniform4fvBody(RefPtr<WebGLUniformLocation>, WebGLLentFloats data);
+    void uniform1ivBody(RefPtr<WebGLUniformLocation>, WebGLLentInts data);
+    void uniform2ivBody(RefPtr<WebGLUniformLocation>, WebGLLentInts data);
+    void uniform3ivBody(RefPtr<WebGLUniformLocation>, WebGLLentInts data);
+    void uniform4ivBody(RefPtr<WebGLUniformLocation>, WebGLLentInts data);
+    void uniformMatrix2fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats data);
+    void uniformMatrix3fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats data);
+    void uniformMatrix4fvBody(RefPtr<WebGLUniformLocation>, GCGLboolean transpose, WebGLLentFloats data);
     void vertexAttrib1fvBody(GCGLuint index, WebGLLentFloats data);
     void vertexAttrib2fvBody(GCGLuint index, WebGLLentFloats data);
     void vertexAttrib3fvBody(GCGLuint index, WebGLLentFloats data);
@@ -1166,13 +1168,13 @@ private:
     void maybeRestoreContextSoon(Seconds timeout = 0_s);
     void maybeRestoreContext();
 
-    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, ImageBitmap& source);
-    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, ImageData& source);
-    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLImageElement& source);
-    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLCanvasElement& source);
-    ExceptionOr<void> texElementSnapshot2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, const CanvasElementSnapshot&, std::optional<WebGLCopyElementImageConfig>);
+    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, ImageBitmap& source);
+    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, ImageData& source);
+    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLImageElement& source);
+    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLCanvasElement& source);
+    ExceptionOr<void> texElementSnapshot2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, CanvasElementSnapshot, std::optional<WebGLCopyElementImageConfig>);
 #if ENABLE(VIDEO)
-    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLVideoElement& source);
+    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, HTMLVideoElement& source);
 
     std::optional<VideoUploadDecision> videoUploadGate(TexImageFunctionID, bool sourceImageRectIsDefault, GCGLint internalformat, GCGLenum format, GCGLenum type) const;
     // Done: the frame was copied, or the software path is not allowed and the upload failed.
@@ -1192,10 +1194,10 @@ private:
     VideoUploadPathForTesting m_videoUploadPathForTesting { VideoUploadPathForTesting::Default };
 #endif
 #if ENABLE(OFFSCREEN_CANVAS)
-    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, OffscreenCanvas& source);
+    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, OffscreenCanvas& source);
 #endif
 #if ENABLE(WEB_CODECS)
-    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, const IntRect& inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, WebCodecsVideoFrame& source);
+    ExceptionOr<void> texImageSource(TexImageFunctionID, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLint border, GCGLenum format, GCGLenum type, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, IntRect inputSourceImageRect, GCGLsizei depth, GCGLint unpackImageHeight, WebCodecsVideoFrame& source);
 #endif
     // The ordinal number of when the context was last active (drew, read pixels).
     uint64_t m_activeOrdinal { 0 };
