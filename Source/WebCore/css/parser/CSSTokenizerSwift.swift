@@ -636,11 +636,11 @@ private struct CSSTokenizerScanner<Unit: CSSCodeUnit> {
             let count = Unit.leadingSpaceOrTabCount(rest.extracting(0..<16))
             if count < 16 {
                 // At most the input's length.
-                offset &+= count
+                offset += count
                 return
             }
             // At most the input's length.
-            offset &+= 16
+            offset += 16
         }
         while data.indices.contains(offset) {
             let c = data[offset]
@@ -1345,11 +1345,11 @@ private struct CSSTokenizerScanner<Unit: CSSCodeUnit> {
             let index = Unit.commentEndIndex(rest.extracting(0..<17))
             if index < 16 {
                 // At most the input's length.
-                offset &+= index &+ 2
+                offset += index + 2
                 return
             }
             // At most the input's length minus one.
-            offset &+= 16
+            offset += 16
         }
         var c = consume(data)
         while true {
@@ -1430,7 +1430,7 @@ private func hasUnpairedSurrogate(_ units: Span<UInt16>) -> Bool {
             let high = 0xD7FF &- bytes.load(fromByteOffset: 16, as: SIMD8<UInt16>.self)
             if anyLane(pointwiseMax(low, high), atLeast: 0xF800) { break }
             // At most the input's length.
-            offset &+= 16
+            offset += 16
         }
         // One at a time through the sixteen that hold a surrogate, or the fewer than sixteen at the end. A pair
         // may end one code unit past them.

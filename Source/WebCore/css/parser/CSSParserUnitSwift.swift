@@ -213,7 +213,7 @@ func cssParserUnitType<Unit: CSSCodeUnit>(_ name: Span<Unit>) -> UInt8 {
     for i in 0..<length {
         let unit = UInt64(truncatingIfNeeded: name[i])
         // The shift is at most 32.
-        packed |= (unit < 0x80 ? unit : 0) &<< (i &* 8)
+        packed |= (unit < 0x80 ? unit : 0) &<< (i * 8)
     }
     return cssParserUnitType(packed: packed, length: length)
 }

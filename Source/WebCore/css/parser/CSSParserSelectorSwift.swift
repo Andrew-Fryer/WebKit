@@ -122,7 +122,7 @@ struct CSSParserTokenCursor {
     /// `peek(offset).type()`: past the end, an EOF token's.
     func peekType(_ state: inout WebCore.CSSParserSwiftState, _ offset: Int = 0) -> UInt8 {
         // index and end are at most the token count, which runOnTokens checks is below UInt32.max.
-        let i = index &+ offset
+        let i = index + offset
         return i < end ? state.type(i) : CSSParserSelectorTokenType.eof
     }
 
