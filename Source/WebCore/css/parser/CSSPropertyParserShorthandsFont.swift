@@ -1092,7 +1092,7 @@ extension PropertyParser {
             } else {
                 return false
             }
-            axesCount &+= 1 // At most the token count.
+            axesCount += 1 // At most the token count.
         } while consumeComma()
 
         if namesCount == 0 {
