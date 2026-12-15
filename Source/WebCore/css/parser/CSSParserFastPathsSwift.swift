@@ -225,24 +225,24 @@ private func scanNamedColor<Unit: CSSFastPathCodeUnit>(_ characters: Span<Unit>)
             var offset = 0
             while true {
                 // Cannot overflow: count is at least 8.
-                let start = min(offset, count &- 8)
+                let start = min(offset, count - 8)
                 let word = wordOfBytes(characters, start, 8)
                 rejected |= ((word &- 0x0101_0101_0101_0101) | word) & 0x8080_8080_8080_8080
                 bytes.storeBytes(of: (word | 0x2020_2020_2020_2020).littleEndian, toByteOffset: start, as: UInt64.self)
                 // Cannot overflow: below 64.
-                offset &+= 8
+                offset += 8
                 if offset >= count {
                     break
                 }
             }
         } else {
             // Bytes 0-3 in the low half, the last four in the high half. Cannot overflow: count is at least 4.
-            let word = wordOfBytes(characters, 0, 4) | wordOfBytes(characters, count &- 4, 4) << 32
+            let word = wordOfBytes(characters, 0, 4) | wordOfBytes(characters, count - 4, 4) << 32
             rejected = ((word &- 0x0101_0101_0101_0101) | word) & 0x8080_8080_8080_8080
             let lowered = word | 0x2020_2020_2020_2020
             bytes.storeBytes(of: UInt32(truncatingIfNeeded: lowered).littleEndian, toByteOffset: 0, as: UInt32.self)
             // Cannot overflow: count is at least 4.
-            bytes.storeBytes(of: UInt32(truncatingIfNeeded: lowered >> 32).littleEndian, toByteOffset: count &- 4, as: UInt32.self)
+            bytes.storeBytes(of: UInt32(truncatingIfNeeded: lowered >> 32).littleEndian, toByteOffset: count - 4, as: UInt32.self)
         }
         guard rejected == 0 else {
             return notAColor
@@ -334,7 +334,7 @@ private struct Cursor<Unit: CSSFastPathCodeUnit>: ~Escapable {
             return false
         }
         // Cannot overflow: an offset within the input.
-        offset &+= 1
+        offset += 1
         return true
     }
 
@@ -342,7 +342,7 @@ private struct Cursor<Unit: CSSFastPathCodeUnit>: ~Escapable {
     mutating func skipASCIIWhitespace() {
         while offset < count, isASCIIWhitespace(unit(offset)) {
             // Cannot overflow: an offset within the input.
-            offset &+= 1
+            offset += 1
         }
     }
 
@@ -350,7 +350,7 @@ private struct Cursor<Unit: CSSFastPathCodeUnit>: ~Escapable {
     mutating func skipCSSSpace() {
         while offset < count, isCSSSpace(unit(offset)) {
             // Cannot overflow: an offset within the input.
-            offset &+= 1
+            offset += 1
         }
     }
 
@@ -358,7 +358,7 @@ private struct Cursor<Unit: CSSFastPathCodeUnit>: ~Escapable {
     mutating func skipASCIIDigits() {
         while offset < count, isASCIIDigit(unit(offset)) {
             // Cannot overflow: an offset within the input.
-            offset &+= 1
+            offset += 1
         }
     }
 }
@@ -391,7 +391,7 @@ private func checkForValidDouble<Unit>(_ cursor: borrowing Cursor<Unit>, _ termi
             decimalMarkOffset = index
         }
         // Cannot overflow: an offset within the input.
-        index &+= 1
+        index += 1
     }
 
     // CSS disallows a period without a subsequent digit. Without a terminator processedLength is 0, and no offset
@@ -541,12 +541,12 @@ private func digitRun(_ word: UInt64, afterNonZeroDigit: Bool) -> (count: Int, v
     let count = nonDigits.trailingZeroBitCount >> 3
     // The digits' values, in the low count bytes (none for 8 digits, whose result is not used). Cannot overflow: count
     // is at most 8.
-    let values = (word &- 0x3030_3030_3030_3030) & ((1 &<< (count &* 8)) &- 1)
+    let values = (word &- 0x3030_3030_3030_3030) & ((1 &<< (count * 8)) - 1)
     // After a non-zero digit, a 1 in the first byte stops the count of leading zeros at 0.
     let leadingZeros = min((values | (afterNonZeroDigit ? 1 : 0)).trailingZeroBitCount >> 3, count)
     // The digits in the high count bytes, below them as many zeros: the last digit is the lowest decimal digit. With
     // no digits, values is 0 and the shift by 64 is a shift by 0. Cannot overflow: count is at most 8.
-    var value = values &<< (64 &- count &* 8)
+    var value = values &<< (64 - count * 8)
     // Pairs of bytes, then of 16-bit and of 32-bit halves, combined as tens, hundreds and ten thousands; each product
     // drops on purpose what overflows past the half it builds.
     value = (value &* ((10 << 8) | 1)) >> 8 & 0x00FF_00FF_00FF_00FF
@@ -572,7 +572,7 @@ private func addDigitRun<Unit>(
     _ digits: inout Int
 ) -> Int? {
     // Cannot overflow: index is at most end.
-    guard MemoryLayout<Unit>.size == 1, end &- index >= 8 else {
+    guard MemoryLayout<Unit>.size == 1, end - index >= 8 else {
         return nil
     }
     let run = digitRun(cursor.word(index), afterNonZeroDigit: significand != 0)
@@ -585,7 +585,7 @@ private func addDigitRun<Unit>(
     // Cannot overflow: below 10^19, as digits stays within 19.
     significand = significand &* smallPowersOfTen[run.count] &+ run.value
     // Cannot overflow: fewer than 8 units, and 8 remain before end.
-    index &+= run.count
+    index += run.count
     return run.count
 }
 
@@ -659,7 +659,7 @@ private func scanCSSNumber<Unit>(
         if digitWords, let count = addDigitRun(cursor, &index, end, &significand, &digits) {
             sawDigit = sawDigit || count > 0
             // Cannot overflow: below 8.
-            exponent &-= count
+            exponent -= count
         } else {
             while index < end, isASCIIDigit(cursor.unit(index)) {
                 sawDigit = true
@@ -1362,10 +1362,10 @@ private func find<Unit>(_ cursor: borrowing Cursor<Unit>, _ character: UInt32) -
     while index < cursor.count {
         if cursor.unit(index) == character {
             // Cannot overflow: an offset within the input.
-            return index &- cursor.offset
+            return index - cursor.offset
         }
         // Cannot overflow: an offset within the input.
-        index &+= 1
+        index += 1
     }
     return nil
 }
@@ -1445,7 +1445,7 @@ private func parseTransformNumberArguments<Unit>(
         }
         arguments.append(number, WebCore.CSSUnitType.Number)
         // Cannot overflow: an offset within the input.
-        cursor.offset = delimiter &+ 1
+        cursor.offset = delimiter + 1
         expectedCount -= 1
     }
     return true
