@@ -302,7 +302,7 @@ private func skipExactly<CodeUnit: HTMLMicrosyntaxCodeUnit>(
 @inline(always)
 private func countDigits<CodeUnit: HTMLMicrosyntaxCodeUnit>(_ characters: Span<CodeUnit>, _ index: Int) -> Int {
     // Cannot overflow: the index after the digits is at least index.
-    characters.htmlMicrosyntaxIndexAfterASCIIDigits(from: index) &- index
+    characters.htmlMicrosyntaxIndexAfterASCIIDigits(from: index) - index
 }
 
 // The number in the `length` characters from characters[index], which leaves `isValid` true only if all of them are

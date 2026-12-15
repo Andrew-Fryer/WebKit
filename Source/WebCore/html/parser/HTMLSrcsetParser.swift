@@ -111,7 +111,7 @@ private func nextSrcsetCandidate<CodeUnit: HTMLMicrosyntaxCodeUnit>(
         if characters[urlEnd &- 1].htmlMicrosyntaxMatches(",") {
             // Cannot overflow here or in the loop condition: urlEnd is above urlStart, an index.
             urlEnd &-= 1
-            while urlEnd > urlStart, characters[urlEnd &- 1].htmlMicrosyntaxMatches(",") {
+            while urlEnd > urlStart, characters[urlEnd - 1].htmlMicrosyntaxMatches(",") {
                 urlEnd -= 1
             }
             // If url is empty, then jump to the step labeled splitting loop.
@@ -395,7 +395,7 @@ private func bestSrcsetCandidate(
             break
         }
         // Cannot overflow: index is below picked, an index of keys.
-        index &+= 1
+        index += 1
     }
     return winner
 }

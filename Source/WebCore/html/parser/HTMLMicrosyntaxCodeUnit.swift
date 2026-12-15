@@ -159,7 +159,7 @@ extension WTF.Latin1Character: HTMLMicrosyntaxCodeUnit {
             // Each byte of the sum of the two words is at most 2, so the multiplication adds all 8 into the top byte.
             count &+= UInt32(truncatingIfNeeded: ((matches[0] + matches[1]) &* 0x0101_0101_0101_0101) &>> 56)
             // Cannot overflow: the block's 16 characters are within the count.
-            index &+= 16
+            index += 16
         }
         while index < characters.count {
             count &+= characters[index].value == character ? 1 : 0
@@ -238,7 +238,7 @@ extension UInt16: HTMLMicrosyntaxCodeUnit {
             // 16 bits.
             count &+= UInt32(truncatingIfNeeded: ((matches[0] + matches[1]) &* 0x0001_0001_0001_0001) &>> 48)
             // Cannot overflow: the block's 16 characters are within the count.
-            index &+= 16
+            index += 16
         }
         while index < characters.count {
             count &+= characters[index] == UInt16(character) ? 1 : 0
