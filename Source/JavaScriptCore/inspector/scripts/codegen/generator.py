@@ -85,6 +85,8 @@ _TYPES_NEEDING_RUNTIME_CASTS = set([
     "Runtime.PropertyDescriptor",
     "Runtime.InternalPropertyDescriptor",
     "Runtime.CollectionEntry",
+    "Browser.Extension",
+    "Storage.Cookie",
     "Debugger.FunctionDetails",
     "Debugger.CallFrame",
     # This should be a temporary hack. TimelineEvent should be created via generated C++ API.
