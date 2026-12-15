@@ -1392,6 +1392,8 @@
 				WebKit/WKWebView/SmartLists.mm,
 				WebKit/WKWebView/SpatialAudioExperience.mm,
 				WebKit/WKWebView/SQLiteSwiftBench.mm,
+				WebKit/WKWebView/WebGLBenchInProcess.mm,
+				WebKit/WKWebView/WebGLBenchOverIPC.mm,
 				WebKit/WKWebView/WebGPUWebProcessBench.mm,
 				WebKit/WKWebView/WebRTC.mm,
 				WebKit/WKWebView/WebsiteDataStoreBench.mm,

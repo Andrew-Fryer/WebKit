@@ -273,6 +273,7 @@ list(APPEND TestWebKitLegacy_LIBRARIES
 
 if (WEBKIT_PLATFORM_MAC)
     list(APPEND TestWebKitLegacy_SOURCES
+        Tests/WebKit/WKWebView/WebGLBenchInProcess.mm
         Tests/WebKitLegacy/mac/AccessingPastedImage.mm
         Tests/WebKitLegacy/mac/ClosingWebView.mm
         Tests/WebKitLegacy/mac/CustomProtocolsInvalidScheme.mm
@@ -424,6 +425,7 @@ list(APPEND TestWebKit_SOURCES
     Tests/WebKit/WKWebView/SQLiteSwiftBench.mm
     Tests/WebKit/WKWebView/SmartLists.mm
     Tests/WebKit/WKWebView/SpatialAudioExperience.mm
+    Tests/WebKit/WKWebView/WebGLBenchOverIPC.mm
     Tests/WebKit/WKWebView/WebGPUWebProcessBench.mm
     Tests/WebKit/WKWebView/WKBackForwardListTests.mm
     Tests/WebKit/WKWebView/WKWebViewLogging.mm
