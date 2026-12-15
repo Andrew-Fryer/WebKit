@@ -1175,6 +1175,10 @@ add_library(WebKitCocoaEntries STATIC
     ${WEBKIT_DIR}/WebKitCocoaEntries/WKWebsiteDataStore+Entries.swift
 )
 set_target_properties(WebKitCocoaEntries PROPERTIES Swift_MODULE_NAME WebKitCocoaEntries)
+get_target_property(_entries_options WebKitCocoaEntries COMPILE_OPTIONS)
+list(REMOVE_ITEM _entries_options "$<$<COMPILE_LANGUAGE:Swift>:-F${CMAKE_BINARY_DIR}>")
+set_target_properties(WebKitCocoaEntries PROPERTIES COMPILE_OPTIONS "${_entries_options}")
+unset(_entries_options)
 webkit_target_add_swift_options(WebKitCocoaEntries
     -parse-as-library
     "-library-level other"
