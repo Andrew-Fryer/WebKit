@@ -1150,6 +1150,9 @@ if (APPLE)
         GPUProcess/graphics/RemoteSnapshotRecorder.cpp
         GPUProcess/media/RemoteVideoFrameObjectHeap.cpp
 
+        ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/graphics/Model/RemoteGPUModelMessageReceiver.cpp
+        ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/graphics/Model/RemoteMeshMessageReceiver.cpp
+
         ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/graphics/WebGPU/RemoteAdapterMessageReceiver.cpp
         ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/graphics/WebGPU/RemoteBindGroupLayoutMessageReceiver.cpp
         ${WebKit_DERIVED_SOURCES_DIR}/GPUProcess/graphics/WebGPU/RemoteBindGroupMessageReceiver.cpp
@@ -2329,6 +2332,8 @@ if (SWIFT_REQUIRED AND APPLE)
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteDeviceMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteExternalTextureMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteGPUMessageReceiver.swift
+        ${WebKit_DERIVED_SOURCES_DIR}/RemoteGPUModelMessageReceiver.swift
+        ${WebKit_DERIVED_SOURCES_DIR}/RemoteMeshMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemotePipelineLayoutMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemotePresentationContextMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteQuerySetMessageReceiver.swift
@@ -2406,6 +2411,8 @@ if (SWIFT_REQUIRED AND APPLE)
         ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteXRSubImageProxy.swift
         ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/RemoteXRViewProxy.swift
         ${WEBKIT_DIR}/WebProcess/GPU/graphics/WebGPU/WebGPUDescriptorSerializers.swift
+        ${WEBKIT_DIR}/WebProcess/Model/ModelConverters.swift
+        ${WEBKIT_DIR}/WebProcess/Model/WebModelPlayer.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteAdapterMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteBindGroupLayoutMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteBindGroupMessageReceiver.swift
@@ -2418,6 +2425,8 @@ if (SWIFT_REQUIRED AND APPLE)
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteDeviceMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteExternalTextureMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteGPUMessageReceiver.swift
+        ${WebKit_DERIVED_SOURCES_DIR}/RemoteGPUModelMessageReceiver.swift
+        ${WebKit_DERIVED_SOURCES_DIR}/RemoteMeshMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemotePipelineLayoutMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemotePresentationContextMessageReceiver.swift
         ${WebKit_DERIVED_SOURCES_DIR}/RemoteQuerySetMessageReceiver.swift

@@ -64,6 +64,9 @@ using MeshCenterAndExtents = std::pair<simd_float4, simd_float4>;
 using OptionalMeshCenterAndExtents = std::optional<MeshCenterAndExtents>;
 using OptionalFloat4x4 = std::optional<WebModel::Float4x4>;
 #endif
+#if ENABLE(SPATIAL_PORTAL) && ENABLE(GPU_PROCESS_MODEL)
+using VectorNodeIdentifier = Vector<WebCore::NodeIdentifier>;
+#endif
 
 class SWIFT_PRIVATE_FILEID("WebKit/RemoteMeshProxy.swift") RemoteMeshProxy final : public Mesh {
     WTF_MAKE_TZONE_ALLOCATED(RemoteMeshProxy);
@@ -89,18 +92,30 @@ public:
         bool boundsAreEmpty() const { return minCorner.x > maxCorner.x; }
     };
 
-    // FIXME: Swift cannot call a C++ conversion operator.
-    static simd_float4x4 matrixOf(const WebModel::Float4x4& matrix) { return matrix; }
+    // FIXME: Swift has no simd_float4x4 initializer from a TransformationMatrix.
     static simd_float4x4 matrixOf(const WebCore::TransformationMatrix& matrix) { return static_cast<simd_float4x4>(matrix); }
 #endif
 
 private:
 #if PLATFORM(COCOA)
-    // FIXME: A WTF::HashMap member has no direct Swift access.
+    // FIXME: Swift cannot call HashMap::add or HashMap::set.
     ModelBounds addModelBounds(WebCore::NodeIdentifier nodeID) { return m_modelBounds.add(nodeID, ModelBounds { }).iterator->value; }
     void setModelBounds(WebCore::NodeIdentifier nodeID, ModelBounds bounds) { m_modelBounds.set(nodeID, bounds); }
-    ModelBounds modelBounds(WebCore::NodeIdentifier nodeID) const { return m_modelBounds.get(nodeID); }
-    bool removeModelBounds(WebCore::NodeIdentifier nodeID) { return m_modelBounds.remove(nodeID); }
+#endif
+#if ENABLE(SPATIAL_PORTAL) && ENABLE(GPU_PROCESS_MODEL)
+    // FIXME: Swift cannot call HashMap::set, and imports HashMap::keys() as unsafe.
+    std::optional<WebModel::Float4x4> sentPortalChildTransform(WebCore::NodeIdentifier nodeID) const
+    {
+        auto iterator = m_sentPortalChildTransforms.find(nodeID);
+        if (iterator == m_sentPortalChildTransforms.end())
+            return std::nullopt;
+        return iterator->value;
+    }
+    VectorNodeIdentifier sentPortalChildNodes() const { return copyToVector(m_sentPortalChildTransforms.keys()); }
+    void clearSentPortalChildTransforms() { m_sentPortalChildTransforms.clear(); }
+    void setSentPortalChildTransform(WebCore::NodeIdentifier nodeID, WebModel::Float4x4 transform) { m_sentPortalChildTransforms.set(nodeID, transform); }
+    // FIXME: Swift has no sender for a message with an async reply (no sendSetPortalContentSources is generated).
+    void sendPortalContentSourcesIfChanged(Vector<WebModel::PortalContentSource>&&);
 #endif
 
     RemoteMeshProxy(Ref<RemoteGPUProxy>&&, ModelConvertToBackingContext&, WebModelIdentifier);
@@ -166,7 +181,7 @@ private:
 #endif
 #if ENABLE(SPATIAL_PORTAL) && ENABLE(GPU_PROCESS_MODEL)
     std::pair<simd_float4, simd_float4> portalContentCenterAndExtents(const simd_float4x4& transformBeforeAuto) const;
-    std::optional<WebModel::Float4x4> portalChildQuadTransform(const PortalChildQuad&) const;
+    std::optional<WebModel::Float4x4> portalChildQuadTransform(PortalChildQuad) const;
     void updatePortalChildQuads();
 #endif
     void setEnvironmentMap(WebModel::UpdateTextureDescriptor&&) final;

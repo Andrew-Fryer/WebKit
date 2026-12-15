@@ -124,7 +124,8 @@
 #endif
 
 #if ENABLE(GPU_PROCESS) && ENABLE(GPU_PROCESS_MODEL)
-#include "RemoteGPUModel.h"
+#include "ModelBoundaryTypes.h"
+#include "RemoteGPUModelMessages.h"
 #endif
 
 #if ENABLE(GPU_PROCESS_CORE_SWIFT)
@@ -347,6 +348,7 @@
 #include "RemoteXRViewProxy.h"
 #include "WebGPUDescriptorSerializers.h"
 #include "WebGPUProxyIdentifiers.h"
+#include "WebModelPlayer.h"
 #endif
 
 // The storage classes Swift implements or calls.

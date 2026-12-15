@@ -24,6 +24,7 @@
 #if ENABLE_GPU_PROCESS_MODEL && USE_APPLE_INTERNAL_SDK && canImport(RealityCoreDeformation, _version: 23.0.2) && canImport(ShaderGraph, _version: 159.0.3) && arch(arm64)
 
 import Metal
+import WebKit_Internal
 import USDKit
 import RealityKit
 
@@ -204,7 +205,6 @@ private func mapSemantic(_ semantic: WKBridgeVertexSemantic) -> LowLevelMeshReso
     case .UV6: .uv6
     case .UV7: .uv7
     case .unspecified: .unspecified
-    @unknown default: .unspecified
     }
 }
 

@@ -195,6 +195,16 @@ list(APPEND WebKit_SOURCES
     UIProcess/Cocoa/WKShareSheet.mm
     UIProcess/Cocoa/WKStorageAccessAlert.mm
     UIProcess/Cocoa/WebInspectorPreferenceObserver.mm
+    ${WEBKIT_DIR}/GPUProcess/graphics/Model/ModelBridge.swift
+    ${WEBKIT_DIR}/GPUProcess/graphics/Model/ModelParameters.swift
+    ${WEBKIT_DIR}/GPUProcess/graphics/Model/ModelRenderer.swift
+    ${WEBKIT_DIR}/GPUProcess/graphics/Model/ModelUtils.swift
+    ${WEBKIT_DIR}/GPUProcess/graphics/Model/RemoteGPUModel.swift
+    ${WEBKIT_DIR}/GPUProcess/graphics/Model/RemoteMesh.swift
+    ${WEBKIT_DIR}/GPUProcess/graphics/Model/USDModel.swift
+    ${WEBKIT_DIR}/GPUProcess/graphics/Model/USDModel+Deformation.swift
+    ${WEBKIT_DIR}/GPUProcess/graphics/Model/WebMesh.swift
+    ${WEBKIT_DIR}/GPUProcess/graphics/Model/WebMeshConverters.swift
     ${WEBKIT_DIR}/UIProcess/Cocoa/TextExtraction/WKWebView+TextExtraction.swift
     ${WEBKIT_DIR}/UIProcess/Cocoa/WKDeferringGestureRecognizer.swift
     ${WEBKIT_DIR}/UIProcess/PhoneNumberPossession/Cocoa/CocoaPhoneNumberPossessionManager.swift
@@ -976,12 +986,6 @@ set(WebKitSwift_SOURCES
     ${_wks_dir}/WritingTools/WKIntelligenceReplacementTextEffectCoordinator.swift
     ${_wks_dir}/WritingTools/WKIntelligenceSmartReplyTextEffectCoordinator.swift
     ${_wks_dir}/IdentityDocumentServices/WKIdentityDocumentPresentmentError.mm
-    ${WEBKIT_DIR}/GPUProcess/graphics/Model/ModelBridge.swift
-    ${WEBKIT_DIR}/GPUProcess/graphics/Model/ModelParameters.swift
-    ${WEBKIT_DIR}/GPUProcess/graphics/Model/ModelRenderer.swift
-    ${WEBKIT_DIR}/GPUProcess/graphics/Model/ModelUtils.swift
-    ${WEBKIT_DIR}/GPUProcess/graphics/Model/USDModel.swift
-    ${WEBKIT_DIR}/GPUProcess/graphics/Model/USDModel+Deformation.swift
 )
 
 set_target_properties(WebKitSwift PROPERTIES
@@ -1983,11 +1987,8 @@ list(APPEND WebKit_PRIVATE_FRAMEWORK_HEADERS
 list(APPEND WebKit_PRIVATE_FRAMEWORK_HEADERS
     GPUProcess/graphics/Model/Float3.h
     GPUProcess/graphics/Model/Float4x4.h
-    GPUProcess/graphics/Model/MeshImpl.h
-    GPUProcess/graphics/Model/ModelObjectHeap.h
+    GPUProcess/graphics/Model/ModelBoundaryTypes.h
     GPUProcess/graphics/Model/ModelTypes.h
-    GPUProcess/graphics/Model/RemoteMesh.h
-    GPUProcess/graphics/Model/WebKitMesh.h
 
     Shared/API/Cocoa/WKBrowsingContextHandleInternal.h
     Shared/API/Cocoa/WKDataDetectorTypesInternal.h

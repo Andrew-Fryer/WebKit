@@ -107,7 +107,6 @@ public:
     virtual void updateTexture(Vector<WebModel::UpdateTextureDescriptor>&&) = 0;
     virtual void updateMaterial(Vector<WebModel::UpdateMaterialDescriptor>&&) = 0;
     virtual bool isRemoteMeshProxy() const { return false; }
-    virtual bool isMeshImpl() const { return false; }
     virtual void setEntityTransform(WebModel::Float4x4) = 0;
     virtual void setScale(float) { }
     virtual void setFOV(float) { }
@@ -162,28 +161,50 @@ private:
     String m_label;
 };
 
+// The default diffuse and specular textures: cube maps of R16float with their mipmap chains, which the GPU process checks
+// the web process's textures against.
+inline constexpr size_t defaultDiffuseTextureSize = 64;
+inline constexpr size_t defaultDiffuseTextureMipmapLevelCount = 1;
+inline constexpr size_t defaultSpecularTextureSize = 256;
+inline constexpr size_t defaultSpecularTextureMipmapLevelCount = 9;
+inline constexpr size_t defaultTextureCubeFaceCount = 6;
+
+constexpr size_t cubeTextureByteCount(size_t size, size_t mipmapLevelCount)
+{
+    constexpr size_t bytesPerTexel = 2;
+    size_t texelCount = 0;
+    for (size_t level = 0; level < mipmapLevelCount; ++level)
+        texelCount += (size >> level) * (size >> level);
+    return texelCount * defaultTextureCubeFaceCount * bytesPerTexel;
+}
+
+inline constexpr size_t defaultDiffuseTextureByteCount = cubeTextureByteCount(defaultDiffuseTextureSize, defaultDiffuseTextureMipmapLevelCount);
+inline constexpr size_t defaultSpecularTextureByteCount = cubeTextureByteCount(defaultSpecularTextureSize, defaultSpecularTextureMipmapLevelCount);
+static_assert(defaultDiffuseTextureByteCount == 49152);
+static_assert(defaultSpecularTextureByteCount == 1048572);
+
 #define WEBMODEL_WEB_MODEL_PLAYER_DECLARE_DIFFUSE_AND_SPECULAR_TEXTURES \
 WebModel::ImageAsset diffuseTexture { \
     .dataHandle = loadData(adoptCF(static_cast<CFStringRef>(@"modelDefaultDiffuseData"))), \
-    .width = 64, \
-    .height = 64, \
+    .width = defaultDiffuseTextureSize, \
+    .height = defaultDiffuseTextureSize, \
     .depth = 1, \
     .textureType = ::WebGPU::TextureViewDimension::Cube, \
     .pixelFormat = ::WebGPU::TextureFormat::R16float, \
-    .mipmapLevelCount = 1, \
-    .arrayLength = 6, \
+    .mipmapLevelCount = defaultDiffuseTextureMipmapLevelCount, \
+    .arrayLength = defaultTextureCubeFaceCount, \
     .textureUsage = ::WebGPU::TextureUsage::TextureBinding, \
     .swizzle = { } \
 }; \
 WebModel::ImageAsset specularTexture { \
     .dataHandle = loadData(adoptCF(static_cast<CFStringRef>(@"modelDefaultSpecularData"))), \
-    .width = 256, \
-    .height = 256, \
+    .width = defaultSpecularTextureSize, \
+    .height = defaultSpecularTextureSize, \
     .depth = 1, \
     .textureType = ::WebGPU::TextureViewDimension::Cube, \
     .pixelFormat = ::WebGPU::TextureFormat::R16float, \
-    .mipmapLevelCount = 9, \
-    .arrayLength = 6, \
+    .mipmapLevelCount = defaultSpecularTextureMipmapLevelCount, \
+    .arrayLength = defaultTextureCubeFaceCount, \
     .textureUsage = ::WebGPU::TextureUsage::TextureBinding, \
     .swizzle = { } \
 };

@@ -22,7 +22,7 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 import Metal
-import WebKit
+import WebKit_Internal
 
 #if ENABLE_GPU_PROCESS_MODEL && USE_APPLE_INTERNAL_SDK && canImport(RealityCoreDeformation, _version: 23.0.2) && canImport(ShaderGraph, _version: 159.0.3) && arch(arm64)
 import RealityKit
@@ -30,9 +30,130 @@ import USDKit
 import _USDKit_RealityKit
 #endif
 
-@objc
-@implementation
-extension WKBridgeVertexAttributeFormat {
+enum WKBridgeDataUpdateType: UInt8 {
+    case initial
+    case delta
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+enum WKBridgeVertexSemantic: UInt8 {
+    case position
+    case color
+    case normal
+    case tangent
+    case bitangent
+    case UV0
+    case UV1
+    case UV2
+    case UV3
+    case UV4
+    case UV5
+    case UV6
+    case UV7
+    case unspecified
+}
+
+enum WKBridgeSemantic: Int {
+    case color
+    case vector
+    case scalar
+    case unknown
+}
+
+enum WKBridgeDataType: Int {
+    case bool
+    case uchar
+    case int
+    case uint
+    case int2
+    case int3
+    case int4
+    case float
+    case cgColor3
+    case cgColor4
+    case color3h
+    case color4h
+    case float2
+    case float3
+    case float4
+    case half
+    case half2
+    case half3
+    case half4
+    case matrix2f
+    case matrix3f
+    case matrix4f
+    case matrix2h
+    case matrix3h
+    case matrix4h
+    case quat
+    case surfaceShader
+    case geometryModifier
+    case postLightingShader
+    case string
+    case token
+    case asset
+}
+
+enum WKBridgeConstant: Int {
+    case bool
+    case uchar
+    case int
+    case uint
+    case half
+    case float
+    case timecode
+    case string
+    case token
+    case asset
+    case matrix2f
+    case matrix3f
+    case matrix4f
+    case matrix2h
+    case matrix3h
+    case matrix4h
+    case quatf
+    case quath
+    case float2
+    case half2
+    case int2
+    case float3
+    case half3
+    case int3
+    case float4
+    case half4
+    case int4
+
+    // semantic types
+    case point3f
+    case point3h
+    case normal3f
+    case normal3h
+    case vector3f
+    case vector3h
+    case cgColor3
+    case cgColor4
+    case texCoord2h
+    case texCoord2f
+    case texCoord3h
+    case texCoord3f
+
+    // USD/MaterialX native color types encoded as float components (not through CGColor).
+    // color4f/color4h both encode as 4 floats; color3f/color3h both encode as 3 floats.
+    case color4f
+    case color4h
+    case color3f
+    case color3h
+}
+
+enum WKBridgeNodeType: Int {
+    case builtin
+    case constant
+    case arguments
+    case results
+}
+
+final class WKBridgeVertexAttributeFormat: Sendable {
     let semantic: WKBridgeVertexSemantic
     let format: MTLVertexFormat
     let layoutIndex: Int
@@ -51,9 +172,7 @@ extension WKBridgeVertexAttributeFormat {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeVertexLayout {
+final class WKBridgeVertexLayout: Sendable {
     let bufferIndex: Int
     let bufferOffset: Int
     let bufferStride: Int
@@ -75,9 +194,7 @@ extension WKBridgeVertexLayout {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeMeshPart {
+final class WKBridgeMeshPart: Sendable {
     let indexOffset: Int
     let indexCount: Int
     let topology: MTLPrimitiveType
@@ -102,9 +219,7 @@ extension WKBridgeMeshPart {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeMeshDescriptor {
+final class WKBridgeMeshDescriptor: Sendable {
     let vertexBufferCount: Int
     let vertexCapacity: Int
     let vertexAttributes: [WKBridgeVertexAttributeFormat]
@@ -129,9 +244,7 @@ extension WKBridgeMeshDescriptor {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeSkinningData {
+final class WKBridgeSkinningData: Sendable {
     let influencePerVertexCount: UInt8
     let jointTransformsData: Data?
     let inverseBindPosesData: Data?
@@ -159,9 +272,7 @@ extension WKBridgeSkinningData {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeBlendShapeData {
+final class WKBridgeBlendShapeData: Sendable {
     let weightsData: Data
     let positionOffsetsData: [Data]
     let normalOffsetsData: [Data]
@@ -177,9 +288,7 @@ extension WKBridgeBlendShapeData {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeRenormalizationData {
+final class WKBridgeRenormalizationData: Sendable {
     let vertexIndicesPerTriangleData: Data
     let vertexAdjacenciesData: Data
     let vertexAdjacencyEndIndicesData: Data
@@ -195,9 +304,7 @@ extension WKBridgeRenormalizationData {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeDeformationData {
+final class WKBridgeDeformationData: Sendable {
     let skinningData: WKBridgeSkinningData?
     let blendShapeData: WKBridgeBlendShapeData?
     let renormalizationData: WKBridgeRenormalizationData?
@@ -213,9 +320,7 @@ extension WKBridgeDeformationData {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeTypedResourceId {
+final class WKBridgeTypedResourceId: Hashable, CustomStringConvertible, Sendable {
     let value: String
     let path: String
     let cachedHashValue: Int
@@ -230,25 +335,20 @@ extension WKBridgeTypedResourceId {
         self.cachedHashValue = hashValue
     }
 
-    public override var hash: Int {
-        cachedHashValue
+    func hash(into hasher: inout Swift.Hasher) {
+        hasher.combine(cachedHashValue)
     }
 
-    public override func isEqual(_ object: Any?) -> Bool {
-        guard let other = object as? WKBridgeTypedResourceId else {
-            return false
-        }
-        return self.cachedHashValue == other.cachedHashValue
+    static func == (lhs: WKBridgeTypedResourceId, rhs: WKBridgeTypedResourceId) -> Bool {
+        lhs.cachedHashValue == rhs.cachedHashValue
     }
 
-    public override var description: String {
+    var description: Swift.String {
         path + "@" + value
     }
 }
 
-@objc
-@implementation
-extension WKBridgeRemovals {
+final class WKBridgeRemovals: Sendable {
     let meshRemovals: [WKBridgeTypedResourceId]
     let materialRemovals: [WKBridgeTypedResourceId]
     let textureRemovals: [WKBridgeTypedResourceId]
@@ -268,9 +368,7 @@ extension WKBridgeRemovals {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeUpdateMesh {
+final class WKBridgeUpdateMesh: Sendable {
     let identifier: WKBridgeTypedResourceId
     let updateType: WKBridgeDataUpdateType
     let descriptor: WKBridgeMeshDescriptor?
@@ -374,9 +472,7 @@ extension WKBridgeUpdateMesh {
 }
 #endif
 
-@objc
-@implementation
-extension WKBridgeImageAsset {
+final class WKBridgeImageAsset: Sendable {
     let data: Data?
     let width: Int
     let height: Int
@@ -413,9 +509,7 @@ extension WKBridgeImageAsset {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeTextureLevelInfo {
+final class WKBridgeTextureLevelInfo: Sendable {
     let dataOffset: Int
     let byteCountPerRow: Int
     let byteCountPerImage: Int
@@ -431,9 +525,7 @@ extension WKBridgeTextureLevelInfo {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeUpdateTexture {
+final class WKBridgeUpdateTexture: Sendable {
     let imageAsset: WKBridgeImageAsset
     let identifier: WKBridgeTypedResourceId
     let hashString: String
@@ -452,9 +544,7 @@ extension WKBridgeUpdateTexture {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeUpdateMaterial {
+final class WKBridgeUpdateMaterial: Sendable {
     let materialGraph: WKBridgeMaterialGraph?
     let identifier: WKBridgeTypedResourceId
     let portalContentTextureIdentifier: WKBridgeTypedResourceId?
@@ -470,9 +560,7 @@ extension WKBridgeUpdateMaterial {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeInputOutput {
+final class WKBridgeInputOutput: Sendable {
     let type: WKBridgeDataType
     let name: String
     let semanticTypeName: String?
@@ -491,9 +579,7 @@ extension WKBridgeInputOutput {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeConstantContainer {
+final class WKBridgeConstantContainer: Sendable {
     let constant: WKBridgeConstant
     let constantValues: [WKBridgeValueString]
     let name: String
@@ -512,9 +598,7 @@ extension WKBridgeConstantContainer {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeBuiltin {
+final class WKBridgeBuiltin: Sendable {
     let definition: String
     let name: String
 
@@ -527,9 +611,7 @@ extension WKBridgeBuiltin {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeEdge {
+final class WKBridgeEdge: Sendable {
     let outputNode: String
     let outputPort: String
     let inputNode: String
@@ -548,9 +630,7 @@ extension WKBridgeEdge {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeValueString {
+final class WKBridgeValueString: Sendable {
     let number: NSNumber
     let string: String
     let isString: Bool
@@ -572,9 +652,7 @@ extension WKBridgeValueString {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeNode {
+final class WKBridgeNode: Sendable {
     let bridgeNodeType: WKBridgeNodeType
     let builtin: WKBridgeBuiltin?
     let constant: WKBridgeConstantContainer?
@@ -590,9 +668,7 @@ extension WKBridgeNode {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeMaterialGraph {
+final class WKBridgeMaterialGraph: Sendable {
     let graphName: String
     let nodes: [WKBridgeNode]
     let edges: [WKBridgeEdge]
@@ -690,7 +766,6 @@ private func webLayoutsFromLayouts(_ attributes: [LowLevelMesh.Layout]) -> [WKBr
 }
 
 extension WKBridgeMeshDescriptor {
-    @nonobjc
     convenience init(request: LowLevelMesh.Descriptor) {
         self.init(
             vertexBufferCount: request.vertexBufferCount,
@@ -710,7 +785,6 @@ extension WKBridgeSkinningData {
     var rootJointIndices: [UInt32] { rootJointIndicesData.map { decodeValues(from: $0) } ?? [] }
 }
 extension WKBridgeDeformationData {
-    @nonobjc
     convenience init?(_ request: USDPlayer.DeformationData?, rootJointIndices: [UInt32] = []) {
         guard let request else {
             return nil
@@ -749,7 +823,6 @@ extension WKBridgeDeformationData {
     }
 }
 extension WKBridgeImageAsset {
-    @nonobjc
     convenience init(_ asset: LowLevelTexture.Descriptor, data: Data) {
         self.init(
             data: data,

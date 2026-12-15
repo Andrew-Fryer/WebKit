@@ -37,9 +37,6 @@ GPUProcess/graphics/RemoteSnapshotSink.cpp
 GPUProcess/graphics/RemoteSnapshotRecorder.cpp
 GPUProcess/graphics/ScopedWebGLRenderingResourcesRequest.cpp
 GPUProcess/graphics/ShareablePixelBuffer.cpp
-GPUProcess/graphics/Model/ModelObjectHeap.cpp
-GPUProcess/graphics/Model/RemoteGPUModel.cpp
-GPUProcess/graphics/Model/RemoteMesh.cpp
 GPUProcess/media/RemoteAudioVideoRendererProxyManager.cpp @cost:3
 GPUProcess/media/RemoteMediaPlayerManagerProxy.cpp @cost:4
 GPUProcess/media/RemoteMediaPlayerProxy.cpp @cost:4

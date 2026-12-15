@@ -23,7 +23,7 @@
 
 import Metal
 import OSLog
-import WebKit
+import WebKit_Internal
 import simd
 
 #if ENABLE_GPU_PROCESS_MODEL && USE_APPLE_INTERNAL_SDK && canImport(RealityCoreDeformation, _version: 23.0.2) && canImport(ShaderGraph, _version: 159.0.3) && arch(arm64)

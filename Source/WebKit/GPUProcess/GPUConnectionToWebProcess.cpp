@@ -40,9 +40,6 @@
 #include "MediaOverridesForTesting.h"
 #include "MessageSenderInlines.h"
 #include "RemoteGPUMessages.h"
-#if ENABLE(GPU_PROCESS_MODEL)
-#include "RemoteGPUModel.h"
-#endif
 #include "RemoteMediaPlayerManagerProxy.h"
 #include "RemoteMediaPlayerProxy.h"
 #include "RemoteRenderingBackend.h"

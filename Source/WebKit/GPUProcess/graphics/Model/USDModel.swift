@@ -23,7 +23,7 @@
 
 import Metal
 import OSLog
-import WebKit
+import WebKit_Internal
 import simd
 
 typealias NodeIdentifier = UInt64
@@ -483,6 +483,9 @@ private func makePortalChildQuadMaterial(
     )
 }
 
+private typealias Logger = os.Logger
+private typealias Float16 = Swift.Float16
+
 extension Logger {
     fileprivate static let modelGPU = Logger(subsystem: "com.apple.WebKit", category: "model")
 }
@@ -601,14 +604,9 @@ private func computeSkinningAABB(
     return (effectiveMin, effectiveMax)
 }
 
-@objc
-@implementation
-extension WKBridgeUSDConfiguration {
-    @nonobjc
+final class WKBridgeUSDConfiguration {
     fileprivate let device: any MTLDevice
-    @nonobjc
     fileprivate let appRenderer: Renderer
-    @nonobjc
     fileprivate final var commandQueue: any MTLCommandQueue {
         get { appRenderer.commandQueue }
     }
@@ -683,63 +681,38 @@ extension WKBridgeUSDConfiguration {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeReceiver {
-    @nonobjc
+final class WKBridgeReceiver {
     fileprivate let device: any MTLDevice
-    @nonobjc
     fileprivate let skyboxGenerator: SkyboxGenerator
-    @nonobjc
     fileprivate let imageBasedLightTextureGenerator: ImageBasedLightTextureGenerator
-    @nonobjc
     fileprivate let commandQueue: any MTLCommandQueue
 
-    @nonobjc
     fileprivate let renderContext: any LowLevelRenderContext
-    @nonobjc
     fileprivate let renderer: LowLevelRenderer
-    @nonobjc
     fileprivate let appRenderer: Renderer
-    @nonobjc
     fileprivate let lightingFunction: LowLevelMaterialResource.LightingFunction
-    @nonobjc
     fileprivate let lightingArguments: LowLevelArgumentTable
-    @nonobjc
     fileprivate var lightingArgumentBuffer: LowLevelArgumentTable?
 
-    @nonobjc
     fileprivate final var renderTarget: LowLevelRenderTarget.Descriptor {
         get { renderer.renderTargetDescriptor }
     }
-    @nonobjc
     fileprivate var meshInstancePool: MeshInstancePool
 
-    @nonobjc
     fileprivate var meshResources: [WKBridgeTypedResourceId: LowLevelMeshResource] = [:]
-    @nonobjc
     fileprivate var meshResourceToMaterials: [WKBridgeTypedResourceId: [WKBridgeTypedResourceId]] = [:]
-    @nonobjc
     fileprivate var meshToMeshInstances: [WKBridgeTypedResourceId: [MeshInstanceEntry]] = [:]
-    @nonobjc
     fileprivate var modelTransform: simd_float4x4 = matrix_identity_float4x4
-    @nonobjc
     fileprivate var nodeTransforms: [NodeIdentifier: simd_float4x4] = [:]
-    @nonobjc
     fileprivate var meshNodes: [WKBridgeTypedResourceId: NodeIdentifier] = [:]
-    @nonobjc
     fileprivate var rotationAngle: Float = 0
 
-    @nonobjc
     fileprivate let deformationContext: LowLevelDeformationContext
 
-    @nonobjc
     fileprivate var meshResourceToDeformationContext: [WKBridgeTypedResourceId: DeformationContext] = [:]
 
-    @nonobjc
     fileprivate var deformationResidencySet: (any MTLResidencySet)?
 
-    @nonobjc
     fileprivate var deformationResidencySetNeedsCommit: Bool = false
 
     struct Material {
@@ -751,28 +724,20 @@ extension WKBridgeReceiver {
         let contentTextureIdentifier: WKBridgeTypedResourceId?
         let blending: LowLevelMaterialResource.ShaderGraphOutput.Blending
     }
-    @nonobjc
     fileprivate var materialsAndParams: [WKBridgeTypedResourceId: Material] = [:]
 
-    @nonobjc
     fileprivate var textureHashesAndResources: [WKBridgeTypedResourceId: (String, LowLevelTextureResource)] = [:]
 
-    @nonobjc
     fileprivate var dontCaptureAgain: Bool = false
 
-    @nonobjc
     fileprivate final var memoryOwner: task_id_token_t {
         appRenderer.memoryOwner
     }
 
-    @nonobjc
     fileprivate let fallbackTexture: LowLevelTextureResource
 
-    @nonobjc
     fileprivate let defaultDiffuseTexture: LowLevelTextureResource
-    @nonobjc
     fileprivate let defaultSpecularTexture: LowLevelTextureResource
-    @nonobjc
     fileprivate let emptyEnvironmentTexture: LowLevelTextureResource?
 
     struct DeferredMeshUpdate {
@@ -876,7 +841,6 @@ extension WKBridgeReceiver {
         commandQueue.requiredCommandBuffer()
     }
 
-    @objc(renderWithTexture:commandBuffer:)
     func render(with texture: any MTLTexture, commandBuffer: any MTLCommandBuffer) {
         // Apply the latest model transform and the mesh's node transform to every
         // mesh instance, composed with each instance's original USD-space transform.
@@ -948,7 +912,6 @@ extension WKBridgeReceiver {
         }
     }
 
-    @objc(updateTexture:)
     func updateTexture(_ datas: [WKBridgeUpdateTexture]) {
         for textureData in datas {
             let asset = textureData.imageAsset
@@ -976,7 +939,6 @@ extension WKBridgeReceiver {
         }
     }
 
-    @objc(updateMaterial:)
     func updateMaterial(_ updates: [WKBridgeUpdateMaterial]) {
         do {
             for data in updates {
@@ -1042,7 +1004,6 @@ extension WKBridgeReceiver {
         }
     }
 
-    @objc(updatePortalContentTexture:texture:forceOpaque:)
     func updatePortalContentTexture(_ identifier: WKBridgeTypedResourceId, texture: any MTLTexture, forceOpaque: Bool) -> Bool {
         var resourceDescriptor = LowLevelTextureResource.Descriptor.from(
             texture,
@@ -1104,7 +1065,6 @@ extension WKBridgeReceiver {
         return true
     }
 
-    @objc
     func processRemovals(
         _ meshRemovals: [WKBridgeTypedResourceId],
         materialRemovals: [WKBridgeTypedResourceId],
@@ -1140,7 +1100,6 @@ extension WKBridgeReceiver {
         return true
     }
 
-    @objc(updateMesh:forNode:)
     func updateMesh(_ updates: [WKBridgeUpdateMesh], forNode node: NodeIdentifier) {
         do {
             var deferredMeshUpdates: [DeferredMeshUpdate] = []
@@ -1290,17 +1249,14 @@ extension WKBridgeReceiver {
         }
     }
 
-    @objc(setTransform:)
     func setTransform(_ transform: simd_float4x4) {
         modelTransform = transform
     }
 
-    @objc(setTransform:forNode:)
     func setTransform(_ transform: simd_float4x4, forNode node: NodeIdentifier) {
         nodeTransforms[node] = transform
     }
 
-    @objc(removeNode:)
     func removeNode(_ node: NodeIdentifier) {
         nodeTransforms.removeValue(forKey: node)
     }
@@ -2018,9 +1974,6 @@ extension ShaderGraph {
                     }
                 case .arguments, .results:
                     break
-                @unknown default:
-                    let name = bridgeNode.builtin?.name ?? bridgeNode.constant?.name ?? "unknown"
-                    fatalError("Unknown node type '\(name)'")
                 }
             }
 
@@ -2092,7 +2045,6 @@ private func fromWKBridgeDataType(_ dataType: WKBridgeDataType) -> ShaderGraph.D
     case .string: .string
     case .asset: .texture
     case .token, .quat: .string
-    @unknown default: fatalError("fromWKBridgeDataType: unknown WKBridgeDataType")
     }
 }
 
@@ -2471,8 +2423,6 @@ private func fromWKBridgeConstant(_ constant: WKBridgeConstantContainer) -> Shad
                 CGFloat(values[3].number.floatValue)
             )
         )
-    @unknown default:
-        fatalError("fromWKBridgeConstant: unhandled constant type \(constant.constant) for '\(constant.name)'")
     }
 }
 
@@ -2489,6 +2439,7 @@ private func usdStageType(forMIMEType mimeType: String) -> UTType {
     }
 }
 
+@MainActor
 final class USDModelLoader {
     fileprivate var usdPlayer: USDPlayer?
     fileprivate var stage: USDStage?
@@ -2528,19 +2479,14 @@ final class USDModelLoader {
     private var materialIdToPath: [USDPlayer.MaterialID: String] = [:]
     private var textureIdToPath: [USDPlayer.TextureID: String] = [:]
 
-    @nonobjc
     fileprivate var time: TimeInterval = 0
 
-    @nonobjc
     fileprivate var startTime: TimeInterval = 0
-    @nonobjc
     fileprivate var endTime: TimeInterval = 1
-    @nonobjc
     fileprivate var timeCodePerSecond: TimeInterval = 1
-    @nonobjc
     fileprivate var loop: Bool = false
 
-    init(objcInstance: WKBridgeModelLoader, gpuFamily: MTLGPUFamily) {
+    init(_ objcInstance: WKBridgeModelLoader, gpuFamily: MTLGPUFamily) {
         objcLoader = objcInstance
         self.gpuFamily = gpuFamily
     }
@@ -2926,41 +2872,26 @@ final class USDModelLoader {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeModelLoader {
-    @nonobjc
+@MainActor
+final class WKBridgeModelLoader {
     var loader: USDModelLoader?
-    @nonobjc
-    var modelUpdated: (([WKBridgeUpdateMesh]) -> (Void))?
-    @nonobjc
-    var textureUpdatedCallback: (([WKBridgeUpdateTexture]) -> (Void))?
-    @nonobjc
-    var materialUpdatedCallback: (([WKBridgeUpdateMaterial]) -> (Void))?
-    @nonobjc
-    var processRemovalsCallback: ((WKBridgeRemovals) -> (Void))?
+    var modelUpdated: (@MainActor ([WKBridgeUpdateMesh]) -> (Void))?
+    var textureUpdatedCallback: (@MainActor ([WKBridgeUpdateTexture]) -> (Void))?
+    var materialUpdatedCallback: (@MainActor ([WKBridgeUpdateMaterial]) -> (Void))?
+    var processRemovalsCallback: (@MainActor (WKBridgeRemovals) -> (Void))?
 
-    @nonobjc
-    fileprivate var retainedRequests: Set<NSObject> = []
+    // Each request passed to a callback, kept until requestCompleted(_:) is called with the same objects.
+    private var retainedRequests: [[AnyObject]] = []
 
-    @objc(initWithGPUFamily:)
     init(gpuFamily: MTLGPUFamily) {
-        super.init()
-
-        self.loader = USDModelLoader(objcInstance: self, gpuFamily: gpuFamily)
+        self.loader = USDModelLoader(self, gpuFamily: gpuFamily)
     }
 
-    @objc(
-        setCallbacksWithModelUpdatedCallback:
-        textureUpdatedCallback:
-        materialUpdatedCallback:
-        processRemovalsCallback:
-    )
-    func setCallbacksWithModelUpdatedCallback(
-        _ modelUpdatedCallback: @escaping (([WKBridgeUpdateMesh]) -> (Void)),
-        textureUpdatedCallback: @escaping (([WKBridgeUpdateTexture]) -> (Void)),
-        materialUpdatedCallback: @escaping (([WKBridgeUpdateMaterial]) -> (Void)),
-        processRemovalsCallback: @escaping ((WKBridgeRemovals) -> (Void))
+    func setCallbacks(
+        modelUpdated modelUpdatedCallback: @escaping (@MainActor ([WKBridgeUpdateMesh]) -> (Void)),
+        textureUpdated textureUpdatedCallback: @escaping (@MainActor ([WKBridgeUpdateTexture]) -> (Void)),
+        materialUpdated materialUpdatedCallback: @escaping (@MainActor ([WKBridgeUpdateMaterial]) -> (Void)),
+        processRemovals processRemovalsCallback: @escaping (@MainActor (WKBridgeRemovals) -> (Void))
     ) {
         self.modelUpdated = modelUpdatedCallback
         self.textureUpdatedCallback = textureUpdatedCallback
@@ -2984,8 +2915,20 @@ extension WKBridgeModelLoader {
         self.loader?.loop = loop
     }
 
-    func requestCompleted(_ request: NSObject) {
-        retainedRequests.remove(request)
+    func requestCompleted(_ request: [AnyObject]) {
+        if let index = retainedIndex(of: request) {
+            retainedRequests.remove(at: index)
+        }
+    }
+
+    private func retainedIndex(of request: [AnyObject]) -> Int? {
+        retainedRequests.firstIndex { $0.elementsEqual(request, by: ===) }
+    }
+
+    private func retainRequest(_ request: [AnyObject]) {
+        if retainedIndex(of: request) == nil {
+            retainedRequests.append(request)
+        }
     }
 
     func duration() -> Double {
@@ -3015,7 +2958,7 @@ extension WKBridgeModelLoader {
             return
         }
         if let modelUpdated {
-            retainedRequests.insert(webRequest as NSArray)
+            retainRequest(webRequest)
             modelUpdated(webRequest)
         }
     }
@@ -3025,7 +2968,7 @@ extension WKBridgeModelLoader {
             return
         }
         if let textureUpdatedCallback {
-            retainedRequests.insert(webRequest as NSArray)
+            retainRequest(webRequest)
             textureUpdatedCallback(webRequest)
         }
     }
@@ -3035,7 +2978,7 @@ extension WKBridgeModelLoader {
             return
         }
         if let materialUpdatedCallback {
-            retainedRequests.insert(webRequest as NSArray)
+            retainRequest(webRequest)
             materialUpdatedCallback(webRequest)
         }
     }
@@ -3045,7 +2988,7 @@ extension WKBridgeModelLoader {
         }
 
         if let processRemovalsCallback {
-            retainedRequests.insert(removals)
+            retainRequest([removals])
             processRemovalsCallback(removals)
         }
     }
@@ -3149,9 +3092,7 @@ private func makeEmptyEnvironmentTextureResource(
 }
 
 #else
-@objc
-@implementation
-extension WKBridgeUSDConfiguration {
+final class WKBridgeUSDConfiguration {
     init(device: any MTLDevice, memoryOwner: task_id_token_t) {
     }
 
@@ -3172,9 +3113,7 @@ extension WKBridgeUSDConfiguration {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeReceiver {
+final class WKBridgeReceiver {
     init(
         configuration: WKBridgeUSDConfiguration,
         diffuseAsset: WKBridgeImageAsset,
@@ -3186,32 +3125,25 @@ extension WKBridgeReceiver {
         nil
     }
 
-    @objc(renderWithTexture:commandBuffer:)
     func render(with texture: any MTLTexture, commandBuffer: any MTLCommandBuffer) {
     }
 
-    @objc(updateTexture:)
     func updateTexture(_ data: [WKBridgeUpdateTexture]) {
     }
 
-    @objc(updatePortalContentTexture:texture:forceOpaque:)
     func updatePortalContentTexture(_ identifier: WKBridgeTypedResourceId, texture: any MTLTexture, forceOpaque: Bool) -> Bool {
         false
     }
 
-    @objc(updateMaterial:)
     func updateMaterial(_ data: [WKBridgeUpdateMaterial]) {
     }
 
-    @objc(updateMesh:forNode:)
     func updateMesh(_ data: [WKBridgeUpdateMesh], forNode node: NodeIdentifier) {
     }
 
-    @objc(removeNode:)
     func removeNode(_ node: NodeIdentifier) {
     }
 
-    @objc
     func processRemovals(
         _ meshRemovals: [WKBridgeTypedResourceId],
         materialRemovals: [WKBridgeTypedResourceId],
@@ -3220,11 +3152,9 @@ extension WKBridgeReceiver {
         false
     }
 
-    @objc(setTransform:)
     func setTransform(_ transform: simd_float4x4) {
     }
 
-    @objc(setTransform:forNode:)
     func setTransform(_ transform: simd_float4x4, forNode node: NodeIdentifier) {
     }
 
@@ -3244,25 +3174,16 @@ extension WKBridgeReceiver {
     }
 }
 
-@objc
-@implementation
-extension WKBridgeModelLoader {
-    @objc(initWithGPUFamily:)
+@MainActor
+final class WKBridgeModelLoader {
     init(gpuFamily: MTLGPUFamily) {
-        super.init()
     }
 
-    @objc(
-        setCallbacksWithModelUpdatedCallback:
-        textureUpdatedCallback:
-        materialUpdatedCallback:
-        processRemovalsCallback:
-    )
-    func setCallbacksWithModelUpdatedCallback(
-        _ modelUpdatedCallback: @escaping (([WKBridgeUpdateMesh]) -> (Void)),
-        textureUpdatedCallback: @escaping (([WKBridgeUpdateTexture]) -> (Void)),
-        materialUpdatedCallback: @escaping (([WKBridgeUpdateMaterial]) -> (Void)),
-        processRemovalsCallback: @escaping ((WKBridgeRemovals) -> (Void))
+    func setCallbacks(
+        modelUpdated modelUpdatedCallback: @escaping (@MainActor ([WKBridgeUpdateMesh]) -> (Void)),
+        textureUpdated textureUpdatedCallback: @escaping (@MainActor ([WKBridgeUpdateTexture]) -> (Void)),
+        materialUpdated materialUpdatedCallback: @escaping (@MainActor ([WKBridgeUpdateMaterial]) -> (Void)),
+        processRemovals processRemovalsCallback: @escaping (@MainActor (WKBridgeRemovals) -> (Void))
     ) {
     }
 
@@ -3280,7 +3201,7 @@ extension WKBridgeModelLoader {
     func setLoop(_ loop: Bool) {
     }
 
-    func requestCompleted(_ request: NSObject) {
+    func requestCompleted(_ request: [AnyObject]) {
     }
 
     func duration() -> Double {

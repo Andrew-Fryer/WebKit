@@ -30,27 +30,33 @@
 
 #include "ModelTypes.h"
 #include <WebCore/Color.h>
+#include <WebCore/ColorSpace.h>
+#include <WebCore/ContentsFormat.h>
+#include <WebCore/FloatPoint3D.h>
+#include <WebCore/FloatSize.h>
+#include <WebCore/GraphicsLayerContentsDisplayDelegate.h>
+#include <WebCore/GraphicsLayerEnums.h>
 #include <WebCore/Model.h>
 #include <WebCore/ModelPlayer.h>
 #include <WebCore/ModelPlayerAnimationState.h>
 #include <WebCore/ModelPlayerClient.h>
 #include <WebCore/NodeIdentifier.h>
+#include <WebCore/PlatformCALayer.h>
 #include <WebCore/PlatformDynamicRangeLimit.h>
 #include <WebCore/PlatformScreen.h>
 #include <WebCore/StageModeOperations.h>
 #include <wtf/Forward.h>
 #include <wtf/HashMap.h>
+#include <wtf/HashSet.h>
+#include <wtf/MachSendRight.h>
 #include <wtf/Observer.h>
 #include <wtf/RetainPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TypeCasts.h>
 #include <wtf/URL.h>
-#include <wtf/UniqueRef.h>
 
-#if ENABLE(SPATIAL_PORTAL)
 #include "Mesh.h"
-#endif
 
-OBJC_CLASS WKBridgeModelLoader;
 OBJC_CLASS WKStageModeOrbitSimulator;
 
 namespace WebModel {
@@ -58,8 +64,7 @@ struct ImageAsset;
 }
 
 namespace WebCore {
-class ColorSpace;
-class FloatSize;
+class GPU;
 class GraphicsLayerContentsDisplayDelegate;
 class ImageBuffer;
 class ModelPlayerClient;
@@ -67,13 +72,12 @@ class Page;
 }
 
 namespace WebKit {
-class Mesh;
 class ModelDisplayBufferDisplayDelegate;
 }
 
 namespace WebKit {
 
-class WebModelPlayer final : public WebCore::ModelPlayer {
+class SWIFT_PRIVATE_FILEID("WebKit/WebModelPlayer.swift") WebModelPlayer final : public WebCore::ModelPlayer {
 public:
     static Ref<WebModelPlayer> create(WebCore::Page&, WebCore::ModelPlayerClient&);
     virtual ~WebModelPlayer();
@@ -84,60 +88,75 @@ public:
     void scheduleUpdateIfNeeded();
     void releaseModelResources();
 
+    using OptionalBool = std::optional<bool>;
+    using OptionalDouble = std::optional<double>;
+    using RefPtrImageBuffer = RefPtr<WebCore::ImageBuffer>;
+    using CenterAndExtents = std::pair<WebCore::FloatPoint3D, WebCore::FloatPoint3D>;
+    using WeakPlayer = ThreadSafeWeakPtr<WebModelPlayer>;
+    using OptionalTransformationMatrix = std::optional<WebCore::TransformationMatrix>;
+    using OptionalModelPlayerAnimationState = std::optional<WebCore::ModelPlayerAnimationState>;
+    using NodeIdentifierVector = Vector<WebCore::NodeIdentifier>;
+#if ENABLE(SPATIAL_PORTAL)
+    using PortalPromotedChildVector = Vector<WebCore::PortalPromotedChild>;
+    using OptionalNodeIdentifier = std::optional<WebCore::NodeIdentifier>;
+    using PortalChildQuadVector = Vector<PortalChildQuad>;
+#endif
+
+    // A hosted model's resource IDs, in the order they are released in.
+    struct ResourceIDMap {
+        void track(const Vector<WebModel::TypedResourceId>& identifiers)
+        {
+            for (auto& identifier : identifiers)
+                m_identifiers.add(identifier.value, identifier);
+        }
+        void forget(const Vector<WebModel::TypedResourceId>& removals)
+        {
+            for (auto& identifier : removals)
+                m_identifiers.remove(identifier.value);
+        }
+        Vector<WebModel::TypedResourceId> take() { return copyToVector(std::exchange(m_identifiers, { }).values()); }
+    private:
+        HashMap<String, WebModel::TypedResourceId> m_identifiers;
+    };
+
+#if HAVE(SUPPORT_HDR_DISPLAY) && ENABLE(PIXEL_FORMAT_RGBA16F)
+    struct PendingReload {
+        PendingReload(WebCore::NodeIdentifier nodeID, WebCore::Model& modelSource, WebCore::ModelPlayerAnimationState animationState)
+            : nodeID(nodeID)
+            , modelSource(modelSource)
+            , animationState(WTF::move(animationState))
+        {
+        }
+        WebCore::NodeIdentifier nodeID;
+        Ref<WebCore::Model> modelSource;
+        WebCore::ModelPlayerAnimationState animationState;
+    };
+    using PendingReloadVector = Vector<PendingReload>;
+#endif
+
 private:
     WebModelPlayer(WebCore::Page&, WebCore::ModelPlayerClient&);
 
-    struct HostedModel : public CanMakeCheckedPtr<HostedModel> {
-        WTF_MAKE_STRUCT_TZONE_ALLOCATED(HostedModel);
-        WTF_STRUCT_OVERRIDE_DELETE_FOR_CHECKED_PTR(HostedModel);
+    void createState();
+    void destroyState();
+    OptionalBool hostedModelIsLooping(WebCore::NodeIdentifier) const;
+    // FIXME: (rdar://192229333) Implement setPlaybackRate, setPaused and setCurrentTime in Swift when an @cxx @implementation can
+    // take a move-only C++ value or an rvalue reference, such as a CompletionHandler&&; each shell in the .mm calls one of these.
+    void applyPlaybackRate(WebCore::NodeIdentifier, double);
+    bool applyPaused(WebCore::NodeIdentifier, bool);
+    void applyCurrentTime(WebCore::NodeIdentifier, Seconds);
+    void restoreAnimationState(WebCore::NodeIdentifier, WebCore::ModelPlayerAnimationState);
+    // FIXME: Swift cannot call HashSet::add without unsafe.
+    void addHostedModelKey(WebCore::NodeIdentifier nodeID) { m_hostedModelKeys.add(nodeID); }
+    // FIXME: Swift imports a const String& return as an UnsafePointer.
+    static String modelMIMEType(const WebCore::Model& model) { return model.mimeType(); }
+    String environmentMapURLString() const { return m_environmentMapURL.string(); }
+    RefPtrImageBuffer snapshot(WebCore::FloatSize, WebCore::ColorSpace);
+    void mouseDown(WebCore::LayoutPoint);
+    void mouseMove(WebCore::LayoutPoint);
+    void mouseUp();
 
-        enum class PauseState : uint8_t { None, Playing, Paused };
-
-        ~HostedModel();
-
-        bool isPlaying() const { return pauseState == PauseState::Playing; }
-
-#if ENABLE(SPATIAL_PORTAL)
-        WebCore::TransformationMatrix anchorPlacementTransform(const HostedModel& anchor);
-#endif
-
-        RetainPtr<WKBridgeModelLoader> loader;
-        RetainPtr<NSData> retainedData;
-
-        HashMap<String, WebModel::TypedResourceId> meshIDs;
-        HashMap<String, WebModel::TypedResourceId> materialIDs;
-        HashMap<String, WebModel::TypedResourceId> textureIDs;
-
-        bool didFinishLoading { false };
-        bool pendingClientFinishLoadingNotification { false };
-
-        bool autoplay { false };
-        PauseState pauseState { PauseState::None };
-        double playbackRate { 1.0 };
-        bool isLooping { false };
-
-        std::optional<WebCore::ModelPlayerAnimationState> animationStateToRestore;
-#if ENABLE(SPATIAL_PORTAL)
-        std::optional<WebCore::TransformationMatrix> childTransform;
-        std::optional<WebCore::NodeIdentifier> anchorNode;
-        String anchorPlacementName;
-        std::optional<WebCore::TransformationMatrix> anchorCorrection;
-#endif
-#if HAVE(SUPPORT_HDR_DISPLAY) && ENABLE(PIXEL_FORMAT_RGBA16F)
-        RefPtr<WebCore::Model> cachedModelSource;
-#endif
-    };
-
-    HostedModel& ensureHostedModel(WebCore::NodeIdentifier) LIFETIME_BOUND;
-    HostedModel* hostedModel(WebCore::NodeIdentifier);
-    const HostedModel* hostedModel(WebCore::NodeIdentifier) const;
-    bool ensureModelBacking(WebCore::LayoutSize);
     void loadHostedModel(WebCore::NodeIdentifier, WebCore::Model&, WebCore::LayoutSize);
-    void setLoaderCallbacks(WebCore::NodeIdentifier, WKBridgeModelLoader *);
-    void removeHostedModelResources(WebCore::NodeIdentifier, HostedModel&);
-    bool hasAnyLoadedChild() const;
-
-    void updateScene();
 
     // ModelPlayer finals.
     void load(WebCore::NodeIdentifier, WebCore::Model&, WebCore::LayoutSize, bool) final;
@@ -145,7 +164,8 @@ private:
     void sizeDidChange(WebCore::LayoutSize) final;
     void configureGraphicsLayer(WebCore::GraphicsLayer&, WebCore::ModelPlayerGraphicsLayerConfiguration&&) final;
     void adoptContentsDisplayDelegateFrom(WebCore::ModelPlayer&) final;
-    RefPtr<WebCore::ImageBuffer> snapshotCurrentFrame(const WebCore::FloatSize& deviceSize, const WebCore::ColorSpace&) final;
+    // FIXME: Swift cannot implement a virtual that takes a const reference without @unsafe; the shims here and below pass it by value.
+    RefPtrImageBuffer snapshotCurrentFrame(const WebCore::FloatSize& deviceSize, const WebCore::ColorSpace&) final;
     void enterFullscreen() final;
     void handleMouseDown(const WebCore::LayoutPoint&, MonotonicTime) final;
     void handleMouseMove(const WebCore::LayoutPoint&, MonotonicTime) final;
@@ -161,20 +181,28 @@ private:
     void setAnimationCurrentTime(WebCore::NodeIdentifier, Seconds, CompletionHandler<void(bool success)>&&) final;
     WebCore::ModelPlayerAccessibilityChildren accessibilityChildren() final;
 #if PLATFORM(COCOA)
-    std::optional<WebCore::TransformationMatrix> entityTransform(WebCore::NodeIdentifier) const final;
+    OptionalTransformationMatrix entityTransform(WebCore::NodeIdentifier) const final;
 #endif
     void setEntityTransform(WebCore::NodeIdentifier, WebCore::TransformationMatrix) final;
     bool supportsTransform(WebCore::TransformationMatrix) final;
     bool supportsMouseInteraction() final;
     void visibilityStateDidChange() final;
     void reload(WebCore::NodeIdentifier, WebCore::Model&, WebCore::LayoutSize, WebCore::ModelPlayerAnimationState&, std::unique_ptr<WebCore::ModelPlayerTransformState>&&) final;
-    std::optional<WebCore::ModelPlayerAnimationState> currentAnimationState(WebCore::NodeIdentifier) const final;
+    OptionalModelPlayerAnimationState currentAnimationState(WebCore::NodeIdentifier) const final;
     std::optional<std::unique_ptr<WebCore::ModelPlayerTransformState>> currentTransformState(WebCore::NodeIdentifier) const final;
 
-    std::pair<WebCore::FloatPoint3D, WebCore::FloatPoint3D> boundingBoxCenterAndExtents(WebCore::NodeIdentifier) const;
+    CenterAndExtents boundingBoxCenterAndExtents(WebCore::NodeIdentifier) const;
 
     const MachSendRight* displayBuffer() const;
     WebCore::GraphicsLayerContentsDisplayDelegate* contentsDisplayDelegate();
+    RefPtr<Mesh> createModelBacking(WebCore::GPU&, bool standardDynamicRange);
+    void resizeModel(Mesh&, unsigned width, unsigned height);
+    void resetForNewDisplayBuffers();
+    // FIXME: Swift cannot pass the page's chrome as the ImageBuffer's GraphicsClient*.
+    RefPtrImageBuffer createSnapshotImageBuffer(const WebCore::FloatSize&, const WebCore::ColorSpace&);
+    // FIXME: m_orbitSimulator is const and set once by lazyInitialize, so its creation stays in C++.
+    bool createOrbitSimulatorIfNeeded();
+    static bool disableReloading();
 
     void setPlaybackRate(WebCore::NodeIdentifier, double, CompletionHandler<void(double effectivePlaybackRate)>&&) final;
     void setAutoplay(WebCore::NodeIdentifier, bool) final;
@@ -183,20 +211,16 @@ private:
     bool paused(WebCore::NodeIdentifier) const final;
     Seconds currentTime(WebCore::NodeIdentifier) const final;
     void setCurrentTime(WebCore::NodeIdentifier, Seconds, CompletionHandler<void()>&&) final;
-    void play(WebCore::NodeIdentifier, HostedModel&, bool);
-    void updateMeshPlayState();
-    bool simulate(float elapsedTime);
     double duration(WebCore::NodeIdentifier) const final;
 
-    void ensureOnMainThreadWithProtectedThis(Function<void(Ref<WebModelPlayer>)>&& task);
     void startUpdateLoopIfNeeded();
     void update();
-    bool render();
-    void scheduleDisplayUpdate();
-    void notifyClientDidFinishLoading();
+    void renderModel(uint32_t textureIndex);
+    void didRender(bool result, uint32_t textureIndex);
+    void presentDisplayBuffer();
+    WeakPlayer weakPlayer() { return ThreadSafeWeakPtr { *this }; }
 
     void setStageMode(WebCore::StageModeOperation) final;
-    void notifyEntityTransformUpdated();
     void setEnvironmentMap(Ref<WebCore::SharedBuffer>&&, const URL&) final;
 #if ENABLE(SPATIAL_PORTAL)
     void disableEnvironmentMap() final;
@@ -204,47 +228,44 @@ private:
 #endif
     String environmentMapForTesting() const final;
     void pushEnvironmentMapToModel();
-    WebCore::StageModeOperation effectiveStageMode() const;
 #if ENABLE(SPATIAL_PORTAL)
     struct PortalLayerBacking {
         ImageBufferSetIdentifier bufferSet;
         bool isOpaque { false };
     };
 
-    void setPortalTransform(const WebCore::UsedPortalTransform&) final;
+    void setPortalTransform(const WebCore::UsedPortalTransform& portalTransform) final { setPortalTransformValue(portalTransform); }
+    void setPortalTransformValue(WebCore::UsedPortalTransform);
     void setPortalAction(WebCore::PortalActionKind) final;
     bool isSpatialPortal() const { return !!m_portalTransform; }
-    void setPortalPromotedChildren(const Vector<WebCore::PortalPromotedChild>&) final;
+    void setPortalPromotedChildren(const PortalPromotedChildVector& children) final { setPortalPromotedChildrenValue(children); }
+    void setPortalPromotedChildrenValue(PortalPromotedChildVector);
     void portalPromotedChildDidPaint() final;
     bool hostsPortalPromotedChild(WebCore::NodeIdentifier) const final;
     bool hasPromotedDOMContent() const;
-    void setDisplayedPortalChildren(Vector<WebCore::NodeIdentifier>&&);
-    void resolvePortalPromotedChildren();
-    void retryRenderForPortalContent();
-    bool ensurePortalContentBacking();
-    static std::optional<PortalLayerBacking> portalLayerBacking(WebCore::GraphicsLayer*);
-    void notifyPortalTransformUpdated();
+    using OptionalPortalLayerBacking = std::optional<PortalLayerBacking>;
+    static OptionalPortalLayerBacking portalLayerBacking(WebCore::GraphicsLayer*);
     void setAnchor(WebCore::NodeIdentifier, std::optional<WebCore::NodeIdentifier> anchorNode, const String& placement) final;
-    bool isAnchoredTo(const HostedModel&, WebCore::NodeIdentifier ancestorNode) const;
-    void pushPortalChildTransform(WebCore::NodeIdentifier);
-    void pushAnchoredPortalChildTransforms(WebCore::NodeIdentifier anchorNode);
+    void setAnchorValue(WebCore::NodeIdentifier, OptionalNodeIdentifier, String);
+    // FIXME: Swift cannot take a foreign reference's address for the base's "%p" release log without unsafe; the log stays C++.
+    void logAnchorChainCycle(WebCore::NodeIdentifier) const;
 #else
     bool hasPromotedDOMContent() const { return false; }
 #endif
 
 #if HAVE(SUPPORT_HDR_DISPLAY) && ENABLE(PIXEL_FORMAT_RGBA16F)
     void setDynamicRangeLimit(WebCore::PlatformDynamicRangeLimit, float currentEDRHeadroom, bool suppressEDR) final;
-    std::optional<double> getEffectiveDynamicRangeLimitValue() const final;
-    void updateContentsHeadroom();
+    OptionalDouble getEffectiveDynamicRangeLimitValue() const final;
     void updateScreenHeadroom(float currentEDRHeadroom, bool suppressEDR);
     void updateScreenHeadroomFromPage();
-    void dynamicRangeLimitDidChange();
+    void reloadForDynamicRange(PendingReloadVector&&);
 #endif
 
     WeakPtr<WebCore::ModelPlayerClient> m_client;
 
     WebCore::ModelPlayerIdentifier m_id;
-    HashMap<WebCore::NodeIdentifier, UniqueRef<HostedModel>> m_hostedModels;
+    // The hosted models are visited in this set's order.
+    HashSet<WebCore::NodeIdentifier> m_hostedModelKeys;
     Vector<MachSendRight> m_displayBuffers;
     RefPtr<WebKit::Mesh> m_currentModel;
     WeakPtr<WebCore::Page> m_page;
@@ -289,6 +310,57 @@ private:
     bool m_suppressEDR { false };
     WebCore::PlatformDynamicRangeLimit m_dynamicRangeLimit { WebCore::PlatformDynamicRangeLimit::standard() };
     bool m_usingStandardDynamicRange { false };
+#endif
+};
+
+}
+
+namespace WebKit {
+
+class SWIFT_PRIVATE_FILEID("WebKit/WebModelPlayer.swift") ModelDisplayBufferDisplayDelegate final : public WebCore::GraphicsLayerContentsDisplayDelegate {
+public:
+    static Ref<ModelDisplayBufferDisplayDelegate> create(WebModelPlayer& modelPlayer, float contentsScale = 1)
+    {
+        return adoptRef(*new ModelDisplayBufferDisplayDelegate(modelPlayer, contentsScale));
+    }
+    // The first out-of-line virtual is the class's key function: the vtable and typeinfo are emitted where it is defined. The other
+    // virtuals are Swift's, and Swift's objects are built with RTTI (WebCore's typeinfo for the base is not exported), so the
+    // destructor, defined in the .mm, comes first.
+    ~ModelDisplayBufferDisplayDelegate() final;
+    // GraphicsLayerContentsDisplayDelegate overrides.
+    void prepareToDelegateDisplay(WebCore::PlatformCALayer&) final;
+    void display(WebCore::PlatformCALayer&) final;
+    WebCore::GraphicsLayerCompositingCoordinatesOrientation orientation() const final;
+    void setDisplayBuffer(const WTF::MachSendRight& displayBuffer)
+    {
+        if (!displayBuffer) {
+            m_displayBuffer = { };
+            return;
+        }
+
+        if (m_displayBuffer && displayBuffer.sendRight() == m_displayBuffer.sendRight())
+            return;
+
+        m_displayBuffer = MachSendRight { displayBuffer };
+    }
+    void setContentsFormat(WebCore::ContentsFormat);
+    // FIXME: Swift cannot copy a MachSendRight, whose copy constructor is explicit.
+    void setDelegatedContents(WebCore::PlatformCALayer&);
+    void setModelPlayer(WebModelPlayer& modelPlayer) { m_modelPlayer = modelPlayer; }
+private:
+    ModelDisplayBufferDisplayDelegate(WebModelPlayer& modelPlayer, float contentsScale)
+        : m_modelPlayer(modelPlayer)
+        , m_contentsScale(contentsScale)
+    {
+    }
+
+    ThreadSafeWeakPtr<WebModelPlayer> m_modelPlayer;
+    WTF::MachSendRight m_displayBuffer;
+    const float m_contentsScale;
+#if ENABLE(PIXEL_FORMAT_RGBA16F)
+    WebCore::ContentsFormat m_contentsFormat { WebCore::ContentsFormat::RGBA16F };
+#else
+    WebCore::ContentsFormat m_contentsFormat { WebCore::ContentsFormat::RGBA8 };
 #endif
 };
 

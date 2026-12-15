@@ -73,8 +73,6 @@ NetworkProcess/webrtc/NetworkRTCUDPSocketCocoa.mm @nonARC
 
 GPUProcess/EntryPoint/Cocoa/XPCService/GPUServiceEntryPoint.mm @nonARC
 GPUProcess/cocoa/GPUProcessCocoa.mm @nonARC
-GPUProcess/graphics/Model/MeshImpl.cpp
-GPUProcess/graphics/Model/WebKitMesh.mm
 GPUProcess/graphics/RemoteSnapshotPDFDrawingTask.cpp
 Shared/graphics/RemoteSnapshotPrintData.cpp
 GPUProcess/graphics/ScopedRenderingResourcesRequestCocoa.mm @nonARC @no-unify-when(bundle<=8)

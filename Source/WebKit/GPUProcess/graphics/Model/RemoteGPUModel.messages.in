@@ -26,7 +26,8 @@
 [
     DispatchedFrom=WebContent,
     DispatchedTo=GPU,
-    EnabledBy=WebGPUEnabled
+    EnabledBy=WebGPUEnabled,
+    SwiftReceiver
 ]
 messages -> RemoteGPUModel Stream {
     void CreateModelBacking(unsigned width, unsigned height, struct WebModel::ImageAsset diffuseAsset, struct WebModel::ImageAsset specularAsset, WebKit::WebModelIdentifier identifier, bool standardDynamicRange) -> (Vector<MachSendRight> renderBuffers) Synchronous NotStreamEncodable NotStreamEncodableReply

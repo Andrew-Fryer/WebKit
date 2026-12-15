@@ -27,14 +27,15 @@
     CxxStreamSenders=WebKit::WebModelIdentifier,
     DispatchedFrom=WebContent,
     DispatchedTo=GPU,
-    EnabledBy=ModelElementEnabled
+    EnabledBy=ModelElementEnabled,
+    SwiftReceiver
 ]
 messages -> RemoteMesh Stream {
     void SetLabel(String label)
     void Destruct()
     void UpdateModel(WebCore::NodeIdentifier nodeIdentifier, struct Vector<WebModel::UpdateMeshDescriptor> descriptor)
     void RemoveModel(WebCore::NodeIdentifier nodeIdentifier)
-    void Render(uint32_t textureIndex) -> (bool success)
+    void Render(uint32_t textureIndex) -> (bool success) SwiftTypes
     void ProcessRemovals(struct Vector<WebModel::TypedResourceId> meshRemovals, struct Vector<WebModel::TypedResourceId> materialRemovals, struct Vector<WebModel::TypedResourceId> textureRemovals) -> (bool success)
     void UpdateTexture(struct Vector<WebModel::UpdateTextureDescriptor> descriptor) -> (bool success) NotStreamEncodable
     void UpdateMaterial(struct Vector<WebModel::UpdateMaterialDescriptor> descriptor) -> (bool success)

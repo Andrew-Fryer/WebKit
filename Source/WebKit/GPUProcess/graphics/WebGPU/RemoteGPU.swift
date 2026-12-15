@@ -103,10 +103,11 @@ extension RemoteGPU {
         _ identifier: UInt64,
         _ webProcessResourceOwner: consuming WTF.MachSendRight,
         _ videoFrameHeap: VideoFrameHeap,
-        _ webProcessIdentity: WebCore.ProcessIdentity?
+        _ webProcessIdentity: WebCore.ProcessIdentity?,
+        _ connection: WebKit.GPUConnectionToWebProcessWeakRef
     ) {
         let videoFrameSources = GPUVideoFrameSources(heap: videoFrameHeap, webProcessIdentity: webProcessIdentity)
-        start(owner, renderingBackend, videoFrameSources, identifier, webProcessResourceOwner)
+        start(owner, renderingBackend, videoFrameSources, identifier, webProcessResourceOwner, connection)
     }
     #else
     @_expose(!Cxx)
@@ -114,9 +115,10 @@ extension RemoteGPU {
         _ owner: IPC.SwiftReceiverOwner,
         _ renderingBackend: WebKit.RemoteRenderingBackend,
         _ identifier: UInt64,
-        _ webProcessResourceOwner: consuming WTF.MachSendRight
+        _ webProcessResourceOwner: consuming WTF.MachSendRight,
+        _ connection: WebKit.GPUConnectionToWebProcessWeakRef
     ) {
-        start(owner, renderingBackend, GPUVideoFrameSources(), identifier, webProcessResourceOwner)
+        start(owner, renderingBackend, GPUVideoFrameSources(), identifier, webProcessResourceOwner, connection)
     }
     #endif
 }
@@ -130,6 +132,10 @@ final class RemoteGPU {
     private let scheduler: RemoteGPUWorkScheduler
     // Only used on the work queue once the receiver has started.
     private var registry: WebGPUImplTable?
+    #if ENABLE_GPU_PROCESS_MODEL
+    // The receiver of the GPU's model messages, which shares the scheduler, from the start until it stops with this.
+    private var model: RemoteGPUModel?
+    #endif
 
     @_expose(!Cxx)
     private init(_ owner: IPC.SwiftReceiverOwner, _ identifier: UInt64, _ scheduler: RemoteGPUWorkScheduler) {
@@ -145,7 +151,8 @@ final class RemoteGPU {
         _ renderingBackend: WebKit.RemoteRenderingBackend,
         _ videoFrameSources: GPUVideoFrameSources,
         _ identifier: UInt64,
-        _ webProcessResourceOwner: consuming WTF.MachSendRight
+        _ webProcessResourceOwner: consuming WTF.MachSendRight,
+        _ connection: WebKit.GPUConnectionToWebProcessWeakRef
     ) {
         let scheduler = RemoteGPUWorkScheduler(owner)
         // Safety: the instance's API thread is the work queue's thread, which receives every message that calls into the
@@ -161,6 +168,9 @@ final class RemoteGPU {
             webProcessResourceOwner: webProcessResourceOwner
         )
         let gpu = RemoteGPU(owner, identifier, scheduler)
+        #if ENABLE_GPU_PROCESS_MODEL
+        gpu.model = RemoteGPUModel.start(owner, renderingBackend, identifier, scheduler, connection)
+        #endif
         gpu.registry = WebGPUImplTable(
             owner: owner,
             gpuIdentifier: identifier,
@@ -202,6 +212,12 @@ final class RemoteGPU {
     // Destroys the devices that are still alive, so that their pending callbacks are called, empties the registry, and
     // releases it.
     private func uninitialize() {
+        #if ENABLE_GPU_PROCESS_MODEL
+        if let model {
+            self.model = nil
+            model.stop()
+        }
+        #endif
         guard let registry else {
             return
         }

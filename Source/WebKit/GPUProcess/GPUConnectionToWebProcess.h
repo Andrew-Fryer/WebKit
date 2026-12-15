@@ -369,9 +369,6 @@ private:
 #else
     SWIFT_MAIN_ACTOR void swiftAddGPU(uint64_t identifier, uint64_t renderingBackendIdentifier, IPC::SwiftReceiverOwner&, MachSendRight webProcessResourceOwner);
 #endif
-#if ENABLE(GPU_PROCESS_MODEL)
-    SWIFT_MAIN_ACTOR void createGPUModel(RemoteRenderingBackend&, IPC::SwiftReceiverOwner&, uint64_t identifier);
-#endif
 #endif
     SWIFT_MAIN_ACTOR void swiftCloseStreamReceivers();
     RefPtr<IPC::StreamServerConnection> tryCreateStreamConnection(IPC::StreamServerConnection::Handle&&);
@@ -572,6 +569,29 @@ private:
     // A retained reference to the Swift state, as an address, from the constructor to the destructor.
     uintptr_t m_swiftState __attribute__((availability(swift, unavailable))) { 0 };
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+#if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
+// A weak reference to the connection, through which RemoteGPUModel reads the web process's identity.
+// FIXME: Swift cannot construct a ThreadSafeWeakPtr from a reference (its constructor from a reference does not compile there) and
+// imports the LIFETIME_BOUND reference webProcessIdentity() returns as an UnsafePointer, which reading would need unsafe for.
+struct GPUConnectionToWebProcessWeakRef {
+    ThreadSafeWeakPtr<GPUConnectionToWebProcess> connection;
+
+    // Empty once the connection has gone.
+    std::optional<WebCore::ProcessIdentity> webProcessIdentity() const
+    {
+        auto protectedConnection = connection.get();
+        if (!protectedConnection)
+            return std::nullopt;
+        return protectedConnection->webProcessIdentity();
+    }
+};
+
+inline GPUConnectionToWebProcessWeakRef makeGPUConnectionToWebProcessWeakRef(GPUConnectionToWebProcess& connection)
+{
+    return { ThreadSafeWeakPtr<GPUConnectionToWebProcess> { connection } };
+}
+#endif
 
 } // namespace WebKit
 

@@ -64,7 +64,7 @@ private func rootSkinMatrices(_ descriptor: borrowing WebModel.UpdateMeshDescrip
 }
 
 private func rootSkinMatrices(_ skinning: borrowing WebModel.SkinningData) -> [simd_float4x4] {
-    let geomBind = WebKit.RemoteMeshProxy.matrixOf(skinning.geometryBindTransform)
+    let geomBind = skinning.geometryBindTransform.v
     let rootIndices: Span<UInt32> = skinning.rootJointIndices.span()
     let jointTransforms: Span<WebModel.Float4x4> = skinning.jointTransforms.span()
     let inverseBindPoses: Span<WebModel.Float4x4> = skinning.inverseBindPoses.span()
@@ -78,8 +78,8 @@ private func rootSkinMatrices(_ skinning: borrowing WebModel.SkinningData) -> [s
             continue
         }
         let invBind =
-            rootIdx < inverseBindPoses.count ? WebKit.RemoteMeshProxy.matrixOf(inverseBindPoses[rootIdx]) : matrix_identity_float4x4
-        result.append(simd_mul(simd_mul(WebKit.RemoteMeshProxy.matrixOf(jointTransforms[rootIdx]), invBind), geomBind))
+            rootIdx < inverseBindPoses.count ? inverseBindPoses[rootIdx].v : matrix_identity_float4x4
+        result.append(simd_mul(simd_mul(jointTransforms[rootIdx].v, invBind), geomBind))
     }
     return result
 }
@@ -111,7 +111,7 @@ private func computeMinAndMaxCorners(_ descriptor: borrowing WebModel.UpdateMesh
         ]
 
         for t in instanceTransforms.indices {
-            let transform = WebKit.RemoteMeshProxy.matrixOf(instanceTransforms[t])
+            let transform = instanceTransforms[t].v
             for skinMatrix in skinMatrices {
                 let worldTransform = simd_mul(transform, skinMatrix)
                 for j in corners.indices {
@@ -172,6 +172,97 @@ private func applyContentTransform(
 
     return simd_mul(fittedTransform, simd_mul(beforeAuto, afterAuto))
 }
+
+#if WTF_PLATFORM_COCOA
+private enum PortalChildQuadResource: UInt64 {
+    case mesh = 1
+    case material = 2
+    case texture = 3
+}
+
+private func paddedHex(_ value: UInt64, _ minimumDigits: Int) -> Swift.String {
+    let digits = Swift.String(value, radix: 16, uppercase: true)
+    return Swift.String(repeating: "0", count: max(0, minimumDigits - digits.count)) + digits
+}
+
+private func portalChildQuadResourceID(_ nodeID: WebCore.NodeIdentifier, _ resource: PortalChildQuadResource) -> WebModel.TypedResourceId {
+    let raw = nodeID.toUInt64()
+    let resourceValue = resource.rawValue
+
+    var identifier = WebModel.TypedResourceId()
+    identifier.value = WTF.String(
+        "50524C51-" + paddedHex(resourceValue, 4) + "-4000-" + paddedHex(raw >> 48, 4) + "-" + paddedHex(raw & 0xFFFF_FFFF_FFFF, 12)
+    )
+    identifier.path = WTF.String("/\(WKBridgePortalChildQuadGraphName)/\(raw)/\(resourceValue)")
+    identifier.hashValue = Int64(bitPattern: 0x5052_4C51_0000_0000 ^ (raw &* 4 &+ resourceValue))
+    return identifier
+}
+
+private func portalChildQuadMaterialUpdate(
+    _ materialID: consuming WebModel.TypedResourceId,
+    _ textureID: consuming WebModel.TypedResourceId
+) -> WebModel.UpdateMaterialDescriptor {
+    var graph = WebModel.MaterialGraph()
+    graph.graphName = WTF.String(WKBridgePortalChildQuadGraphName)
+    var update = WebModel.UpdateMaterialDescriptor()
+    update.materialGraph = graph
+    update.identifier = materialID
+    update.portalContentTextureIdentifier = .init(textureID)
+    return update
+}
+
+private func portalChildQuadMeshUpdate(
+    _ meshID: consuming WebModel.TypedResourceId,
+    _ materialID: consuming WebModel.TypedResourceId
+) -> WebModel.UpdateMeshDescriptor {
+    let vertices: [Float] = [
+        -0.5, -0.5, 0, 0, 0, 1, 0, 1,
+        0.5, -0.5, 0, 0, 0, 1, 1, 1,
+        0.5, 0.5, 0, 0, 0, 1, 1, 0,
+        -0.5, 0.5, 0, 0, 0, 1, 0, 0,
+    ]
+    let indices: [UInt16] = [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]
+
+    var descriptor = WebModel.MeshDescriptor()
+    descriptor.vertexBufferCount = 1
+    descriptor.vertexCapacity = 4
+    descriptor.vertexAttributes.append(
+        consuming: WebModel.VertexAttributeFormat(semantic: .Position, format: .Float32x3, layoutIndex: 0, offset: 0)
+    )
+    descriptor.vertexAttributes.append(
+        consuming: WebModel.VertexAttributeFormat(semantic: .Normal, format: .Float32x3, layoutIndex: 0, offset: 12)
+    )
+    descriptor.vertexAttributes.append(
+        consuming: WebModel.VertexAttributeFormat(semantic: .UV0, format: .Float32x2, layoutIndex: 0, offset: 24)
+    )
+    descriptor.vertexLayouts.append(
+        consuming: WebModel.VertexLayout(bufferIndex: 0, bufferOffset: 0, bufferStride: 32, stepFunction: .PerVertex, stepRate: 1)
+    )
+    descriptor.indexCapacity = 12
+    descriptor.indexType = .UInt16
+
+    var update = WebModel.UpdateMeshDescriptor()
+    update.identifier = meshID
+    update.updateType = 0
+    update.descriptor = descriptor
+    update.parts.append(
+        consuming: WebModel.MeshPart(
+            indexOffset: 0,
+            indexCount: 12,
+            topology: .TriangleList,
+            materialIndex: 0,
+            boundsMin: WebModel.Float3(-0.5, -0.5, -0.01, 0),
+            boundsMax: WebModel.Float3(0.5, 0.5, 0.01, 0)
+        )
+    )
+    update.indexData = WebModel.makeByteVector(Data(copying: indices.span.bytes))
+    update.vertexData.append(consuming: WebModel.makeByteVector(Data(copying: vertices.span.bytes)))
+    update.transform = WebModel.Float4x4(matrix_identity_float4x4)
+    update.instanceTransforms.append(consuming: WebModel.Float4x4(matrix_identity_float4x4))
+    update.assignedMaterials.append(consuming: materialID)
+    return update
+}
+#endif
 #endif
 
 private func buildRotation(_ azimuth: Float, _ elevation: Float) -> simd_float4x4 {
@@ -233,7 +324,7 @@ extension WebKit.RemoteMeshProxy {
     @cxx
     @implementation
     public override func centerAndExtents(_ nodeID: WebCore.NodeIdentifier) -> WebKit.OptionalMeshCenterAndExtents {
-        let bounds = modelBounds(nodeID)
+        let bounds = m_modelBounds.get(nodeID)
         if bounds.boundsAreEmpty() {
             return .init()
         }
@@ -248,7 +339,7 @@ extension WebKit.RemoteMeshProxy {
         _ = Messages.RemoteMesh.sendRemoveModel(streamClientConnection(), m_backing, nodeID)
         #endif
 
-        if !removeModelBounds(nodeID) {
+        if !m_modelBounds.remove(nodeID) {
             return
         }
 
@@ -261,11 +352,6 @@ extension WebKit.RemoteMeshProxy {
     @cxx
     @implementation
     public override func setEntityTransform(_ transform: WebModel.Float4x4) {
-        applyEntityTransform(transform)
-    }
-
-    // FIXME: Swift cannot call a private C++ virtual member that it implements.
-    private func applyEntityTransform(_ transform: WebModel.Float4x4) {
         #if ENABLE_GPU_PROCESS_MODEL
         m_entityTransformSetByScript = true
         m_transform = .init(transform)
@@ -378,7 +464,7 @@ extension WebKit.RemoteMeshProxy {
         #if ENABLE_GPU_PROCESS_MODEL
         var transform = matrix_identity_float4x4
         if let existing = Optional(fromCxx: m_transform) {
-            transform = Self.matrixOf(existing)
+            transform = existing.v
         } else {
             m_transform = .init(WebModel.Float4x4(transform))
         }
@@ -386,7 +472,7 @@ extension WebKit.RemoteMeshProxy {
         transform.columns.1 = simd_normalize(transform.columns.1) * scale
         transform.columns.2 = simd_normalize(transform.columns.2) * scale
 
-        applyEntityTransform(WebModel.Float4x4(transform))
+        self.setEntityTransform(WebModel.Float4x4(transform))
         #endif
     }
 
@@ -403,11 +489,6 @@ extension WebKit.RemoteMeshProxy {
     @cxx
     @implementation
     public override func setStageMode(_ stageMode: WebCore.StageModeOperation) {
-        applyStageMode(stageMode)
-    }
-
-    // FIXME: Swift cannot call a private C++ virtual member that it implements.
-    private func applyStageMode(_ stageMode: WebCore.StageModeOperation) {
         #if ENABLE_GPU_PROCESS_MODEL
         let previousStageMode = m_stageMode
         m_stageMode = stageMode
@@ -479,7 +560,7 @@ extension WebKit.RemoteMeshProxy {
 
         var result = matrix_identity_float4x4
         if let existingTransform = Optional(fromCxx: m_transform) {
-            result = Self.matrixOf(existingTransform)
+            result = existingTransform.v
         }
 
         result.columns.0 = scale * simd_normalize(result.columns.0)
@@ -493,7 +574,6 @@ extension WebKit.RemoteMeshProxy {
             1
         )
 
-        // FIXME: Swift cannot call a private C++ virtual member that it implements.
         _ = Messages.RemoteMesh.sendSetFOV(streamClientConnection(), m_backing, 2 * atan(viewportHeight / (2 * kCameraDistance)))
 
         m_computedTransform = .init(WebModel.Float4x4(result))
@@ -532,7 +612,7 @@ extension WebKit.RemoteMeshProxy {
     @implementation
     public override func setPortalChildTransform(_ nodeID: WebCore.NodeIdentifier, _ transform: WebModel.Float4x4) {
         #if ENABLE_GPU_PROCESS_MODEL
-        var matrix = Self.matrixOf(transform)
+        var matrix = transform.v
         matrix.columns.3 = simd_float4(simd_make_float3(matrix.columns.3) / kCSSPixelsPerMeter, 1)
 
         _ = Messages.RemoteMesh.sendUpdatePortalChildTransform(streamClientConnection(), m_backing, nodeID, WebModel.Float4x4(matrix))
@@ -547,7 +627,7 @@ extension WebKit.RemoteMeshProxy {
             return .init()
         }
 
-        let fittedTransform = Self.matrixOf(fitted)
+        let fittedTransform = fitted.v
         if portalTransform.fitsContent {
             return .init(WebModel.Float4x4(applyContentTransform(portalTransform, fittedTransform, .reporting)))
         }
@@ -565,12 +645,198 @@ extension WebKit.RemoteMeshProxy {
     }
     #endif
 
+    #if ENABLE_SPATIAL_PORTAL && ENABLE_GPU_PROCESS_MODEL && WTF_PLATFORM_COCOA
+    @cxx
+    @implementation
+    public func portalChildQuadTransform(_ quad: WebKit.PortalChildQuad) -> WebKit.OptionalFloat4x4 {
+        guard let portalTransform = Optional(fromCxx: m_portalTransform),
+            let sentEntityTransform = Optional(fromCxx: m_sentEntityTransform)
+        else {
+            return .init()
+        }
+        if quad.quadRectInChildSpace.isEmpty() || m_viewportWidth <= 0 || m_viewportHeight <= 0 {
+            return .init()
+        }
+
+        let entityTransform = sentEntityTransform.v
+        let determinant = simd_determinant(entityTransform)
+        if !determinant.isFinite || abs(determinant) <= Float.ulpOfOne * Float.ulpOfOne * Float.ulpOfOne {
+            return .init()
+        }
+
+        let quadCenter = quad.quadRectInChildSpace.center()
+        let quadToChild = simd_float4x4(
+            columns: (
+                simd_float4(quad.quadRectInChildSpace.width(), 0, 0, 0),
+                simd_float4(0, -quad.quadRectInChildSpace.height(), 0, 0),
+                simd_float4(0, 0, 1, 0),
+                simd_float4(quadCenter.x(), quadCenter.y(), 0, 1)
+            )
+        )
+
+        let childTransform = Self.matrixOf(quad.transform)
+
+        var childToPortalContent = matrix_identity_float4x4
+        childToPortalContent.columns.3 = simd_float4(quad.childOriginInPortal.x(), quad.childOriginInPortal.y(), 0, 1)
+
+        let metersPerPixel: Float = 1 / kCSSPixelsPerMeter
+        let portalContentToWorld = simd_float4x4(
+            columns: (
+                simd_float4(metersPerPixel, 0, 0, 0),
+                simd_float4(0, -metersPerPixel, 0, 0),
+                simd_float4(0, 0, metersPerPixel, 0),
+                simd_float4(-m_viewportWidth * metersPerPixel / 2, m_viewportHeight * metersPerPixel / 2, 0, 1)
+            )
+        )
+
+        var orbitRotation = matrix_identity_float4x4
+        if let transform = Optional(fromCxx: m_transform) {
+            let orbit = transform.v
+            orbitRotation = simd_float4x4(
+                columns: (
+                    simd_float4(simd_normalize(simd_make_float3(orbit.columns.0)), 0),
+                    simd_float4(simd_normalize(simd_make_float3(orbit.columns.1)), 0),
+                    simd_float4(simd_normalize(simd_make_float3(orbit.columns.2)), 0),
+                    simd_float4(0, 0, 0, 1)
+                )
+            )
+        }
+
+        var afterAuto = Self.matrixOf(portalTransform.transformAfterAuto)
+        afterAuto.columns.3 = simd_float4(simd_make_float3(afterAuto.columns.3) * metersPerPixel, afterAuto.columns.3.w)
+
+        let boxSpace = simd_mul(orbitRotation, afterAuto)
+        let quadToWorld = simd_mul(
+            boxSpace,
+            simd_mul(portalContentToWorld, simd_mul(childToPortalContent, simd_mul(childTransform, quadToChild)))
+        )
+
+        return .init(WebModel.Float4x4(simd_mul(simd_inverse(entityTransform), quadToWorld)))
+    }
+
+    private struct PortalChildQuadUpdates {
+        var sources = WebModel.VectorPortalContentSource()
+        var newMaterials = WebModel.VectorUpdateMaterialDescriptor()
+        var newMeshNodes: [WebCore.NodeIdentifier] = []
+        var changedTransforms: [(WebCore.NodeIdentifier, WebModel.Float4x4)] = []
+        var transforms: [(WebCore.NodeIdentifier, WebModel.Float4x4)] = []
+    }
+
+    private struct PortalChildQuadRemovals {
+        var nodes: [WebCore.NodeIdentifier] = []
+        var meshes = WebModel.VectorTypedResourceId()
+        var materials = WebModel.VectorTypedResourceId()
+        var textures = WebModel.VectorTypedResourceId()
+    }
+
+    private func collectPortalChildQuadUpdates() -> PortalChildQuadUpdates {
+        var updates = PortalChildQuadUpdates()
+        let quads: Span<WebKit.PortalChildQuad> = m_portalChildQuads.span()
+        for index in quads.indices {
+            guard let transform = Optional(fromCxx: portalChildQuadTransform(quads[index])) else {
+                continue
+            }
+
+            let nodeID = quads[index].nodeID
+            let textureID = portalChildQuadResourceID(nodeID, .texture)
+            updates.sources.append(
+                consuming: WebModel.PortalContentSource(
+                    bufferSet: quads[index].bufferSet,
+                    textureIdentifier: textureID,
+                    isOpaque: quads[index].isOpaque
+                )
+            )
+            updates.transforms.append((nodeID, transform))
+
+            let previous = Optional(fromCxx: sentPortalChildTransform(nodeID))
+            if previous == nil {
+                updates.newMaterials.append(
+                    consuming: portalChildQuadMaterialUpdate(
+                        portalChildQuadResourceID(nodeID, .material),
+                        textureID
+                    )
+                )
+                updates.newMeshNodes.append(nodeID)
+            }
+
+            let isUnchanged = previous.map { $0.v == transform.v } ?? false
+            if !isUnchanged {
+                updates.changedTransforms.append((nodeID, transform))
+            }
+        }
+        return updates
+    }
+
+    private func collectPortalChildQuadRemovals(keeping transformNodes: Set<UInt64>) -> PortalChildQuadRemovals {
+        var removals = PortalChildQuadRemovals()
+        let sentNodes = sentPortalChildNodes()
+        for index in 0..<sentNodes.size() {
+            let nodeID = sentNodes[index]
+            if transformNodes.contains(nodeID.toUInt64()) {
+                continue
+            }
+
+            removals.nodes.append(nodeID)
+            removals.meshes.append(consuming: portalChildQuadResourceID(nodeID, .mesh))
+            removals.materials.append(consuming: portalChildQuadResourceID(nodeID, .material))
+            removals.textures.append(consuming: portalChildQuadResourceID(nodeID, .texture))
+        }
+        return removals
+    }
+
+    @cxx
+    @implementation
+    public func updatePortalChildQuads() {
+        let updates = collectPortalChildQuadUpdates()
+        let removals = collectPortalChildQuadRemovals(keeping: Set(updates.transforms.map { $0.0.toUInt64() }))
+
+        clearSentPortalChildTransforms()
+        for (nodeID, transform) in updates.transforms {
+            setSentPortalChildTransform(nodeID, transform)
+        }
+
+        if !updates.newMaterials.isEmpty() {
+            updateMaterial(consuming: updates.newMaterials)
+        }
+
+        for nodeID in updates.newMeshNodes {
+            var meshes = WebKit.VectorUpdateMeshDescriptor()
+            meshes.append(
+                consuming: portalChildQuadMeshUpdate(
+                    portalChildQuadResourceID(nodeID, .mesh),
+                    portalChildQuadResourceID(nodeID, .material)
+                )
+            )
+            _ = Messages.RemoteMesh.sendUpdateModel(streamClientConnection(), m_backing, nodeID, meshes)
+        }
+
+        for (nodeID, transform) in updates.changedTransforms {
+            _ = Messages.RemoteMesh.sendUpdatePortalChildTransform(streamClientConnection(), m_backing, nodeID, transform)
+        }
+
+        sendPortalContentSourcesIfChanged(consuming: updates.sources)
+
+        for nodeID in removals.nodes {
+            _ = Messages.RemoteMesh.sendRemoveModel(streamClientConnection(), m_backing, nodeID)
+        }
+
+        if !removals.meshes.isEmpty() {
+            processRemovals(
+                consuming: removals.meshes,
+                consuming: removals.materials,
+                consuming: removals.textures,
+                consuming: .init(isolation: nil) { _ in }
+            )
+        }
+    }
+    #endif
+
     #if ENABLE_GPU_PROCESS_MODEL
     @cxx
     @implementation
     public override func setRotation(_ yaw: Float, _ pitch: Float, _ roll: Float) {
         m_transform = .init(WebModel.Float4x4(buildRotation(yaw, pitch)))
-        applyStageMode(m_stageMode)
+        self.setStageMode(m_stageMode)
     }
     #endif
 }

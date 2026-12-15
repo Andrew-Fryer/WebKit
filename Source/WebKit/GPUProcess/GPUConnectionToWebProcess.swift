@@ -715,7 +715,8 @@ extension WebKit.GPUConnectionToWebProcess {
             identifier,
             webProcessResourceOwner,
             videoFrameHeap.frames,
-            hasWebProcessIdentity ? webProcessIdentity : nil
+            hasWebProcessIdentity ? webProcessIdentity : nil,
+            WebKit.makeGPUConnectionToWebProcessWeakRef(self)
         )
         state.gpuOwners[identifier] = owner
     }
@@ -732,7 +733,7 @@ extension WebKit.GPUConnectionToWebProcess {
         guard let renderingBackend = renderingBackendForGPU(identifier, renderingBackendIdentifier, owner) else {
             return
         }
-        RemoteGPU.create(owner, renderingBackend, identifier, webProcessResourceOwner)
+        RemoteGPU.create(owner, renderingBackend, identifier, webProcessResourceOwner, WebKit.makeGPUConnectionToWebProcessWeakRef(self))
         state.gpuOwners[identifier] = owner
     }
     #endif
@@ -749,9 +750,6 @@ extension WebKit.GPUConnectionToWebProcess {
             owner.stopListeningForIPC()
             return nil
         }
-        #if ENABLE_GPU_PROCESS_MODEL
-        createGPUModel(renderingBackend, owner, identifier)
-        #endif
         return renderingBackend
     }
 
@@ -1221,16 +1219,6 @@ extension WebKit.GPUConnectionToWebProcess {
         }
         m_libWebRTCCodecsProxy = WebKit.RefPtrLibWebRTCCodecsProxyMessageForwarder()
         connection().removeWorkQueueMessageReceiver(IPC.ReceiverName.LibWebRTCCodecsProxy, 0)
-    }
-    #endif
-
-    #if ENABLE_GPU_PROCESS_MODEL
-    @cxx
-    @implementation
-    @MainActor
-    func createGPUModel(_ renderingBackend: WebKit.RemoteRenderingBackend, _ owner: IPC.SwiftReceiverOwner, _ identifier: UInt64) {
-        // It receives messages from the start, as RemoteGPU does once it has started.
-        WebKit.RemoteGPUModel.create(self, renderingBackend, owner, WebKit.RemoteGPUIdentifier(identifier))
     }
     #endif
 

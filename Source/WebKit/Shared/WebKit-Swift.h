@@ -246,6 +246,10 @@
 #include "RemoteXRProjectionLayerMessages.h"
 #include "RemoteXRSubImageMessages.h"
 #include "RemoteXRViewMessages.h"
+#if ENABLE(GPU_PROCESS_MODEL)
+#include "RemoteGPUModelMessages.h"
+#include "RemoteMeshMessages.h"
+#endif
 #endif
 
 #if ENABLE(PHONE_NUMBER_POSSESSION)
