@@ -346,6 +346,7 @@ list(APPEND WebKit_PRIVATE_FRAMEWORK_HEADERS
     UIProcess/API/Cocoa/WKWebViewPrivateForTesting.h
     UIProcess/API/Cocoa/WKWebpagePreferencesPrivate.h
     UIProcess/API/Cocoa/WKWebsiteDataRecordPrivate.h
+    UIProcess/API/Cocoa/WKWebsiteDataStoreEntries.h
     UIProcess/API/Cocoa/WKWebsiteDataStorePrivate.h
     UIProcess/API/Cocoa/WKWindowFeaturesPrivate.h
     UIProcess/API/Cocoa/_WKActivatedElementInfo.h

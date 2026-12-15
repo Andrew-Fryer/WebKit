@@ -568,9 +568,6 @@ UIProcess/WebAuthentication/Authenticator.cpp
 UIProcess/WebAuthentication/RelatedOriginsValidator.cpp
 UIProcess/WebAuthentication/WebAuthenticatorCoordinatorProxy.cpp
 
-UIProcess/WebsiteData/EnhancedSecuritySitesHolder.cpp
-UIProcess/WebsiteData/EnhancedSecuritySitesPersistence.cpp
-UIProcess/WebsiteData/IsolatedSitePersistence.cpp
 UIProcess/WebsiteData/IsolatedSiteStore.cpp
 UIProcess/WebsiteData/WebDeviceOrientationAndMotionAccessController.cpp
 UIProcess/WebsiteData/WebsiteDataRecord.cpp

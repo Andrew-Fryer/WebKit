@@ -44,6 +44,7 @@
 #include "WKImage.h"
 #include "WKPageLoadTypes.h"
 #include "WKPageVisibilityTypes.h"
+#include "WKType.h"
 #include "WKUserContentInjectedFrames.h"
 #include "WKUserScriptInjectionTime.h"
 #include "WebFindOptions.h"
@@ -183,7 +184,7 @@ inline ProxyingRefPtr<API::String> toAPI(const String& string)
     return ProxyingRefPtr<API::String>(API::String::create(string));
 }
 
-inline WKStringRef toCopiedAPI(const String& string)
+inline WKStringRef toCopiedAPI(const String& string) WK_SWIFT_RETURNS_RETAINED
 {
     return toAPILeakingRef(API::String::create(string));
 }

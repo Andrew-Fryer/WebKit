@@ -159,8 +159,8 @@ class TestWithSwiftImplementationAndWantsDispatch;
 namespace SwiftDispatch {
 namespace TestWithSwiftImplementationAndWantsDispatch {
 
-bool dispatchSendString(WebKit::TestWithSwiftImplementationAndWantsDispatch* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder);
-bool dispatchSendStringSync(WebKit::TestWithSwiftImplementationAndWantsDispatch* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
+bool dispatchSendString(WebKit::TestWithSwiftImplementationAndWantsDispatch* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder);
+bool dispatchSendStringSync(WebKit::TestWithSwiftImplementationAndWantsDispatch* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
 
 } // namespace TestWithSwiftImplementationAndWantsDispatch
 } // namespace SwiftDispatch

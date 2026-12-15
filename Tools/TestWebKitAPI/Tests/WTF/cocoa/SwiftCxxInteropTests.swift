@@ -123,12 +123,12 @@ struct SwiftCxxInteropTests {
 
     @Test
     func completionHandlersPassTheirArgumentTheWayCxxDeclaresIt() async throws {
-        // A noncopyable argument is declared `&&`, so Swift takes it. Everything else is passed by value and
-        // copied, including `SharedProbeHolder`, which is trivially copyable in C++ but holds a managed
-        // reference in Swift.
+        // A noncopyable argument is declared `&&`, so Swift takes it. A by-value argument whose type has a
+        // non-trivial destructor is moved out for Swift to take. The rest is lent for Swift to copy, including
+        // `SharedProbeHolder`, which is trivially destructible in C++ but holds a managed reference in Swift.
         #expect(Cxx.VoidCompletionHandler.SwiftArgumentPassing.self == WTF.SwiftNoArgument.self)
         #expect(Cxx.IntCompletionHandler.SwiftArgumentPassing.self == WTF.SwiftCopiedArgument.self)
-        #expect(Cxx.CopyCountingProbeCompletionHandler.SwiftArgumentPassing.self == WTF.SwiftCopiedArgument.self)
+        #expect(Cxx.CopyCountingProbeCompletionHandler.SwiftArgumentPassing.self == WTF.SwiftMovedArgument.self)
         #expect(Cxx.SharedProbeHolderCompletionHandler.SwiftArgumentPassing.self == WTF.SwiftCopiedArgument.self)
         #expect(Cxx.MoveOnlyProbeCompletionHandler.SwiftArgumentPassing.self == WTF.SwiftTakenArgument.self)
         #expect(Cxx.SelfReferentialProbeCompletionHandler.SwiftArgumentPassing.self == WTF.SwiftTakenArgument.self)
@@ -290,12 +290,13 @@ struct SwiftCxxInteropTests {
     // MARK: Copyable, non-trivially-copyable arguments
 
     @Test
-    func copyableArgumentIsCopiedRatherThanTakenFromTheCaller() async throws {
+    func copyableArgumentIsMovedToSwiftRatherThanCopied() async throws {
         Cxx.resetCopyCountingProbeCounts()
 
         let recorder = Recorder()
 
-        // A copyable argument reaches Swift as a copy made by Swift, not by C++.
+        // A by-value argument is the handler's own object, so it reaches Swift through its move constructor,
+        // as it would reach a C++ callee, and is never copied.
         Cxx.callCopyCountingProbeCompletionHandler(
             11,
             consuming: .init { (probe: Cxx.CopyCountingProbe) in
@@ -304,7 +305,7 @@ struct SwiftCxxInteropTests {
         )
 
         #expect(recorder.values == [11], "Swift should see the value C++ passed")
-        #expect(Cxx.copyCountingProbeCopyCount() == 1, "exactly one copy should be made for Swift")
+        #expect(Cxx.copyCountingProbeCopyCount() == 0, "no copy should be made for Swift")
         #expect(Cxx.liveCopyCountingProbeCount() == 0, "every probe should be destroyed")
     }
 

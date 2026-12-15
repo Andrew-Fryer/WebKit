@@ -34,6 +34,7 @@
 #import "SandboxUtilities.h"
 #import "UnifiedOriginStorageLevel.h"
 #import "WebFramePolicyListenerProxy.h"
+#import "WebKit-Swift.h"
 #import "WebPageProxy.h"
 #import "WebPreferencesDefaultValues.h"
 #import "WebPreferencesKeys.h"
@@ -74,14 +75,6 @@
 
 namespace WebKit {
 
-static NSString* const WebKit2HTTPProxyDefaultsKey = @"WebKit2HTTPProxy";
-static NSString* const WebKit2HTTPSProxyDefaultsKey = @"WebKit2HTTPSProxy";
-
-static constexpr double defaultBrowserTotalQuotaRatio = 0.8;
-static constexpr double defaultBrowserOriginQuotaRatio = 0.6;
-static constexpr double defaultAppTotalQuotaRatio = 0.2;
-static constexpr double defaultAppOriginQuotaRatio = 0.15;
-
 #if ENABLE(APP_BOUND_DOMAINS)
 static WorkQueue& appBoundDomainQueue()
 {
@@ -102,89 +95,12 @@ static std::atomic<bool> hasInitializedManagedDomains = false;
 static std::atomic<bool> managedKeyExists = false;
 #endif
 
-static std::optional<bool> optionalExperimentalFeatureEnabled(const String& key, std::optional<bool> defaultValue = false)
-{
-    auto defaultsKey = adoptNS([[NSString alloc] initWithFormat:@"WebKitExperimental%@", key.createNSString().get()]);
-    if ([[NSUserDefaults standardUserDefaults] objectForKey:defaultsKey.get()] != nil)
-        return [[NSUserDefaults standardUserDefaults] boolForKey:defaultsKey.get()];
-
-    return defaultValue;
-}
-
-bool experimentalFeatureEnabled(const String& key, bool defaultValue)
-{
-    return *optionalExperimentalFeatureEnabled(key, defaultValue);
-}
-
-static bool internalDebugFeatureEnabled(const String& key)
-{
-    RetainPtr defaultsKey = adoptNS([[NSString alloc] initWithFormat:@"InternalDebug%@", key.createNSString().get()]);
-    return [[NSUserDefaults standardUserDefaults] boolForKey:defaultsKey.get()];
-}
-
-static RetainPtr<NSString> applicationOrProcessIdentifier()
-{
-    RetainPtr<NSString> identifier = [NSBundle mainBundle].bundleIdentifier;
-    RetainPtr<NSString> processName = [NSProcessInfo processInfo].processName;
-    // SafariForWebKitDevelopment has the same bundle identifier as Safari, but it does not have the privilege to
-    // access Safari's paths.
-    if ([identifier isEqualToString:@"com.apple.Safari"] && [processName isEqualToString:@"SafariForWebKitDevelopment"])
-        identifier = WTF::move(processName);
-    else if (!identifier)
-        identifier = WTF::move(processName);
-    return identifier;
-}
-
-WebCore::ThirdPartyCookieBlockingMode WebsiteDataStore::thirdPartyCookieBlockingMode() const
-{
-    if (!m_thirdPartyCookieBlockingMode) {
-        if (experimentalFeatureEnabled(WebPreferencesKey::isThirdPartyCookieBlockingDisabledKey()))
-            m_thirdPartyCookieBlockingMode = WebCore::ThirdPartyCookieBlockingMode::AllOnSitesWithoutUserInteraction;
-        else
-            m_thirdPartyCookieBlockingMode = WebCore::ThirdPartyCookieBlockingMode::All;
-    }
-#if ENABLE(OPT_IN_PARTITIONED_COOKIES) && (!defined(CFN_COOKIE_ACCEPTS_POLICY_PARTITION) || !CFN_COOKIE_ACCEPTS_POLICY_PARTITION)
-    RELEASE_ASSERT(m_thirdPartyCookieBlockingMode != WebCore::ThirdPartyCookieBlockingMode::AllExceptPartitioned);
-#endif
-    return *m_thirdPartyCookieBlockingMode;
-}
-
-#if PLATFORM(MAC)
-static String libraryRootDirectory()
-{
-    static NeverDestroyed<RetainPtr<NSURL>> libraryDirectory = [] {
-        RetainPtr libraryDirectory = [[NSFileManager defaultManager] URLForDirectory:NSLibraryDirectory inDomain:NSUserDomainMask appropriateForURL:nullptr create:NO error:nullptr];
-        RELEASE_ASSERT(libraryDirectory);
-        return libraryDirectory;
-    }();
-
-    return libraryDirectory.get().get().absoluteURL.path;
-}
-#endif // PLATFORM(MAC)
-
 void WebsiteDataStore::platformSetNetworkParameters(WebsiteDataStoreParameters& parameters)
 {
     ASSERT(hasProcessPrivilege(ProcessPrivilege::CanAccessRawCookies));
 
     RetainPtr defaults = [NSUserDefaults standardUserDefaults];
-    bool shouldLogCookieInformation = false;
-    auto sameSiteStrictEnforcementEnabled = WebCore::SameSiteStrictEnforcementEnabled::No;
-    auto firstPartyWebsiteDataRemovalMode = WebCore::FirstPartyWebsiteDataRemovalMode::AllButCookies;
     WebCore::RegistrableDomain resourceLoadStatisticsManualPrevalentResource { };
-    if (experimentalFeatureEnabled(WebPreferencesKey::isSameSiteStrictEnforcementEnabledKey()))
-        sameSiteStrictEnforcementEnabled = WebCore::SameSiteStrictEnforcementEnabled::Yes;
-
-    if (experimentalFeatureEnabled(WebPreferencesKey::isFirstPartyWebsiteDataRemovalDisabledKey()))
-        firstPartyWebsiteDataRemovalMode = WebCore::FirstPartyWebsiteDataRemovalMode::None;
-    else {
-        if ([defaults boolForKey:adoptNS([[NSString alloc] initWithFormat:@"InternalDebug%@", WebPreferencesKey::isFirstPartyWebsiteDataRemovalReproTestingEnabledKey().createCFString().get()]).get()])
-            firstPartyWebsiteDataRemovalMode = WebCore::FirstPartyWebsiteDataRemovalMode::AllButCookiesReproTestingTimeout;
-        else if ([defaults boolForKey:adoptNS([[NSString alloc] initWithFormat:@"InternalDebug%@", WebPreferencesKey::isFirstPartyWebsiteDataRemovalLiveOnTestingEnabledKey().createCFString().get()]).get()])
-            firstPartyWebsiteDataRemovalMode = WebCore::FirstPartyWebsiteDataRemovalMode::AllButCookiesLiveOnTestingTimeout;
-        else
-            firstPartyWebsiteDataRemovalMode = WebCore::FirstPartyWebsiteDataRemovalMode::AllButCookies;
-    }
-
     if (RetainPtr manualPrevalentResource = [defaults stringForKey:@"ITPManualPrevalentResource"]) {
         URL url { { }, manualPrevalentResource.get() };
         if (!url.isValid())
@@ -192,14 +108,10 @@ void WebsiteDataStore::platformSetNetworkParameters(WebsiteDataStoreParameters& 
         if (url.isValid())
             resourceLoadStatisticsManualPrevalentResource = WebCore::RegistrableDomain { url };
     }
-#if !RELEASE_LOG_DISABLED
-    static NSString * const WebKitLogCookieInformationDefaultsKey = @"WebKitLogCookieInformation";
-    shouldLogCookieInformation = [defaults boolForKey:WebKitLogCookieInformationDefaultsKey];
-#endif
 
     URL httpProxy = m_configuration->httpProxy();
     URL httpsProxy = m_configuration->httpsProxy();
-    
+
     bool isSafari = false;
     bool isMiniBrowser = false;
 #if PLATFORM(IOS_FAMILY)
@@ -211,9 +123,14 @@ void WebsiteDataStore::platformSetNetworkParameters(WebsiteDataStoreParameters& 
 #endif
     // FIXME: Remove these once Safari adopts _WKWebsiteDataStoreConfiguration.httpProxy and .httpsProxy.
     if (!httpProxy.isValid() && (isSafari || isMiniBrowser))
-        httpProxy = URL { [defaults stringForKey:WebKit2HTTPProxyDefaultsKey] };
+        httpProxy = URL { [defaults stringForKey:@"WebKit2HTTPProxy"] };
     if (!httpsProxy.isValid() && (isSafari || isMiniBrowser))
-        httpsProxy = URL { [defaults stringForKey:WebKit2HTTPSProxyDefaultsKey] };
+        httpsProxy = URL { [defaults stringForKey:@"WebKit2HTTPSProxy"] };
+
+    setNetworkParametersFromDefaults(parameters, isSafari);
+    parameters.networkSessionParameters.httpProxy = WTF::move(httpProxy);
+    parameters.networkSessionParameters.httpsProxy = WTF::move(httpsProxy);
+    parameters.networkSessionParameters.resourceLoadStatisticsParameters.manualPrevalentResource = WTF::move(resourceLoadStatisticsManualPrevalentResource);
 
     auto& directories = resolvedDirectories();
 #if HAVE(ALTERNATIVE_SERVICE)
@@ -222,24 +139,14 @@ void WebsiteDataStore::platformSetNetworkParameters(WebsiteDataStoreParameters& 
     createHandleFromResolvedPathIfPossible(alternativeServiceStorageDirectory, alternativeServiceStorageDirectoryExtensionHandle);
 #endif
 
-    bool shouldIncludeLocalhostInResourceLoadStatistics = isSafari;
-    
     parameters.networkSessionParameters.proxyConfiguration = configuration().proxyConfiguration();
     parameters.networkSessionParameters.sourceApplicationBundleIdentifier = configuration().sourceApplicationBundleIdentifier();
     parameters.networkSessionParameters.sourceApplicationSecondaryIdentifier = configuration().sourceApplicationSecondaryIdentifier();
-    parameters.networkSessionParameters.shouldLogCookieInformation = shouldLogCookieInformation;
-    parameters.networkSessionParameters.httpProxy = WTF::move(httpProxy);
-    parameters.networkSessionParameters.httpsProxy = WTF::move(httpsProxy);
 #if HAVE(ALTERNATIVE_SERVICE)
     parameters.networkSessionParameters.alternativeServiceDirectory = WTF::move(alternativeServiceStorageDirectory);
     parameters.networkSessionParameters.alternativeServiceDirectoryExtensionHandle = WTF::move(alternativeServiceStorageDirectoryExtensionHandle);
 #endif
-    parameters.networkSessionParameters.resourceLoadStatisticsParameters.shouldIncludeLocalhost = shouldIncludeLocalhostInResourceLoadStatistics;
-    parameters.networkSessionParameters.resourceLoadStatisticsParameters.sameSiteStrictEnforcementEnabled = sameSiteStrictEnforcementEnabled;
-    parameters.networkSessionParameters.resourceLoadStatisticsParameters.firstPartyWebsiteDataRemovalMode = firstPartyWebsiteDataRemovalMode;
     parameters.networkSessionParameters.resourceLoadStatisticsParameters.standaloneApplicationDomain = WebCore::RegistrableDomain { m_configuration->standaloneApplicationURL() };
-    parameters.networkSessionParameters.resourceLoadStatisticsParameters.manualPrevalentResource = WTF::move(resourceLoadStatisticsManualPrevalentResource);
-    parameters.networkSessionParameters.resourceLoadStatisticsParameters.exemptAllowlistedCookiesFromITP = internalDebugFeatureEnabled(WebPreferencesKey::exemptAllowlistedCookiesFromItpKey());
 
     auto cookieFile = directories.cookieStorageFile;
 #if PLATFORM(MAC)
@@ -261,8 +168,6 @@ void WebsiteDataStore::platformSetNetworkParameters(WebsiteDataStoreParameters& 
     }
 
     parameters.uiProcessCookieStorageIdentifier = m_uiProcessCookieStorageIdentifier;
-    parameters.networkSessionParameters.enablePrivateClickMeasurementDebugMode = experimentalFeatureEnabled(WebPreferencesKey::privateClickMeasurementDebugModeEnabledKey());
-    parameters.networkSessionParameters.enablePrivateClickMeasurementPrivateRelayEnforcement = experimentalFeatureEnabled(WebPreferencesKey::privateClickMeasurementPrivateRelayEnforcementEnabledKey());
 }
 
 void WebsiteDataStore::platformInitialize()
@@ -273,25 +178,6 @@ void WebsiteDataStore::platformInitialize()
 #if ENABLE(MANAGED_DOMAINS)
     initializeManagedDomains();
 #endif
-}
-
-void WebsiteDataStore::platformDestroy()
-{
-}
-
-static String defaultWebsiteDataStoreRootDirectory()
-{
-    static NeverDestroyed<RetainPtr<NSURL>> websiteDataStoreDirectory = [] {
-        RetainPtr libraryDirectory = [[NSFileManager defaultManager] URLForDirectory:NSLibraryDirectory inDomain:NSUserDomainMask appropriateForURL:nullptr create:NO error:nullptr];
-        RELEASE_ASSERT(libraryDirectory);
-        RetainPtr webkitDirectory = [libraryDirectory URLByAppendingPathComponent:@"WebKit" isDirectory:YES];
-        if (!WebKit::processHasContainer())
-            webkitDirectory = [webkitDirectory URLByAppendingPathComponent:applicationOrProcessIdentifier().get() isDirectory:YES];
-
-        return [webkitDirectory URLByAppendingPathComponent:@"WebsiteDataStore" isDirectory:YES];
-    }();
-
-    return websiteDataStoreDirectory.get().get().absoluteURL.path;
 }
 
 void WebsiteDataStore::fetchAllDataStoreIdentifiers(CompletionHandler<void(Vector<WTF::UUID>&&)>&& completionHandler)
@@ -364,256 +250,9 @@ String WebsiteDataStore::defaultWebsiteDataStoreDirectory(const WTF::UUID& ident
     return FileSystem::pathByAppendingComponent(defaultWebsiteDataStoreRootDirectory(), identifier.toString());
 }
 
-String WebsiteDataStore::defaultCookieStorageFile(const String& baseDirectory)
+String WebsiteDataStore::thirdPartyCookieBlockingDisabledKey()
 {
-    if (baseDirectory.isEmpty())
-        return { };
-
-    return FileSystem::pathByAppendingComponents(baseDirectory, std::initializer_list<StringView>({ "Cookies"_s, "Cookies.binarycookies"_s }));
-}
-
-String WebsiteDataStore::defaultSearchFieldHistoryDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "SearchHistory"_s);
-
-    return websiteDataDirectoryFileSystemRepresentation("SearchHistory"_s);
-}
-
-String WebsiteDataStore::defaultCacheStorageDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "CacheStorage"_s);
-
-    return cacheDirectoryFileSystemRepresentation("CacheStorage"_s);
-}
-
-String WebsiteDataStore::defaultGeneralStorageDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "Origins"_s);
-
-    auto directory = websiteDataDirectoryFileSystemRepresentation("Default"_s);
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        // This is the old storage directory, and there might be files left here.
-        RetainPtr oldDirectory = cacheDirectoryFileSystemRepresentation("Storage"_s, { }, ShouldCreateDirectory::No).createNSString();
-        RetainPtr fileManager = [NSFileManager defaultManager];
-        RetainPtr<NSArray> files = [fileManager contentsOfDirectoryAtPath:oldDirectory.get() error:0];
-        if (files) {
-            for (NSString *fileName in files.get()) {
-                if (![fileName length])
-                    continue;
-
-                RetainPtr path = [directory.createNSString() stringByAppendingPathComponent:fileName];
-                RetainPtr oldPath = [oldDirectory stringByAppendingPathComponent:fileName];
-                [fileManager moveItemAtPath:oldPath.get() toPath:path.get() error:nil];
-            }
-        }
-        [fileManager removeItemAtPath:oldDirectory.get() error:nil];
-    });
-
-    return directory;
-}
-
-String WebsiteDataStore::defaultNetworkCacheDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "NetworkCache"_s);
-
-    return cacheDirectoryFileSystemRepresentation("NetworkCache"_s);
-}
-
-String WebsiteDataStore::defaultAlternativeServicesDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "AlternativeServices"_s);
-
-    return cacheDirectoryFileSystemRepresentation("AlternativeServices"_s, { }, ShouldCreateDirectory::No);
-}
-
-String WebsiteDataStore::defaultHSTSStorageDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "HSTS"_s);
-
-    return cacheDirectoryFileSystemRepresentation("HSTS"_s);
-}
-
-String WebsiteDataStore::defaultMediaCacheDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "MediaCache"_s);
-
-    return tempDirectoryFileSystemRepresentation("MediaCache"_s);
-}
-
-String WebsiteDataStore::defaultIndexedDBDatabaseDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "IndexedDB"_s);
-
-    return websiteDataDirectoryFileSystemRepresentation("IndexedDB"_s);
-}
-
-String WebsiteDataStore::defaultIsolatedSitesDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "IsolatedSites"_s);
-
-    return websiteDataDirectoryFileSystemRepresentation("IsolatedSites"_s, { }, ShouldCreateDirectory::No);
-}
-
-String WebsiteDataStore::defaultServiceWorkerRegistrationDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "ServiceWorkers"_s);
-
-    return cacheDirectoryFileSystemRepresentation("ServiceWorkers"_s);
-}
-
-String WebsiteDataStore::defaultLocalStorageDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "LocalStorage"_s);
-
-    return websiteDataDirectoryFileSystemRepresentation("LocalStorage"_s);
-}
-
-String WebsiteDataStore::defaultMediaKeysStorageDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "MediaKeys"_s);
-
-    return websiteDataDirectoryFileSystemRepresentation("MediaKeys"_s);
-}
-
-String WebsiteDataStore::defaultDeviceIdHashSaltsStorageDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "DeviceIdHashSalts"_s);
-
-    return websiteDataDirectoryFileSystemRepresentation("DeviceIdHashSalts"_s);
-}
-
-#if ENABLE(ENCRYPTED_MEDIA)
-String WebsiteDataStore::defaultMediaKeysHashSaltsStorageDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "MediaKeysHashSalts"_s);
-
-    return websiteDataDirectoryFileSystemRepresentation("MediaKeysHashSalts"_s);
-}
-#endif
-
-String WebsiteDataStore::defaultWebSQLDatabaseDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "WebSQL"_s);
-
-    return websiteDataDirectoryFileSystemRepresentation("WebSQL"_s, { }, ShouldCreateDirectory::No);
-}
-
-String WebsiteDataStore::defaultResourceLoadStatisticsDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "ResourceLoadStatistics"_s);
-
-    return websiteDataDirectoryFileSystemRepresentation("ResourceLoadStatistics"_s);
-}
-
-String WebsiteDataStore::defaultJavaScriptConfigurationDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "JavaScriptCoreDebug"_s);
-
-    return tempDirectoryFileSystemRepresentation("JavaScriptCoreDebug"_s, ShouldCreateDirectory::No);
-}
-
-
-#if ENABLE(CONTENT_EXTENSIONS)
-String WebsiteDataStore::defaultResourceMonitorThrottlerDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "ResourceMonitorThrottler"_s);
-
-    return websiteDataDirectoryFileSystemRepresentation("ResourceMonitorThrottler"_s, { }, ShouldCreateDirectory::No);
-}
-#endif
-
-String WebsiteDataStore::defaultEnhancedSecurityDirectory(const String& baseDirectory)
-{
-    if (!baseDirectory.isEmpty())
-        return FileSystem::pathByAppendingComponent(baseDirectory, "EnhancedSecurity"_s);
-
-    return websiteDataDirectoryFileSystemRepresentation("EnhancedSecurity"_s, { }, ShouldCreateDirectory::No);
-}
-
-String WebsiteDataStore::tempDirectoryFileSystemRepresentation(const String& directoryName, ShouldCreateDirectory shouldCreateDirectory)
-{
-    static NeverDestroyed<RetainPtr<NSURL>> tempURL = [] {
-        RetainPtr url = [NSURL fileURLWithPath:RetainPtr { NSTemporaryDirectory() }.get() isDirectory:YES];
-        if (!url)
-            RELEASE_ASSERT_NOT_REACHED();
-        
-        if (!WebKit::processHasContainer())
-            url = [url URLByAppendingPathComponent:applicationOrProcessIdentifier().get() isDirectory:YES];
-        
-        return [url URLByAppendingPathComponent:@"WebKit" isDirectory:YES];
-    }();
-    
-    RetainPtr url = [tempURL.get() URLByAppendingPathComponent:directoryName.createNSString().get() isDirectory:YES];
-
-    if (shouldCreateDirectory == ShouldCreateDirectory::Yes
-        && (![[NSFileManager defaultManager] createDirectoryAtURL:url.get() withIntermediateDirectories:YES attributes:nil error:nullptr]))
-        LOG_ERROR("Failed to create directory %@", url.get());
-    
-    return url.get().absoluteURL.path;
-}
-
-String WebsiteDataStore::cacheDirectoryFileSystemRepresentation(const String& directoryName, const String&, ShouldCreateDirectory shouldCreateDirectory)
-{
-    static NeverDestroyed<RetainPtr<NSURL>> cacheURL = [] {
-        RetainPtr url = [[NSFileManager defaultManager] URLForDirectory:NSCachesDirectory inDomain:NSUserDomainMask appropriateForURL:nullptr create:NO error:nullptr];
-        if (!url)
-            RELEASE_ASSERT_NOT_REACHED();
-
-        if (!WebKit::processHasContainer())
-            url = [url URLByAppendingPathComponent:applicationOrProcessIdentifier().get() isDirectory:YES];
-
-        return [url URLByAppendingPathComponent:@"WebKit" isDirectory:YES];
-    }();
-
-    RetainPtr url = [cacheURL.get() URLByAppendingPathComponent:directoryName.createNSString().get() isDirectory:YES];
-    if (shouldCreateDirectory == ShouldCreateDirectory::Yes
-        && ![[NSFileManager defaultManager] createDirectoryAtURL:url.get() withIntermediateDirectories:YES attributes:nil error:nullptr])
-        LOG_ERROR("Failed to create directory %@", url.get());
-
-    return url.get().absoluteURL.path;
-}
-
-String WebsiteDataStore::websiteDataDirectoryFileSystemRepresentation(const String& directoryName, const String&, ShouldCreateDirectory shouldCreateDirectory)
-{
-    static NeverDestroyed<RetainPtr<NSURL>> websiteDataURL = [] {
-        RetainPtr url = [[NSFileManager defaultManager] URLForDirectory:NSLibraryDirectory inDomain:NSUserDomainMask appropriateForURL:nullptr create:NO error:nullptr];
-        if (!url)
-            RELEASE_ASSERT_NOT_REACHED();
-
-        url = [url URLByAppendingPathComponent:@"WebKit" isDirectory:YES];
-        if (!WebKit::processHasContainer())
-            url = [url URLByAppendingPathComponent:applicationOrProcessIdentifier().get() isDirectory:YES];
-
-        return [url URLByAppendingPathComponent:@"WebsiteData" isDirectory:YES];
-    }();
-
-    RetainPtr url = [websiteDataURL.get() URLByAppendingPathComponent:directoryName.createNSString().get() isDirectory:YES];
-
-    if (shouldCreateDirectory == ShouldCreateDirectory::Yes) {
-        if (![[NSFileManager defaultManager] createDirectoryAtURL:url.get() withIntermediateDirectories:YES attributes:nil error:nullptr])
-            LOG_ERROR("Failed to create directory %@", url.get());
-    }
-
-    return url.get().absoluteURL.path;
+    return WebPreferencesKey::isThirdPartyCookieBlockingDisabledKey();
 }
 
 #if ENABLE(APP_BOUND_DOMAINS)
@@ -925,29 +564,26 @@ void WebsiteDataStore::reinitializeManagedDomains()
 }
 #endif
 
-bool WebsiteDataStore::networkProcessHasEntitlementForTesting(const String& entitlement)
+bool WebsiteDataStore::networkProcessHasEntitlementForTesting(String entitlement)
 {
     return WTF::hasEntitlement(protect(protect(networkProcess().connection())->xpcConnection()).get(), entitlement);
 }
 
+// FIXME: (rdar://192728798) A Swift implementation of a function returning std::optional<double> leaves the engaged flag unwritten.
 std::optional<double> WebsiteDataStore::defaultOriginQuotaRatio()
 {
-    return isFullWebBrowserOrRunningTest() ? defaultBrowserOriginQuotaRatio : defaultAppOriginQuotaRatio;
+    return defaultOriginQuotaRatioValue();
 }
 
+// FIXME: (rdar://192728798) A Swift implementation of a function returning std::optional<double> leaves the engaged flag unwritten.
 std::optional<double> WebsiteDataStore::defaultTotalQuotaRatio()
 {
-    return isFullWebBrowserOrRunningTest() ? defaultBrowserTotalQuotaRatio : defaultAppTotalQuotaRatio;
-}
-
-UnifiedOriginStorageLevel WebsiteDataStore::defaultUnifiedOriginStorageLevel()
-{
-    return UnifiedOriginStorageLevel::Standard;
+    return defaultTotalQuotaRatioValue();
 }
 
 #if PLATFORM(IOS_FAMILY)
 
-String WebsiteDataStore::cacheDirectoryInContainerOrHomeDirectory(const String& subpath)
+String WebsiteDataStore::cacheDirectoryInContainerOrHomeDirectory(String subpath)
 {
     String path = pathForProcessContainer();
     if (path.isEmpty())
@@ -1038,45 +674,12 @@ void WebsiteDataStore::removeRecentSearches(WallTime oldestTimeToRemove, Complet
     });
 }
 
-HashSet<WebCore::RegistrableDomain> WebsiteDataStore::platformAdditionalDomainsWithUserInteraction() const
-{
-    RetainPtr<id> arrayOrCommaDelimitedString;
-    if (!m_configuration->additionalDomainsWithUserInteractionForTesting().isEmpty())
-        arrayOrCommaDelimitedString = m_configuration->additionalDomainsWithUserInteractionForTesting().createNSString();
-    else
-        arrayOrCommaDelimitedString = [[NSUserDefaults standardUserDefaults] objectForKey:@"WebKitDebugAdditionalDomainsWithUserInteraction"];
-
-    if (!arrayOrCommaDelimitedString)
-        return { };
-
-    HashSet<WebCore::RegistrableDomain> result { };
-    auto addHost = [&result](String host) {
-        WebCore::SecurityOriginData origin { "https"_s, host, std::nullopt };
-        WebCore::RegistrableDomain domain { origin };
-        if (!domain.isEmpty())
-            result.add(domain);
-    };
-
-    if ([arrayOrCommaDelimitedString isKindOfClass:[NSArray class]]) {
-        for (id host in arrayOrCommaDelimitedString.get()) {
-            if ([host isKindOfClass:[NSString class]])
-                addHost((NSString *)host);
-        }
-    } else if ([arrayOrCommaDelimitedString isKindOfClass:[NSString class]]) {
-        String commaDelimitedString = (NSString *)arrayOrCommaDelimitedString;
-        for (String host : commaDelimitedString.split(","_s))
-            addHost(host.trim(isASCIIWhitespace<char16_t>));
-    }
-
-    return result;
-}
-
 EnhancedSecuritySitesHolder& WebsiteDataStore::enhancedSecuritySitesHolder() LIFETIME_BOUND
 {
     ASSERT(isPersistent());
 
     if (!m_enhancedSecuritySites)
-        lazyInitialize(m_enhancedSecuritySites, EnhancedSecuritySitesHolder::create(resolvedDirectories().enhancedSecurityDirectory));
+        lazyInitialize(m_enhancedSecuritySites, makeUniqueWithoutFastMallocCheck<EnhancedSecuritySitesHolder>(EnhancedSecuritySitesHolder::init(resolvedDirectories().enhancedSecurityDirectory)));
 
     return *m_enhancedSecuritySites;
 }
@@ -1094,7 +697,7 @@ void WebsiteDataStore::fetchEnhancedSecurityOnlyDomains(CompletionHandler<void(H
     if (!isPersistent())
         return completionHandler({ });
 
-    enhancedSecuritySitesHolder().fetchEnhancedSecurityOnlyDomains(WTF::move(completionHandler));
+    enhancedSecuritySitesHolder().fetchEnhancedSecurityOnlyDomains(RegistrableDomainSetHandlerBox::create(WTF::move(completionHandler)).ptr());
 }
 
 void WebsiteDataStore::fetchAllEnhancedSecuritySites(CompletionHandler<void(HashSet<WebCore::RegistrableDomain>&&)>&& completionHandler)
@@ -1102,7 +705,7 @@ void WebsiteDataStore::fetchAllEnhancedSecuritySites(CompletionHandler<void(Hash
     if (!isPersistent())
         return completionHandler({ });
 
-    enhancedSecuritySitesHolder().fetchAllEnhancedSecuritySites(WTF::move(completionHandler));
+    enhancedSecuritySitesHolder().fetchAllEnhancedSecuritySites(RegistrableDomainSetHandlerBox::create(WTF::move(completionHandler)).ptr());
 }
 
 void WebsiteDataStore::removeEnhancedSecuritySites(const Vector<WebCore::SecurityOriginData>& origins, CompletionHandler<void()>&& completionHandler)
@@ -1114,7 +717,7 @@ void WebsiteDataStore::removeEnhancedSecuritySites(const Vector<WebCore::Securit
         return WebCore::RegistrableDomain { origin };
     });
 
-    enhancedSecuritySitesHolder().deleteSites(WTF::move(sites), WTF::move(completionHandler));
+    enhancedSecuritySitesHolder().deleteSites(WTF::move(sites), VoidHandlerBox::create(WTF::move(completionHandler)).ptr());
 }
 
 void WebsiteDataStore::removeAllEnhancedSecuritySites(CompletionHandler<void()>&& completionHandler)
@@ -1122,7 +725,7 @@ void WebsiteDataStore::removeAllEnhancedSecuritySites(CompletionHandler<void()>&
     if (!isPersistent())
         return completionHandler();
 
-    enhancedSecuritySitesHolder().deleteAllSites(WTF::move(completionHandler));
+    enhancedSecuritySitesHolder().deleteAllSites(VoidHandlerBox::create(WTF::move(completionHandler)).ptr());
 }
 
 }

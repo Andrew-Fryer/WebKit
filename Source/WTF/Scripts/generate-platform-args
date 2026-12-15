@@ -28,17 +28,20 @@ import sys
 
 DEFINE_RE = re.compile(r'^#define (\w+) (.+)', re.MULTILINE)
 PLATFORM_PREFIX_RE = re.compile(r'^(HAVE_|USE_|ENABLE_|WTF_PLATFORM|ASSERT_|LOG_|RELEASE_LOG_|RC_REMOVE_SEC_ACCEL_)')
+SWIFT_ONLY_DEFINES = frozenset(('ENGINEERING_BUILD',))
 NEGATION_RE = re.compile(r'^!\s*(\w+)$')
 STL_FEATURE_MACRO_RE = re.compile(r'^#define (__cpp_lib_\w+) (.+)', re.MULTILINE)
 
 
-def platform_defines_from_dM(stdout):
+def platform_defines_from_dM(stdout, extra_names=frozenset()):
     """Parse `clang -E -dM` output and return the names of the truthy
     HAVE_/USE_/ENABLE_/WTF_PLATFORM_/ASSERT_/LOG_/RELEASE_LOG_/RC_REMOVE_SEC_ACCEL_
     macros. Resolves simple macro indirection and negation (`!NAME`): clang
     -dM emits macros alphabetically rather than topologically, so a macro may
     reference another we have not yet seen; iterate to a fixed point with a
-    bound to avoid recursive definitions looping forever."""
+    bound to avoid recursive definitions looping forever. extra_names are
+    truthy macros that are passed on as well, though their names have no
+    platform prefix."""
     definitions = {}
     for m in re.finditer(DEFINE_RE, stdout):
         name = m.group(1)
@@ -66,7 +69,7 @@ def platform_defines_from_dM(stdout):
             break
     return [
         name for name, value in definitions.items()
-        if value == 1 and PLATFORM_PREFIX_RE.match(name)
+        if value == 1 and (PLATFORM_PREFIX_RE.match(name) or name in extra_names)
     ]
 
 
@@ -138,7 +141,7 @@ def run_xcode_mode():
         # Concatenate all the depfiles, in case a header is only imported on specific architectures.
         shutil.copyfileobj(open(depfile), combined_depfile_fd)
 
-        names = platform_defines_from_dM(feature_and_platform_defines)
+        names = platform_defines_from_dM(feature_and_platform_defines, SWIFT_ONLY_DEFINES)
         swift_args = '\n'.join(f'-D{name}' for name in names)
         print(f'{output_file}:\t', swift_args.replace('\n', ' '))
         open(output_file, 'w').write(swift_args)
@@ -160,7 +163,7 @@ def run_clang_command(command):
 
 def run_cmake_mode(args):
     dM_output = run_clang_command(args.command)
-    swift_defines = platform_defines_from_dM(dM_output)
+    swift_defines = platform_defines_from_dM(dM_output, SWIFT_ONLY_DEFINES)
 
     cmake_seeds = []
     with open(args.cmakeconfig) as f:

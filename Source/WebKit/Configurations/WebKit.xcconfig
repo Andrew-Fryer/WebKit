@@ -330,7 +330,11 @@ RPATH_LDFLAGS_YES = -rpath @loader_path/../../..;
 OTHER_LDFLAGS_THIN_LTO_IMPORT = $(OTHER_LDFLAGS_THIN_LTO_IMPORT_$(LLVM_LTO));
 OTHER_LDFLAGS_THIN_LTO_IMPORT_YES_THIN = -Wl,-mllvm,-import-instr-limit=0;
 
-OTHER_LDFLAGS = $(inherited) -lsqlite3 -iframework $(SDK_DIR)$(SYSTEM_LIBRARY_DIR)/PrivateFrameworks $(UNEXPORTED_SYMBOL_LDFLAGS) $(FRAMEWORK_AND_LIBRARY_LDFLAGS) $(OTHER_LDFLAGS_DELAY_INIT) $(OTHER_LDFLAGS_SHARED_CACHE) $(SOURCE_VERSION_LDFLAGS) $(WK_CLANG_PGO_USE_LDFLAGS) $(WK_CLANG_PGO_GEN_FLAGS) $(WK_NO_STATIC_INITIALIZERS) $(RPATH_LDFLAGS) $(OTHER_LDFLAGS_THIN_LTO_IMPORT) $(WK_GPU_PROXY_SWIFT_LDFLAGS);
+// libWebKitCocoaEntries holds Objective-C categories that nothing references by symbol, so it is loaded whole. It is
+// built in its own directory (WebKitCocoaEntries.xcconfig).
+WK_COCOA_ENTRIES_LDFLAGS = -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/WebKitCocoaEntries/libWebKitCocoaEntries.a;
+
+OTHER_LDFLAGS = $(inherited) -lsqlite3 -iframework $(SDK_DIR)$(SYSTEM_LIBRARY_DIR)/PrivateFrameworks $(UNEXPORTED_SYMBOL_LDFLAGS) $(FRAMEWORK_AND_LIBRARY_LDFLAGS) $(WK_COCOA_ENTRIES_LDFLAGS) $(OTHER_LDFLAGS_DELAY_INIT) $(OTHER_LDFLAGS_SHARED_CACHE) $(SOURCE_VERSION_LDFLAGS) $(WK_CLANG_PGO_USE_LDFLAGS) $(WK_CLANG_PGO_GEN_FLAGS) $(WK_NO_STATIC_INITIALIZERS) $(RPATH_LDFLAGS) $(OTHER_LDFLAGS_THIN_LTO_IMPORT) $(WK_GPU_PROXY_SWIFT_LDFLAGS);
 
 // The WebGPU proxies' Swift module (WebKitGPUProxySwift.xcconfig), a static library that nothing else references.
 WK_GPU_PROXY_SWIFT_LDFLAGS = -force_load $(BUILT_PRODUCTS_DIR)/libWebKitGPUProxySwift.a;

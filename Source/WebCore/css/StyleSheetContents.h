@@ -73,14 +73,14 @@ public:
     bool parseAuthorStyleSheet(const CachedCSSStyleSheet&, const SecurityOrigin*);
     WEBCORE_EXPORT bool parseString(const String&);
 
-    bool isCacheable() const;
+    WEBCORE_EXPORT bool isCacheable() const;
     bool isCacheableWithNoBaseURLDependency() const;
 
     NODELETE bool isLoading() const;
     bool subresourcesAllowReuse(CachePolicy, FrameLoader&) const;
     WEBCORE_EXPORT bool isLoadingSubresources() const;
 
-    void checkLoaded();
+    WEBCORE_EXPORT void checkLoaded();
     void startLoadingDynamicSheet();
 
     NODELETE StyleSheetContents* rootStyleSheet() const;

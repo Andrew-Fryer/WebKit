@@ -41,6 +41,8 @@
 #include "WKProtectionSpaceTypes.h"
 #include "WKResourceCacheManager.h"
 #include "WKSharedAPICast.h"
+#include "WebsiteDataStore.h"
+#include "WebsiteDataStoreConfiguration.h"
 #include <WebCore/Credential.h>
 #include <WebCore/FrameLoaderTypes.h>
 #include <WebCore/HTTPCookieAcceptPolicy.h>
@@ -72,6 +74,14 @@ class UserScript;
 class WebsitePolicies;
 class WindowFeatures;
 }
+
+// Reference-counted types for Swift. Their retain and release functions are in WKType.h.
+struct SWIFT_SHARED_REFERENCE(WKRetainWebsiteDataStore, WKReleaseWebsiteDataStore) OpaqueWKWebsiteDataStore;
+struct SWIFT_SHARED_REFERENCE(WKRetainWebsiteDataStoreConfiguration, WKReleaseWebsiteDataStoreConfiguration) OpaqueWKWebsiteDataConfigurationStore;
+struct SWIFT_SHARED_REFERENCE(WKRetainString, WKReleaseString) OpaqueWKString;
+struct SWIFT_SHARED_REFERENCE(WKRetainArray, WKReleaseArray) OpaqueWKArray;
+struct SWIFT_SHARED_REFERENCE(WKRetainData, WKReleaseData) OpaqueWKData;
+struct SWIFT_SHARED_REFERENCE(WKRetainURL, WKReleaseURL) OpaqueWKURL;
 
 namespace WebKit {
 
@@ -421,6 +431,34 @@ inline WKStorageBlockingPolicy toAPI(WebCore::StorageBlockingPolicy policy)
 
     ASSERT_NOT_REACHED();
     return kWKAllowAllStorage;
+}
+
+// Typed forms of toImpl and toAPI for Swift. The handle is never null.
+// FIXME: Swift cannot call toImpl with its defaulted template parameter or import toAPI.
+inline WebsiteDataStore& toWebsiteDataStore(WKWebsiteDataStoreRef WTF_NONNULL ref)
+{
+    return *toImpl<WKWebsiteDataStoreRef, WebsiteDataStore>(ref);
+}
+
+inline WebsiteDataStoreConfiguration& toWebsiteDataStoreConfiguration(WKWebsiteDataStoreConfigurationRef WTF_NONNULL ref)
+{
+    return *toImpl<WKWebsiteDataStoreConfigurationRef, WebsiteDataStoreConfiguration>(ref);
+}
+
+SWIFT_RETURNS_UNRETAINED inline WKWebsiteDataStoreRef WTF_NONNULL toWebsiteDataStoreHandle(WebsiteDataStore& store)
+{
+    return toAPI<WebsiteDataStore, WKWebsiteDataStoreRef>(&store);
+}
+
+SWIFT_RETURNS_UNRETAINED inline WKWebsiteDataStoreConfigurationRef WTF_NONNULL toWebsiteDataStoreConfigurationHandle(WebsiteDataStoreConfiguration& configuration)
+{
+    return toAPI<WebsiteDataStoreConfiguration, WKWebsiteDataStoreConfigurationRef>(&configuration);
+}
+
+// FIXME: A defaulted pointer parameter makes WTF::URL's String constructor unsafe to call from Swift; remove this when it is safe.
+inline URL toURL(WKStringRef WTF_NONNULL ref)
+{
+    return URL { toWTFString(ref) };
 }
 
 } // namespace WebKit

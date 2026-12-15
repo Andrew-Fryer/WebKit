@@ -90,6 +90,31 @@ static inline std::optional<WebsiteDataType> toWebsiteDataType(NSString *website
     return std::nullopt;
 }
 
+// FIXME: Remove these three readers when a HashMap and a HashSet of a record import as safe types.
+inline std::optional<uint64_t> websiteDataRecordTotalSize(const API::WebsiteDataRecord& record)
+{
+    if (auto& size = record.websiteDataRecord().size)
+        return size->totalSize;
+    return std::nullopt;
+}
+
+inline Vector<std::pair<unsigned, uint64_t>> websiteDataRecordTypeSizes(const API::WebsiteDataRecord& record)
+{
+    auto& size = record.websiteDataRecord().size;
+    if (!size)
+        return { };
+    return WTF::map(size->typeSizes, [](auto& entry) {
+        return std::pair<unsigned, uint64_t> { entry.key, entry.value };
+    });
+}
+
+inline Vector<String> websiteDataRecordOriginStrings(const API::WebsiteDataRecord& record)
+{
+    return WTF::map(record.websiteDataRecord().origins, [](auto& origin) {
+        return origin.toString();
+    });
+}
+
 static inline OptionSet<WebKit::WebsiteDataType> toWebsiteDataTypes(NSSet *websiteDataTypes)
 {
     OptionSet<WebKit::WebsiteDataType> result;
@@ -102,65 +127,16 @@ static inline OptionSet<WebKit::WebsiteDataType> toWebsiteDataTypes(NSSet *websi
     return result;
 }
 
-static inline RetainPtr<NSSet> toWKWebsiteDataTypes(OptionSet<WebKit::WebsiteDataType> websiteDataTypes)
-{
-    auto wkWebsiteDataTypes = adoptNS([[NSMutableSet alloc] init]);
-
-    if (websiteDataTypes.contains(WebsiteDataType::Cookies))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeCookies];
-    if (websiteDataTypes.contains(WebsiteDataType::DiskCache))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeDiskCache];
-    if (websiteDataTypes.contains(WebsiteDataType::DOMCache))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeFetchCache];
-    if (websiteDataTypes.contains(WebsiteDataType::MemoryCache))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeMemoryCache];
-    if (websiteDataTypes.contains(WebsiteDataType::SessionStorage))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeSessionStorage];
-    if (websiteDataTypes.contains(WebsiteDataType::LocalStorage))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeLocalStorage];
-    if (websiteDataTypes.contains(WebsiteDataType::WebSQLDatabases))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeWebSQLDatabases];
-    if (websiteDataTypes.contains(WebsiteDataType::IndexedDBDatabases))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeIndexedDBDatabases];
-    if (websiteDataTypes.contains(WebsiteDataType::ServiceWorkerRegistrations))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeServiceWorkerRegistrations];
-    if (websiteDataTypes.contains(WebsiteDataType::FileSystem))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeFileSystem];
-    if (websiteDataTypes.contains(WebsiteDataType::HSTSCache))
-        [wkWebsiteDataTypes addObject:_WKWebsiteDataTypeHSTSCache];
-    if (websiteDataTypes.contains(WebsiteDataType::MediaKeys))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeMediaKeys];
-    if (websiteDataTypes.contains(WebsiteDataType::SearchFieldRecentSearches))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeSearchFieldRecentSearches];
-    if (websiteDataTypes.contains(WebsiteDataType::DeviceIdHashSalt))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeHashSalt];
-    if (websiteDataTypes.contains(WebsiteDataType::ResourceLoadStatistics))
-        [wkWebsiteDataTypes addObject:_WKWebsiteDataTypeResourceLoadStatistics];
-    if (websiteDataTypes.contains(WebsiteDataType::Credentials))
-        [wkWebsiteDataTypes addObject:_WKWebsiteDataTypeCredentials];
-    if (websiteDataTypes.contains(WebsiteDataType::PrivateClickMeasurements))
-        [wkWebsiteDataTypes addObject:_WKWebsiteDataTypePrivateClickMeasurements];
-#if HAVE(ALTERNATIVE_SERVICE)
-    if (websiteDataTypes.contains(WebsiteDataType::AlternativeServices))
-        [wkWebsiteDataTypes addObject:_WKWebsiteDataTypeAlternativeServices];
-#endif
-#if ENABLE(SCREEN_TIME)
-    if (websiteDataTypes.contains(WebsiteDataType::ScreenTime))
-        [wkWebsiteDataTypes addObject:WKWebsiteDataTypeScreenTime];
-#endif
-    if (websiteDataTypes.contains(WebsiteDataType::EnhancedSecurityRecord))
-        [wkWebsiteDataTypes addObject:_WKWebsiteDataTypeEnhancedSecurityRecord];
-
-    if (websiteDataTypes.contains(WebsiteDataType::IsolatedSiteRecord))
-        [wkWebsiteDataTypes addObject:_WKWebsiteDataTypeIsolatedSiteRecord];
-
-    return wkWebsiteDataTypes;
 }
 
-}
+// Declared so a Swift `@objc(WKDescription) @implementation` can override NSObject's `description`.
+@interface WKWebsiteDataRecord (WKDescription)
+- (nonnull NSString *)description;
+@end
 
 @interface WKWebsiteDataRecord () <WKObject> {
 @package
     AlignedStorage<API::WebsiteDataRecord> _websiteDataRecord;
 }
+- (nonnull API::WebsiteDataRecord *)_websiteDataRecordForSwift NS_RETURNS_INNER_POINTER NS_SWIFT_NONISOLATED;
 @end

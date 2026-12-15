@@ -598,6 +598,18 @@ module WebKit_Internal [system] {
         requires objc
     }
 
+    module WKWebsiteDataRecordInternal {
+        header "../../UIProcess/API/Cocoa/WKWebsiteDataRecordInternal.h"
+        export *
+        requires objc
+    }
+
+    module WKWebsiteDataStoreInternal {
+        header "../../UIProcess/API/Cocoa/WKWebsiteDataStoreInternal.h"
+        export *
+        requires objc
+    }
+
     module WKWebViewConfigurationInternal {
         header "../../UIProcess/API/Cocoa/WKWebViewConfigurationInternal.h"
         export *
@@ -606,6 +618,24 @@ module WebKit_Internal [system] {
 
     module WKWebViewInternal {
         header "../../UIProcess/API/Cocoa/WKWebViewInternal.h"
+        export *
+        requires objc
+    }
+
+    module _WKWebsiteDataSizeInternal {
+        header "../../UIProcess/API/Cocoa/_WKWebsiteDataSizeInternal.h"
+        export *
+        requires objc
+    }
+
+    module _WKWebsiteDataStoreConfigurationStorage {
+        header "../../UIProcess/API/Cocoa/_WKWebsiteDataStoreConfigurationStorage.h"
+        export *
+        requires objc
+    }
+
+    module _WKWebsiteDataStoreConfigurationInternal {
+        header "../../UIProcess/API/Cocoa/_WKWebsiteDataStoreConfigurationInternal.h"
         export *
         requires objc
     }

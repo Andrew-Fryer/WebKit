@@ -29,11 +29,6 @@
 #include "WKAPICast.h"
 #include "WebsiteDataStoreConfiguration.h"
 
-WKTypeID WKWebsiteDataStoreConfigurationGetTypeID()
-{
-    return WebKit::toAPI(WebKit::WebsiteDataStoreConfiguration::APIType);
-}
-
 WKWebsiteDataStoreConfigurationRef WKWebsiteDataStoreConfigurationCreate()
 {
 #if PLATFORM(COCOA)
@@ -43,6 +38,8 @@ WKWebsiteDataStoreConfigurationRef WKWebsiteDataStoreConfigurationCreate()
 #endif
     return toAPILeakingRef(WTF::move(configuration));
 }
+
+#if !PLATFORM(COCOA)
 
 WKStringRef WKWebsiteDataStoreConfigurationCopyNetworkCacheDirectory(WKWebsiteDataStoreConfigurationRef configuration)
 {
@@ -82,11 +79,6 @@ void WKWebsiteDataStoreConfigurationSetLocalStorageDirectory(WKWebsiteDataStoreC
 WKStringRef WKWebsiteDataStoreConfigurationCopyWebSQLDatabaseDirectory(WKWebsiteDataStoreConfigurationRef configuration)
 {
     return WebKit::toCopiedAPI(WebKit::toImpl(configuration)->webSQLDatabaseDirectory());
-}
-
-void WKWebsiteDataStoreConfigurationSetWebSQLDatabaseDirectory(WKWebsiteDataStoreConfigurationRef configuration, WKStringRef directory)
-{
-    protect(WebKit::toImpl(configuration))->setWebSQLDatabaseDirectory(protect(WebKit::toImpl(directory))->string());
 }
 
 WKStringRef WKWebsiteDataStoreConfigurationCopyCacheStorageDirectory(WKWebsiteDataStoreConfigurationRef configuration)
@@ -159,19 +151,9 @@ void WKWebsiteDataStoreConfigurationSetCookieStorageFile(WKWebsiteDataStoreConfi
     protect(WebKit::toImpl(configuration))->setCookieStorageFile(protect(WebKit::toImpl(cookieStorageFile))->string());
 }
 
-uint64_t WKWebsiteDataStoreConfigurationGetPerOriginStorageQuota(WKWebsiteDataStoreConfigurationRef configuration)
-{
-    return WebKit::toImpl(configuration)->perOriginStorageQuota();
-}
-
 void WKWebsiteDataStoreConfigurationSetPerOriginStorageQuota(WKWebsiteDataStoreConfigurationRef configuration, uint64_t quota)
 {
     WebKit::toImpl(configuration)->setPerOriginStorageQuota(quota);
-}
-
-bool WKWebsiteDataStoreConfigurationGetNetworkCacheSpeculativeValidationEnabled(WKWebsiteDataStoreConfigurationRef configuration)
-{
-    return WebKit::toImpl(configuration)->networkCacheSpeculativeValidationEnabled();
 }
 
 void WKWebsiteDataStoreConfigurationSetNetworkCacheSpeculativeValidationEnabled(WKWebsiteDataStoreConfigurationRef configuration, bool enabled)
@@ -179,19 +161,9 @@ void WKWebsiteDataStoreConfigurationSetNetworkCacheSpeculativeValidationEnabled(
     WebKit::toImpl(configuration)->setNetworkCacheSpeculativeValidationEnabled(enabled);
 }
 
-bool WKWebsiteDataStoreConfigurationGetTestingSessionEnabled(WKWebsiteDataStoreConfigurationRef configuration)
-{
-    return WebKit::toImpl(configuration)->testingSessionEnabled();
-}
-
 void WKWebsiteDataStoreConfigurationSetTestingSessionEnabled(WKWebsiteDataStoreConfigurationRef configuration, bool enabled)
 {
     WebKit::toImpl(configuration)->setTestingSessionEnabled(enabled);
-}
-
-bool WKWebsiteDataStoreConfigurationGetStaleWhileRevalidateEnabled(WKWebsiteDataStoreConfigurationRef configuration)
-{
-    return WebKit::toImpl(configuration)->staleWhileRevalidateEnabled();
 }
 
 void WKWebsiteDataStoreConfigurationSetStaleWhileRevalidateEnabled(WKWebsiteDataStoreConfigurationRef configuration, bool enabled)
@@ -209,34 +181,9 @@ void WKWebsiteDataStoreConfigurationSetPCMMachServiceName(WKWebsiteDataStoreConf
     protect(WebKit::toImpl(configuration))->setPCMMachServiceName(name ? protect(WebKit::toImpl(name))->string() : String());
 }
 
-bool WKWebsiteDataStoreConfigurationHasOriginQuotaRatio(WKWebsiteDataStoreConfigurationRef configuration)
-{
-    return !!WebKit::toImpl(configuration)->originQuotaRatio();
-}
-
 void WKWebsiteDataStoreConfigurationSetOriginQuotaRatio(WKWebsiteDataStoreConfigurationRef configuration, double ratio)
 {
     WebKit::toImpl(configuration)->setOriginQuotaRatio(ratio);
-}
-
-void WKWebsiteDataStoreConfigurationClearOriginQuotaRatio(WKWebsiteDataStoreConfigurationRef configuration)
-{
-    WebKit::toImpl(configuration)->setOriginQuotaRatio(std::nullopt);
-}
-
-bool WKWebsiteDataStoreConfigurationHasTotalQuotaRatio(WKWebsiteDataStoreConfigurationRef configuration)
-{
-    return !!WebKit::toImpl(configuration)->totalQuotaRatio();
-}
-
-void WKWebsiteDataStoreConfigurationClearTotalQuotaRatio(WKWebsiteDataStoreConfigurationRef configuration)
-{
-    WebKit::toImpl(configuration)->setTotalQuotaRatio(std::nullopt);
-}
-
-unsigned WKWebsiteDataStoreConfigurationOverridePersistentNotificationMinimumLifetimeForTesting(WKWebsiteDataStoreConfigurationRef configuration)
-{
-    return WebKit::toImpl(configuration)->overridePersistentNotificationMinimumLifetimeForTesting().value_or(0);
 }
 
 void WKWebsiteDataStoreConfigurationSetOverridePersistentNotificationMinimumLifetimeForTesting(WKWebsiteDataStoreConfigurationRef configuration, unsigned lifetime)
@@ -259,3 +206,5 @@ void WKWebsiteDataStoreConfigurationSetResourceMonitorThrottlerDirectory(WKWebsi
     protect(WebKit::toImpl(configuration))->setResourceMonitorThrottlerDirectory(protect(WebKit::toImpl(directory))->string());
 #endif
 }
+
+#endif // !PLATFORM(COCOA)

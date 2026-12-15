@@ -37,6 +37,9 @@ public:
     virtual ~WebsiteDataRecord();
 
     const WebKit::WebsiteDataRecord& websiteDataRecord() const LIFETIME_BOUND { return m_websiteDataRecord; }
+    // By-value reads for Swift, which can call a value-returning member of this foreign reference type with no unsafe operation.
+    WTF::String displayName() const { return m_websiteDataRecord.displayName; }
+    OptionSet<WebKit::WebsiteDataType> types() const { return m_websiteDataRecord.types; }
 
 private:
     explicit WebsiteDataRecord(WebKit::WebsiteDataRecord&&);

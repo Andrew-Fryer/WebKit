@@ -43,4 +43,5 @@ template<> struct WrapperTraits<WebsiteDataStore> {
     AlignedStorage<WebKit::WebsiteDataStore> _websiteDataStore;
     WeakObjCPtr<id <_WKWebsiteDataStoreDelegate> > _delegate;
 }
+- (nonnull WebKit::WebsiteDataStore *)_websiteDataStoreForSwift NS_RETURNS_INNER_POINTER NS_SWIFT_NONISOLATED;
 @end

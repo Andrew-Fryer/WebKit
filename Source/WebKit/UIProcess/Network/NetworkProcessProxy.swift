@@ -48,6 +48,16 @@ extension WebKit.NetworkProcessProxy {
 
     @cxx
     @implementation
+    func synthesizeAppIsBackground(_ background: Bool) {
+        if background {
+            applicationDidEnterBackground()
+        } else {
+            applicationWillEnterForeground()
+        }
+    }
+
+    @cxx
+    @implementation
     override func didBecomeUnresponsive() {
         let log = WebKit.LogChannel.Process().releaseLog
         let pid = processID()

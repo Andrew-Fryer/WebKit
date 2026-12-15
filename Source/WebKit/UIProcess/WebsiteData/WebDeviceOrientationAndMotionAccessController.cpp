@@ -73,7 +73,19 @@ void WebDeviceOrientationAndMotionAccessController::shouldAllowAccess(WebPagePro
     });
 }
 
-DeviceOrientationOrMotionPermissionState WebDeviceOrientationAndMotionAccessController::cachedDeviceOrientationPermission(const SecurityOriginData& origin) const
+void WebDeviceOrientationAndMotionAccessController::ref() const
+{
+    m_websiteDataStore->ref();
+}
+
+void WebDeviceOrientationAndMotionAccessController::deref() const
+{
+    m_websiteDataStore->deref();
+}
+
+#if !PLATFORM(COCOA)
+
+DeviceOrientationOrMotionPermissionState WebDeviceOrientationAndMotionAccessController::cachedDeviceOrientationPermission(SecurityOriginData origin) const
 {
     if (origin.isNull())
         return DeviceOrientationOrMotionPermissionState::Denied;
@@ -84,7 +96,7 @@ DeviceOrientationOrMotionPermissionState WebDeviceOrientationAndMotionAccessCont
     return it->value ? DeviceOrientationOrMotionPermissionState::Granted : DeviceOrientationOrMotionPermissionState::Denied;
 }
 
-void WebDeviceOrientationAndMotionAccessController::setCachedDeviceOrientationPermission(const WebCore::SecurityOriginData& origin, DeviceOrientationOrMotionPermissionState state)
+void WebDeviceOrientationAndMotionAccessController::setCachedDeviceOrientationPermission(SecurityOriginData origin, DeviceOrientationOrMotionPermissionState state)
 {
     if (origin.isNull())
         return;
@@ -101,15 +113,12 @@ void WebDeviceOrientationAndMotionAccessController::setCachedDeviceOrientationPe
     }
 }
 
-void WebDeviceOrientationAndMotionAccessController::ref() const
+void WebDeviceOrientationAndMotionAccessController::clearPermissions()
 {
-    m_websiteDataStore->ref();
+    m_deviceOrientationPermissionDecisions.clear();
 }
 
-void WebDeviceOrientationAndMotionAccessController::deref() const
-{
-    m_websiteDataStore->deref();
-}
+#endif // !PLATFORM(COCOA)
 
 } // namespace WebKit
 

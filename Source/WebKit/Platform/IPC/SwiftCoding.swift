@@ -707,7 +707,6 @@ enum IPCCoding {
             // As in C++, reserve at most 1MB for an untrusted count, because large reservations can crash the
             // allocator.
             let reservation = min(count, decoder.remainingByteCount(), 1024 * 1024 / MemoryLayout<Element.Value>.stride)
-            var set = Set<Element.Value>(minimumCapacity: reservation)
             var elementsInWireOrder: [Element.Value] = []
             elementsInWireOrder.reserveCapacity(reservation)
             var keys = Set<Element.CxxHashKey>(minimumCapacity: reservation)
@@ -719,10 +718,9 @@ enum IPCCoding {
                 // Two elements C++ keeps apart are one Swift value only where the Swift value lost what told them apart
                 // (two domains differing only in unpaired surrogates, each U+FFFD in Swift): the Set holds it once, the
                 // wire order each time it came.
-                set.insert(element)
                 elementsInWireOrder.append(element)
             }
-            return IPCTypes.HashSetInWireOrder(set: set, elementsInWireOrder: elementsInWireOrder)
+            return IPCTypes.HashSetInWireOrder(elementsInWireOrder: elementsInWireOrder)
         }
 
         /// The elements in their wire order, each Swift value once.
@@ -2181,8 +2179,8 @@ extension IPCTypes {
             self.elementsInWireOrder = Array(set)
         }
 
-        fileprivate init(set: Set<Element>, elementsInWireOrder: [Element]) {
-            self.set = set
+        init(elementsInWireOrder: [Element]) {
+            self.set = Set(elementsInWireOrder)
             self.elementsInWireOrder = elementsInWireOrder
         }
 

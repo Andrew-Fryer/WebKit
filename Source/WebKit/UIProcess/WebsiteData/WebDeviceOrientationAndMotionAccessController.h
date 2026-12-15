@@ -39,7 +39,7 @@ class WebPageProxy;
 class WebFrameProxy;
 struct FrameInfoData;
 
-class WebDeviceOrientationAndMotionAccessController : public CanMakeWeakPtr<WebDeviceOrientationAndMotionAccessController> {
+class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebKit/WebDeviceOrientationAndMotionAccessController.swift") WebDeviceOrientationAndMotionAccessController : public CanMakeWeakPtr<WebDeviceOrientationAndMotionAccessController> {
 public:
     WebDeviceOrientationAndMotionAccessController(WebsiteDataStore&);
 
@@ -47,12 +47,13 @@ public:
     void deref() const;
 
     void shouldAllowAccess(WebPageProxy&, WebFrameProxy&, FrameInfoData&&, bool mayPrompt, CompletionHandler<void(WebCore::DeviceOrientationOrMotionPermissionState)>&&);
-    void clearPermissions() { m_deviceOrientationPermissionDecisions.clear(); }
+    void clearPermissions();
 
-    WebCore::DeviceOrientationOrMotionPermissionState cachedDeviceOrientationPermission(const WebCore::SecurityOriginData&) const;
-    void setCachedDeviceOrientationPermission(const WebCore::SecurityOriginData&, WebCore::DeviceOrientationOrMotionPermissionState);
+    WebCore::DeviceOrientationOrMotionPermissionState cachedDeviceOrientationPermission(WebCore::SecurityOriginData) const;
+    void setCachedDeviceOrientationPermission(WebCore::SecurityOriginData, WebCore::DeviceOrientationOrMotionPermissionState);
 
 private:
+    void setDecision(const WebCore::SecurityOriginData& origin, bool granted) { m_deviceOrientationPermissionDecisions.set(origin, granted); }
     HashMap<WebCore::SecurityOriginData, bool> m_deviceOrientationPermissionDecisions;
     HashMap<WebCore::SecurityOriginData, Vector<CompletionHandler<void(WebCore::DeviceOrientationOrMotionPermissionState)>>> m_pendingRequests;
 

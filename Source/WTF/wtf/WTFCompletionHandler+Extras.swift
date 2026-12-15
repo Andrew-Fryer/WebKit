@@ -56,8 +56,8 @@ public protocol CxxCompletionHandler: ~Copyable {
     /// The type of the completion handler's only parameter, or `WTF.SwiftNoArgument` if it has none.
     associatedtype SwiftArgument: ~Copyable
 
-    /// How the completion handler passes its argument to Swift: `WTF.SwiftNoArgument`, `WTF.SwiftCopiedArgument`, or
-    /// `WTF.SwiftTakenArgument`.
+    /// How the completion handler passes its argument to Swift: `WTF.SwiftNoArgument`, `WTF.SwiftCopiedArgument`,
+    /// `WTF.SwiftMovedArgument`, or `WTF.SwiftTakenArgument`.
     associatedtype SwiftArgumentPassing
 
     /// Creates a completion handler from the C ABI a Swift closure reduces to: a function pointer, an opaque context, and
@@ -157,6 +157,33 @@ extension CxxCompletionHandler where Self: ~Copyable, SwiftArgument: Copyable & 
     /// - Parameter continuation: A continuation vended by `withCheckedContinuation`.
     @safe
     public init(_ continuation: CheckedContinuation<SwiftArgument, some Error>) {
+        self.init { continuation.resume(returning: $0) }
+    }
+}
+
+extension CxxCompletionHandler where Self: ~Copyable, SwiftArgument: Copyable, SwiftArgumentPassing == WTF.SwiftMovedArgument {
+    /// Creates a `WTF::CompletionHandler` type from a Swift closure.
+    ///
+    /// C++ moves the by-value argument out for the closure to take, so it is not copied.
+    ///
+    /// - Parameters:
+    ///   - isolation: The current isolation.
+    ///   - body: The Swift closure to use.
+    public init(isolation: isolated (any Actor)? = #isolation, _ body: @escaping (SwiftArgument) -> Void) {
+        self.init(box: SwiftTakingClosureBox(isolation: isolation) { body($0) })
+    }
+}
+
+extension CxxCompletionHandler where Self: ~Copyable, SwiftArgument: Copyable & Sendable, SwiftArgumentPassing == WTF.SwiftMovedArgument {
+    /// A convenience initializer to create a completion handler from a `CheckedContinuation` directly to make bridging to a Swift `async`
+    /// context trivial.
+    ///
+    /// This should be preferred for most cases.
+    ///
+    /// - Parameter continuation: A continuation vended by `withCheckedContinuation`.
+    public init(_ continuation: CheckedContinuation<SwiftArgument, some Error>) {
+        // FIXME: This goes through the borrowing initializer above, so the async path makes one Swift copy of the
+        // argument C++ moved out.
         self.init { continuation.resume(returning: $0) }
     }
 }
@@ -273,7 +300,8 @@ private final class SwiftTakingClosureBox<Argument: ~Copyable>: SwiftClosureBoxB
         //     handler cannot run twice.
         // Relocation: Swift moves a noncopyable imported C++ value byte-wise rather than running its
         //     move constructor. `WTF::CompletionHandler` static-asserts that such an argument has a
-        //     non-trivial destructor, which is what makes Swift use the move constructor instead.
+        //     non-trivial destructor, which is what makes Swift use the move constructor instead. A
+        //     moved by-value argument (`SwiftMovedArgument`) has a non-trivial destructor too.
 
         // Safety: the pointer is a value C++ built only to hand over and never touches again, so it is moved once.
         body(unsafe pointer.assumingMemoryBound(to: Argument.self).move())

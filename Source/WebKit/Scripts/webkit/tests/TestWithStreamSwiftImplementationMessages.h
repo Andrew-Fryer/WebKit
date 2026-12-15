@@ -593,18 +593,18 @@ class TestWithStreamSwiftImplementation;
 namespace SwiftDispatch {
 namespace TestWithStreamSwiftImplementation {
 
-bool dispatchSendString(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::SwiftDecoder);
-bool dispatchSendValues(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::SwiftDecoder);
-bool dispatchSendEmpty(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::SwiftDecoder);
-bool dispatchSendCocoaValue(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::SwiftDecoder);
-bool dispatchSendStringSync(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
-bool dispatchSendEmptySync(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::StreamServerConnection* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
-bool dispatchSendStringAsync(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
-bool dispatchSendLaterSync(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
-bool dispatchSendCxxEncodedSync(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
-bool dispatchSendCxxDecoded(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
-bool dispatchSendLentBytes(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::SwiftDecoder);
-bool dispatchSendWithConnection(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL, IPC::StreamServerConnection* WTF_NONNULL, IPC::SwiftDecoder);
+bool dispatchSendString(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::SwiftDecoder);
+bool dispatchSendValues(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::SwiftDecoder);
+bool dispatchSendEmpty(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::SwiftDecoder);
+bool dispatchSendCocoaValue(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::SwiftDecoder);
+bool dispatchSendStringSync(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchSendEmptySync(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::StreamServerConnection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchSendStringAsync(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchSendLaterSync(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchSendCxxEncodedSync(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchSendCxxDecoded(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchSendLentBytes(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::SwiftDecoder);
+bool dispatchSendWithConnection(WebKit::TestWithStreamSwiftImplementation* WTF_NONNULL target, IPC::StreamServerConnection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder);
 
 } // namespace TestWithStreamSwiftImplementation
 } // namespace SwiftDispatch

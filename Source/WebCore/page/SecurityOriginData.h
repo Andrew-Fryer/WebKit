@@ -77,6 +77,10 @@ public:
 
     WEBCORE_EXPORT Ref<SecurityOrigin> securityOrigin() const;
 
+    // FIXME: (rdar://193738426) Swift imports a reference-returning member as unsafe; remove StringField and operator[] when protocol() and host() import safely.
+    enum class StringField : uint8_t { Protocol, Host };
+    String operator[](StringField field) const { return field == StringField::Protocol ? protocol() : host(); }
+
     // FIXME <rdar://9018386>: We should be sending more state across the wire than just the protocol,
     // host, and port.
 

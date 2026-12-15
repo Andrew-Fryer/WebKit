@@ -28,12 +28,17 @@
 #include "Connection.h"
 #include "MessageNames.h"
 #include "SwiftCoding.h"
+#include <WebCore/ProcessIdentifier.h>
 #include <wtf/Forward.h>
 #include <wtf/HashSet.h>
 #include <wtf/RuntimeApplicationChecks.h>
 #include <wtf/ThreadSafeRefCounted.h>
+#include <wtf/Variant.h>
 #include <wtf/text/WTFString.h>
 
+namespace WebCore {
+class ResourceRequest;
+}
 
 namespace Messages {
 namespace TestWithSwiftImplementation {
@@ -266,6 +271,66 @@ private:
     const String& m_url;
 };
 
+class TakeCxxDecodedURL {
+public:
+    using Arguments = std::tuple<URL>;
+
+    static constexpr IPC::MessageName name() { return IPC::MessageName::TestWithSwiftImplementation_TakeCxxDecodedURL; }
+    static constexpr bool isSync = false;
+    static constexpr bool canDispatchOutOfOrder = false;
+    static constexpr bool replyCanDispatchOutOfOrder = false;
+    static constexpr bool deferSendingIfSuspended = false;
+
+    explicit TakeCxxDecodedURL(const URL& url)
+        : m_url(url)
+    {
+    }
+
+    template<typename Encoder>
+    void encode(Encoder& encoder)
+    {
+        SUPPRESS_FORWARD_DECL_ARG encoder << m_url;
+    }
+
+private:
+    SUPPRESS_FORWARD_DECL_MEMBER const URL& m_url;
+};
+
+#if PLATFORM(COCOA)
+class TakeCxxDecodedOnCocoa {
+public:
+    using Arguments = std::tuple<WebCore::ResourceRequest, URL>;
+
+    static constexpr IPC::MessageName name() { return IPC::MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoa; }
+    static constexpr bool isSync = false;
+    static constexpr bool canDispatchOutOfOrder = false;
+    static constexpr bool replyCanDispatchOutOfOrder = false;
+    static constexpr bool deferSendingIfSuspended = false;
+
+    static IPC::MessageName asyncMessageReplyName() { return IPC::MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoaReply; }
+    static constexpr auto callbackThread = WTF::CompletionHandlerCallThread::ConstructionThread;
+    using ReplyArguments = std::tuple<Variant<WebKit::NoSwiftForm, WebCore::ProcessIdentifier>>;
+    using Reply = CompletionHandler<void(Variant<WebKit::NoSwiftForm, WebCore::ProcessIdentifier>&&)>;
+    using Promise = WTF::NativePromise<Variant<WebKit::NoSwiftForm, WebCore::ProcessIdentifier>, IPC::Error>;
+    TakeCxxDecodedOnCocoa(const WebCore::ResourceRequest& resourceRequest, const URL& url)
+        : m_resourceRequest(resourceRequest)
+        , m_url(url)
+    {
+    }
+
+    template<typename Encoder>
+    void encode(Encoder& encoder)
+    {
+        SUPPRESS_FORWARD_DECL_ARG encoder << m_resourceRequest;
+        SUPPRESS_FORWARD_DECL_ARG encoder << m_url;
+    }
+
+private:
+    SUPPRESS_FORWARD_DECL_MEMBER const WebCore::ResourceRequest& m_resourceRequest;
+    SUPPRESS_FORWARD_DECL_MEMBER const URL& m_url;
+};
+#endif
+
 class SendStringAsyncReply {
 public:
     using Arguments = std::tuple<String>;
@@ -360,8 +425,68 @@ public:
 private:
 };
 
+#if PLATFORM(COCOA)
+class TakeCxxDecodedOnCocoaReply {
+public:
+    using Arguments = std::tuple<Variant<WebKit::NoSwiftForm, WebCore::ProcessIdentifier>>;
+
+    static constexpr IPC::MessageName name() { return IPC::MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoaReply; }
+    static constexpr bool isSync = false;
+    static constexpr bool canDispatchOutOfOrder = false;
+    static constexpr bool replyCanDispatchOutOfOrder = false;
+    static constexpr bool deferSendingIfSuspended = false;
+
+    explicit TakeCxxDecodedOnCocoaReply(const Variant<WebKit::NoSwiftForm, WebCore::ProcessIdentifier>& result)
+        : m_result(result)
+    {
+    }
+
+    template<typename Encoder>
+    void encode(Encoder& encoder)
+    {
+        SUPPRESS_FORWARD_DECL_ARG encoder << m_result;
+    }
+
+private:
+    SUPPRESS_FORWARD_DECL_MEMBER const Variant<WebKit::NoSwiftForm, WebCore::ProcessIdentifier>& m_result;
+};
+#endif
+
 } // namespace TestWithSwiftImplementation
 } // namespace Messages
+namespace CxxDecodedArguments {
+namespace TestWithSwiftImplementation {
+
+using TakeCxxDecodedURLUrl = IPC::CxxDecodedArgument<URL>;
+#if PLATFORM(COCOA)
+using TakeCxxDecodedOnCocoaResourceRequest = IPC::CxxDecodedArgument<WebCore::ResourceRequest>;
+#endif
+#if PLATFORM(COCOA)
+using TakeCxxDecodedOnCocoaUrl = IPC::CxxDecodedArgument<URL>;
+#endif
+
+} // namespace TestWithSwiftImplementation
+} // namespace CxxDecodedArguments
+
+namespace IPC {
+
+URL takeDecoded(CxxDecodedArgument<URL>&);
+#if PLATFORM(COCOA)
+WebCore::ResourceRequest takeDecoded(CxxDecodedArgument<WebCore::ResourceRequest>&);
+#endif
+
+} // namespace IPC
+
+namespace CxxEncodedReplies {
+namespace TestWithSwiftImplementation {
+
+#if PLATFORM(COCOA)
+void encodeTakeCxxDecodedOnCocoaReply(IPC::SwiftReplyEncoder&, const Variant<WebKit::NoSwiftForm, WebCore::ProcessIdentifier>&);
+#endif
+
+} // namespace TestWithSwiftImplementation
+} // namespace CxxEncodedReplies
+
 namespace WebKit {
 class TestWithSwiftImplementation;
 }
@@ -371,13 +496,15 @@ class TestWithSwiftImplementation;
 namespace SwiftDispatch {
 namespace TestWithSwiftImplementation {
 
-bool dispatchSendString(WebKit::TestWithSwiftImplementation* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder);
-bool dispatchSendStringAsync(WebKit::TestWithSwiftImplementation* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
-bool dispatchSendStringSync(WebKit::TestWithSwiftImplementation* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
-bool dispatchSendDirect(WebKit::TestWithSwiftImplementation* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder);
-bool dispatchAsyncReplyValue(WebKit::TestWithSwiftImplementation* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
-bool dispatchAsyncEmptyReplyValue(WebKit::TestWithSwiftImplementation* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
-bool dispatchSetDomains(WebKit::TestWithSwiftImplementation* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
+bool dispatchSendString(WebKit::TestWithSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder);
+bool dispatchSendStringAsync(WebKit::TestWithSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchSendStringSync(WebKit::TestWithSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchSendDirect(WebKit::TestWithSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder);
+bool dispatchAsyncReplyValue(WebKit::TestWithSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchAsyncEmptyReplyValue(WebKit::TestWithSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchSetDomains(WebKit::TestWithSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchTakeCxxDecodedURL(WebKit::TestWithSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder);
+bool dispatchTakeCxxDecodedOnCocoa(WebKit::TestWithSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
 
 } // namespace TestWithSwiftImplementation
 } // namespace SwiftDispatch

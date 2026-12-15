@@ -3215,6 +3215,11 @@ framework module WebKit_Private [system] {
     export *
   }
 
+  explicit module WKWebsiteDataStoreEntries {
+    header "WKWebsiteDataStoreEntries.h"
+    export *
+  }
+
   explicit module _WKWebsiteDataStoreConfiguration {
     header "_WKWebsiteDataStoreConfiguration.h"
     export *

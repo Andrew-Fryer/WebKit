@@ -30,46 +30,18 @@
 #include <WebCore/PublicSuffixStore.h>
 #include <WebCore/SecurityOrigin.h>
 #include <wtf/CrossThreadCopier.h>
+#include <wtf/text/MakeString.h>
 
-#if PLATFORM(COCOA)
-#import <pal/spi/cf/CFNetworkSPI.h>
-#endif
+namespace WebKit {
 
-static String displayNameForLocalFiles()
+String displayNameForLocalFiles()
 {
     return WEB_UI_STRING("Local documents on your computer", "'Website' name displayed when local documents have stored local data");
 }
 
-namespace WebKit {
-
-String WebsiteDataRecord::displayNameForCookieHostName(const String& hostName)
+String topPrivatelyControlledDomain(const String& host)
 {
-#if PLATFORM(COCOA)
-    if (hostName == String(kCFHTTPCookieLocalFileDomain))
-        return displayNameForLocalFiles();
-#else
-    if (hostName == "localhost"_s)
-        return hostName;
-#endif
-    return displayNameForHostName(hostName);
-}
-
-String WebsiteDataRecord::displayNameForHostName(const String& hostName)
-{
-    return WebCore::PublicSuffixStore::singleton().topPrivatelyControlledDomain(hostName);
-}
-
-String WebsiteDataRecord::displayNameForOrigin(const WebCore::SecurityOriginData& securityOrigin)
-{
-    const auto& protocol = securityOrigin.protocol();
-
-    if (protocol == "file"_s)
-        return displayNameForLocalFiles();
-
-    if (protocol == "http"_s || protocol == "https"_s)
-        return WebCore::PublicSuffixStore::singleton().topPrivatelyControlledDomain(securityOrigin.host());
-
-    return String();
+    return WebCore::PublicSuffixStore::singleton().topPrivatelyControlledDomain(host);
 }
 
 void WebsiteDataRecord::add(WebsiteDataType type, const WebCore::SecurityOriginData& origin)
@@ -106,16 +78,6 @@ void WebsiteDataRecord::addResourceLoadStatisticsRegistrableDomain(const WebCore
     resourceLoadStatisticsRegistrableDomains.add(domain);
 }
 
-NODELETE static inline bool hostIsInDomain(StringView host, StringView domain)
-{
-    if (!host.endsWithIgnoringASCIICase(domain))
-        return false;
-    
-    ASSERT(host.length() >= domain.length());
-    unsigned suffixOffset = host.length() - domain.length();
-    return !suffixOffset || host[suffixOffset - 1] == '.';
-}
-
 bool WebsiteDataRecord::matches(const WebCore::RegistrableDomain& domain) const
 {
     if (domain.isEmpty())
@@ -123,13 +85,13 @@ bool WebsiteDataRecord::matches(const WebCore::RegistrableDomain& domain) const
 
     if (types.contains(WebsiteDataType::Cookies)) {
         for (const auto& hostName : cookieHostNames) {
-            if (hostIsInDomain(hostName, domain.string()))
+            if (websiteDataRecordHostIsInDomain(hostName, domain.string()))
                 return true;
         }
     }
 
     for (const auto& dataRecordOriginData : origins) {
-        if (hostIsInDomain(dataRecordOriginData.host(), domain.string()))
+        if (websiteDataRecordHostIsInDomain(dataRecordOriginData.host(), domain.string()))
             return true;
     }
 
@@ -175,5 +137,57 @@ WebsiteDataRecord WebsiteDataRecord::isolatedCopy() &&
         crossThreadCopy(WTF::move(resourceLoadStatisticsRegistrableDomains)),
     };
 }
+
+#if !PLATFORM(COCOA)
+
+String displayNameForCookieHostName(String hostName)
+{
+    if (hostName == "localhost"_s)
+        return hostName;
+    return displayNameForHostName(hostName);
+}
+
+String displayNameForHostName(String hostName)
+{
+    return WebCore::PublicSuffixStore::singleton().topPrivatelyControlledDomain(hostName);
+}
+
+String displayNameForOrigin(WebCore::SecurityOriginData securityOrigin)
+{
+    const auto& protocol = securityOrigin.protocol();
+
+    if (protocol == "file"_s)
+        return displayNameForLocalFiles();
+
+    if (protocol == "http"_s || protocol == "https"_s)
+        return WebCore::PublicSuffixStore::singleton().topPrivatelyControlledDomain(securityOrigin.host());
+
+    return String();
+}
+
+String displayNameOrFallback(WebCore::SecurityOriginData origin, bool allowsAnyOrigin)
+{
+    auto displayName = displayNameForOrigin(origin);
+    if (!displayName) {
+        if (!allowsAnyOrigin)
+            return String();
+
+        String hostString = origin.host().isEmpty() ? emptyString() : makeString(' ', origin.host());
+        displayName = makeString(origin.protocol(), hostString);
+    }
+    return displayName;
+}
+
+bool websiteDataRecordHostIsInDomain(String host, String domain)
+{
+    if (!host.endsWithIgnoringASCIICase(domain))
+        return false;
+
+    ASSERT(host.length() >= domain.length());
+    unsigned suffixOffset = host.length() - domain.length();
+    return !suffixOffset || host[suffixOffset - 1] == '.';
+}
+
+#endif // !PLATFORM(COCOA)
 
 }

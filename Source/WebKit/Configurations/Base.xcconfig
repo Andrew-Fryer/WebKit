@@ -125,7 +125,10 @@ SUPPORTS_MACCATALYST = YES;
 // Can't enable objcxx mode until rdar://135979809 is resolved.
 SWIFT_OBJC_INTEROP_MODE = objc;
 
-OTHER_SWIFT_FLAGS = $(inherited) -Xfrontend -experimental-spi-only-imports @$(BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/platform-enabled-swift-args.$(arch).resp @$(BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/swift-tba-availability-macros.resp;
+// The products directory WebKit's targets share. WebKitCocoaEntries builds into a subdirectory of it.
+WK_SHARED_BUILT_PRODUCTS_DIR = $(BUILT_PRODUCTS_DIR);
+
+OTHER_SWIFT_FLAGS = $(inherited) -Xfrontend -experimental-spi-only-imports @$(WK_SHARED_BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/platform-enabled-swift-args.$(arch).resp @$(WK_SHARED_BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/swift-tba-availability-macros.resp;
 
 WK_ENABLE_SWIFTUI = YES;
 WK_ENABLE_SWIFTUI[sdk=watch*26.*] = NO;

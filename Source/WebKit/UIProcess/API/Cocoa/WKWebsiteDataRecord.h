@@ -79,6 +79,10 @@ WK_SWIFT_UI_ACTOR
 WK_CLASS_AVAILABLE(macos(10.11), ios(9.0))
 @interface WKWebsiteDataRecord : NSObject
 
+@end
+
+@interface WKWebsiteDataRecord (WKProperties)
+
 /*! @abstract The display name for the data record. This is usually the domain name. */
 @property (nonatomic, readonly, copy) NSString *displayName;
 

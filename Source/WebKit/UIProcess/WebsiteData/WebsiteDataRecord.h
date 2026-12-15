@@ -42,12 +42,17 @@ class SecurityOrigin;
 
 namespace WebKit {
 
+// Implemented in WebsiteDataRecord.swift, except displayNameForLocalFiles and topPrivatelyControlledDomain.
+// FIXME: Move topPrivatelyControlledDomain to Swift when PublicSuffixStore imports into Swift.
+String displayNameForLocalFiles();
+String topPrivatelyControlledDomain(const String& host);
+String displayNameForCookieHostName(String hostName);
+String displayNameForHostName(String hostName);
+String displayNameForOrigin(WebCore::SecurityOriginData);
+String displayNameOrFallback(WebCore::SecurityOriginData, bool allowsAnyOrigin);
+bool websiteDataRecordHostIsInDomain(String host, String domain);
+
 struct WebsiteDataRecord {
-    static String displayNameForCookieHostName(const String& hostName);
-    static String displayNameForHostName(const String& hostName);
-
-    static String displayNameForOrigin(const WebCore::SecurityOriginData&);
-
     void add(WebsiteDataType, const WebCore::SecurityOriginData&);
     void addCookieHostName(const String& hostName);
     void addHSTSCacheHostname(const String& hostName);

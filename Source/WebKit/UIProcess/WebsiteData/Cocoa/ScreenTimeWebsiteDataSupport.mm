@@ -28,6 +28,7 @@
 
 #if ENABLE(SCREEN_TIME)
 
+#import "WebKit-Swift.h"
 #import "WebsiteDataStoreConfiguration.h"
 #import <wtf/BlockPtr.h>
 #import <wtf/CompletionHandler.h>
@@ -68,15 +69,6 @@ void getScreenTimeURLs(std::optional<WTF::UUID> identifier, CompletionHandler<vo
     }).get()];
 }
 
-static bool hostIsInDomain(NSString *host, NSString *domain)
-{
-    if (![host hasSuffix:domain])
-        return false;
-
-    NSUInteger suffixOffset = host.length - domain.length;
-    return !suffixOffset || [host characterAtIndex:suffixOffset - 1] == '.';
-}
-
 void removeScreenTimeData(const HashSet<URL>& websitesToRemove, const WebsiteDataStoreConfiguration& configuration, CompletionHandler<void()>&& completionHandler)
 {
     RetainPtr<NSString> profileIdentifier;
@@ -95,7 +87,7 @@ void removeScreenTimeData(const HashSet<URL>& websitesToRemove, const WebsiteDat
         if (!error) {
             for (NSURL *url in urls) {
                 for (NSString *domainString in websitesToRemoveDomains.get()) {
-                    if (hostIsInDomain([url host], domainString)) {
+                    if (screenTimeHostIsInDomain([url host], domainString)) {
                         [webHistory deleteHistoryForURL:url];
                         break;
                     }

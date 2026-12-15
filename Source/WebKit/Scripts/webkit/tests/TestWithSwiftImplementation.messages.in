@@ -25,7 +25,8 @@
     ExceptionForDispatchedFrom,
     ExceptionForDispatchedTo,
     SwiftImplementation,
-    SwiftTypes
+    SwiftTypes,
+    CxxDecodedTakers
 ]
 messages -> TestWithSwiftImplementation {
     void SendString(String url)
@@ -36,4 +37,8 @@ messages -> TestWithSwiftImplementation {
     void AsyncEmptyReplyValue(uint32_t value) -> () SwiftSyncHandler SwiftReplyValue
     void SetDomains(HashSet<WebCore::RegistrableDomain> domains) -> () SwiftSyncHandler SwiftReplyValue
     void SendCxxString(String url) CxxTypes
+    void TakeCxxDecodedURL([CxxDecoded] URL url)
+#if PLATFORM(COCOA)
+    void TakeCxxDecodedOnCocoa([CxxDecoded] WebCore::ResourceRequest resourceRequest, [CxxDecoded] URL url) -> (Variant<WebKit::NoSwiftForm, WebCore::ProcessIdentifier> result) CxxEncodedReply
+#endif
 }

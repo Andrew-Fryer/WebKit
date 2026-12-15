@@ -29,8 +29,10 @@
 #include "AuthenticationChallengeProxy.h"
 #include "AuthenticationDecisionListener.h"
 #include "BackgroundFetchChange.h"
+#include <JavaScriptCore/ConsoleTypes.h>
 #include <WebCore/NotificationData.h>
 #include <wtf/CompletionHandler.h>
+#include <wtf/RefCounted.h>
 #include <wtf/Seconds.h>
 #include <wtf/TZoneMallocInlines.h>
 
@@ -46,9 +48,10 @@ namespace WebKit {
 class WebPageProxy;
 class WebsiteDataStore;
 
-class WebsiteDataStoreClient {
+class WebsiteDataStoreClient : public RefCounted<WebsiteDataStoreClient> {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(WebsiteDataStoreClient);
 public:
+    static Ref<WebsiteDataStoreClient> create() { return adoptRef(*new WebsiteDataStoreClient); }
     virtual ~WebsiteDataStoreClient() { }
 
     virtual void requestStorageSpace(const WebCore::SecurityOriginData& topOrigin, const WebCore::SecurityOriginData& frameOrigin, uint64_t quota, uint64_t currentSize, uint64_t spaceRequired, CompletionHandler<void(std::optional<uint64_t>)>&& completionHandler)
@@ -70,11 +73,11 @@ public:
     {
         completionHandler(nullptr);
     }
-    virtual void reportServiceWorkerConsoleMessage(const URL&, const WebCore::SecurityOriginData&, MessageSource, MessageLevel, const String&, unsigned long)
+    virtual void reportServiceWorkerConsoleMessage(URL, WebCore::SecurityOriginData, MessageSource, MessageLevel, String, unsigned long)
     {
     }
 
-    virtual bool showNotification(const WebCore::NotificationData&)
+    virtual bool showNotification(WebCore::NotificationData)
     {
         return false;
     }
@@ -91,11 +94,11 @@ public:
         completionHandler({ });
     }
 
-    virtual void workerUpdatedAppBadge(const WebCore::SecurityOriginData&, std::optional<uint64_t>)
+    virtual void workerUpdatedAppBadge(WebCore::SecurityOriginData, std::optional<uint64_t>)
     {
     }
 
-    virtual void navigationToNotificationActionURL(const URL&)
+    virtual void navigationToNotificationActionURL(URL)
     {
     }
 
@@ -106,16 +109,16 @@ public:
         completionHandler(false);
     }
 
-    virtual void notifyBackgroundFetchChange(const String&, BackgroundFetchChange)
+    virtual void notifyBackgroundFetchChange(String, BackgroundFetchChange)
     {
     }
 
-    virtual void didAllowPrivateTokenUsageByThirdPartyForTesting(bool, URL&&)
+    virtual void didAllowPrivateTokenUsageByThirdPartyForTesting(bool, URL)
     {
     }
 
     enum class CanSuspend : bool { No, Yes };
-    virtual void didExceedMemoryFootprintThreshold(size_t, const String&, unsigned, Seconds, bool, WebCore::WasPrivateRelayed, CanSuspend)
+    virtual void didExceedMemoryFootprintThreshold(size_t, String, unsigned, Seconds, bool, WebCore::WasPrivateRelayed, CanSuspend)
     {
     }
 
@@ -124,9 +127,24 @@ public:
         return completionHandler(std::nullopt);
     }
 
-    virtual void didEvictDataForDomains(const Vector<WebCore::RegistrableDomain>& domains)
+    virtual void didEvictDataForDomains(Vector<WebCore::RegistrableDomain>)
     {
     }
-};
+
+protected:
+    WebsiteDataStoreClient() = default;
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(refWebsiteDataStoreClient, derefWebsiteDataStoreClient);
 
 } // namespace WebKit
+
+#if !ENABLE(SWIFT_BASE_CLASS_ANNOTATIONS)
+inline void refWebsiteDataStoreClient(WebKit::WebsiteDataStoreClient* WTF_NONNULL client)
+{
+    client->ref();
+}
+
+inline void derefWebsiteDataStoreClient(WebKit::WebsiteDataStoreClient* WTF_NONNULL client)
+{
+    client->deref();
+}
+#endif

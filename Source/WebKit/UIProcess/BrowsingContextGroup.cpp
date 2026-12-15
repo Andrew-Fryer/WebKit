@@ -111,7 +111,7 @@ void BrowsingContextGroup::sharedProcessForSite(WebsiteDataStore& websiteDataSto
             });
         }
 
-        if (isolatedSiteStore->contains(site))
+        if (isolatedSiteStore->containsDomain(site.domain()))
             return completionHandler(nullptr);
     }
 

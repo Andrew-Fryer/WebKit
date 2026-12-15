@@ -1623,17 +1623,21 @@ struct WKWebExtensionContextTests {
         let oldOriginURL = context.baseURL
         let dataStore: WKWebsiteDataStore = manager.controller.configuration.defaultWebsiteDataStore
 
-        let oldLocalStorageDirectoryPath = await dataStore._originDirectory(
-            forTesting: oldOriginURL,
-            topOrigin: oldOriginURL,
-            type: WKWebsiteDataTypeLocalStorage
+        let oldLocalStorageDirectoryPath = try requireNonNil(
+            await dataStore._originDirectory(
+                forTesting: oldOriginURL,
+                topOrigin: oldOriginURL,
+                type: WKWebsiteDataTypeLocalStorage
+            )
         )
         expectTrue(FileManager.default.fileExists(atPath: oldLocalStorageDirectoryPath))
 
-        let oldServiceWorkerDirectoryPath = await dataStore._originDirectory(
-            forTesting: oldOriginURL,
-            topOrigin: oldOriginURL,
-            type: WKWebsiteDataTypeServiceWorkerRegistrations
+        let oldServiceWorkerDirectoryPath = try requireNonNil(
+            await dataStore._originDirectory(
+                forTesting: oldOriginURL,
+                topOrigin: oldOriginURL,
+                type: WKWebsiteDataTypeServiceWorkerRegistrations
+            )
         )
         expectEqual(FileManager.default.fileExists(atPath: oldServiceWorkerDirectoryPath), false)
 

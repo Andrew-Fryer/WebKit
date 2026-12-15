@@ -43,29 +43,15 @@ WK_SWIFT_UI_ACTOR
 WK_CLASS_AVAILABLE(macos(10.11), ios(9.0))
 @interface WKWebsiteDataStore : NSObject <NSSecureCoding>
 
-/* @abstract Returns the default data store. */
-+ (WKWebsiteDataStore *)defaultDataStore;
-
-/** @abstract Returns a new non-persistent data store.
- @discussion If a WKWebView is associated with a non-persistent data store, no data will
- be written to the file system. This is useful for implementing "private browsing" in a web view.
-*/
-+ (WKWebsiteDataStore *)nonPersistentDataStore;
-
 - (instancetype)new NS_UNAVAILABLE;
 - (instancetype)init NS_UNAVAILABLE;
 
-/*! @abstract Whether the data store is persistent or not. */
-@property (nonatomic, readonly, getter=isPersistent) BOOL persistent;
-
-/*! @abstract Returns a set of all available website data types. */
-+ (NSSet<NSString *> *)allWebsiteDataTypes;
-
-/*! @abstract Fetches data records containing the given website data types.
-  @param dataTypes The website data types to fetch records for.
-  @param completionHandler A block to invoke when the data records have been fetched.
+/*! @abstract Get a persistent data store.
+ @param identifier An identifier that is used to uniquely identify the data store.
+ @discussion If a data store with this identifier does not exist yet, it will be created. Throws exception if identifier
+ is 0.
 */
-- (void)fetchDataRecordsOfTypes:(NSSet<NSString *> *)dataTypes completionHandler:(WK_SWIFT_UI_ACTOR void (^)(NSArray<WKWebsiteDataRecord *> *))completionHandler WK_SWIFT_ASYNC_NAME(dataRecords(ofTypes:));
++ (WKWebsiteDataStore *)dataStoreForIdentifier:(NSUUID *)identifier WK_API_AVAILABLE(macos(14.0), ios(17.0));
 
 /*! @abstract Removes website data of the given types for the given data records.
  @param dataTypes The website data types that should be removed.
@@ -81,14 +67,6 @@ WK_CLASS_AVAILABLE(macos(10.11), ios(9.0))
 */
 - (void)removeDataOfTypes:(NSSet<NSString *> *)dataTypes modifiedSince:(NSDate *)date completionHandler:(WK_SWIFT_UI_ACTOR void (^)(void))completionHandler;
 
-/*! @abstract Returns the cookie store representing HTTP cookies in this website data store. */
-@property (nonatomic, readonly) WKHTTPCookieStore *httpCookieStore WK_API_AVAILABLE(macos(10.13), ios(11.0));
-
-/*! @abstract Get identifier for a data store.
- @discussion Returns nil for default and non-persistent data store .
- */
-@property (nonatomic, readonly, nullable) NSUUID *identifier WK_API_AVAILABLE(macos(14.0), ios(17.0));
-
 /* @abstract Called when the client wants to fetch WKWebsiteDataStore data.
    @param dataTypes The set of WKWebsiteDataStore data types whose data the client wants to fetch.
    @param completionHandler The completion handler that should be invoked with the retrieved data and possibly an error. The retrieved data will be a serialized blob. If an error occurred, the retrieved data will be nil. An error may occur if a requested data type is not supported or if the data cannot be retrieved for some other reason (such as a crash).
@@ -101,13 +79,6 @@ WK_CLASS_AVAILABLE(macos(10.11), ios(9.0))
  */
 - (void)restoreData:(NSData *)data completionHandler:(WK_SWIFT_UI_ACTOR void(^)(NSError * _Nullable error))completionHandler NS_SWIFT_NAME(restoreData(_:completionHandler:)) WK_API_AVAILABLE(macos(26.0), ios(26.0), visionos(26.0));
 
-/*! @abstract Get a persistent data store.
- @param identifier An identifier that is used to uniquely identify the data store.
- @discussion If a data store with this identifier does not exist yet, it will be created. Throws exception if identifier
- is 0.
-*/
-+ (WKWebsiteDataStore *)dataStoreForIdentifier:(NSUUID *)identifier WK_API_AVAILABLE(macos(14.0), ios(17.0));
-
 /*! @abstract Delete a persistent data store.
  @param identifier An identifier that is used to uniquely identify the data store.
  @param completionHandler A block to invoke with optional error when the operation completes.
@@ -115,12 +86,6 @@ WK_CLASS_AVAILABLE(macos(10.11), ios(9.0))
  to complete. WKWebView using the data store must be released before removal.
 */
 + (void)removeDataStoreForIdentifier:(NSUUID *)identifier completionHandler:(WK_SWIFT_UI_ACTOR void(^)(NSError * _Nullable))completionHandler WK_API_AVAILABLE(macos(14.0), ios(17.0));
-
-/*! @abstract Fetch all data stores identifiers.
- @param completionHandler A block to invoke with an array of identifiers when the operation completes.
- @discussion Default or non-persistent data store do not have an identifier.
-*/
-+ (void)fetchAllDataStoreIdentifiers:(WK_SWIFT_UI_ACTOR void(^)(NSArray<NSUUID *> *))completionHandler WK_SWIFT_ASYNC_NAME(getter:allDataStoreIdentifiers()) WK_API_AVAILABLE(macos(14.0), ios(17.0));
 
 /*! @abstract Gets or sets the proxy configurations to be used to override networking in all WKWebViews that use this WKWebsiteDataStore.
  @discussion Changing the proxy configurations might interupt current networking operations in any WKWebView that use this WKWebsiteDataStore,
@@ -131,6 +96,45 @@ WK_CLASS_AVAILABLE(macos(10.11), ios(9.0))
 #else
 @property (nullable, nonatomic, copy) NSArray *proxyConfigurations NS_REFINED_FOR_SWIFT API_AVAILABLE(macos(14.0), ios(17.0));
 #endif
+
+@end
+
+@interface WKWebsiteDataStore (WKDataManagement)
+
+/*! @abstract Get identifier for a data store.
+ @discussion Returns nil for default and non-persistent data store .
+ */
+@property (nonatomic, readonly, nullable) NSUUID *identifier WK_API_AVAILABLE(macos(14.0), ios(17.0));
+
+/* @abstract Returns the default data store. */
++ (WKWebsiteDataStore *)defaultDataStore;
+
+/** @abstract Returns a new non-persistent data store.
+ @discussion If a WKWebView is associated with a non-persistent data store, no data will
+ be written to the file system. This is useful for implementing "private browsing" in a web view.
+*/
++ (WKWebsiteDataStore *)nonPersistentDataStore;
+
+/*! @abstract Whether the data store is persistent or not. */
+@property (nonatomic, readonly, getter=isPersistent) BOOL persistent;
+
+/*! @abstract Returns a set of all available website data types. */
++ (NSSet<NSString *> *)allWebsiteDataTypes;
+
+/*! @abstract Fetches data records containing the given website data types.
+  @param dataTypes The website data types to fetch records for.
+  @param completionHandler A block to invoke when the data records have been fetched.
+*/
+- (void)fetchDataRecordsOfTypes:(NSSet<NSString *> *)dataTypes completionHandler:(NS_SWIFT_UI_ACTOR void (^)(NSArray<WKWebsiteDataRecord *> *))completionHandler NS_SWIFT_ASYNC_NAME(dataRecords(ofTypes:));
+
+/*! @abstract Returns the cookie store representing HTTP cookies in this website data store. */
+@property (nonatomic, readonly) WKHTTPCookieStore *httpCookieStore WK_API_AVAILABLE(macos(10.13), ios(11.0));
+
+/*! @abstract Fetch all data stores identifiers.
+ @param completionHandler A block to invoke with an array of identifiers when the operation completes.
+ @discussion Default or non-persistent data store do not have an identifier.
+*/
++ (void)fetchAllDataStoreIdentifiers:(NS_SWIFT_UI_ACTOR void(^)(NSArray<NSUUID *> *))completionHandler NS_SWIFT_ASYNC_NAME(getter:allDataStoreIdentifiers()) WK_API_AVAILABLE(macos(14.0), ios(17.0));
 
 @end
 

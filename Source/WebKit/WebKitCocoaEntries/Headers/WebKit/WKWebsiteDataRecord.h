@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2016 Apple Inc. All rights reserved.
+ * Copyright (C) 2026 Apple Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -23,38 +23,5 @@
  * THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#import "config.h"
-#import "_WKWebsiteDataSizeInternal.h"
-
-#import "WKWebsiteDataRecordInternal.h"
-
-@implementation _WKWebsiteDataSize
-
-- (instancetype)initWithSize:(const WebKit::WebsiteDataRecord::Size&)size
-{
-    if (!(self = [super init]))
-        return nil;
-
-    _size = size;
-
-    return self;
-}
-
-- (unsigned long long)totalSize
-{
-    return _size.totalSize;
-}
-
-- (unsigned long long)sizeOfDataTypes:(NSSet *)dataTypes
-{
-    unsigned long long size = 0;
-
-    for (NSString *dataType in dataTypes) {
-        if (auto websiteDataType = WebKit::toWebsiteDataType(dataType))
-            size += _size.typeSizes.get(static_cast<unsigned>(*websiteDataType));
-    }
-    
-    return size;
-}
-
-@end
+// The source tree's WKWebsiteDataRecord.h, for headers WebKitCocoaEntries reads before WebKit's headers are copied.
+#import "../../../UIProcess/API/Cocoa/WKWebsiteDataRecord.h"

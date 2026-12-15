@@ -43,10 +43,12 @@ struct WebPushDaemonConnectionConfiguration;
 
 enum class IsPersistent : bool { No, Yes };
 
-class WebsiteDataStoreConfiguration : public API::ObjectImpl<API::Object::Type::WebsiteDataStoreConfiguration> {
+class SWIFT_PRIVATE_FILEID("WebKit/WebsiteDataStoreConfiguration.swift") WebsiteDataStoreConfiguration : public API::ObjectImpl<API::Object::Type::WebsiteDataStoreConfiguration> {
 public:
     enum class ShouldInitializePaths : bool { No, Yes };
     static Ref<WebsiteDataStoreConfiguration> create(IsPersistent isPersistent) { return adoptRef(*new WebsiteDataStoreConfiguration(isPersistent, ShouldInitializePaths::Yes)); }
+    // FIXME: Move this to Swift when Swift can call a C++ constructor of a reference-counted class.
+    static Ref<WebsiteDataStoreConfiguration> createWithoutPaths(IsPersistent isPersistent) { return adoptRef(*new WebsiteDataStoreConfiguration(isPersistent, ShouldInitializePaths::No)); }
     WebsiteDataStoreConfiguration(IsPersistent, ShouldInitializePaths = ShouldInitializePaths::Yes);
     WebsiteDataStoreConfiguration(const String& baseCacheDirectory, const String& baseDataDirectory);
 
@@ -62,6 +64,42 @@ public:
 #endif
 
     Ref<WebsiteDataStoreConfiguration> copy() const;
+
+    enum class StringSetting : uint8_t {
+        SourceApplicationBundleIdentifier,
+        SourceApplicationSecondaryIdentifier,
+        BoundInterfaceIdentifier,
+        DataConnectionServiceType,
+        WebPushPartitionString,
+        PcmMachServiceName,
+        WebPushMachServiceName,
+        AdditionalDomainsWithUserInteractionForTesting,
+        MediaCacheDirectory,
+        MediaKeysStorageDirectory,
+        LocalStorageDirectory,
+        IndexedDBDatabaseDirectory,
+        WebSQLDatabaseDirectory,
+        CookieStorageFile,
+        ResourceLoadStatisticsDirectory,
+        CacheStorageDirectory,
+        ServiceWorkerRegistrationDirectory,
+        NetworkCacheDirectory,
+        DeviceIdHashSaltsStorageDirectory,
+        HSTSStorageDirectory,
+        AlternativeServicesDirectory,
+        GeneralStorageDirectory,
+        IsolatedSitesDirectory,
+        ResourceMonitorThrottlerDirectory,
+        WebContentRestrictionsConfigurationFile
+    };
+    enum class URLSetting : uint8_t {
+        HttpProxy,
+        HttpsProxy,
+        StandaloneApplicationURL
+    };
+    // FIXME: (rdar://193738426) Swift imports a reference-returning member as unsafe; remove these when the named getters import safely.
+    String operator[](StringSetting setting) const { return stringSetting(setting); }
+    URL operator[](URLSetting setting) const { return urlSetting(setting); }
 
     bool isPersistent() const { return m_isPersistent == IsPersistent::Yes; }
     std::optional<WTF::UUID> identifier() const { return m_identifier; }
@@ -269,8 +307,15 @@ public:
     void setMemoryFootprintNotificationThresholds(Vector<size_t>&& thresholds) { m_memoryFootprintNotificationThresholds = WTF::move(thresholds); }
     const Vector<size_t>& memoryFootprintNotificationThresholds() LIFETIME_BOUND { return m_memoryFootprintNotificationThresholds; }
 
+    void setWebContentRestrictionsConfigurationFile(String&& file)
+    {
 #if HAVE(WEBCONTENTRESTRICTIONS_PATH_SPI)
-    void setWebContentRestrictionsConfigurationFile(String&& file) { m_webContentRestrictionsConfigurationFile = WTF::move(file); }
+        m_webContentRestrictionsConfigurationFile = WTF::move(file);
+#else
+        UNUSED_PARAM(file);
+#endif
+    }
+#if HAVE(WEBCONTENTRESTRICTIONS_PATH_SPI)
     const String& webContentRestrictionsConfigurationFile() const LIFETIME_BOUND { return m_webContentRestrictionsConfigurationFile; }
 #endif
 
@@ -317,9 +362,62 @@ public:
     const Directories& directories() const LIFETIME_BOUND { return m_directories; }
 
 private:
+#if PLATFORM(COCOA)
+    // FIXME: Move this to Swift when Swift imports a member that returns a CFDictionaryRef.
+    void copyProxyConfiguration(WebsiteDataStoreConfiguration&) const;
+#endif
     static Ref<WebsiteDataStoreConfiguration> create(IsPersistent isPersistent, ShouldInitializePaths shouldInitializePaths) { return adoptRef(*new WebsiteDataStoreConfiguration(isPersistent, shouldInitializePaths)); }
 
     void initializePaths();
+
+    const String& stringSetting(StringSetting setting) const LIFETIME_BOUND
+    {
+        switch (setting) {
+        case StringSetting::SourceApplicationBundleIdentifier: return m_sourceApplicationBundleIdentifier;
+        case StringSetting::SourceApplicationSecondaryIdentifier: return m_sourceApplicationSecondaryIdentifier;
+        case StringSetting::BoundInterfaceIdentifier: return m_boundInterfaceIdentifier;
+        case StringSetting::DataConnectionServiceType: return m_dataConnectionServiceType;
+        case StringSetting::WebPushPartitionString: return m_webPushPartitionString;
+        case StringSetting::PcmMachServiceName: return m_pcmMachServiceName;
+        case StringSetting::WebPushMachServiceName: return m_webPushMachServiceName;
+        case StringSetting::AdditionalDomainsWithUserInteractionForTesting: return m_additionalDomainsWithUserInteractionForTesting;
+        case StringSetting::MediaCacheDirectory: return m_directories.mediaCacheDirectory;
+        case StringSetting::MediaKeysStorageDirectory: return m_directories.mediaKeysStorageDirectory;
+        case StringSetting::LocalStorageDirectory: return m_directories.localStorageDirectory;
+        case StringSetting::IndexedDBDatabaseDirectory: return m_directories.indexedDBDatabaseDirectory;
+        case StringSetting::WebSQLDatabaseDirectory: return m_directories.webSQLDatabaseDirectory;
+        case StringSetting::CookieStorageFile: return m_directories.cookieStorageFile;
+        case StringSetting::ResourceLoadStatisticsDirectory: return m_directories.resourceLoadStatisticsDirectory;
+        case StringSetting::CacheStorageDirectory: return m_directories.cacheStorageDirectory;
+        case StringSetting::ServiceWorkerRegistrationDirectory: return m_directories.serviceWorkerRegistrationDirectory;
+        case StringSetting::NetworkCacheDirectory: return m_directories.networkCacheDirectory;
+        case StringSetting::DeviceIdHashSaltsStorageDirectory: return m_directories.deviceIdHashSaltsStorageDirectory;
+        case StringSetting::HSTSStorageDirectory: return m_directories.hstsStorageDirectory;
+        case StringSetting::AlternativeServicesDirectory: return m_directories.alternativeServicesDirectory;
+        case StringSetting::GeneralStorageDirectory: return m_directories.generalStorageDirectory;
+        case StringSetting::IsolatedSitesDirectory: return m_directories.isolatedSitesDirectory;
+#if ENABLE(CONTENT_EXTENSIONS)
+        case StringSetting::ResourceMonitorThrottlerDirectory: return m_directories.resourceMonitorThrottlerDirectory;
+#else
+        case StringSetting::ResourceMonitorThrottlerDirectory: return nullString();
+#endif
+#if HAVE(WEBCONTENTRESTRICTIONS_PATH_SPI)
+        case StringSetting::WebContentRestrictionsConfigurationFile: return m_webContentRestrictionsConfigurationFile;
+#else
+        case StringSetting::WebContentRestrictionsConfigurationFile: return nullString();
+#endif
+        }
+        RELEASE_ASSERT_NOT_REACHED();
+    }
+    const URL& urlSetting(URLSetting setting) const LIFETIME_BOUND
+    {
+        switch (setting) {
+        case URLSetting::HttpProxy: return m_httpProxy;
+        case URLSetting::HttpsProxy: return m_httpsProxy;
+        case URLSetting::StandaloneApplicationURL: return m_standaloneApplicationURL;
+        }
+        RELEASE_ASSERT_NOT_REACHED();
+    }
 
     IsPersistent m_isPersistent { IsPersistent::No };
 
@@ -390,6 +488,9 @@ private:
 #endif
     String m_additionalDomainsWithUserInteractionForTesting;
 };
+
+// FIXME: Move this to Swift when Swift can name a specialization of Ref with its default traits.
+using RefWebsiteDataStoreConfiguration = Ref<WebsiteDataStoreConfiguration>;
 
 }
 

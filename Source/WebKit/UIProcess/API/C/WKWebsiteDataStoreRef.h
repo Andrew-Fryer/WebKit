@@ -28,6 +28,7 @@
 
 #include <WebKit/WKBase.h>
 #include <WebKit/WKDeprecated.h>
+#include <WebKit/WKType.h>
 
 #if defined(WIN32) || defined(_WIN32)
 typedef int WKProcessID;

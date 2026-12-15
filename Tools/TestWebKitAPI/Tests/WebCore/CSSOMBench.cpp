@@ -1156,7 +1156,7 @@ static void runCounterStyleNumericAlphabetic(ASCIILiteral name, uint64_t expecte
     Vector<Ref<CSSRegisteredCounterStyle>> styles;
     styles.reserveInitialCapacity(styleNames.size());
     for (auto styleName : styleNames)
-        styles.append(registry.resolvedCounterStyle(Style::CounterStyle { Style::CustomIdent { AtomString { styleName } } }));
+        styles.append(registry.resolvedCounterStyle(WebCore::Style::CounterStyle { WebCore::Style::CustomIdent { AtomString { styleName } } }));
 
     auto values = counterSampleValues();
     constexpr WritingMode writingMode { StyleWritingMode::HorizontalTb, TextDirection::LTR, TextOrientation::Mixed };
@@ -1242,7 +1242,7 @@ static void runCounterStyleAdditiveSymbolicFallback(ASCIILiteral name, uint64_t 
     Vector<Ref<CSSRegisteredCounterStyle>> styles;
     styles.reserveInitialCapacity(styleNames.size());
     for (auto styleName : styleNames)
-        styles.append(registry.resolvedCounterStyle(Style::CounterStyle { Style::CustomIdent { AtomString { styleName } } }));
+        styles.append(registry.resolvedCounterStyle(WebCore::Style::CounterStyle { WebCore::Style::CustomIdent { AtomString { styleName } } }));
 
     auto values = counterSampleValues();
     constexpr std::array<WritingMode, 3> writingModes { {

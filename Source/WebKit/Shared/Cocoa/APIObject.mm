@@ -140,6 +140,11 @@ void Object::deref() const
     SUPPRESS_UNRETAINED_ARG CFRelease(m_wrapper);
 }
 
+id Object::wrapper() const
+{
+    return (__bridge id)m_wrapper;
+}
+
 static id <WKObject> allocateWKObject(Class cls, size_t size)
 {
     // This is an alloc function, the result will be adopted once we call init.

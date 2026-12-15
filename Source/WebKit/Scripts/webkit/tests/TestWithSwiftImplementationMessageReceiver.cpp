@@ -28,9 +28,22 @@
 #include "ArgumentCoders.h" // NOLINT
 #include "Decoder.h" // NOLINT
 #include "HandleMessage.h" // NOLINT
+#if PLATFORM(COCOA)
+#include "NoSwiftForm.h" // NOLINT
+#endif
 #include "TestWithSwiftImplementationMessages.h" // NOLINT
+#if PLATFORM(COCOA)
+#include <WebCore/ProcessIdentifier.h> // NOLINT
+#endif
 #include <WebCore/RegistrableDomain.h> // NOLINT
+#if PLATFORM(COCOA)
+#include <WebCore/ResourceRequest.h> // NOLINT
+#endif
 #include <wtf/HashSet.h> // NOLINT
+#include <wtf/URLHash.h> // NOLINT
+#if PLATFORM(COCOA)
+#include <wtf/Variant.h> // NOLINT
+#endif
 #include <wtf/text/WTFString.h> // NOLINT
 
 #if ENABLE(IPC_TESTING_API)
@@ -69,6 +82,18 @@ void TestWithSwiftImplementation::didReceiveMessage(IPC::Connection& connection,
         IPC::handleMessage<Messages::TestWithSwiftImplementation::SendCxxString>(connection, decoder, this, &TestWithSwiftImplementation::sendCxxString);
         return;
     }
+    if (decoder.messageName() == Messages::TestWithSwiftImplementation::TakeCxxDecodedURL::name()) {
+        IPC::handleSwiftMessage<Messages::TestWithSwiftImplementation::TakeCxxDecodedURL>(connection, decoder, this, &SwiftDispatch::TestWithSwiftImplementation::dispatchTakeCxxDecodedURL);
+        return;
+    }
+#if PLATFORM(COCOA)
+    if (decoder.messageName() == Messages::TestWithSwiftImplementation::TakeCxxDecodedOnCocoa::name()) {
+        IPC::handleSwiftMessageAsync<Messages::TestWithSwiftImplementation::TakeCxxDecodedOnCocoa>(connection, decoder, this, &SwiftDispatch::TestWithSwiftImplementation::dispatchTakeCxxDecodedOnCocoa);
+        return;
+    }
+#endif
+#if PLATFORM(COCOA)
+#endif
     UNUSED_PARAM(connection);
     RELEASE_LOG_ERROR(IPC, "Unhandled message %s to %" PRIu64, IPC::description(decoder.messageName()).characters(), decoder.destinationID());
     decoder.markInvalid();
@@ -87,6 +112,38 @@ void TestWithSwiftImplementation::didReceiveSyncMessage(IPC::Connection& connect
 }
 
 } // namespace WebKit
+
+namespace IPC {
+
+URL takeDecoded(CxxDecodedArgument<URL>& argument)
+{
+    auto value = argument.take();
+    RELEASE_ASSERT(value);
+    return WTF::move(*value);
+}
+#if PLATFORM(COCOA)
+WebCore::ResourceRequest takeDecoded(CxxDecodedArgument<WebCore::ResourceRequest>& argument)
+{
+    auto value = argument.take();
+    RELEASE_ASSERT(value);
+    return WTF::move(*value);
+}
+#endif
+
+} // namespace IPC
+
+namespace CxxEncodedReplies {
+namespace TestWithSwiftImplementation {
+
+#if PLATFORM(COCOA)
+void encodeTakeCxxDecodedOnCocoaReply(IPC::SwiftReplyEncoder& encoder, const Variant<WebKit::NoSwiftForm, WebCore::ProcessIdentifier>& reply)
+{
+    encoder.encodeWithArgumentCoder(reply);
+}
+#endif
+
+} // namespace TestWithSwiftImplementation
+} // namespace CxxEncodedReplies
 
 #if ENABLE(IPC_TESTING_API)
 
@@ -144,6 +201,20 @@ template<> std::optional<JSC::JSValue> jsValueForDecodedMessage<MessageName::Tes
 {
     return jsValueForDecodedArguments<Messages::TestWithSwiftImplementation::SendCxxString::Arguments>(globalObject, decoder);
 }
+template<> std::optional<JSC::JSValue> jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_TakeCxxDecodedURL>(JSC::JSGlobalObject* globalObject, Decoder& decoder)
+{
+    return jsValueForDecodedArguments<Messages::TestWithSwiftImplementation::TakeCxxDecodedURL::Arguments>(globalObject, decoder);
+}
+#if PLATFORM(COCOA)
+template<> std::optional<JSC::JSValue> jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoa>(JSC::JSGlobalObject* globalObject, Decoder& decoder)
+{
+    return jsValueForDecodedArguments<Messages::TestWithSwiftImplementation::TakeCxxDecodedOnCocoa::Arguments>(globalObject, decoder);
+}
+template<> std::optional<JSC::JSValue> jsValueForDecodedMessageReply<MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoa>(JSC::JSGlobalObject* globalObject, Decoder& decoder)
+{
+    return jsValueForDecodedArguments<Messages::TestWithSwiftImplementation::TakeCxxDecodedOnCocoa::ReplyArguments>(globalObject, decoder);
+}
+#endif
 template<> std::optional<JSC::JSValue> jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_SendStringAsyncReply>(JSC::JSGlobalObject* globalObject, Decoder& decoder)
 {
     return jsValueForDecodedArguments<Messages::TestWithSwiftImplementation::SendStringAsyncReply::Arguments>(globalObject, decoder);
@@ -160,6 +231,12 @@ template<> std::optional<JSC::JSValue> jsValueForDecodedMessage<MessageName::Tes
 {
     return jsValueForDecodedArguments<Messages::TestWithSwiftImplementation::SetDomainsReply::Arguments>(globalObject, decoder);
 }
+#if PLATFORM(COCOA)
+template<> std::optional<JSC::JSValue> jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoaReply>(JSC::JSGlobalObject* globalObject, Decoder& decoder)
+{
+    return jsValueForDecodedArguments<Messages::TestWithSwiftImplementation::TakeCxxDecodedOnCocoaReply::Arguments>(globalObject, decoder);
+}
+#endif
 
 }
 

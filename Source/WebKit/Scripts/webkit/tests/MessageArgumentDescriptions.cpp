@@ -521,6 +521,12 @@ std::optional<JSC::JSValue> jsValueForArguments(JSC::JSGlobalObject* globalObjec
         return jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_SetDomains>(globalObject, decoder);
     case MessageName::TestWithSwiftImplementation_SendCxxString:
         return jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_SendCxxString>(globalObject, decoder);
+    case MessageName::TestWithSwiftImplementation_TakeCxxDecodedURL:
+        return jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_TakeCxxDecodedURL>(globalObject, decoder);
+#if PLATFORM(COCOA)
+    case MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoa:
+        return jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoa>(globalObject, decoder);
+#endif
     case MessageName::TestWithSwiftImplementation_SendStringAsyncReply:
         return jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_SendStringAsyncReply>(globalObject, decoder);
     case MessageName::TestWithSwiftImplementation_AsyncReplyValueReply:
@@ -529,6 +535,10 @@ std::optional<JSC::JSValue> jsValueForArguments(JSC::JSGlobalObject* globalObjec
         return jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_AsyncEmptyReplyValueReply>(globalObject, decoder);
     case MessageName::TestWithSwiftImplementation_SetDomainsReply:
         return jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_SetDomainsReply>(globalObject, decoder);
+#if PLATFORM(COCOA)
+    case MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoaReply:
+        return jsValueForDecodedMessage<MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoaReply>(globalObject, decoder);
+#endif
     case MessageName::TestWithSwiftImplementationAndSuperclass_SendString:
         return jsValueForDecodedMessage<MessageName::TestWithSwiftImplementationAndSuperclass_SendString>(globalObject, decoder);
     case MessageName::TestWithSwiftImplementationAndSuperclass_SendStringAsync:
@@ -884,6 +894,10 @@ std::optional<JSC::JSValue> jsValueForReplyArguments(JSC::JSGlobalObject* global
         return jsValueForDecodedMessageReply<MessageName::TestWithSwiftImplementation_AsyncEmptyReplyValue>(globalObject, decoder);
     case MessageName::TestWithSwiftImplementation_SetDomains:
         return jsValueForDecodedMessageReply<MessageName::TestWithSwiftImplementation_SetDomains>(globalObject, decoder);
+#if PLATFORM(COCOA)
+    case MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoa:
+        return jsValueForDecodedMessageReply<MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoa>(globalObject, decoder);
+#endif
     case MessageName::TestWithSwiftImplementationAndSuperclass_SendStringAsync:
         return jsValueForDecodedMessageReply<MessageName::TestWithSwiftImplementationAndSuperclass_SendStringAsync>(globalObject, decoder);
     case MessageName::TestWithSwiftImplementationAndSuperclass_TestSyncMessage:
@@ -2070,6 +2084,17 @@ std::optional<Vector<ArgumentDescription>> messageArgumentDescriptions(MessageNa
         return Vector<ArgumentDescription> {
             { "url"_s, "String"_s },
         };
+    case MessageName::TestWithSwiftImplementation_TakeCxxDecodedURL:
+        return Vector<ArgumentDescription> {
+            { "url"_s, "URL"_s },
+        };
+#if PLATFORM(COCOA)
+    case MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoa:
+        return Vector<ArgumentDescription> {
+            { "resourceRequest"_s, "WebCore::ResourceRequest"_s },
+            { "url"_s, "URL"_s },
+        };
+#endif
     case MessageName::TestWithSwiftImplementation_SendStringAsyncReply:
         return Vector<ArgumentDescription> {
             { "reply"_s, "String"_s },
@@ -2082,6 +2107,12 @@ std::optional<Vector<ArgumentDescription>> messageArgumentDescriptions(MessageNa
         return Vector<ArgumentDescription> { };
     case MessageName::TestWithSwiftImplementation_SetDomainsReply:
         return Vector<ArgumentDescription> { };
+#if PLATFORM(COCOA)
+    case MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoaReply:
+        return Vector<ArgumentDescription> {
+            { "result"_s, "Variant<WebKit::NoSwiftForm, WebCore::ProcessIdentifier>"_s },
+        };
+#endif
     case MessageName::TestWithSwiftImplementationAndSuperclass_SendString:
         return Vector<ArgumentDescription> {
             { "url"_s, "String"_s },
@@ -2747,6 +2778,12 @@ std::optional<Vector<ArgumentDescription>> messageReplyArgumentDescriptions(Mess
         return Vector<ArgumentDescription> { };
     case MessageName::TestWithSwiftImplementation_SetDomains:
         return Vector<ArgumentDescription> { };
+#if PLATFORM(COCOA)
+    case MessageName::TestWithSwiftImplementation_TakeCxxDecodedOnCocoa:
+        return Vector<ArgumentDescription> {
+            { "result"_s, "Variant<WebKit::NoSwiftForm, WebCore::ProcessIdentifier>"_s },
+        };
+#endif
     case MessageName::TestWithSwiftImplementationAndSuperclass_SendStringAsync:
         return Vector<ArgumentDescription> {
             { "reply"_s, "String"_s },

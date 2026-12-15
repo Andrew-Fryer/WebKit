@@ -48,6 +48,7 @@
 // If Swift function parameters or return types depend on C++ types, the
 // relevant headers must be included here. rdar://165068038
 #include "APIArray.h"
+#include "EnhancedSecuritySwiftTypes.h"
 #include "IDBQuotaCheckHolder.h"
 #include "IDBStorageEndpointHolder.h"
 #include "IPCSwiftStreamTesterMessages.h"
@@ -268,6 +269,7 @@
 #include "WKHistoryDelegatePrivate.h"
 #include "WKSeparatedImageView.h"
 #include "WKUIDelegatePrivate.h"
+#include "_WKWebsiteDataStoreDelegate.h"
 #if PLATFORM(MAC) && HAVE(NSREFRESHCONTROLLER)
 // Spells out the NSRefreshControlHosting protocol referenced by WKWebView extensions
 // in WebKit-Swift-Generated.h. rdar://179255418

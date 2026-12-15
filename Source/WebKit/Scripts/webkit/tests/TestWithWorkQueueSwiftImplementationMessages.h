@@ -186,9 +186,9 @@ class TestWithWorkQueueSwiftImplementation;
 namespace SwiftDispatch {
 namespace TestWithWorkQueueSwiftImplementation {
 
-bool dispatchSendString(WebKit::TestWithWorkQueueSwiftImplementation* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder);
-bool dispatchSendStringSync(WebKit::TestWithWorkQueueSwiftImplementation* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
-bool dispatchSendStringAsync(WebKit::TestWithWorkQueueSwiftImplementation* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
+bool dispatchSendString(WebKit::TestWithWorkQueueSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder);
+bool dispatchSendStringSync(WebKit::TestWithWorkQueueSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
+bool dispatchSendStringAsync(WebKit::TestWithWorkQueueSwiftImplementation* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
 
 } // namespace TestWithWorkQueueSwiftImplementation
 } // namespace SwiftDispatch

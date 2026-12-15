@@ -23,44 +23,46 @@
 [
     DispatchedFrom=Networking,
     DispatchedTo=UI,
-    ExceptionForEnabledBy
+    ExceptionForEnabledBy,
+    SwiftImplementation,
+    CxxDecodedTakers
 ]
 messages -> NetworkProcessProxy WantsDispatchMessage {
-    DidReceiveAuthenticationChallenge(PAL::SessionID sessionID, WebKit::WebPageProxyIdentifier pageID, std::optional<WebCore::SecurityOriginData> topOrigin, WebCore::AuthenticationChallenge challenge, bool negotiatedLegacyTLS, WebKit::AuthenticationChallengeIdentifier challengeID) SentFromCxx
-    NegotiatedLegacyTLS(WebKit::WebPageProxyIdentifier pageID)
-    DidNegotiateModernTLS(WebKit::WebPageProxyIdentifier pageID, URL url)
+    DidReceiveAuthenticationChallenge(PAL::SessionID sessionID, [CxxDecoded] WebKit::WebPageProxyIdentifier pageID, [CxxDecoded] std::optional<WebCore::SecurityOriginData> topOrigin, [CxxDecoded] WebCore::AuthenticationChallenge challenge, bool negotiatedLegacyTLS, [CxxDecoded] WebKit::AuthenticationChallengeIdentifier challengeID) SentFromCxx SwiftTypes
+    NegotiatedLegacyTLS([CxxDecoded] WebKit::WebPageProxyIdentifier pageID) SwiftTypes
+    DidNegotiateModernTLS([CxxDecoded] WebKit::WebPageProxyIdentifier pageID, [CxxDecoded] URL url) SwiftTypes
 
-    DidBlockLoadToKnownTracker(WebKit::WebPageProxyIdentifier pageID, URL url)
+    DidBlockLoadToKnownTracker([CxxDecoded] WebKit::WebPageProxyIdentifier pageID, [CxxDecoded] URL url) SwiftTypes
 
     TestProcessIncomingSyncMessagesWhenWaitingForSyncReply(WebKit::WebPageProxyIdentifier pageID) -> (bool handled) Synchronous
-    ProcessHasUnresponseServiceWorker(WebCore::ProcessIdentifier processIdentifier)
+    ProcessHasUnresponseServiceWorker([CxxDecoded] WebCore::ProcessIdentifier processIdentifier) SwiftTypes
 
     # Diagnostic messages logging
-    LogDiagnosticMessage(WebKit::WebPageProxyIdentifier pageID, String message, String description, enum:bool WebCore::ShouldSample shouldSample) SentFromCxx
-    LogDiagnosticMessageWithResult(WebKit::WebPageProxyIdentifier pageID, String message, String description, uint32_t result, enum:bool WebCore::ShouldSample shouldSample) SentFromCxx
-    LogDiagnosticMessageWithValue(WebKit::WebPageProxyIdentifier pageID, String message, String description, double value, unsigned significantFigures, enum:bool WebCore::ShouldSample shouldSample) SentFromCxx
+    LogDiagnosticMessage([CxxDecoded] WebKit::WebPageProxyIdentifier pageID, String message, String description, [CxxDecoded] enum:bool WebCore::ShouldSample shouldSample) SentFromCxx SwiftTypes
+    LogDiagnosticMessageWithResult([CxxDecoded] WebKit::WebPageProxyIdentifier pageID, String message, String description, uint32_t result, [CxxDecoded] enum:bool WebCore::ShouldSample shouldSample) SentFromCxx SwiftTypes
+    LogDiagnosticMessageWithValue([CxxDecoded] WebKit::WebPageProxyIdentifier pageID, String message, String description, double value, unsigned significantFigures, [CxxDecoded] enum:bool WebCore::ShouldSample shouldSample) SentFromCxx SwiftTypes
 
-    LogTestingEvent(PAL::SessionID sessionID, String event)
-    RequestStorageAccessConfirm(WebKit::WebPageProxyIdentifier pageID, WebCore::FrameIdentifier frameID, WebCore::RegistrableDomain subFrameDomain, WebCore::RegistrableDomain topFrameDomain, struct std::optional<WebCore::OrganizationStorageAccessPromptQuirk> organizationStorageAccessPromptQuirk) -> (bool userDidGrantAccess)
-    DeleteWebsiteDataInUIProcessForRegistrableDomains(PAL::SessionID sessionID, OptionSet<WebKit::WebsiteDataType> dataTypes, OptionSet<WebKit::WebsiteDataFetchOption> fetchOptions, Vector<WebCore::RegistrableDomain> domains) -> (HashSet<WebCore::RegistrableDomain> domainsWithMatchingDataRecords)
-    DidCommitCrossSiteLoadWithDataTransferFromPrevalentResource(WebKit::WebPageProxyIdentifier pageID)
-    SetDomainsWithUserInteraction(HashSet<WebCore::RegistrableDomain> domains)
-    DidGrantPageLevelStorageAccess(WebKit::WebPageProxyIdentifier pageID, WebCore::RegistrableDomain topFrameDomain, WebCore::RegistrableDomain subFrameDomain)
-    SetDomainsWithCrossPageStorageAccess(HashMap<WebCore::RegistrableDomain, Vector<WebCore::RegistrableDomain>> domains) -> ()
+    LogTestingEvent(PAL::SessionID sessionID, String event) SwiftTypes
+    RequestStorageAccessConfirm([CxxDecoded] WebKit::WebPageProxyIdentifier pageID, [CxxDecoded] WebCore::FrameIdentifier frameID, [CxxDecoded] WebCore::RegistrableDomain subFrameDomain, [CxxDecoded] WebCore::RegistrableDomain topFrameDomain, [CxxDecoded] struct std::optional<WebCore::OrganizationStorageAccessPromptQuirk> organizationStorageAccessPromptQuirk) -> (bool userDidGrantAccess) SwiftTypes
+    DeleteWebsiteDataInUIProcessForRegistrableDomains(PAL::SessionID sessionID, [CxxDecoded] OptionSet<WebKit::WebsiteDataType> dataTypes, [CxxDecoded] OptionSet<WebKit::WebsiteDataFetchOption> fetchOptions, [CxxDecoded] Vector<WebCore::RegistrableDomain> domains) -> (HashSet<WebCore::RegistrableDomain> domainsWithMatchingDataRecords) SwiftTypes
+    DidCommitCrossSiteLoadWithDataTransferFromPrevalentResource([CxxDecoded] WebKit::WebPageProxyIdentifier pageID) SwiftTypes
+    SetDomainsWithUserInteraction([CxxDecoded] HashSet<WebCore::RegistrableDomain> domains) SwiftTypes
+    DidGrantPageLevelStorageAccess([CxxDecoded] WebKit::WebPageProxyIdentifier pageID, [CxxDecoded] WebCore::RegistrableDomain topFrameDomain, [CxxDecoded] WebCore::RegistrableDomain subFrameDomain) SwiftTypes
+    SetDomainsWithCrossPageStorageAccess([CxxDecoded] HashMap<WebCore::RegistrableDomain, Vector<WebCore::RegistrableDomain>> domains) -> () SwiftTypes
 #if ENABLE(CONTENT_EXTENSIONS)
     ContentExtensionRules(WebKit::UserContentControllerIdentifier identifier)
 #endif
 
-    TerminateWebProcess(WebCore::ProcessIdentifier webProcessIdentifier, enum:uint16_t IPC::MessageName invalidMessageName) SentFromCxx
+    TerminateWebProcess([CxxDecoded] WebCore::ProcessIdentifier webProcessIdentifier, [CxxDecoded] enum:uint16_t IPC::MessageName invalidMessageName) SentFromCxx SwiftTypes
 
-    StartServiceWorkerBackgroundProcessing(WebCore::ProcessIdentifier serviceWorkerProcessIdentifier)
-    EndServiceWorkerBackgroundProcessing(WebCore::ProcessIdentifier serviceWorkerProcessIdentifier)
-    RequestBackgroundFetchPermission(PAL::SessionID sessionID, struct WebCore::ClientOrigin origin) -> (bool result)
-    NotifyBackgroundFetchChange(PAL::SessionID sessionID, String backgroundFetchIdentifier, enum:uint8_t WebKit::BackgroundFetchChange change) SentFromCxx
-    EstablishRemoteWorkerContextConnectionToNetworkProcess(enum:uint8_t WebKit::RemoteWorkerType workerType, WebCore::Site site, std::optional<WebCore::ProcessIdentifier> requestingProcessIdentifier, std::optional<WebCore::ScriptExecutionContextIdentifier> serviceWorkerPageIdentifier, PAL::SessionID sessionID, enum:uint8_t WebCore::CrossOriginEmbedderPolicyValue workerCrossOriginEmbedderPolicy) -> (std::optional<WebCore::ProcessIdentifier> remoteProcessIdentifier)
-    RemoteWorkerContextConnectionNoLongerNeeded(enum:uint8_t WebKit::RemoteWorkerType workerType, WebCore::ProcessIdentifier identifier) SentFromCxx
-    RegisterRemoteWorkerClientProcess(enum:uint8_t WebKit::RemoteWorkerType workerType, WebCore::ProcessIdentifier clientProcessIdentifier, WebCore::ProcessIdentifier remoteWorkerProcessIdentifier) SentFromCxx
-    UnregisterRemoteWorkerClientProcess(enum:uint8_t WebKit::RemoteWorkerType workerType, WebCore::ProcessIdentifier clientProcessIdentifier, WebCore::ProcessIdentifier remoteWorkerProcessIdentifier) SentFromCxx
+    StartServiceWorkerBackgroundProcessing([CxxDecoded] WebCore::ProcessIdentifier serviceWorkerProcessIdentifier) SwiftTypes
+    EndServiceWorkerBackgroundProcessing([CxxDecoded] WebCore::ProcessIdentifier serviceWorkerProcessIdentifier) SwiftTypes
+    RequestBackgroundFetchPermission(PAL::SessionID sessionID, struct WebCore::ClientOrigin origin) -> (bool result) SwiftTypes
+    NotifyBackgroundFetchChange(PAL::SessionID sessionID, String backgroundFetchIdentifier, [CxxDecoded] enum:uint8_t WebKit::BackgroundFetchChange change) SentFromCxx SwiftTypes
+    EstablishRemoteWorkerContextConnectionToNetworkProcess([CxxDecoded] enum:uint8_t WebKit::RemoteWorkerType workerType, [CxxDecoded] WebCore::Site site, [CxxDecoded] std::optional<WebCore::ProcessIdentifier> requestingProcessIdentifier, [CxxDecoded] std::optional<WebCore::ScriptExecutionContextIdentifier> serviceWorkerPageIdentifier, PAL::SessionID sessionID, [CxxDecoded] enum:uint8_t WebCore::CrossOriginEmbedderPolicyValue workerCrossOriginEmbedderPolicy) -> (std::optional<WebCore::ProcessIdentifier> remoteProcessIdentifier) SwiftTypes
+    RemoteWorkerContextConnectionNoLongerNeeded([CxxDecoded] enum:uint8_t WebKit::RemoteWorkerType workerType, [CxxDecoded] WebCore::ProcessIdentifier identifier) SentFromCxx SwiftTypes
+    RegisterRemoteWorkerClientProcess([CxxDecoded] enum:uint8_t WebKit::RemoteWorkerType workerType, [CxxDecoded] WebCore::ProcessIdentifier clientProcessIdentifier, [CxxDecoded] WebCore::ProcessIdentifier remoteWorkerProcessIdentifier) SentFromCxx SwiftTypes
+    UnregisterRemoteWorkerClientProcess([CxxDecoded] enum:uint8_t WebKit::RemoteWorkerType workerType, [CxxDecoded] WebCore::ProcessIdentifier clientProcessIdentifier, [CxxDecoded] WebCore::ProcessIdentifier remoteWorkerProcessIdentifier) SentFromCxx SwiftTypes
 
     SetWebProcessHasUploads(WebCore::ProcessIdentifier processID, bool hasUpload)
 
@@ -68,20 +70,20 @@ messages -> NetworkProcessProxy WantsDispatchMessage {
     GetAppBoundDomains(PAL::SessionID sessionID) -> (HashSet<WebCore::RegistrableDomain> appBoundDomains)
 #endif
 
-    IncreaseQuota(PAL::SessionID sessionID, struct WebCore::ClientOrigin origin, WebKit::QuotaIncreaseRequestIdentifier identifier, uint64_t quota, uint64_t currentSize, uint64_t spaceRequested) SentFromCxx
+    IncreaseQuota(PAL::SessionID sessionID, struct WebCore::ClientOrigin origin, [CxxDecoded] WebKit::QuotaIncreaseRequestIdentifier identifier, uint64_t quota, uint64_t currentSize, uint64_t spaceRequested) SentFromCxx SwiftTypes
 
-    ResourceLoadDidSendRequest(WebKit::WebPageProxyIdentifier pageIdentifier, struct WebKit::ResourceLoadInfo resourceLoadInfo, WebCore::ResourceRequest request, std::optional<IPC::FormDataReference> httpBody) SentFromCxx
-    ResourceLoadDidPerformHTTPRedirection(WebKit::WebPageProxyIdentifier pageIdentifier, struct WebKit::ResourceLoadInfo resourceLoadInfo, WebCore::ResourceResponse resourceResponse, WebCore::ResourceRequest request) SentFromCxx
-    ResourceLoadDidReceiveChallenge(WebKit::WebPageProxyIdentifier pageIdentifier, struct WebKit::ResourceLoadInfo resourceLoadInfo, WebCore::AuthenticationChallenge challenge) SentFromCxx
-    ResourceLoadDidReceiveResponse(WebKit::WebPageProxyIdentifier pageIdentifier, struct WebKit::ResourceLoadInfo resourceLoadInfo, WebCore::ResourceResponse response) SentFromCxx
-    ResourceLoadDidCompleteWithError(WebKit::WebPageProxyIdentifier pageIdentifier, struct WebKit::ResourceLoadInfo resourceLoadInfo, WebCore::ResourceResponse response, WebCore::ResourceError error) SentFromCxx
+    ResourceLoadDidSendRequest([CxxDecoded] WebKit::WebPageProxyIdentifier pageIdentifier, [CxxDecoded] struct WebKit::ResourceLoadInfo resourceLoadInfo, [CxxDecoded] WebCore::ResourceRequest request, [CxxDecoded] std::optional<IPC::FormDataReference> httpBody) SentFromCxx SwiftTypes
+    ResourceLoadDidPerformHTTPRedirection([CxxDecoded] WebKit::WebPageProxyIdentifier pageIdentifier, [CxxDecoded] struct WebKit::ResourceLoadInfo resourceLoadInfo, [CxxDecoded] WebCore::ResourceResponse resourceResponse, [CxxDecoded] WebCore::ResourceRequest request) SentFromCxx SwiftTypes
+    ResourceLoadDidReceiveChallenge([CxxDecoded] WebKit::WebPageProxyIdentifier pageIdentifier, [CxxDecoded] struct WebKit::ResourceLoadInfo resourceLoadInfo, [CxxDecoded] WebCore::AuthenticationChallenge challenge) SentFromCxx SwiftTypes
+    ResourceLoadDidReceiveResponse([CxxDecoded] WebKit::WebPageProxyIdentifier pageIdentifier, [CxxDecoded] struct WebKit::ResourceLoadInfo resourceLoadInfo, [CxxDecoded] WebCore::ResourceResponse response) SentFromCxx SwiftTypes
+    ResourceLoadDidCompleteWithError([CxxDecoded] WebKit::WebPageProxyIdentifier pageIdentifier, [CxxDecoded] struct WebKit::ResourceLoadInfo resourceLoadInfo, [CxxDecoded] WebCore::ResourceResponse response, [CxxDecoded] WebCore::ResourceError error) SentFromCxx SwiftTypes
 
-    DidAllowPrivateTokenUsageByThirdPartyForTesting(PAL::SessionID sessionID, bool wasAllowed, URL resourceURL)
+    DidAllowPrivateTokenUsageByThirdPartyForTesting(PAL::SessionID sessionID, bool wasAllowed, [CxxDecoded] URL resourceURL) SwiftTypes
 
-    RequestLocalNetworkAccessPermission(PAL::SessionID sessionID, WebKit::WebPageProxyIdentifier pageID, struct WebCore::ClientOrigin origin, enum:uint8_t WebCore::IPAddressSpace addressSpace) -> (enum:uint8_t WebCore::PermissionState state)
-    QueryLocalNetworkAccessPermission(PAL::SessionID sessionID, std::optional<WebKit::WebPageProxyIdentifier> pageID, struct WebCore::ClientOrigin origin, enum:uint8_t WebCore::IPAddressSpace addressSpace) -> (enum:uint8_t std::optional<WebCore::PermissionState> state)
+    RequestLocalNetworkAccessPermission(PAL::SessionID sessionID, [CxxDecoded] WebKit::WebPageProxyIdentifier pageID, struct WebCore::ClientOrigin origin, [CxxDecoded] enum:uint8_t WebCore::IPAddressSpace addressSpace) -> (enum:uint8_t WebCore::PermissionState state) SwiftTypes
+    QueryLocalNetworkAccessPermission(PAL::SessionID sessionID, [CxxDecoded] std::optional<WebKit::WebPageProxyIdentifier> pageID, struct WebCore::ClientOrigin origin, [CxxDecoded] enum:uint8_t WebCore::IPAddressSpace addressSpace) -> (enum:uint8_t std::optional<WebCore::PermissionState> state) SwiftTypes
 
-    ConsiderProcessSwapForNavigationResponse(WebKit::WebPageProxyIdentifier pageIdentifier, WebCore::NavigationIdentifier navigationID, enum:uint8_t WebCore::BrowsingContextGroupSwitchDecision browsingContextGroupSwitchDecision, enum:uint8_t WebCore::NavigationResponseProcessSwapReason reason, struct WebKit::NavigationResponseForProcessSwap response, WebCore::ProcessIdentifier loadingWebProcess, WebKit::NetworkResourceLoadIdentifier existingNetworkResourceLoadIdentifierToResume, MonotonicTime originalNavigationStartTime) -> (Variant<WebKit::NavigationResponseWithoutProcessSwap, WebCore::ProcessIdentifier> result)
+    ConsiderProcessSwapForNavigationResponse([CxxDecoded] WebKit::WebPageProxyIdentifier pageIdentifier, [CxxDecoded] WebCore::NavigationIdentifier navigationID, [CxxDecoded] enum:uint8_t WebCore::BrowsingContextGroupSwitchDecision browsingContextGroupSwitchDecision, [CxxDecoded] enum:uint8_t WebCore::NavigationResponseProcessSwapReason reason, [CxxDecoded] struct WebKit::NavigationResponseForProcessSwap response, [CxxDecoded] WebCore::ProcessIdentifier loadingWebProcess, [CxxDecoded] WebKit::NetworkResourceLoadIdentifier existingNetworkResourceLoadIdentifierToResume, [CxxDecoded] MonotonicTime originalNavigationStartTime) -> (Variant<WebKit::NavigationResponseWithoutProcessSwap, WebCore::ProcessIdentifier> result) SwiftTypes CxxEncodedReply
 
 #if USE(SOUP)
     DidExceedMemoryLimit()
@@ -93,7 +95,7 @@ messages -> NetworkProcessProxy WantsDispatchMessage {
 #endif
 
 #if ENABLE(APPLE_PAY_REMOTE_UI)
-    GetPaymentCoordinatorEmbeddingUserAgent(WebKit::WebPageProxyIdentifier webPageProxyIdentifier) -> (String userAgent)
+    GetPaymentCoordinatorEmbeddingUserAgent([CxxDecoded] WebKit::WebPageProxyIdentifier webPageProxyIdentifier) -> (String userAgent) SwiftTypes
 #endif
 
     DataTaskReceivedChallenge(WebKit::DataTaskIdentifier identifier, WebCore::AuthenticationChallenge challenge) -> (enum:uint8_t WebKit::AuthenticationChallengeDisposition disposition, WebCore::Credential credential)
@@ -102,29 +104,29 @@ messages -> NetworkProcessProxy WantsDispatchMessage {
     DataTaskDidReceiveData(WebKit::DataTaskIdentifier identifier, std::span<const uint8_t> data)
     DataTaskDidCompleteWithError(WebKit::DataTaskIdentifier identifier, WebCore::ResourceError error) SentFromCxx
 
-    OpenWindowFromServiceWorker(PAL::SessionID sessionID, String urlString, WebCore::SecurityOriginData serviceWorkerOrigin) -> (std::optional<WebCore::PageIdentifier> newPage)
-    NavigateServiceWorkerClient(WebCore::FrameIdentifier frameIdentifier, WebCore::ScriptExecutionContextIdentifier documentIdentifier, URL url) -> (std::optional<WebCore::PageIdentifier> page, std::optional<WebCore::FrameIdentifier> frame)
+    OpenWindowFromServiceWorker(PAL::SessionID sessionID, String urlString, [CxxDecoded] WebCore::SecurityOriginData serviceWorkerOrigin) -> (std::optional<WebCore::PageIdentifier> newPage) SwiftTypes
+    NavigateServiceWorkerClient([CxxDecoded] WebCore::FrameIdentifier frameIdentifier, [CxxDecoded] WebCore::ScriptExecutionContextIdentifier documentIdentifier, [CxxDecoded] URL url) -> (std::optional<WebCore::PageIdentifier> page, std::optional<WebCore::FrameIdentifier> frame) SwiftTypes
 
-    ReportConsoleMessage(PAL::SessionID sessionID, URL scriptURL, WebCore::SecurityOriginData serviceWorkerOrigin, enum:uint8_t JSC::MessageSource messageSource, enum:uint8_t JSC::MessageLevel messageLevel, String message, uint64_t requestIdentifier)
+    ReportConsoleMessage(PAL::SessionID sessionID, [CxxDecoded] URL scriptURL, [CxxDecoded] WebCore::SecurityOriginData serviceWorkerOrigin, [CxxDecoded] enum:uint8_t JSC::MessageSource messageSource, [CxxDecoded] enum:uint8_t JSC::MessageLevel messageLevel, String message, uint64_t requestIdentifier) SwiftTypes
 
-    CookiesDidChange(PAL::SessionID sessionID)
+    CookiesDidChange(PAL::SessionID sessionID) SwiftTypes
 
-    DeleteWebsiteDataInWebProcessesForOrigin(OptionSet<WebKit::WebsiteDataType> websiteDataTypes, struct WebCore::ClientOrigin origin, PAL::SessionID sessionID, WebKit::WebPageProxyIdentifier webPageProxyID) -> ()
-    ReloadExecutionContextsForOrigin(struct WebCore::ClientOrigin origin, PAL::SessionID sessionID, std::optional<WebCore::FrameIdentifier> triggeringFrame) -> ()
+    DeleteWebsiteDataInWebProcessesForOrigin([CxxDecoded] OptionSet<WebKit::WebsiteDataType> websiteDataTypes, struct WebCore::ClientOrigin origin, PAL::SessionID sessionID, [CxxDecoded] WebKit::WebPageProxyIdentifier webPageProxyID) -> () SwiftTypes
+    ReloadExecutionContextsForOrigin(struct WebCore::ClientOrigin origin, PAL::SessionID sessionID, [CxxDecoded] std::optional<WebCore::FrameIdentifier> triggeringFrame) -> () SwiftTypes
 
-    DidPerformEvictionForDomains(PAL::SessionID sessionID, Vector<WebCore::RegistrableDomain> domains)
+    DidPerformEvictionForDomains(PAL::SessionID sessionID, [CxxDecoded] Vector<WebCore::RegistrableDomain> domains) SwiftTypes
 
 #if USE(RUNNINGBOARD)
     WakeUpWebProcessForIPC(WebCore::ProcessIdentifier processIdentifier)
 #endif
 
 #if ENABLE(NETWORK_ISSUE_REPORTING)
-    ReportNetworkIssue(WebKit::WebPageProxyIdentifier webPageProxyIdentifier, URL requestURL)
+    ReportNetworkIssue([CxxDecoded] WebKit::WebPageProxyIdentifier webPageProxyIdentifier, [CxxDecoded] URL requestURL) SwiftTypes
 #endif
 
-    ReceivedQualifiedServerTrust(WebKit::WebPageProxyIdentifier webPageProxyIdentifier, WebCore::CertificateInfo serverTrust, WebCore::CertificateInfo qualifiedServerTrust) SentFromCxx
+    ReceivedQualifiedServerTrust([CxxDecoded] WebKit::WebPageProxyIdentifier webPageProxyIdentifier, [CxxDecoded] WebCore::CertificateInfo serverTrust, [CxxDecoded] WebCore::CertificateInfo qualifiedServerTrust) SentFromCxx SwiftTypes
 
-    HandOverTransferredImageBuffers(Vector<WebCore::ImageBufferTransferIdentifier> transferIdentifiers, WebCore::ProcessIdentifier destinationProcess) SentFromCxx
+    HandOverTransferredImageBuffers([CxxDecoded] Vector<WebCore::ImageBufferTransferIdentifier> transferIdentifiers, [CxxDecoded] WebCore::ProcessIdentifier destinationProcess) SentFromCxx SwiftTypes
 }
 
 }

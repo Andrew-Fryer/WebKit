@@ -29,7 +29,7 @@ from webkit.opaque_ipc_types import opaque_ipc_types
 from webkit.untrusted_origins import unwrap_if_untrusted, unwrap_untrusted
 from webkit import parser
 from webkit import swift_types
-from webkit.model import CXX_SENDERS_ATTRIBUTE, DESCRIBE_ARGUMENTS_ON_EVERY_PORT_ATTRIBUTE, NOT_RECORDED_ATTRIBUTE, CXX_DECODED_ATTRIBUTE, SENT_FROM_CXX_ATTRIBUTE, CXX_ENCODED_REPLY_ATTRIBUTE, SWIFT_REPLY_VALUE_ATTRIBUTE, LENT_ATTRIBUTE, WANTS_CONNECTION_ATTRIBUTE, SWIFT_MAY_DECLINE_ATTRIBUTE, SWIFT_SYNC_HANDLER_ATTRIBUTE, SWIFT_COMPLETION_HANDLER_ATTRIBUTE, BUILTIN_ATTRIBUTE, SYNCHRONOUS_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLY_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLYDURINGUNBOUNDEDIPC_ATTRIBUTE, MAINTHREADCALLBACK_ATTRIBUTE, ANYTHREADCALLBACK_ATTRIBUTE, STREAM_ATTRIBUTE, WORK_QUEUE_ATTRIBUTE, CALL_WITH_REPLY_ID_ATTRIBUTE, NOT_USING_IPC_CONNECTION_ATTRIBUTE, WANTS_DISPATCH_MESSAGE_ATTRIBUTE, WANTS_ASYNC_DISPATCH_MESSAGE_ATTRIBUTE, SWIFT_ACTOR_ATTRIBUTE, SWIFT_DESTINATION_ID_ATTRIBUTE, MessageReceiver, Message, has_cxx_stream_sender
+from webkit.model import CXX_SENDERS_ATTRIBUTE, DESCRIBE_ARGUMENTS_ON_EVERY_PORT_ATTRIBUTE, NOT_RECORDED_ATTRIBUTE, CXX_DECODED_ATTRIBUTE, CXX_DECODED_TAKERS_ATTRIBUTE, SENT_FROM_CXX_ATTRIBUTE, CXX_ENCODED_REPLY_ATTRIBUTE, SWIFT_REPLY_VALUE_ATTRIBUTE, LENT_ATTRIBUTE, WANTS_CONNECTION_ATTRIBUTE, SWIFT_MAY_DECLINE_ATTRIBUTE, SWIFT_SYNC_HANDLER_ATTRIBUTE, SWIFT_COMPLETION_HANDLER_ATTRIBUTE, BUILTIN_ATTRIBUTE, SYNCHRONOUS_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLY_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLYDURINGUNBOUNDEDIPC_ATTRIBUTE, MAINTHREADCALLBACK_ATTRIBUTE, ANYTHREADCALLBACK_ATTRIBUTE, STREAM_ATTRIBUTE, WORK_QUEUE_ATTRIBUTE, CALL_WITH_REPLY_ID_ATTRIBUTE, NOT_USING_IPC_CONNECTION_ATTRIBUTE, WANTS_DISPATCH_MESSAGE_ATTRIBUTE, WANTS_ASYNC_DISPATCH_MESSAGE_ATTRIBUTE, SWIFT_ACTOR_ATTRIBUTE, SWIFT_DESTINATION_ID_ATTRIBUTE, MessageReceiver, Message, has_cxx_stream_sender
 
 # The coder generated Swift uses for a [Lent] argument, whose bytes are lent to its handler.
 LENT_BYTES_CODER = 'IPC.LentBytes'
@@ -146,6 +146,37 @@ def surround_in_condition(string, condition):
 # The C++-decoded arguments of a receiver's messages that take Swift types: (message, parameter) pairs.
 def cxx_decoded_parameters(receiver):
     return [(message, parameter) for message in receiver.messages if receiver.takes_swift_types(message) for parameter in message.parameters if parameter.has_attribute(CXX_DECODED_ATTRIBUTE)]
+
+
+# For a receiver with 'CxxDecodedTakers': each type that a C++-decoded argument has, once, in order, with the conditions of
+# the messages that have it (None for a message without one, which makes the type's functions unconditional).
+def cxx_decoded_taker_types(receiver):
+    if not receiver.has_attribute(CXX_DECODED_TAKERS_ATTRIBUTE):
+        return []
+    conditions_by_type = {}
+    for message, parameter in cxx_decoded_parameters(receiver):
+        conditions = conditions_by_type.setdefault(parameter.type, [])
+        if message.condition not in conditions:
+            conditions.append(message.condition)
+    return [(type, conditions_by_type[type]) for type in sorted(conditions_by_type)]
+
+
+# For a receiver with 'CxxDecodedTakers': the messages whose reply C++ encodes, which get an encoder of their reply.
+def cxx_encoded_reply_messages(receiver):
+    if not receiver.has_attribute(CXX_DECODED_TAKERS_ATTRIBUTE):
+        return []
+    return [message for message in receiver.messages if receiver.takes_swift_types(message) and message.has_attribute(CXX_ENCODED_REPLY_ATTRIBUTE) and message.reply_parameters]
+
+
+def cxx_encoded_reply_function(message, named_parameters):
+    assert len(message.reply_parameters) == 1, 'ERROR: Message %s has several reply parameters, which an encoder of a CxxEncodedReply reply does not take' % message.name
+    return 'encode%sReply(IPC::SwiftReplyEncoder&%s, const %s&%s)' % (message.name, ' encoder' if named_parameters else '', message.reply_parameters[0].type, ' reply' if named_parameters else '')
+
+
+def surround_in_conditions(string, conditions):
+    if None in conditions:
+        return string
+    return surround_in_condition(string, ' || '.join('(%s)' % condition for condition in conditions) if len(conditions) > 1 else conditions[0])
 
 
 # The name of the IPC::CxxDecodedArgument that a C++-decoded argument arrives in, in namespace CxxDecodedArguments::Receiver.
@@ -1061,8 +1092,8 @@ def forward_declarations_and_headers(receiver):
         if receiver.has_attribute(STREAM_ATTRIBUTE):
             headers.add('<wtf/Function.h>')
 
-    # For IPC::CxxDecodedArgument.
-    if cxx_decoded_parameters(receiver):
+    # For IPC::CxxDecodedArgument, and the IPC::SwiftReplyEncoder of the encoders.
+    if cxx_decoded_parameters(receiver) or cxx_encoded_reply_messages(receiver):
         headers.add('"SwiftCoding.h"')
 
     # For IPC::SwiftDecoder, which the dispatch functions that Swift implements take.
@@ -1776,6 +1807,26 @@ def generate_messages_header(receiver):
         else:
             if_swift_enabled(receiver, result, append_cxx_decoded_arguments_for_swift, None)
 
+    # What Swift calls to take a C++-decoded argument and to encode a C++-encoded reply, which it can't: a function template
+    # or a type without a Swift form. The receiver's .cpp defines them, where the types are complete.
+    # They are built under the condition the receiver's Swift implementation is built with, as the code that calls them is.
+    if cxx_decoded_taker_types(receiver) or cxx_encoded_reply_messages(receiver):
+        taker_condition = receiver.swift_implementation_build_enabled_by
+        if taker_condition:
+            result.append('#if ENABLE(%s)\n' % taker_condition)
+        if cxx_decoded_taker_types(receiver):
+            result.append('namespace IPC {\n\n')
+            for type, conditions in cxx_decoded_taker_types(receiver):
+                result.append(surround_in_conditions('%s takeDecoded(CxxDecodedArgument<%s>&);\n' % (type, type), conditions))
+            result.append('\n} // namespace IPC\n\n')
+        if cxx_encoded_reply_messages(receiver):
+            result.append('namespace CxxEncodedReplies {\nnamespace %s {\n\n' % receiver.name)
+            for message in cxx_encoded_reply_messages(receiver):
+                result.append(surround_in_condition('void %s;\n' % cxx_encoded_reply_function(message, False), message.condition))
+            result.append('\n} // namespace %s\n} // namespace CxxEncodedReplies\n\n' % receiver.name)
+        if taker_condition:
+            result.append('#endif // ENABLE(%s)\n\n' % taker_condition)
+
     if receiver.is_swift_implementation() and (swift_implementation_messages(receiver) or not receiver.swift_state):
         # Each is declared whatever the message's condition, as it takes no type the condition could remove.
         result.append('namespace %s {\nclass %s;\n}\n\n' % (receiver.namespace, receiver.name))
@@ -2062,14 +2113,16 @@ def swift_implementation_dispatch_function(receiver, message):
 
 # The C++ parameters of a message's dispatch function, as HandleMessage.h passes them: the receiver, the connection
 # unless the message is to a stream and not WantsConnection, the decoder, and the reply encoder if it has a reply.
+# A WTF_NONNULL parameter is named, as the generated forwarders name theirs: unnamed, the style checker reads the
+# macro as the parameter's name.
 def swift_implementation_dispatch_parameters(receiver, message):
-    parameters = ['%s* WTF_NONNULL' % swift_implementation_receiver_class(receiver)]
+    parameters = ['%s* WTF_NONNULL target' % swift_implementation_receiver_class(receiver)]
     is_stream = receiver.has_attribute(STREAM_ATTRIBUTE)
     if not is_stream or message.has_attribute(WANTS_CONNECTION_ATTRIBUTE):
-        parameters.append('IPC::%s* WTF_NONNULL' % ('StreamServerConnection' if is_stream else 'Connection'))
+        parameters.append('IPC::%s* WTF_NONNULL receivingConnection' % ('StreamServerConnection' if is_stream else 'Connection'))
     parameters.append('IPC::SwiftDecoder')
     if message.reply_parameters is not None:
-        parameters.append('IPC::SwiftReplyEncoder* WTF_NONNULL')
+        parameters.append('IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply')
     return parameters
 
 
@@ -3354,6 +3407,24 @@ def generate_message_handler(receiver):
     result.append('\n')
     result.append('} // namespace WebKit\n')
 
+    if cxx_decoded_taker_types(receiver) or cxx_encoded_reply_messages(receiver):
+        taker_condition = receiver.swift_implementation_build_enabled_by
+        if taker_condition:
+            result.append('\n#if ENABLE(%s)\n' % taker_condition)
+        if cxx_decoded_taker_types(receiver):
+            result.append('\nnamespace IPC {\n\n')
+            for type, conditions in cxx_decoded_taker_types(receiver):
+                definition = '%s takeDecoded(CxxDecodedArgument<%s>& argument)\n{\n    auto value = argument.take();\n    RELEASE_ASSERT(value);\n    return WTF::move(*value);\n}\n' % (type, type)
+                result.append(surround_in_conditions(definition, conditions))
+            result.append('\n} // namespace IPC\n')
+        if cxx_encoded_reply_messages(receiver):
+            result.append('\nnamespace CxxEncodedReplies {\nnamespace %s {\n\n' % receiver.name)
+            for message in cxx_encoded_reply_messages(receiver):
+                result.append(surround_in_condition('void %s\n{\n    encoder.encodeWithArgumentCoder(reply);\n}\n' % cxx_encoded_reply_function(message, True), message.condition))
+            result.append('\n} // namespace %s\n} // namespace CxxEncodedReplies\n' % receiver.name)
+        if taker_condition:
+            result.append('\n#endif // ENABLE(%s)\n' % taker_condition)
+
     def append_complete_with_default_reply_definitions(result):
         reply_messages = messages_with_completion_handlers(receiver)
         if not reply_messages:
@@ -3792,7 +3863,18 @@ def generate_swift_message_handler(receiver):
                     continue
                 # A C++-decoded argument: its holder, or nil if it is malformed.
                 decoded_name = 'decoded%s%s' % (name[0].upper(), name[1:])
-                result.append('%sguard let %s = %s.decode(&decoder) else {\n' % (indent, decoded_name, swift_type))
+                guard_line = '%sguard let %s = %s.decode(&decoder) else {' % (indent, decoded_name, swift_type)
+                if len(guard_line) > 140:
+                    # As swift-format breaks a guard that does not fit its line length: `else` on a line of its own,
+                    # then the condition on a line of its own, then the call's argument on a line of its own.
+                    binding = 'let %s = %s.decode(' % (decoded_name, swift_type)
+                    if len('%sguard %s&decoder)' % (indent, binding)) <= 140:
+                        guard_line = '%sguard %s&decoder)\n%selse {' % (indent, binding, indent)
+                    elif len('%s    %s&decoder)' % (indent, binding)) <= 140:
+                        guard_line = '%sguard\n%s    %s&decoder)\n%selse {' % (indent, indent, binding, indent)
+                    else:
+                        guard_line = '%sguard\n%s    %s\n%s        &decoder\n%s    )\n%selse {' % (indent, indent, binding, indent, indent, indent)
+                result.append(guard_line + '\n')
                 result.append('%s    return false\n' % indent)
                 result.append('%s}\n' % indent)
                 result.append('%s%s = %s\n' % (indent, name, decoded_name))

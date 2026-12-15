@@ -611,6 +611,8 @@
 		EF7AE697FF2F60C2D86904D2 /* StyleComputedStyleBase.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BC8C1BE02EF4701400A2FD9B /* StyleComputedStyleBase.cpp */; };
 		4CFCF45F5E558048AEC705FB /* StyleLengthResolution.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BCD67C652D2477D80079EB9C /* StyleLengthResolution.cpp */; };
 		9ED74B4442254298ACC847E6 /* ShorthandSerializer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 930A76C1297FA0470055B743 /* ShorthandSerializer.cpp */; };
+		3C5E8A1F6D2B4097B1E4A7C3 /* CSSStyleProperties.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BC2387E82D88D3BA00698102 /* CSSStyleProperties.cpp */; };
+		8D2F4B6A0E1C4753A9B8D5E1 /* StyleProperties.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A80E6DF90A199067007FB8C5 /* StyleProperties.cpp */; };
 		27B9B60B9BAB4B70BC194EDA /* CSSCounterStyleDescriptors.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4CB808842964AF4700BC59FE /* CSSCounterStyleDescriptors.cpp */; };
 		6180CA46C19747468AA2A32C /* CSSCounterStyleRegistry.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4CBE86972955BA7F00832AAA /* CSSCounterStyleRegistry.cpp */; };
 		0D31D21509ED4FB19DA83503 /* CSSCounterStyleRule.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 98F9D66525FDDFE700BD842D /* CSSCounterStyleRule.cpp */; };
@@ -6230,7 +6232,7 @@
 		BCB02B472E93FD9D008A0B68 /* StyleSVGPaint.h in Headers */ = {isa = PBXBuildFile; fileRef = BC2A0CDF2E0314ED003CBA0E /* StyleSVGPaint.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BCB02B4B2E93FDFC008A0B68 /* TreeResolutionState.h in Headers */ = {isa = PBXBuildFile; fileRef = E4E8CBB52D7AF11600721796 /* TreeResolutionState.h */; };
 		BCB16C180979C3BD00467741 /* MemoryCache.h in Headers */ = {isa = PBXBuildFile; fileRef = BCB16BFF0979C3BD00467741 /* MemoryCache.h */; settings = {ATTRIBUTES = (Private, ); }; };
-		BCB16C1A0979C3BD00467741 /* CachedCSSStyleSheet.h in Headers */ = {isa = PBXBuildFile; fileRef = BCB16C010979C3BD00467741 /* CachedCSSStyleSheet.h */; };
+		BCB16C1A0979C3BD00467741 /* CachedCSSStyleSheet.h in Headers */ = {isa = PBXBuildFile; fileRef = BCB16C010979C3BD00467741 /* CachedCSSStyleSheet.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BCB16C1C0979C3BD00467741 /* CachedImage.h in Headers */ = {isa = PBXBuildFile; fileRef = BCB16C030979C3BD00467741 /* CachedImage.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BCB16C200979C3BD00467741 /* CachedResource.h in Headers */ = {isa = PBXBuildFile; fileRef = BCB16C070979C3BD00467741 /* CachedResource.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		BCB16C220979C3BD00467741 /* CachedResourceClientWalker.h in Headers */ = {isa = PBXBuildFile; fileRef = BCB16C090979C3BD00467741 /* CachedResourceClientWalker.h */; };
@@ -7699,7 +7701,8 @@
 		E48359562ED73A0D00F72EF6 /* OutlinePainter.h in Headers */ = {isa = PBXBuildFile; fileRef = E48359552ED73A0D00F72EF6 /* OutlinePainter.h */; };
 		E4863CFE23842E9E00972158 /* RuleData.h in Headers */ = {isa = PBXBuildFile; fileRef = E4863CFD23842E9E00972158 /* RuleData.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E491F0FC2BDAC93400D47F3E /* FormattingContextBoxIterator.h in Headers */ = {isa = PBXBuildFile; fileRef = E491F0FB2BDAC93300D47F3E /* FormattingContextBoxIterator.h */; };
-		E4946EAF156E64DD00D3297F /* StyleRuleImport.h in Headers */ = {isa = PBXBuildFile; fileRef = E4946EAD156E64DD00D3297F /* StyleRuleImport.h */; };
+		5F0A3C1D7B2E4968A1C4D7E2 /* CSSFontPaletteValuesRule.h in Headers */ = {isa = PBXBuildFile; fileRef = 1CEAA52D26F31A3C00868507 /* CSSFontPaletteValuesRule.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		E4946EAF156E64DD00D3297F /* StyleRuleImport.h in Headers */ = {isa = PBXBuildFile; fileRef = E4946EAD156E64DD00D3297F /* StyleRuleImport.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E4966EF43CCA14D7DB6DBD30 /* Play.svg in Copy Modern Media Controls Images */ = {isa = PBXBuildFile; fileRef = 88C95BD3B0DF51F628589FE9 /* Play.svg */; platformFilters = (ios, maccatalyst, tvos, xros, ); };
 		E49BD9FA131FD2ED003C56F0 /* CSSValuePool.h in Headers */ = {isa = PBXBuildFile; fileRef = E49BD9F9131FD2ED003C56F0 /* CSSValuePool.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		E49F85C02E65C52D001C5E06 /* CSSFunctionRule.h in Headers */ = {isa = PBXBuildFile; fileRef = E49F85BF2E65C52D001C5E06 /* CSSFunctionRule.h */; };
@@ -51311,6 +51314,7 @@
 				BC4F32B72E89C4DA00F6AEC1 /* StyleRotateTransformFunction.h in Headers */,
 				E4BBED4D14FCDBA1003F0B98 /* StyleRule.h in Headers */,
 				E406204C2E5F2EC0009144F4 /* StyleRuleFunction.h in Headers */,
+				5F0A3C1D7B2E4968A1C4D7E2 /* CSSFontPaletteValuesRule.h in Headers */,
 				E4946EAF156E64DD00D3297F /* StyleRuleImport.h in Headers */,
 				0F94F37E23661626003AA5C7 /* StyleRuleType.h in Headers */,
 				BC95FBE32F19DA5800AC941B /* StyleSaturateFunction.h in Headers */,
@@ -53199,6 +53203,8 @@
 				4CFCF45F5E558048AEC705FB /* StyleLengthResolution.cpp in Sources */,
 				685EC0B4996A40BAA810ACB8 /* CSSMarkupSwift.swift in Sources */,
 				9ED74B4442254298ACC847E6 /* ShorthandSerializer.cpp in Sources */,
+				3C5E8A1F6D2B4097B1E4A7C3 /* CSSStyleProperties.cpp in Sources */,
+				8D2F4B6A0E1C4753A9B8D5E1 /* StyleProperties.cpp in Sources */,
 				EDE90672C70A4AFDB090D6E9 /* ShorthandSerializerSwift.swift in Sources */,
 				EA132F55D3544B4A864AD8FC /* StylePropertiesSwift.swift in Sources */,
 				ADC311B810364301AB7D7F7E /* CSSStylePropertiesSwift.swift in Sources */,

@@ -35,12 +35,18 @@
 #include <wtf/TZoneMalloc.h>
 #include <wtf/ThreadSafeWeakPtr.h>
 #include <wtf/WallTime.h>
-#include <wtf/WorkQueue.h>
 
 namespace WebKit {
 
-class IsolatedSitePersistence;
+class IsolatedSiteState;
 
+// What the Swift state calls back into: the fetch (finds the store by its token and runs its fetcher; false when no store
+// has the token or its fetcher is gone, which the state treats as an answer without data).
+bool isolatedSiteStoreFetchUserInteractions(uint64_t token);
+
+// The logic and the database are IsolatedSiteState's, in Swift. This class keeps the fetcher, whose answer it flattens
+// for Swift (isolatedSiteStoreFetchUserInteractions); the high-value fraud target check, whose singleton() Swift imports
+// only as an unsafe pointer; and the reference counting its callers use, since Swift cannot derive from the C++ base.
 class IsolatedSiteStore final : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<IsolatedSiteStore, WTF::DestructionThread::MainRunLoop> {
     WTF_MAKE_TZONE_ALLOCATED(IsolatedSiteStore);
 public:
@@ -50,9 +56,6 @@ public:
         FirstPartyUserGesture = 1 << 2,
         HighValueFraudTarget = 1 << 3,
     };
-    static constexpr OptionSet<Signal> persistedSignals { Signal::Autofill, Signal::FirstPartyVisit, Signal::FirstPartyUserGesture };
-    static constexpr OptionSet<Signal> firstPartySignals { Signal::FirstPartyVisit, Signal::FirstPartyUserGesture };
-    static constexpr uint32_t defaultMaximumSiteCount = 5000;
 
     using UserInteractionDomainFetcher = Function<void(CompletionHandler<void(std::optional<HashMap<WebCore::RegistrableDomain, WallTime>>&&)>&&)>;
     static Ref<IsolatedSiteStore> create(const String& databaseDirectoryPath, UserInteractionDomainFetcher&&, bool highValueFraudTargetDomainsEnabled, HashSet<WebCore::RegistrableDomain>&& additionalSitesForTesting);
@@ -60,7 +63,6 @@ public:
 
     void addSite(const WebCore::Site&, Signal);
     OptionSet<Signal> reasonsFor(const WebCore::Site&) const;
-    bool contains(const WebCore::Site&) const;
     bool containsDomain(const WebCore::RegistrableDomain&) const;
     void allDomains(CompletionHandler<void(Vector<WebCore::RegistrableDomain>&&)>&&);
     void removeAllSites(CompletionHandler<void()>&&);
@@ -71,7 +73,7 @@ public:
     // WebsiteDataStore::updateIsolatedSiteStoreSettings().
     void setHighValueFraudTargetDomainsEnabled(bool);
 
-    bool isReady() const { return m_isReady; }
+    bool isReady() const;
     void whenReady(CompletionHandler<void()>&&);
 
     void setMaximumSiteCountForTesting(uint32_t);
@@ -79,46 +81,21 @@ public:
 private:
     IsolatedSiteStore(const String& databaseDirectoryPath, UserInteractionDomainFetcher&&, bool highValueFraudTargetDomainsEnabled, HashSet<WebCore::RegistrableDomain>&&);
 
-    static WorkQueue& sharedWorkQueueSingleton();
-
-    // Ordered by alignment to keep the entry at 16 bytes.
-    struct Entry {
-        WallTime lastUpdated;
-        OptionSet<Signal> signals;
-    };
-
-    enum class EvictionTier : uint8_t {
-        VisitOnly,
-        Gestured,
-        CredentialEvidence,
-    };
+    friend bool isolatedSiteStoreFetchUserInteractions(uint64_t);
 
     bool isHighValueFraudTargetDomain(const WebCore::RegistrableDomain&) const;
 
-    void didLoadSites(HashMap<WebCore::RegistrableDomain, Entry>&&, bool didImportUserInteractions);
-    void whenLoaded(CompletionHandler<void()>&&);
-    void importUserInteractions();
-    void becomeReady();
+    // The reference keeps the store alive until the answer, as the C++ lambdas waiting for the load did.
+    template<typename... Arguments> CompletionHandler<void(Arguments...)> keepingAlive(CompletionHandler<void(Arguments...)>&& handler)
+    {
+        return [protectedThis = Ref { *this }, handler = WTF::move(handler)](Arguments... arguments) mutable {
+            handler(WTF::move(arguments)...);
+        };
+    }
 
-    void skipImport();
-    void recordSignals(const WebCore::RegistrableDomain&, OptionSet<Signal>, WallTime lastUpdated);
-    void saveSite(const WebCore::RegistrableDomain&, const Entry&);
-    static EvictionTier evictionTier(OptionSet<Signal>);
-    void evictSitesIfNeeded();
-
-    HashMap<WebCore::RegistrableDomain, Entry> m_sites;
-    Vector<CompletionHandler<void()>> m_loadCompletionHandlers;
-    Vector<CompletionHandler<void()>> m_readyCompletionHandlers;
     UserInteractionDomainFetcher m_userInteractionDomainFetcher;
-    HashSet<WebCore::RegistrableDomain> m_additionalSitesForTesting;
-    uint32_t m_maximumSiteCount { defaultMaximumSiteCount };
-    const bool m_isPersistent { false };
     bool m_highValueFraudTargetDomainsEnabled { false };
-    bool m_isLoaded { false };
-    bool m_isReady { false };
-    bool m_importSuppressed { false };
-    bool m_isImportingUserInteractions { false };
-    std::unique_ptr<IsolatedSitePersistence> m_persistence WTF_GUARDED_BY_CAPABILITY(sharedWorkQueueSingleton());
+    std::unique_ptr<IsolatedSiteState> m_state;
 };
 
 } // namespace WebKit

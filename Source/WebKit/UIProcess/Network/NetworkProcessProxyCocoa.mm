@@ -29,11 +29,13 @@
 #import "LaunchServicesDatabaseXPCConstants.h"
 #import "NetworkProcessMessages.h"
 #import "PageClient.h"
+#import "ProcessThrottler.h"
 #import "WKUIDelegatePrivate.h"
 #import "WKWebViewInternal.h"
 #import "WebPageProxy.h"
 #import "WebProcessPool.h"
 #import "WebProcessProxy.h"
+#import "WebsiteDataStore.h"
 #import "XPCEndpoint.h"
 #import <wtf/Borrow.h>
 #import <wtf/EnumTraits.h>
@@ -101,23 +103,6 @@ NetworkProcessProxy::XPCEventHandler::XPCEventHandler(const NetworkProcessProxy&
 {
 }
 
-bool NetworkProcessProxy::sendXPCEndpointToProcess(AuxiliaryProcessProxy& process)
-{
-    RELEASE_LOG(Process, "%p - NetworkProcessProxy::sendXPCEndpointToProcess(%p) state = %d has connection = %d XPC endpoint message = %p", this, &process, std::to_underlying(process.state()), process.hasConnection(), xpcEndpointMessage());
-
-    if (process.state() != AuxiliaryProcessProxy::State::Running)
-        return false;
-    if (!process.hasConnection())
-        return false;
-    OSObjectPtr<xpc_object_t> message = xpcEndpointMessage();
-    if (!message)
-        return false;
-    OSObjectPtr<xpc_connection_t> xpcConnection = process.connection().xpcConnection();
-    RELEASE_ASSERT(xpcConnection);
-    xpc_connection_send_message(xpcConnection.get(), message.get());
-    return true;
-}
-
 #if PLATFORM(IOS_FAMILY)
 
 void NetworkProcessProxy::addBackgroundStateObservers()
@@ -178,14 +163,6 @@ void NetworkProcessProxy::notifyWillPresentPaymentUI(WebPageProxyIdentifier webP
 #endif
 
 #if ENABLE(APPLE_PAY_REMOTE_UI)
-void NetworkProcessProxy::getPaymentCoordinatorEmbeddingUserAgent(WebPageProxyIdentifier webPageProxyIdentifier, CompletionHandler<void(const String&)>&& completionHandler)
-{
-    RefPtr page = WebProcessProxy::webPage(webPageProxyIdentifier);
-    if (!page)
-        return completionHandler(WebPageProxy::standardUserAgent());
-
-    completionHandler(page->userAgent());
-}
 #endif
 
 #if ENABLE(CONTENT_EXTENSIONS)
@@ -203,15 +180,23 @@ void NetworkProcessProxy::platformLoadTrackingPreventionContentRuleList(Completi
 #endif
 }
 
-void NetworkProcessProxy::platformObserveTrackingPreventionContentRuleListUpdates()
+#endif // ENABLE(CONTENT_EXTENSIONS)
+
+// FIXME: Move these three to Swift when NetworkProcessProxy::defaultNetworkProcess() and throttler() import without unsafe.
+bool NetworkProcessProxy::defaultNetworkProcessExists()
 {
-#if ENABLE(ADVANCED_PRIVACY_PROTECTIONS)
-    static MainRunLoopNeverDestroyed<Ref<ListDataObserver>> updateObserver { TrackingPreventionContentRuleListController::singleton().observeUpdates([] {
-        loadTrackingPreventionContentRuleList();
-    }) };
-#endif
+    return !!defaultNetworkProcess();
 }
 
-#endif // ENABLE(CONTENT_EXTENSIONS)
+bool NetworkProcessProxy::existsForDataStore(WebsiteDataStore& store)
+{
+    return !!store.networkProcessIfExists();
+}
+
+void NetworkProcessProxy::forceTaskSuspendForTesting(WebsiteDataStore& store)
+{
+    if (RefPtr networkProcess = store.networkProcessIfExists())
+        protect(networkProcess->throttler())->invalidateAllActivitiesAndDropAssertion();
+}
 
 }

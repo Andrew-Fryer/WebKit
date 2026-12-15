@@ -24,6 +24,7 @@
  */
 
 #import "_WKWebsiteDataStoreConfiguration.h"
+#import "_WKWebsiteDataStoreConfigurationStorage.h"
 
 #import "WKObject.h"
 #import "WebsiteDataStoreConfiguration.h"
@@ -41,4 +42,5 @@ template<> struct WrapperTraits<WebsiteDataStoreConfiguration> {
 @package
     AlignedStorage<WebKit::WebsiteDataStoreConfiguration> _configuration;
 }
+- (nonnull WebKit::WebsiteDataStoreConfiguration *)_configurationForSwift NS_RETURNS_INNER_POINTER;
 @end

@@ -25,12 +25,12 @@
 
 #import "_WKWebsiteDataSize.h"
 
-#import "WebsiteDataRecord.h"
+NS_HEADER_AUDIT_BEGIN(nullability, sendability)
 
-@interface _WKWebsiteDataSize () {
-    WebKit::WebsiteDataRecord::Size _size;
-}
+@interface _WKWebsiteDataSize ()
 
-- (instancetype)initWithSize:(const WebKit::WebsiteDataRecord::Size&)size;
+- (instancetype)initWithTotalSize:(unsigned long long)totalSize typeSizes:(NSArray<NSArray<NSNumber *> *> *)typeSizes;
 
 @end
+
+NS_HEADER_AUDIT_END(nullability, sendability)

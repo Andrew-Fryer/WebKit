@@ -337,6 +337,140 @@ extension SwiftDispatch.TestWithSwiftImplementation {
         }
         return true
     }
+
+    @cxx
+    @implementation
+    static func dispatchTakeCxxDecodedURL(
+        _ target: sending WebKit.TestWithSwiftImplementation,
+        _ connection: sending IPC.Connection,
+        _ decoder: IPC.SwiftDecoder
+    ) -> Bool {
+        var decoder = decoder
+        let url: CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedURLUrl
+        guard let decodedUrl = CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedURLUrl.decode(&decoder) else {
+            return false
+        }
+        url = decodedUrl
+        MainActor.assumeIsolated {
+            _ = Task.immediateOnMainActor {
+                await TakeCxxDecodedURLInvocation(
+                    target: target,
+                    connection: connection,
+                    url: url
+                )
+                .run()
+            }
+        }
+        return true
+    }
+
+    private final class TakeCxxDecodedURLInvocation {
+        private let target: WebKit.TestWithSwiftImplementation
+        private let connection: IPC.Connection
+        private let url: CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedURLUrl
+
+        init(
+            target: WebKit.TestWithSwiftImplementation,
+            connection: IPC.Connection,
+            url: CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedURLUrl
+        ) {
+            self.target = target
+            self.connection = connection
+            self.url = url
+        }
+
+        @MainActor
+        func run() async {
+            do {
+                try await mayThrowInvalidMessage(
+                    target.takeCxxDecodedURL(
+                        connection: connection,
+                        url: url
+                    )
+                )
+            } catch {
+                markMessageInvalid(error, on: connection)
+            }
+        }
+    }
+
+    #if WTF_PLATFORM_COCOA
+    @cxx
+    @implementation
+    static func dispatchTakeCxxDecodedOnCocoa(
+        _ target: sending WebKit.TestWithSwiftImplementation,
+        _ connection: sending IPC.Connection,
+        _ decoder: IPC.SwiftDecoder,
+        _ replyEncoder: sending IPC.SwiftReplyEncoder
+    ) -> Bool {
+        var decoder = decoder
+        let resourceRequest: CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedOnCocoaResourceRequest
+        let url: CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedOnCocoaUrl
+        guard
+            let decodedResourceRequest = CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedOnCocoaResourceRequest.decode(
+                &decoder
+            )
+        else {
+            return false
+        }
+        resourceRequest = decodedResourceRequest
+        guard let decodedUrl = CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedOnCocoaUrl.decode(&decoder) else {
+            return false
+        }
+        url = decodedUrl
+        MainActor.assumeIsolated {
+            _ = Task.immediateOnMainActor {
+                await TakeCxxDecodedOnCocoaInvocation(
+                    target: target,
+                    connection: connection,
+                    resourceRequest: resourceRequest,
+                    url: url,
+                    replyEncoder: replyEncoder
+                )
+                .run()
+            }
+        }
+        return true
+    }
+
+    private final class TakeCxxDecodedOnCocoaInvocation {
+        private let target: WebKit.TestWithSwiftImplementation
+        private let connection: IPC.Connection
+        private let resourceRequest: CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedOnCocoaResourceRequest
+        private let url: CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedOnCocoaUrl
+        private let replyEncoder: IPC.SwiftReplyEncoder
+
+        init(
+            target: WebKit.TestWithSwiftImplementation,
+            connection: IPC.Connection,
+            resourceRequest: CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedOnCocoaResourceRequest,
+            url: CxxDecodedArguments.TestWithSwiftImplementation.TakeCxxDecodedOnCocoaUrl,
+            replyEncoder: IPC.SwiftReplyEncoder
+        ) {
+            self.target = target
+            self.connection = connection
+            self.resourceRequest = resourceRequest
+            self.url = url
+            self.replyEncoder = replyEncoder
+        }
+
+        @MainActor
+        func run() async {
+            do {
+                try await mayThrowInvalidMessage(
+                    target.takeCxxDecodedOnCocoa(
+                        connection: connection,
+                        resourceRequest: resourceRequest,
+                        url: url,
+                        reply: TestWithSwiftImplementationTakeCxxDecodedOnCocoaReply(replyEncoder: replyEncoder)
+                    )
+                )
+            } catch {
+                markMessageInvalid(error, on: connection)
+            }
+        }
+    }
+    #endif
 }
 
 struct TestWithSwiftImplementationAsyncReplyValueReply: ~Copyable {
@@ -405,3 +539,23 @@ struct TestWithSwiftImplementationSetDomainsReply: ~Copyable {
         replyEncoder.endAsyncReply()
     }
 }
+
+#if WTF_PLATFORM_COCOA
+struct TestWithSwiftImplementationTakeCxxDecodedOnCocoaReply: ~Copyable {
+    private let replyEncoder: IPC.SwiftReplyEncoder
+
+    fileprivate init(replyEncoder: IPC.SwiftReplyEncoder) {
+        self.replyEncoder = replyEncoder
+    }
+
+    // C++ encodes the reply, with the encoder it is given.
+    consuming func send(encodedBy encode: (IPC.SwiftReplyEncoder) -> Void) {
+        encode(replyEncoder)
+        replyEncoder.send()
+    }
+
+    deinit {
+        replyEncoder.cancel()
+    }
+}
+#endif

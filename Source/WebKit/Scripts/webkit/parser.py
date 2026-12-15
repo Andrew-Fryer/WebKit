@@ -69,6 +69,7 @@ def parse(file):
     cxx_senders_enabled_by = None
     cxx_stream_senders_destination = None
     swift_destination_id = False
+    cxx_decoded_takers = False
     messages_from = None
     swift_sends = None
     destination = None
@@ -165,6 +166,9 @@ def parse(file):
                 continue
             elif attribute == model.SWIFT_DESTINATION_ID_ATTRIBUTE:
                 swift_destination_id = True
+                continue
+            elif attribute == model.CXX_DECODED_TAKERS_ATTRIBUTE:
+                cxx_decoded_takers = True
                 continue
             raise Exception("ERROR: Unknown extended attribute: '%s'" % attribute)
     if receiver_enabled_by and receiver_enabled_by_exception:
@@ -292,6 +296,8 @@ def parse(file):
         receiver_attributes = (receiver_attributes or []) + [model.SWIFT_ACTOR_ATTRIBUTE]
     if swift_destination_id:
         receiver_attributes = (receiver_attributes or []) + [model.SWIFT_DESTINATION_ID_ATTRIBUTE]
+    if cxx_decoded_takers:
+        receiver_attributes = (receiver_attributes or []) + [model.CXX_DECODED_TAKERS_ATTRIBUTE]
     receiver = model.MessageReceiver(destination, superclass, receiver_attributes, receiver_enabled_by, receiver_enabled_by_exception, receiver_enabled_by_conjunction, receiver_dispatched_from, receiver_dispatched_from_exception, receiver_dispatched_to, receiver_dispatched_to_exception, shared_preferences_needs_connection, messages, combine_condition(master_condition), namespace, swift_receiver, swift_receiver_build_enabled_by, receiver_name, swift_types, swift_receiver_state_lender, messages_from, swift_sends, swift_receiver_owner_provider, swift_state, swift_implementation_build_enabled_by, swift_target)
     if cxx_senders:
         if receiver.has_attribute(model.STREAM_ATTRIBUTE):

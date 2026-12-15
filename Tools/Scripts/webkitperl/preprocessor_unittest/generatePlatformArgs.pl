@@ -45,17 +45,24 @@ sub securityAccelerationNames
     return [sort grep { /^(RC_REMOVE_SEC_ACCEL_|LOG_FOO|UNRELATED_NAME)/ } keys %$names];
 }
 
+sub engineeringBuildNames
+{
+    my $names = shift;
+    return [sort grep { /^ENGINEERING_BUILD$/ } keys %$names];
+}
+
 SKIP: {
-    skip "clang is not installed", 6 unless $clang;
+    skip "clang is not installed", 11 unless $clang;
 
     my @clangCommand = ($clang, "-x", "c++", "-E", "-P", "-dM", "-I", $platformHeaders, "-include", "wtf/Platform.h",
-        "-DRC_REMOVE_SEC_ACCEL_5", "-DLOG_FOO=1", "-DUNRELATED_NAME=1", "/dev/null");
+        "-DRC_REMOVE_SEC_ACCEL_5", "-DLOG_FOO=1", "-DUNRELATED_NAME=1", "-DENGINEERING_BUILD=1", "/dev/null");
 
     my $command = join(" ", map { "'$_'" } ($generatePlatformArgs, "--print-feature-defines", "--", @clangCommand));
     my %names = map { $_ => 1 } split(/\n/, `$command 2>/dev/null`);
     is($? >> 8, 0, "generate-platform-args --print-feature-defines succeeds");
     is_deeply(securityAccelerationNames(\%names), ["LOG_FOO", "RC_REMOVE_SEC_ACCEL_5"],
         "RC_REMOVE_SEC_ACCEL_ names reach the generators");
+    is_deeply(engineeringBuildNames(\%names), [], "ENGINEERING_BUILD does not reach the generators");
 
     my $outputDirectory = tempdir(CLEANUP => 1);
     my $cmakeconfig = File::Spec->catfile($outputDirectory, "cmakeconfig.h");
@@ -70,16 +77,25 @@ SKIP: {
     %names = map { chomp; /^-D(\w+)$/ ? ($1 => 1) : () } <$fh>;
     close($fh);
     is_deeply(securityAccelerationNames(\%names), ["LOG_FOO", "RC_REMOVE_SEC_ACCEL_5"], "--cmake passes RC_REMOVE_SEC_ACCEL_ names to Swift");
+    is_deeply(engineeringBuildNames(\%names), ["ENGINEERING_BUILD"], "--cmake passes ENGINEERING_BUILD to Swift");
+
+    my @productionClangCommand = map { $_ eq "-DENGINEERING_BUILD=1" ? "-DENGINEERING_BUILD=0" : $_ } @clangCommand;
+    $command = join(" ", map { "'$_'" } ($generatePlatformArgs, "--cmake", "--output", $response, "--cmakeconfig", $cmakeconfig, "--", @productionClangCommand));
+    `$command 2>/dev/null`;
+    open($fh, "<", $response) or die "Cannot read $response";
+    %names = map { chomp; /^-D(\w+)$/ ? ($1 => 1) : () } <$fh>;
+    close($fh);
+    is_deeply(engineeringBuildNames(\%names), [], "--cmake does not pass ENGINEERING_BUILD=0 to Swift");
 
     SKIP: {
-        skip "xcrun is not installed", 2 unless -x "/usr/bin/xcrun";
+        skip "xcrun is not installed", 4 unless -x "/usr/bin/xcrun";
 
         $outputDirectory = tempdir(CLEANUP => 1);
         local $ENV{ARCHS} = "arm64";
         local $ENV{BUILT_PRODUCTS_DIR} = $platformHeaders;
         local $ENV{CLANG_CXX_LANGUAGE_STANDARD} = "c++2b";
         local $ENV{DERIVED_FILES_DIR} = $outputDirectory;
-        local $ENV{GCC_PREPROCESSOR_DEFINITIONS} = "RC_REMOVE_SEC_ACCEL_5 LOG_FOO=1 UNRELATED_NAME=1";
+        local $ENV{GCC_PREPROCESSOR_DEFINITIONS} = "RC_REMOVE_SEC_ACCEL_5 LOG_FOO=1 UNRELATED_NAME=1 ENGINEERING_BUILD=1";
         local $ENV{LLVM_TARGET_TRIPLE_OS_VERSION} = "macos14.0";
         local $ENV{LLVM_TARGET_TRIPLE_VENDOR} = "apple";
         local $ENV{SCRIPT_OUTPUT_FILE_0} = File::Spec->catfile($outputDirectory, "platform-enabled-swift-args.arm64.resp");
@@ -90,6 +106,14 @@ SKIP: {
         close($fh);
         is_deeply(securityAccelerationNames(\%names), ["LOG_FOO", "RC_REMOVE_SEC_ACCEL_5"],
             "an Xcode build passes RC_REMOVE_SEC_ACCEL_ names to Swift and the generators");
+        is_deeply(engineeringBuildNames(\%names), ["ENGINEERING_BUILD"], "an Xcode build passes ENGINEERING_BUILD to Swift");
+
+        $ENV{GCC_PREPROCESSOR_DEFINITIONS} = "ENGINEERING_BUILD=0";
+        `'$generatePlatformArgs' 2>/dev/null`;
+        open($fh, "<", $ENV{SCRIPT_OUTPUT_FILE_0}) or die "Cannot read $ENV{SCRIPT_OUTPUT_FILE_0}";
+        %names = map { chomp; s/^-D//r => 1 } <$fh>;
+        close($fh);
+        is_deeply(engineeringBuildNames(\%names), [], "an Xcode build does not pass ENGINEERING_BUILD=0 to Swift");
     }
 }
 

@@ -186,8 +186,8 @@ class TestWithSwiftImplementationAndSuperclass;
 namespace SwiftDispatch {
 namespace TestWithSwiftImplementationAndSuperclass {
 
-bool dispatchSendString(WebKit::TestWithSwiftImplementationAndSuperclass* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder);
-bool dispatchSendStringAsync(WebKit::TestWithSwiftImplementationAndSuperclass* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);
+bool dispatchSendString(WebKit::TestWithSwiftImplementationAndSuperclass* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder);
+bool dispatchSendStringAsync(WebKit::TestWithSwiftImplementationAndSuperclass* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);
 
 } // namespace TestWithSwiftImplementationAndSuperclass
 } // namespace SwiftDispatch

@@ -100,7 +100,7 @@ extension WKWebsiteDataStore {
     @MainActor
     public func originDirectory(for origin: URL, topOrigin: URL? = nil, type: String) async -> URL {
         let path = await _originDirectory(forTesting: origin, topOrigin: topOrigin ?? origin, type: type)
-        return URL(filePath: path, directoryHint: .isDirectory)
+        return URL(filePath: path ?? "", directoryHint: .isDirectory)
     }
 }
 

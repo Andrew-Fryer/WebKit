@@ -211,7 +211,7 @@ class TestWithWorkQueueSwiftState;
 namespace SwiftDispatch {
 namespace TestWithWorkQueueSwiftState {
 
-bool dispatchSendToReceiver(WebKit::TestWithWorkQueueSwiftState* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder);
+bool dispatchSendToReceiver(WebKit::TestWithWorkQueueSwiftState* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder);
 
 } // namespace TestWithWorkQueueSwiftState
 } // namespace SwiftDispatch

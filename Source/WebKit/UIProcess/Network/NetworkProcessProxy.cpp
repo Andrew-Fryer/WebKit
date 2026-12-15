@@ -57,8 +57,8 @@
 #include "NetworkProcessCreationParameters.h"
 #include "NetworkProcessMessages.h"
 #include "NetworkProcessProxyMessages.h"
+#include "NetworkProcessProxySwiftTypes.h"
 #include "PageClient.h"
-#include "PageLoadState.h"
 #include "ProcessTerminationReason.h"
 #include "RemotePageProxy.h"
 #include "RemoteWorkerType.h"
@@ -66,15 +66,13 @@
 #include "SecurityFlags.h"
 #include "ShouldGrandfatherStatistics.h"
 #include "StorageAccessStatus.h"
-#include "ViewSnapshotStore.h"
+#include "SwiftCoding.h"
 #include "WebCompiledContentRuleList.h"
 #include "WebFrameProxy.h"
 #include "WebFrameProxyFromNetworkProcessMessages.h"
 #include "WebNotificationManagerProxy.h"
 #include "WebPageMessages.h"
 #include "WebPageProxy.h"
-#include "WebPageProxyTesting.h"
-#include "WebProcessMessages.h"
 #include "WebProcessPool.h"
 #include "WebProcessProxy.h"
 #include "WebProcessProxyMessages.h"
@@ -86,13 +84,11 @@
 #include "WebsiteDataStoreParameters.h"
 #include <WebCore/ClientOrigin.h>
 #include <WebCore/NotImplemented.h>
-#include <WebCore/OrganizationStorageAccessPromptQuirk.h>
 #include <WebCore/PushPermissionState.h>
 #include <WebCore/RegistrableDomain.h>
 #include <WebCore/ResourceError.h>
 #include <WebCore/ShouldRelaxThirdPartyCookieBlocking.h>
 #include <wtf/Borrow.h>
-#include <wtf/CallbackAggregator.h>
 #include <wtf/CompletionHandler.h>
 #include <wtf/MainThread.h>
 #include <wtf/NeverDestroyed.h>
@@ -238,15 +234,6 @@ void NetworkProcessProxy::sendCreationParametersToNewProcess()
         if (RefPtr protectedThis = weakThis.get())
             protectedThis->beginResponsivenessChecks();
     });
-}
-
-static bool anyProcessPoolAlwaysRunsAtBackgroundPriority()
-{
-    for (auto& processPool : WebProcessPool::allProcessPools()) {
-        if (processPool->alwaysRunsAtBackgroundPriority())
-            return true;
-    }
-    return false;
 }
 
 #if ENABLE(CONTENT_EXTENSIONS)
@@ -399,14 +386,6 @@ void NetworkProcessProxy::isSecurityFlagEnabledForTesting(const String& flagName
     sendWithAsyncReply(Messages::NetworkProcess::IsSecurityFlagEnabledForTesting { flagName }, WTF::move(completionHandler));
 }
 
-void NetworkProcessProxy::synthesizeAppIsBackground(bool background)
-{
-    if (background)
-        applicationDidEnterBackground();
-    else
-        applicationWillEnterForeground();
-}
-
 Ref<DownloadProxy> NetworkProcessProxy::createDownloadProxy(WebsiteDataStore& dataStore, Ref<API::DownloadClient>&& client, const ResourceRequest& resourceRequest, const std::optional<FrameInfoData>& frameInfo, WebPageProxy* originatingPage)
 {
     if (!m_downloadProxyMap)
@@ -546,113 +525,6 @@ void NetworkProcessProxy::didReceiveInvalidMessage(IPC::Connection& connection, 
     networkProcessDidTerminate(ProcessTerminationReason::Crash);
 }
 
-void NetworkProcessProxy::processAuthenticationChallenge(PAL::SessionID sessionID, Ref<AuthenticationChallengeProxy>&& authenticationChallenge)
-{
-    RefPtr store = websiteDataStoreFromSessionID(sessionID);
-    if (!store || authenticationChallenge->core().protectionSpace().authenticationScheme() != ProtectionSpace::AuthenticationScheme::ServerTrustEvaluationRequested) {
-        authenticationChallenge->listener().completeChallenge(AuthenticationChallengeDisposition::PerformDefaultHandling);
-        return;
-    }
-    store->client().didReceiveAuthenticationChallenge(WTF::move(authenticationChallenge));
-}
-
-void NetworkProcessProxy::didReceiveAuthenticationChallenge(PAL::SessionID sessionID, WebPageProxyIdentifier pageID, const std::optional<SecurityOriginData>& topOrigin, WebCore::AuthenticationChallenge&& coreChallenge, bool negotiatedLegacyTLS, AuthenticationChallengeIdentifier challengeID)
-{
-#if HAVE(SEC_KEY_PROXY)
-    WeakPtr<SecKeyProxyStore> secKeyProxyStore;
-    if (coreChallenge.protectionSpace().authenticationScheme() == ProtectionSpace::AuthenticationScheme::ClientCertificateRequested) {
-        if (RefPtr store = websiteDataStoreFromSessionID(sessionID)) {
-            auto newSecKeyProxyStore = SecKeyProxyStore::create();
-            secKeyProxyStore = newSecKeyProxyStore;
-            store->addSecKeyProxyStore(WTF::move(newSecKeyProxyStore));
-        }
-    }
-    auto authenticationChallenge = AuthenticationChallengeProxy::create(WTF::move(coreChallenge), challengeID, connection(), WTF::move(secKeyProxyStore));
-#else
-    auto authenticationChallenge = AuthenticationChallengeProxy::create(WTF::move(coreChallenge), challengeID, connection(), nullptr);
-#endif
-
-    if (RefPtr page = WebProcessProxy::webPage(pageID)) {
-        page->didReceiveAuthenticationChallengeProxy(WTF::move(authenticationChallenge), negotiatedLegacyTLS ? NegotiatedLegacyTLS::Yes : NegotiatedLegacyTLS::No);
-        return;
-    }
-
-    if (!topOrigin) {
-        authenticationChallenge->listener().completeChallenge(AuthenticationChallengeDisposition::RejectProtectionSpaceAndContinue);
-        return;
-    }
-
-    WebPageProxy::forMostVisibleWebPageIfAny(sessionID, *topOrigin, [weakThis = WeakPtr { *this }, sessionID, authenticationChallenge = WTF::move(authenticationChallenge), negotiatedLegacyTLS](WebPageProxy* page) mutable {
-        RefPtr protectedThis = weakThis.get();
-        if (!protectedThis)
-            return;
-
-        if (page) {
-            page->didReceiveAuthenticationChallengeProxy(WTF::move(authenticationChallenge), negotiatedLegacyTLS ? NegotiatedLegacyTLS::Yes : NegotiatedLegacyTLS::No);
-            return;
-        }
-        protectedThis->processAuthenticationChallenge(sessionID, WTF::move(authenticationChallenge));
-    });
-}
-
-void NetworkProcessProxy::requestLocalNetworkAccessPermission(PAL::SessionID sessionID, WebPageProxyIdentifier pageID, WebCore::ClientOrigin&& origin, WebCore::IPAddressSpace addressSpace, CompletionHandler<void(WebCore::PermissionState)>&& completionHandler)
-{
-    RefPtr store = websiteDataStoreFromSessionID(sessionID);
-    if (!store)
-        return completionHandler(WebCore::PermissionState::Denied);
-    store->requestLocalNetworkAccessPermission(pageID, WTF::move(origin), addressSpace, WTF::move(completionHandler));
-}
-
-void NetworkProcessProxy::queryLocalNetworkAccessPermission(PAL::SessionID sessionID, std::optional<WebPageProxyIdentifier> pageID, WebCore::ClientOrigin&& origin, WebCore::IPAddressSpace addressSpace, CompletionHandler<void(std::optional<WebCore::PermissionState>)>&& completionHandler)
-{
-    RefPtr store = websiteDataStoreFromSessionID(sessionID);
-    if (!store)
-        return completionHandler(WebCore::PermissionState::Prompt);
-    store->queryLocalNetworkAccessPermission(pageID, origin, addressSpace, WTF::move(completionHandler));
-}
-
-void NetworkProcessProxy::negotiatedLegacyTLS(WebPageProxyIdentifier pageID)
-{
-    if (RefPtr page = WebProcessProxy::webPage(pageID))
-        page->negotiatedLegacyTLS();
-}
-
-void NetworkProcessProxy::didNegotiateModernTLS(WebPageProxyIdentifier pageID, const URL& url)
-{
-    if (RefPtr page = WebProcessProxy::webPage(pageID))
-        page->didNegotiateModernTLS(url);
-}
-
-void NetworkProcessProxy::didBlockLoadToKnownTracker(WebPageProxyIdentifier pageID, const URL& url)
-{
-    if (RefPtr page = WebProcessProxy::webPage(pageID))
-        page->didBlockLoadToKnownTracker(url);
-}
-
-void NetworkProcessProxy::considerProcessSwapForNavigationResponse(WebPageProxyIdentifier pageID, WebCore::NavigationIdentifier navigationID, BrowsingContextGroupSwitchDecision browsingContextGroupSwitchDecision, NavigationResponseProcessSwapReason reason, const NavigationResponseForProcessSwap& response, WebCore::ProcessIdentifier loadingWebProcess, NetworkResourceLoadIdentifier existingNetworkResourceLoadIdentifierToResume, MonotonicTime originalNavigationStartTime, CompletionHandler<void(NavigationResponseProcessSwapResult&&)>&& completionHandler)
-{
-    RELEASE_LOG(ProcessSwapping, "%p - NetworkProcessProxy::considerProcessSwapForNavigationResponse: pageID=%" PRIu64 ", navigationID=%" PRIu64 ", reason=%u, browsingContextGroupSwitchDecision=%u, existingNetworkResourceLoadIdentifierToResume=%" PRIu64, this, pageID.toUInt64(), navigationID.object().toUInt64(), (unsigned)reason, (unsigned)browsingContextGroupSwitchDecision, existingNetworkResourceLoadIdentifierToResume.toUInt64());
-
-    RefPtr page = WebProcessProxy::webPage(pageID);
-    if (!page)
-        return completionHandler(NavigationResponseWithoutProcessSwap::CancelLoad);
-
-    if (RefPtr pageForTesting = page->pageForTesting())
-        completionHandler = pageForTesting->holdNavigationResponseProcessSwapReply(WTF::move(completionHandler));
-
-    switch (reason) {
-    case NavigationResponseProcessSwapReason::EnhancedSecurity:
-        page->triggerProcessSwapForEnhancedSecurity(navigationID, WebCore::Site { response.url }, loadingWebProcess, existingNetworkResourceLoadIdentifierToResume, originalNavigationStartTime, WTF::move(completionHandler));
-        break;
-    case NavigationResponseProcessSwapReason::COOP:
-        page->triggerBrowsingContextGroupSwitchForNavigation(navigationID, browsingContextGroupSwitchDecision, response, loadingWebProcess, existingNetworkResourceLoadIdentifierToResume, originalNavigationStartTime, WTF::move(completionHandler));
-        break;
-    case NavigationResponseProcessSwapReason::DocumentIsolationPolicy:
-        page->triggerProcessSwapForDocumentIsolationPolicy(navigationID, response, loadingWebProcess, existingNetworkResourceLoadIdentifierToResume, originalNavigationStartTime, WTF::move(completionHandler));
-        break;
-    }
-}
-
 void NetworkProcessProxy::didFinishLaunching(ProcessLauncher* launcher, IPC::Connection::Identifier&& connectionIdentifier)
 {
     RELEASE_LOG(Process, "%p - NetworkProcessProxy::didFinishLaunching", this);
@@ -665,103 +537,9 @@ void NetworkProcessProxy::didFinishLaunching(ProcessLauncher* launcher, IPC::Con
         networkProcessDidTerminate(ProcessTerminationReason::Crash);
 }
 
-void NetworkProcessProxy::logDiagnosticMessage(WebPageProxyIdentifier pageID, const String& message, const String& description, WebCore::ShouldSample shouldSample)
-{
-    // FIXME: We do this null-check because by the time the decision to log is made, the page may be gone. We should refactor to avoid this,
-    // but for now we simply drop the message in the rare case this happens.
-    if (RefPtr page = WebProcessProxy::webPage(pageID))
-        page->logDiagnosticMessage(message, description, shouldSample);
-}
-
-void NetworkProcessProxy::terminateWebProcess(WebCore::ProcessIdentifier webProcessIdentifier, IPC::MessageName invalidMessageName)
-{
-    if (auto process = WebProcessProxy::processForIdentifier(webProcessIdentifier))
-        process->requestTermination(ProcessTerminationReason::RequestedByNetworkProcess, invalidMessageName);
-}
-
-void NetworkProcessProxy::processHasUnresponseServiceWorker(WebCore::ProcessIdentifier processIdentifier)
-{
-    if (auto process = WebProcessProxy::processForIdentifier(processIdentifier)) {
-        process->endServiceWorkerBackgroundProcessing();
-        process->disableRemoteWorkers(RemoteWorkerType::ServiceWorker);
-    }
-}
-
 void NetworkProcessProxy::terminateIdleServiceWorkers(WebCore::ProcessIdentifier processIdentifier, CompletionHandler<void()>&& callback)
 {
     sendWithAsyncReply(Messages::NetworkProcess::TerminateIdleServiceWorkers(processIdentifier), WTF::move(callback), 0);
-}
-
-void NetworkProcessProxy::logDiagnosticMessageWithResult(WebPageProxyIdentifier pageID, const String& message, const String& description, uint32_t result, WebCore::ShouldSample shouldSample)
-{
-    // FIXME: We do this null-check because by the time the decision to log is made, the page may be gone. We should refactor to avoid this,
-    // but for now we simply drop the message in the rare case this happens.
-    if (RefPtr page = WebProcessProxy::webPage(pageID))
-        page->logDiagnosticMessageWithResult(message, description, result, shouldSample);
-}
-
-void NetworkProcessProxy::logDiagnosticMessageWithValue(WebPageProxyIdentifier pageID, const String& message, const String& description, double value, unsigned significantFigures, WebCore::ShouldSample shouldSample)
-{
-    // FIXME: We do this null-check because by the time the decision to log is made, the page may be gone. We should refactor to avoid this,
-    // but for now we simply drop the message in the rare case this happens.
-    if (RefPtr page = WebProcessProxy::webPage(pageID))
-        page->logDiagnosticMessageWithValue(message, description, value, significantFigures, shouldSample);
-}
-
-void NetworkProcessProxy::resourceLoadDidSendRequest(WebPageProxyIdentifier pageID, ResourceLoadInfo&& loadInfo, WebCore::ResourceRequest&& request, std::optional<IPC::FormDataReference>&& httpBody)
-{
-    RefPtr page = WebProcessProxy::webPage(pageID);
-    if (!page)
-        return;
-
-    if (httpBody) {
-        auto data = httpBody->takeData();
-        request.setHTTPBody(WTF::move(data));
-    }
-
-    page->resourceLoadDidSendRequest(WTF::move(loadInfo), WTF::move(request));
-}
-
-void NetworkProcessProxy::resourceLoadDidPerformHTTPRedirection(WebPageProxyIdentifier pageID, ResourceLoadInfo&& loadInfo, WebCore::ResourceResponse&& response, WebCore::ResourceRequest&& request)
-{
-    RefPtr page = WebProcessProxy::webPage(pageID);
-    if (!page)
-        return;
-
-    page->resourceLoadDidPerformHTTPRedirection(WTF::move(loadInfo), WTF::move(response), WTF::move(request));
-}
-
-void NetworkProcessProxy::resourceLoadDidReceiveChallenge(WebPageProxyIdentifier pageID, ResourceLoadInfo&& loadInfo, WebCore::AuthenticationChallenge&& challenge)
-{
-    RefPtr page = WebProcessProxy::webPage(pageID);
-    if (!page)
-        return;
-
-    page->resourceLoadDidReceiveChallenge(WTF::move(loadInfo), WTF::move(challenge));
-}
-
-void NetworkProcessProxy::resourceLoadDidReceiveResponse(WebPageProxyIdentifier pageID, ResourceLoadInfo&& loadInfo, WebCore::ResourceResponse&& response)
-{
-    RefPtr page = WebProcessProxy::webPage(pageID);
-    if (!page)
-        return;
-
-    page->resourceLoadDidReceiveResponse(WTF::move(loadInfo), WTF::move(response));
-}
-
-void NetworkProcessProxy::resourceLoadDidCompleteWithError(WebPageProxyIdentifier pageID, ResourceLoadInfo&& loadInfo, WebCore::ResourceResponse&& response, WebCore::ResourceError&& error)
-{
-    RefPtr page = WebProcessProxy::webPage(pageID);
-    if (!page)
-        return;
-
-    page->resourceLoadDidCompleteWithError(WTF::move(loadInfo), WTF::move(response), WTF::move(error));
-}
-
-void NetworkProcessProxy::didAllowPrivateTokenUsageByThirdPartyForTesting(PAL::SessionID sessionID, bool wasAllowed, URL&& resourceURL)
-{
-    if (RefPtr store = websiteDataStoreFromSessionID(sessionID))
-        store->didAllowPrivateTokenUsageByThirdPartyForTesting(wasAllowed, WTF::move(resourceURL));
 }
 
 void NetworkProcessProxy::dumpResourceLoadStatistics(PAL::SessionID sessionID, CompletionHandler<void(String)>&& completionHandler)
@@ -1108,17 +886,6 @@ void NetworkProcessProxy::setGrandfathered(PAL::SessionID sessionID, const Regis
     sendWithAsyncReply(Messages::NetworkProcess::SetGrandfathered(sessionID, resourceDomain, isGrandfathered), WTF::move(completionHandler));
 }
 
-void NetworkProcessProxy::requestStorageAccessConfirm(WebPageProxyIdentifier pageID, FrameIdentifier frameID, const RegistrableDomain& subFrameDomain, const RegistrableDomain& topFrameDomain, std::optional<WebCore::OrganizationStorageAccessPromptQuirk>&& organizationStorageAccessPromptQuirk, CompletionHandler<void(bool)>&& completionHandler)
-{
-    RefPtr page = WebProcessProxy::webPage(pageID);
-    if (!page) {
-        completionHandler(false);
-        return;
-    }
-    
-    page->requestStorageAccessConfirm(subFrameDomain, topFrameDomain, frameID, WTF::move(organizationStorageAccessPromptQuirk), WTF::move(completionHandler));
-}
-
 void NetworkProcessProxy::getAllStorageAccessEntries(PAL::SessionID sessionID, CompletionHandler<void(Vector<String> domains)>&& completionHandler)
 {
     if (!canSendMessage()) {
@@ -1265,12 +1032,6 @@ void NetworkProcessProxy::scheduleClearInMemoryAndPersistent(PAL::SessionID sess
     });
 }
 
-void NetworkProcessProxy::logTestingEvent(PAL::SessionID sessionID, const String& event)
-{
-    if (RefPtr websiteDataStore = websiteDataStoreFromSessionID(sessionID))
-        websiteDataStore->logTestingEvent(event);
-}
-
 void NetworkProcessProxy::didCommitCrossSiteLoadWithDataTransfer(PAL::SessionID sessionID, const RegistrableDomain& fromDomain, const RegistrableDomain& toDomain, OptionSet<WebCore::CrossSiteNavigationDataTransfer::Flag> navigationDataTransfer, WebPageProxyIdentifier webPageProxyID, DidFilterKnownLinkDecoration didFilterKnownLinkDecoration)
 {
     if (!canSendMessage())
@@ -1285,15 +1046,6 @@ void NetworkProcessProxy::didCommitMainFrameNavigation(PAL::SessionID sessionID,
         return;
 
     send(Messages::NetworkProcess::DidCommitMainFrameNavigation(sessionID, webPageProxyID, committedDomain, previouslyCommittedDomain, restoredFromBackForwardCache), 0);
-}
-
-void NetworkProcessProxy::didCommitCrossSiteLoadWithDataTransferFromPrevalentResource(WebPageProxyIdentifier pageID)
-{
-    if (!canSendMessage())
-        return;
-
-    if (RefPtr page = WebProcessProxy::webPage(pageID))
-        page->didCommitCrossSiteLoadWithDataTransferFromPrevalentResource();
 }
 
 void NetworkProcessProxy::setCrossSiteLoadWithLinkDecorationForTesting(PAL::SessionID sessionID, const RegistrableDomain& fromDomain, const RegistrableDomain& toDomain, bool wasFiltered, CompletionHandler<void()>&& completionHandler)
@@ -1326,21 +1078,6 @@ void NetworkProcessProxy::deleteCookiesForTesting(PAL::SessionID sessionID, cons
     }
     
     sendWithAsyncReply(Messages::NetworkProcess::DeleteCookiesForTesting(sessionID, domain, includeHttpOnlyCookies), WTF::move(completionHandler));
-}
-
-void NetworkProcessProxy::deleteWebsiteDataInUIProcessForRegistrableDomains(PAL::SessionID sessionID, OptionSet<WebsiteDataType> dataTypes, OptionSet<WebsiteDataFetchOption> fetchOptions, Vector<RegistrableDomain>&& domains, CompletionHandler<void(HashSet<WebCore::RegistrableDomain>&&)>&& completionHandler)
-{
-    RefPtr websiteDataStore = websiteDataStoreFromSessionID(sessionID);
-    if (!websiteDataStore || dataTypes.isEmpty() || domains.isEmpty()) {
-        completionHandler({ });
-        return;
-    }
-
-    websiteDataStore->fetchDataForRegistrableDomains(dataTypes, fetchOptions, WTF::move(domains), [dataTypes, websiteDataStore = protect(*websiteDataStore), completionHandler = WTF::move(completionHandler)] (Vector<WebsiteDataRecord>&& matchingDataRecords, HashSet<WebCore::RegistrableDomain>&& domainsWithMatchingDataRecords) mutable {
-        websiteDataStore->removeData(dataTypes, WTF::move(matchingDataRecords), [domainsWithMatchingDataRecords = WTF::move(domainsWithMatchingDataRecords), completionHandler = WTF::move(completionHandler)] () mutable {
-            completionHandler(WTF::move(domainsWithMatchingDataRecords));
-        });
-    });
 }
 
 void NetworkProcessProxy::hasIsolatedSession(PAL::SessionID sessionID, const RegistrableDomain& domain, CompletionHandler<void(bool)>&& completionHandler)
@@ -1433,26 +1170,6 @@ void NetworkProcessProxy::setFirstPartyHostCNAMEDomainForTesting(PAL::SessionID 
 void NetworkProcessProxy::setThirdPartyCNAMEDomainForTesting(PAL::SessionID sessionID, const WebCore::RegistrableDomain& domain, CompletionHandler<void()>&& completionHandler)
 {
     sendWithAsyncReply(Messages::NetworkProcess::SetThirdPartyCNAMEDomainForTesting(sessionID, domain), WTF::move(completionHandler));
-}
-
-void NetworkProcessProxy::setDomainsWithUserInteraction(HashSet<WebCore::RegistrableDomain>&& domains)
-{
-    for (auto& processPool : WebProcessPool::allProcessPools())
-        processPool->setDomainsWithUserInteraction(HashSet<WebCore::RegistrableDomain> { domains });
-}
-
-void NetworkProcessProxy::didGrantPageLevelStorageAccess(WebPageProxyIdentifier pageID, WebCore::RegistrableDomain&& topFrameDomain, WebCore::RegistrableDomain&& subFrameDomain)
-{
-    if (RefPtr page = WebPageProxy::fromIdentifier(pageID))
-        page->addDomainWithPageLevelStorageAccess(topFrameDomain, subFrameDomain);
-}
-
-void NetworkProcessProxy::setDomainsWithCrossPageStorageAccess(HashMap<TopFrameDomain, Vector<SubResourceDomain>>&& domains, CompletionHandler<void()>&& completionHandler)
-{    
-    auto callbackAggregator = CallbackAggregator::create(WTF::move(completionHandler));
-    
-    for (auto& processPool : WebProcessPool::allProcessPools())
-        processPool->setDomainsWithCrossPageStorageAccess(HashMap<TopFrameDomain, Vector<SubResourceDomain>> { domains }, [callbackAggregator] { });
 }
 
 void NetworkProcessProxy::setPrivateClickMeasurementDebugMode(PAL::SessionID sessionID, bool debugMode)
@@ -1604,70 +1321,6 @@ void NetworkProcessProxy::setTrackingPreventionContentRuleList(WebCompiledConten
 }
 #endif
 
-void NetworkProcessProxy::registerRemoteWorkerClientProcess(RemoteWorkerType workerType, WebCore::ProcessIdentifier clientProcessIdentifier, WebCore::ProcessIdentifier remoteWorkerProcessIdentifier)
-{
-    RELEASE_LOG(Worker, "NetworkProcessProxy::registerRemoteWorkerClientProcess: workerType=%" PUBLIC_LOG_STRING ", clientProcessIdentifier=%" PRIu64 ", remoteWorkerProcessIdentifier=%" PRIu64, workerType == RemoteWorkerType::ServiceWorker ? "service" : "shared", clientProcessIdentifier.toUInt64(), remoteWorkerProcessIdentifier.toUInt64());
-    auto clientWebProcess = WebProcessProxy::processForIdentifier(clientProcessIdentifier);
-    auto remoteWorkerProcess = WebProcessProxy::processForIdentifier(remoteWorkerProcessIdentifier);
-    if (!clientWebProcess || !remoteWorkerProcess) {
-        RELEASE_LOG_ERROR(Worker, "NetworkProcessProxy::registerRemoteWorkerClientProcess: Could not look up one of the processes (clientWebProcess=%p, remoteWorkerProcess=%p)", clientWebProcess.get(), remoteWorkerProcess.get());
-        return;
-    }
-
-    remoteWorkerProcess->registerRemoteWorkerClientProcess(workerType, *clientWebProcess);
-}
-
-void NetworkProcessProxy::unregisterRemoteWorkerClientProcess(RemoteWorkerType workerType, WebCore::ProcessIdentifier clientProcessIdentifier, WebCore::ProcessIdentifier remoteWorkerProcessIdentifier)
-{
-    RELEASE_LOG(Worker, "NetworkProcessProxy::unregisterRemoteWorkerClientProcess: workerType=%" PUBLIC_LOG_STRING ", clientProcessIdentifier=%" PRIu64 ", remoteWorkerProcessIdentifier=%" PRIu64, workerType == RemoteWorkerType::ServiceWorker ? "service" : "shared", clientProcessIdentifier.toUInt64(), remoteWorkerProcessIdentifier.toUInt64());
-    auto clientWebProcess = WebProcessProxy::processForIdentifier(clientProcessIdentifier);
-    auto remoteWorkerProcess = WebProcessProxy::processForIdentifier(remoteWorkerProcessIdentifier);
-    if (!clientWebProcess || !remoteWorkerProcess) {
-        RELEASE_LOG_ERROR(Worker, "NetworkProcessProxy::unregisterRemoteWorkerClientProcess: Could not look up one of the processes (clientWebProcess=%p, remoteWorkerProcess=%p)", clientWebProcess.get(), remoteWorkerProcess.get());
-        return;
-    }
-
-    remoteWorkerProcess->unregisterRemoteWorkerClientProcess(workerType, *clientWebProcess);
-}
-
-void NetworkProcessProxy::remoteWorkerContextConnectionNoLongerNeeded(RemoteWorkerType workerType, WebCore::ProcessIdentifier identifier)
-{
-    if (auto process = WebProcessProxy::processForIdentifier(identifier))
-        process->disableRemoteWorkers(workerType);
-}
-
-void NetworkProcessProxy::establishRemoteWorkerContextConnectionToNetworkProcess(RemoteWorkerType workerType, Site&& site, std::optional<WebCore::ProcessIdentifier> requestingProcessIdentifier, std::optional<ScriptExecutionContextIdentifier> serviceWorkerPageIdentifier, PAL::SessionID sessionID, WebCore::CrossOriginEmbedderPolicyValue workerCrossOriginEmbedderPolicy, CompletionHandler<void(std::optional<WebCore::ProcessIdentifier>)>&& completionHandler)
-{
-    WebProcessPool::establishRemoteWorkerContextConnectionToNetworkProcess(workerType, WTF::move(site), requestingProcessIdentifier, serviceWorkerPageIdentifier, sessionID, workerCrossOriginEmbedderPolicy, [completionHandler = WTF::move(completionHandler)](auto processIdentifier) mutable {
-        completionHandler(processIdentifier);
-    });
-}
-
-void NetworkProcessProxy::startServiceWorkerBackgroundProcessing(WebCore::ProcessIdentifier serviceWorkerProcessIdentifier)
-{
-    if (auto serviceWorkerProcess = WebProcessProxy::processForIdentifier(serviceWorkerProcessIdentifier))
-        serviceWorkerProcess->startServiceWorkerBackgroundProcessing();
-}
-
-void NetworkProcessProxy::endServiceWorkerBackgroundProcessing(WebCore::ProcessIdentifier serviceWorkerProcessIdentifier)
-{
-    if (auto serviceWorkerProcess = WebProcessProxy::processForIdentifier(serviceWorkerProcessIdentifier))
-        serviceWorkerProcess->endServiceWorkerBackgroundProcessing();
-}
-
-void NetworkProcessProxy::requestBackgroundFetchPermission(PAL::SessionID sessionID, const WebCore::ClientOrigin& origin, CompletionHandler<void(bool)>&& callback)
-{
-    RELEASE_LOG(ServiceWorker, "%p - NetworkProcessProxy::requestBackgroundFetchPermission", this);
-    RefPtr store = websiteDataStoreFromSessionID(sessionID);
-
-    if (!store) {
-        callback(false);
-        return;
-    }
-
-    store->client().requestBackgroundFetchPermission(origin.topOrigin, origin.clientOrigin, WTF::move(callback));
-}
-
 void NetworkProcessProxy::getAllBackgroundFetchIdentifiers(PAL::SessionID sessionID, CompletionHandler<void(Vector<String>&&)>&& callback)
 {
     if (!canSendMessage()) {
@@ -1705,57 +1358,6 @@ void NetworkProcessProxy::resumeBackgroundFetch(PAL::SessionID sessionID, const 
 void NetworkProcessProxy::clickBackgroundFetch(PAL::SessionID sessionID, const String& identifier, CompletionHandler<void()>&& callback)
 {
     sendWithAsyncReply(Messages::NetworkProcess::ClickBackgroundFetch { sessionID, identifier }, WTF::move(callback));
-}
-
-void NetworkProcessProxy::notifyBackgroundFetchChange(PAL::SessionID sessionID, const String& backgroundFetchIdentifier, BackgroundFetchChange backgroundFetchChange)
-{
-    RefPtr store = websiteDataStoreFromSessionID(sessionID);
-    if (!store)
-        return;
-    store->client().notifyBackgroundFetchChange(backgroundFetchIdentifier, backgroundFetchChange);
-}
-
-void NetworkProcessProxy::requestStorageSpace(PAL::SessionID sessionID, const WebCore::ClientOrigin& origin, uint64_t currentQuota, uint64_t currentSize, uint64_t spaceRequired, CompletionHandler<void(std::optional<uint64_t> quota)>&& completionHandler)
-{
-    RELEASE_LOG(Storage, "%p - NetworkProcessProxy::requestStorageSpace", this);
-    RefPtr store = websiteDataStoreFromSessionID(sessionID);
-
-    if (!store) {
-        completionHandler({ });
-        return;
-    }
-
-    store->client().requestStorageSpace(origin.topOrigin, origin.clientOrigin, currentQuota, currentSize, spaceRequired, [sessionID, origin, currentQuota, currentSize, spaceRequired, completionHandler = WTF::move(completionHandler)](auto quota) mutable {
-        if (quota) {
-            completionHandler(quota);
-            return;
-        }
-
-        if (origin.topOrigin != origin.clientOrigin) {
-            completionHandler({ });
-            return;
-        }
-
-        WebPageProxy::forMostVisibleWebPageIfAny(sessionID, origin.topOrigin, [completionHandler = WTF::move(completionHandler), origin, currentQuota, currentSize, spaceRequired](auto* page) mutable {
-            RELEASE_LOG(Storage, "NetworkProcessProxy::requestStorageSpace trying to get a visible page: %d", !!page);
-            if (!page) {
-                completionHandler({ });
-                return;
-            }
-            auto name = makeString(FileSystem::encodeForFileName(origin.topOrigin.host()), " content"_s);
-            page->requestStorageSpace(page->mainFrame()->frameID(), origin.topOrigin.databaseIdentifier(), name, name, currentQuota, currentSize, currentSize, spaceRequired, [completionHandler = WTF::move(completionHandler)](auto quota) mutable {
-                completionHandler(quota);
-            });
-        });
-    });
-}
-
-void NetworkProcessProxy::increaseQuota(PAL::SessionID sessionID, const WebCore::ClientOrigin& origin, QuotaIncreaseRequestIdentifier identifier, uint64_t currentQuota, uint64_t currentUsage, uint64_t spaceRequested)
-{
-    requestStorageSpace(sessionID, origin, currentQuota, currentUsage, spaceRequested, [weakThis = WeakPtr { *this }, sessionID, origin, identifier](auto result) mutable {
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->send(Messages::NetworkProcess::DidIncreaseQuota(sessionID, origin, identifier, result), 0);
-    });
 }
 
 void NetworkProcessProxy::registerSchemeForLegacyCustomProtocol(const String& scheme)
@@ -1842,24 +1444,6 @@ void NetworkProcessProxy::preconnectTo(PAL::SessionID sessionID, WebPageProxyIde
     if (auto* store = websiteDataStoreFromSessionID(sessionID))
         cookiesVersion = store->cookiesVersion();
     send(Messages::NetworkProcess::PreconnectTo(sessionID, webPageProxyID, webPageID, WTF::move(request), storedCredentialsPolicy, isNavigatingToAppBoundDomain, advancedPrivacyProtections, cookiesVersion), 0);
-}
-
-static bool anyProcessPoolHasForegroundWebProcesses()
-{
-    for (auto& processPool : WebProcessPool::allProcessPools()) {
-        if (processPool->hasForegroundWebProcesses())
-            return true;
-    }
-    return false;
-}
-
-static bool anyProcessPoolHasBackgroundWebProcesses()
-{
-    for (auto& processPool : WebProcessPool::allProcessPools()) {
-        if (processPool->hasBackgroundWebProcesses())
-            return true;
-    }
-    return false;
 }
 
 void NetworkProcessProxy::updateProcessAssertion()
@@ -1969,7 +1553,7 @@ void NetworkProcessProxy::processPushMessage(PAL::SessionID sessionID, const Web
     // Since we're already in UIProcess, we look up the permissions here to remove a round trip.
     if (!builtInNotificationsEnabled) {
         permission = PushPermissionState::Prompt;
-        auto permissions = dataStore->client().notificationPermissions();
+        auto permissions = protect(dataStore->client())->notificationPermissions();
         if (permissions.isEmpty())
             permissions = WebNotificationManagerProxy::serviceWorkerManagerSingleton().notificationPermissions();
 
@@ -2036,32 +1620,6 @@ void NetworkProcessProxy::terminateRemoteWorkerContextConnectionWhenPossible(Rem
     send(Messages::NetworkProcess::TerminateRemoteWorkerContextConnectionWhenPossible(workerType, sessionID, registrableDomain, processIdentifier), 0);
 }
 
-void NetworkProcessProxy::openWindowFromServiceWorker(PAL::SessionID sessionID, const String& urlString, const WebCore::SecurityOriginData& serviceWorkerOrigin, CompletionHandler<void(std::optional<WebCore::PageIdentifier>&&)>&& callback)
-{
-    if (RefPtr store = websiteDataStoreFromSessionID(sessionID)) {
-        store->openWindowFromServiceWorker(urlString, serviceWorkerOrigin, WTF::move(callback));
-        return;
-    }
-
-    callback(std::nullopt);
-}
-
-void NetworkProcessProxy::reportConsoleMessage(PAL::SessionID sessionID, const URL& scriptURL, const WebCore::SecurityOriginData& clientOrigin, MessageSource source, MessageLevel level, const String& message, uint64_t requestIdentifier)
-{
-    if (RefPtr store = websiteDataStoreFromSessionID(sessionID))
-        store->reportServiceWorkerConsoleMessage(scriptURL, clientOrigin, source, level, message, requestIdentifier);
-}
-
-void NetworkProcessProxy::navigateServiceWorkerClient(WebCore::FrameIdentifier frameIdentifier, WebCore::ScriptExecutionContextIdentifier documentIdentifier, const URL& url, CompletionHandler<void(std::optional<WebCore::PageIdentifier>, std::optional<WebCore::FrameIdentifier>)>&& callback)
-{
-    auto process = WebProcessProxy::processForIdentifier(documentIdentifier.processIdentifier());
-    if (!process)
-        return callback({ }, { });
-    if (RefPtr frame = WebFrameProxy::webFrame(frameIdentifier))
-        return frame->navigateServiceWorkerClient(documentIdentifier, url, WTF::move(callback));
-    callback({ }, { });
-}
-
 void NetworkProcessProxy::applicationDidEnterBackground()
 {
     send(Messages::NetworkProcess::ApplicationDidEnterBackground(), 0);
@@ -2072,83 +1630,12 @@ void NetworkProcessProxy::applicationWillEnterForeground()
     send(Messages::NetworkProcess::ApplicationWillEnterForeground(), 0);
 }
 
-void NetworkProcessProxy::cookiesDidChange(PAL::SessionID sessionID)
-{
-    if (RefPtr websiteDataStore = websiteDataStoreFromSessionID(sessionID))
-        protect(websiteDataStore->cookieStore())->cookiesDidChange();
-}
-
 void NetworkProcessProxy::notifyMediaStreamingActivity(bool activity)
 {
     if (!canSendMessage())
         return;
 
     send(Messages::NetworkProcess::NotifyMediaStreamingActivity(activity), 0);
-}
-
-void NetworkProcessProxy::deleteWebsiteDataInWebProcessesForOrigin(OptionSet<WebsiteDataType> dataTypes, const WebCore::ClientOrigin& origin, PAL::SessionID sessionID, WebPageProxyIdentifier webPageProxyID, CompletionHandler<void()>&& completionHandler)
-{
-    RELEASE_LOG(Process, "%p - NetworkProcessProxy::deleteWebsiteDataInWebProcessesForOrigin - webPageProxyID=%" PRIu64 " - BEGIN", this, webPageProxyID.toUInt64());
-    auto callbackAggregator = CallbackAggregator::create([protectedThis = Ref { *this }, webPageProxyID, completionHandler = WTF::move(completionHandler)]() mutable {
-        RELEASE_LOG(Process, "%p - NetworkProcessProxy::deleteWebsiteDataInWebProcessesForOrigin - webPageProxyID=%" PRIu64 " - END", protectedThis.ptr(), webPageProxyID.toUInt64());
-        UNUSED_PARAM(webPageProxyID);
-        completionHandler();
-    });
-    RefPtr websiteDataStore = websiteDataStoreFromSessionID(sessionID);
-    if (!websiteDataStore)
-        return;
-    for (Ref process : websiteDataStore->processes()) {
-        if (process->canSendMessage() && !process->isDummyProcessProxy())
-            process->sendWithAsyncReply(Messages::WebProcess::DeleteWebsiteDataForOrigin(dataTypes, origin), [callbackAggregator] { });
-    }
-    if (RefPtr page = WebProcessProxy::webPage(webPageProxyID)) {
-        protect(page->browsingContextGroup())->forEachRemotePage(*page, [&](auto& remotePage) {
-            Ref process = remotePage.process();
-            if (process->canSendMessage() && !websiteDataStore->processes().contains(process.get()))
-                process->sendWithAsyncReply(Messages::WebProcess::DeleteWebsiteDataForOrigin(dataTypes, origin), [callbackAggregator] { });
-        });
-    }
-    bool shouldClearNavigationSnapshots = dataTypes.contains(WebsiteDataType::MemoryCache) && origin.topOrigin == origin.clientOrigin;
-    if (shouldClearNavigationSnapshots) {
-#if PLATFORM(COCOA) || PLATFORM(GTK)
-        ViewSnapshotStore::singleton().discardSnapshotImagesForOrigin(origin.topOrigin);
-#endif
-        // Since this navigation requested that we clear existing navigation snapshots, we shouldn't
-        // create a snapshot for this navigation either if it is same-origin.
-        if (RefPtr page = WebProcessProxy::webPage(webPageProxyID)) {
-            bool isSameOriginNavigation = SecurityOriginData::fromURL(page->pageLoadState().url()) == origin.topOrigin;
-            if (isSameOriginNavigation)
-                page->suppressNextAutomaticNavigationSnapshot();
-        }
-    }
-}
-
-void NetworkProcessProxy::reloadExecutionContextsForOrigin(const WebCore::ClientOrigin& origin, PAL::SessionID sessionID, std::optional<WebCore::FrameIdentifier> triggeringFrame, CompletionHandler<void()>&& completionHandler)
-{
-    RELEASE_LOG(Process, "%p - NetworkProcessProxy::reloadExecutionContextsForOrigin BEGIN", this);
-    auto callbackAggregator = CallbackAggregator::create([protectedThis = Ref { *this }, completionHandler = WTF::move(completionHandler)]() mutable {
-        RELEASE_LOG(Process, "%p - NetworkProcessProxy::reloadExecutionContextsForOrigin END", protectedThis.ptr());
-        completionHandler();
-    });
-    RefPtr websiteDataStore = websiteDataStoreFromSessionID(sessionID);
-    if (!websiteDataStore)
-        return;
-
-    HashSet<Ref<WebProcessProxy>> processesToSend;
-    for (Ref process : websiteDataStore->processes()) {
-        if (!process->canSendMessage() || process->isDummyProcessProxy())
-            continue;
-        processesToSend.add(process);
-        for (Ref page : process->pages()) {
-            protect(page->browsingContextGroup())->forEachRemotePage(page, [&](RemotePageProxy& remotePage) {
-                Ref remoteProcess = remotePage.process();
-                if (remoteProcess->canSendMessage() && !remoteProcess->isDummyProcessProxy())
-                    processesToSend.add(WTF::move(remoteProcess));
-            });
-        }
-    }
-    for (Ref process : processesToSend)
-        process->sendWithAsyncReply(Messages::WebProcess::ReloadExecutionContextsForOrigin(origin, triggeringFrame), [callbackAggregator] { });
 }
 
 void NetworkProcessProxy::addAllowedFirstPartyForCookies(WebProcessProxy& webProcessProxy, const WebCore::Site& firstPartyForCookies, LoadedWebArchive loadedWebArchive, CompletionHandler<void()>&& completionHandler)
@@ -2199,12 +1686,6 @@ void NetworkProcessProxy::addAllowedFilePaths(WebProcessProxy& webProcessProxy, 
         pathSet.add(path);
 }
 
-void NetworkProcessProxy::didPerformEvictionForDomains(PAL::SessionID sessionID, const Vector<RegistrableDomain>& domains)
-{
-    if (RefPtr store = websiteDataStoreFromSessionID(sessionID))
-        store->client().didEvictDataForDomains(domains);
-}
-
 #if USE(RUNNINGBOARD)
 void NetworkProcessProxy::wakeUpWebProcessForIPC(WebCore::ProcessIdentifier processIdentifier)
 {
@@ -2216,12 +1697,6 @@ void NetworkProcessProxy::wakeUpWebProcessForIPC(WebCore::ProcessIdentifier proc
 #endif
 
 #if ENABLE(NETWORK_ISSUE_REPORTING)
-
-void NetworkProcessProxy::reportNetworkIssue(WebPageProxyIdentifier pageIdentifier, const URL& requestURL)
-{
-    if (RefPtr page = WebProcessProxy::webPage(pageIdentifier))
-        page->reportNetworkIssue(requestURL);
-}
 
 #endif // ENABLE(NETWORK_ISSUE_REPORTING)
 
@@ -2290,7 +1765,34 @@ void NetworkProcessProxy::flushNetworkProcessIPC(CompletionHandler<void()>&& com
     sendWithAsyncReply(Messages::NetworkProcess::FlushNetworkProcessIPC(), WTF::move(completionHandler));
 }
 
-void NetworkProcessProxy::handOverTransferredImageBuffers(Vector<WebCore::ImageBufferTransferIdentifier>&& transferIdentifiers, WebCore::ProcessIdentifier destinationProcess)
+Ref<AuthenticationChallengeProxy> createAuthenticationChallengeProxy(NetworkProcessProxy& networkProcess, PAL::SessionID sessionID, WebCore::AuthenticationChallenge&& coreChallenge, AuthenticationChallengeIdentifier challengeID)
+{
+#if HAVE(SEC_KEY_PROXY)
+    WeakPtr<SecKeyProxyStore> secKeyProxyStore;
+    if (coreChallenge.protectionSpace().authenticationScheme() == ProtectionSpace::AuthenticationScheme::ClientCertificateRequested) {
+        if (RefPtr store = networkProcess.websiteDataStoreFromSessionID(sessionID)) {
+            auto newSecKeyProxyStore = SecKeyProxyStore::create();
+            secKeyProxyStore = newSecKeyProxyStore;
+            store->addSecKeyProxyStore(WTF::move(newSecKeyProxyStore));
+        }
+    }
+    return AuthenticationChallengeProxy::create(WTF::move(coreChallenge), challengeID, networkProcess.connection(), WTF::move(secKeyProxyStore));
+#else
+    UNUSED_PARAM(sessionID);
+    return AuthenticationChallengeProxy::create(WTF::move(coreChallenge), challengeID, networkProcess.connection(), nullptr);
+#endif
+}
+
+void discardViewSnapshotsForOrigin(const WebCore::SecurityOriginData& origin)
+{
+#if PLATFORM(COCOA) || PLATFORM(GTK)
+    ViewSnapshotStore::singleton().discardSnapshotImagesForOrigin(origin);
+#else
+    UNUSED_PARAM(origin);
+#endif
+}
+
+void handOverTransferredImageBuffers(Vector<WebCore::ImageBufferTransferIdentifier>&& transferIdentifiers, WebCore::ProcessIdentifier destinationProcess)
 {
 #if ENABLE(GPU_PROCESS)
     if (RefPtr gpuProcess = GPUProcessProxy::singletonIfCreated())
@@ -2299,12 +1801,6 @@ void NetworkProcessProxy::handOverTransferredImageBuffers(Vector<WebCore::ImageB
     UNUSED_PARAM(transferIdentifiers);
     UNUSED_PARAM(destinationProcess);
 #endif
-}
-
-void NetworkProcessProxy::receivedQualifiedServerTrust(WebKit::WebPageProxyIdentifier webPageID, WebCore::CertificateInfo&& serverTrust, WebCore::CertificateInfo&& qualifiedServerTrust)
-{
-    if (RefPtr page = WebPageProxy::fromIdentifier(webPageID))
-        page->receivedQualifiedServerTrust(WTF::move(serverTrust), WTF::move(qualifiedServerTrust));
 }
 
 } // namespace WebKit

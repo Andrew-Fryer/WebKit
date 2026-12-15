@@ -242,6 +242,10 @@ enum class MessageName : uint16_t {
     TestWithSwiftImplementation_SendString,
     TestWithSwiftImplementation_SendStringAsyncReply,
     TestWithSwiftImplementation_SetDomainsReply,
+#if PLATFORM(COCOA)
+    TestWithSwiftImplementation_TakeCxxDecodedOnCocoaReply,
+#endif
+    TestWithSwiftImplementation_TakeCxxDecodedURL,
     TestWithSwiftTarget_SendString,
     TestWithSwiftTypesOptIn_CxxTypedMessageReply,
     TestWithSwiftTypesOptIn_SwiftTypedMessageReply,
@@ -388,6 +392,9 @@ enum class MessageName : uint16_t {
     TestWithSwiftImplementation_AsyncReplyValue,
     TestWithSwiftImplementation_SendStringAsync,
     TestWithSwiftImplementation_SetDomains,
+#if PLATFORM(COCOA)
+    TestWithSwiftImplementation_TakeCxxDecodedOnCocoa,
+#endif
     TestWithSwiftTypesOptIn_CxxTypedMessage,
     TestWithSwiftTypesOptIn_SwiftTypedMessage,
 #if PLATFORM(COCOA) && ENABLE(SWIFT_TEST_FEATURE)

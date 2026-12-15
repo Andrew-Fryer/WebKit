@@ -25,7 +25,9 @@
 
 #pragma once
 
+#include "APIResourceLoadStatisticsThirdParty.h"
 #include "EnhancedSecurity.h"
+#include "EnhancedSecuritySwiftTypes.h"
 #include "FrameInfoData.h"
 #include "IsolatedSiteStore.h"
 #include "NetworkActivityTracker.h"
@@ -37,6 +39,7 @@
 #include "WebResourceLoadStatisticsStore.h"
 #include "WebsiteDataStoreClient.h"
 #include "WebsiteDataStoreConfiguration.h"
+#include "WebsiteDataSwiftTypes.h"
 #include <WebCore/ClientOrigin.h>
 #include <WebCore/Cookie.h>
 #include <WebCore/DeviceOrientationOrMotionPermissionState.h>
@@ -65,7 +68,6 @@
 #include <wtf/text/WTFString.h>
 
 #if PLATFORM(COCOA)
-#include "EnhancedSecuritySitesHolder.h"
 #include <pal/spi/cf/CFNetworkSPI.h>
 #include <wtf/OSObjectPtr.h>
 #include <wtf/spi/darwin/XPCSPI.h>
@@ -110,10 +112,22 @@ struct NotificationData;
 
 namespace WebKit {
 
+#if PLATFORM(COCOA)
+// The state of CFN_COOKIE_ACCEPTS_POLICY_PARTITION (set by the SDK or PlatformHave.h) for the Swift, which cannot test whether the macro is defined.
+#if defined(CFN_COOKIE_ACCEPTS_POLICY_PARTITION) && CFN_COOKIE_ACCEPTS_POLICY_PARTITION
+constexpr bool cfnCookieAcceptsPolicyPartition = true;
+#else
+constexpr bool cfnCookieAcceptsPolicyPartition = false;
+#endif
+#endif
+
 class AuthenticatorManager;
 class AuxiliaryProcessProxy;
 class SecKeyProxyStore;
 class DeviceIdHashSaltStorage;
+#if PLATFORM(COCOA)
+class EnhancedSecuritySitesHolder;
+#endif
 class DownloadProxy;
 class NetworkProcessProxy;
 class SOAuthorizationCoordinator;
@@ -138,13 +152,17 @@ struct WebPushMessage;
 struct WebsiteDataRecord;
 struct WebsiteDataStoreParameters;
 
+// FIXME: Remove these aliases when the importer spells Vector<URL> and Vector<ITPThirdPartyData> in Swift parameter types.
+using PersistedSiteURLVector = Vector<URL>;
+using ITPThirdPartyDataVector = Vector<ITPThirdPartyData>;
+
 enum RemoveDataTaskCounterType { };
 using RemoveDataTaskCounter = RefCounter<RemoveDataTaskCounterType>;
 
 struct LocalNetworkAccessPromptIdentifierType;
 using LocalNetworkAccessPromptIdentifier = ObjectIdentifier<LocalNetworkAccessPromptIdentifierType>;
 
-class WebsiteDataStore : public API::ObjectImpl<API::Object::Type::WebsiteDataStore>, public CanMakeWeakPtr<WebsiteDataStore> {
+class SWIFT_PRIVATE_FILEID("WebKit/WebsiteDataStore+DataManagement.swift") WebsiteDataStore : public API::ObjectImpl<API::Object::Type::WebsiteDataStore>, public CanMakeWeakPtr<WebsiteDataStore> {
 public:
     static WebsiteDataStore& defaultDataStore();
     NODELETE static bool defaultDataStoreExists();
@@ -173,6 +191,10 @@ public:
 
     enum class ProcessAccessType : uint8_t { None, OnlyIfLaunched, Launch };
     NODELETE static ProcessAccessType computeWebProcessAccessTypeForDataRemoval(OptionSet<WebsiteDataType> dataTypes, bool /* isNonPersistentStore */);
+    NODELETE static ProcessAccessType computeNetworkProcessAccessTypeForDataFetch(OptionSet<WebsiteDataType>, bool isNonPersistentStore);
+    NODELETE static ProcessAccessType computeWebProcessAccessTypeForDataFetch(OptionSet<WebsiteDataType>, bool isNonPersistentStore);
+    NODELETE static ProcessAccessType computeNetworkProcessAccessTypeForDataRemoval(OptionSet<WebsiteDataType>, bool isNonPersistentStore);
+    NODELETE static ProcessAccessType computeWebProcessAccessTypeForDataRemovalWithRecords(OptionSet<WebsiteDataType>);
     
     void registerProcess(WebProcessProxy&);
     void unregisterProcess(WebProcessProxy&);
@@ -221,7 +243,7 @@ public:
     String resolvedCookieStorageDirectory();
     String resolvedContainerTemporaryDirectory();
     static String defaultResolvedContainerTemporaryDirectory();
-    static String cacheDirectoryInContainerOrHomeDirectory(const String& subpath);
+    static String cacheDirectoryInContainerOrHomeDirectory(String subpath);
 #endif
 
     void clearResourceLoadStatisticsInWebProcesses(CompletionHandler<void()>&&);
@@ -271,35 +293,37 @@ public:
     void scheduleClearInMemoryAndPersistent(ShouldGrandfatherStatistics, CompletionHandler<void()>&&);
     void getResourceLoadStatisticsDataSummary(CompletionHandler<void(Vector<ITPThirdPartyData>&&)>&&);
     void scheduleStatisticsAndDataRecordsProcessing(CompletionHandler<void()>&&);
-    void setGrandfathered(const URL&, bool, CompletionHandler<void()>&&);
     void isGrandfathered(const URL&, CompletionHandler<void(bool)>&&);
+#if !PLATFORM(COCOA)
+    void setGrandfathered(const URL&, bool, CompletionHandler<void()>&&);
     void setGrandfatheringTime(Seconds, CompletionHandler<void()>&&);
+#endif
     void setLastSeen(const URL&, Seconds, CompletionHandler<void()>&&);
     void domainIDExistsInDatabase(int domainID, CompletionHandler<void(bool)>&&);
-    void statisticsDatabaseHasAllTables(CompletionHandler<void(bool)>&&);
     void mergeStatisticForTesting(const URL&, const URL& topFrameUrl1, const URL& topFrameUrl2, Seconds lastSeen, bool hadUserInteraction, Seconds mostRecentUserInteraction, bool isGrandfathered, bool isPrevalent, bool isVeryPrevalent, unsigned dataRecordsRemoved, CompletionHandler<void()>&&);
     void insertExpiredStatisticForTesting(const URL&, unsigned numberOfOperatingDaysPassed, bool hadUserInteraction, bool isScheduledForAllButCookieDataRemoval, bool isPrevalent, CompletionHandler<void()>&&);
     void setResourceLoadStatisticsTimeAdvanceForTesting(Seconds, CompletionHandler<void()>&&);
     void setStorageAccessPromptQuirkForTesting(String&& topFrameDomain, Vector<String>&& subFrameDomains, Vector<String>&& triggerPages, CompletionHandler<void()>&&);
     void grantStorageAccessForTesting(String&& topFrameDomain, Vector<String>&& subFrameDomains, CompletionHandler<void()>&&);
     void setIsRunningResourceLoadStatisticsTest(bool, CompletionHandler<void()>&&);
+    void setTimeToLiveUserInteraction(Seconds, CompletionHandler<void()>&&);
+#if !PLATFORM(COCOA)
     void setPruneEntriesDownTo(size_t, CompletionHandler<void()>&&);
     void setSubframeUnderTopFrameDomain(const URL& subframe, const URL& topFrame, CompletionHandler<void()>&&);
     void setSubresourceUnderTopFrameDomain(const URL& subresource, const URL& topFrame, CompletionHandler<void()>&&);
     void setSubresourceUniqueRedirectTo(const URL& subresource, const URL& hostNameRedirectedTo, CompletionHandler<void()>&&);
     void setSubresourceUniqueRedirectFrom(const URL& subresource, const URL& hostNameRedirectedFrom, CompletionHandler<void()>&&);
-    void setTimeToLiveUserInteraction(Seconds, CompletionHandler<void()>&&);
     void setTopFrameUniqueRedirectTo(const URL& topFrameHostName, const URL& hostNameRedirectedTo, CompletionHandler<void()>&&);
     void setTopFrameUniqueRedirectFrom(const URL& topFrameHostName, const URL& hostNameRedirectedFrom, CompletionHandler<void()>&&);
     void setMaxStatisticsEntries(size_t, CompletionHandler<void()>&&);
     void setMinimumTimeBetweenDataRecordsRemoval(Seconds, CompletionHandler<void()>&&);
+    void setShouldClassifyResourcesBeforeDataRecordsRemoval(bool, CompletionHandler<void()>&&);
+#endif
     void setPrevalentResource(const URL&, CompletionHandler<void()>&&);
     void setPrevalentResourceForDebugMode(const URL&, CompletionHandler<void()>&&);
-    void setShouldClassifyResourcesBeforeDataRecordsRemoval(bool, CompletionHandler<void()>&&);
     void setStatisticsTestingCallback(Function<void(const String&)>&&);
     bool hasStatisticsTestingCallback() const { return !!m_statisticsTestingCallback; }
     void setVeryPrevalentResource(const URL&, CompletionHandler<void()>&&);
-    void setSubframeUnderTopFrameDomain(const URL& subframe, const URL& topFrame);
     void setCrossSiteLoadWithLinkDecorationForTesting(const URL& fromURL, const URL& toURL, bool wasFiltered, CompletionHandler<void()>&&);
     void resetCrossSiteLoadsWithLinkDecorationForTesting(CompletionHandler<void()>&&);
     void deleteCookiesForTesting(const URL&, bool includeHttpOnlyCookies, CompletionHandler<void()>&&);
@@ -316,6 +340,13 @@ public:
     void setResourceLoadStatisticsFirstPartyHostCNAMEDomainForTesting(const URL& firstPartyURL, const URL& cnameURL, CompletionHandler<void()>&&);
     void setResourceLoadStatisticsThirdPartyCNAMEDomainForTesting(const URL&, CompletionHandler<void()>&&);
     WebCore::ThirdPartyCookieBlockingMode thirdPartyCookieBlockingMode() const;
+#if PLATFORM(COCOA)
+    // FIXME: Remove these when Swift can reach a private member of the class it implements.
+    std::optional<WebCore::ThirdPartyCookieBlockingMode> cachedThirdPartyCookieBlockingMode() const { return m_thirdPartyCookieBlockingMode; }
+    void cacheThirdPartyCookieBlockingMode(WebCore::ThirdPartyCookieBlockingMode mode) const { m_thirdPartyCookieBlockingMode = mode; }
+    // FIXME: Remove this when a const String& return imports into Swift safely.
+    static String thirdPartyCookieBlockingDisabledKey();
+#endif
     void closeDatabases(CompletionHandler<void()>&&);
     void syncLocalStorage(CompletionHandler<void()>&&);
     void storeServiceWorkerRegistrations(CompletionHandler<void()>&&);
@@ -334,12 +365,34 @@ public:
     void allowSpecificHTTPSCertificateForHost(const WebCore::CertificateInfo&, const String& host);
 #endif
     void allowTLSCertificateChainForLocalPCMTesting(const WebCore::CertificateInfo&);
+#if PLATFORM(COCOA)
+    // FIXME: Remove this when Swift can make a WebCore::CertificateInfo from a SecTrustRef.
+    void allowTLSCertificateChainForLocalPCMTesting(SecTrustRef);
+#endif
 
     DeviceIdHashSaltStorage& ensureDeviceIdHashSaltStorage() LIFETIME_BOUND;
 
 #if ENABLE(ENCRYPTED_MEDIA)
     DeviceIdHashSaltStorage& ensureMediaKeysHashSaltStorage() LIFETIME_BOUND;
 #endif
+
+    // FIXME: Swift imports a reference-returning member function only as an Unsafe name; remove these value-returning
+    // forms of the accessors above (each with the same lazy creation) when it can call them safely.
+    Ref<NetworkProcessProxy> networkProcessForSwift();
+    bool hasNetworkProcess() const { return !!m_networkProcess; }
+    Ref<IsolatedSiteStore> isolatedSiteStoreForSwift() { return isolatedSiteStore(); }
+    Ref<DeviceIdHashSaltStorage> deviceIdHashSaltStorageForSwift();
+#if ENABLE(ENCRYPTED_MEDIA)
+    Ref<DeviceIdHashSaltStorage> mediaKeysHashSaltStorageForSwift();
+#endif
+    Ref<const WebsiteDataStoreConfiguration> configurationForSwift() const { return m_configuration; }
+    // FIXME: Remove these when Swift can read WeakHashSet safely.
+    Vector<Ref<WebProcessProxy>> processesForSwift() const;
+    Vector<Ref<WebPageProxy>> pagesForSwift() const;
+
+    enum class ResolvedDirectory : uint8_t { MediaKeysStorage, IsolatedSites };
+    // FIXME: (rdar://193738426) Swift imports a reference-returning member as unsafe; remove this when the named getters import safely.
+    String operator[](ResolvedDirectory directory) const { return directory == ResolvedDirectory::MediaKeysStorage ? resolvedDirectories().mediaKeysStorageDirectory : resolvedDirectories().isolatedSitesDirectory; }
 
     WebsiteDataStoreParameters parameters();
     static Vector<WebsiteDataStoreParameters> parametersFromEachWebsiteDataStore();
@@ -381,7 +434,7 @@ public:
     const WebsiteDataStoreConfiguration& configuration() const LIFETIME_BOUND { return m_configuration.get(); }
 
     WebsiteDataStoreClient& client() LIFETIME_BOUND { return m_client.get(); }
-    void setClient(UniqueRef<WebsiteDataStoreClient>&& client) { m_client = WTF::move(client); }
+    void setClient(Ref<WebsiteDataStoreClient>&& client) { m_client = WTF::move(client); }
 
     API::HTTPCookieStore& cookieStore() LIFETIME_BOUND;
     WebCore::LocalWebLockRegistry& webLockRegistry() LIFETIME_BOUND { return m_webLockRegistry.get(); }
@@ -390,7 +443,7 @@ public:
     void originDirectoryForTesting(WebCore::ClientOrigin&&, OptionSet<WebsiteDataType>, CompletionHandler<void(const String&)>&&);
     void lastPageLoadNetworkActivityCompletionCodeForTesting(WebCore::PageIdentifier, CompletionHandler<void(std::optional<NetworkActivityTracker::CompletionCode>)>&&);
 
-    bool networkProcessHasEntitlementForTesting(const String&);
+    bool networkProcessHasEntitlementForTesting(String);
 
 #if ENABLE(DEVICE_ORIENTATION)
     WebDeviceOrientationAndMotionAccessController& deviceOrientationAndMotionAccessController() LIFETIME_BOUND { return m_deviceOrientationAndMotionAccessController; }
@@ -405,31 +458,31 @@ public:
     static void removeDataStoreWithIdentifier(const WTF::UUID& identifier, CompletionHandler<void(const String&)>&&);
     static void removeDataStoreWithIdentifierImpl(const WTF::UUID& identifier, CompletionHandler<void(const String&)>&&);
     static String defaultWebsiteDataStoreDirectory(const WTF::UUID& identifier);
-    static String defaultCookieStorageFile(const String& baseDataDirectory = nullString());
-    static String defaultSearchFieldHistoryDirectory(const String& baseDataDirectory = nullString());
-    static String defaultEnhancedSecurityDirectory(const String& baseDataDirectory = nullString());
+    static String defaultCookieStorageFile(String baseDataDirectory = nullString());
+    static String defaultSearchFieldHistoryDirectory(String baseDataDirectory = nullString());
+    static String defaultEnhancedSecurityDirectory(String baseDataDirectory = nullString());
 #endif
-    static String defaultServiceWorkerRegistrationDirectory(const String& baseDataDirectory = nullString());
-    static String defaultLocalStorageDirectory(const String& baseDataDirectory = nullString());
-    static String defaultResourceLoadStatisticsDirectory(const String& baseDataDirectory = nullString());
-    static String defaultNetworkCacheDirectory(const String& baseCacheDirectory = nullString());
-    static String defaultAlternativeServicesDirectory(const String& baseCacheDirectory = nullString());
-    static String defaultWebSQLDatabaseDirectory(const String& baseDataDirectory = nullString());
-    static String defaultHSTSStorageDirectory(const String& baseCacheDirectory = nullString());
-    static String defaultIndexedDBDatabaseDirectory(const String& baseDataDirectory = nullString());
-    static String defaultIsolatedSitesDirectory(const String& baseDataDirectory = nullString());
-    static String defaultCacheStorageDirectory(const String& baseCacheDirectory = nullString());
-    static String defaultGeneralStorageDirectory(const String& baseDataDirectory = nullString());
-    static String defaultMediaCacheDirectory(const String& baseCacheDirectory = nullString());
-    static String defaultMediaKeysStorageDirectory(const String& baseDataDirectory = nullString());
-    static String defaultDeviceIdHashSaltsStorageDirectory(const String& baseDataDirectory = nullString());
+    static String defaultServiceWorkerRegistrationDirectory(String baseDataDirectory = nullString());
+    static String defaultLocalStorageDirectory(String baseDataDirectory = nullString());
+    static String defaultResourceLoadStatisticsDirectory(String baseDataDirectory = nullString());
+    static String defaultNetworkCacheDirectory(String baseCacheDirectory = nullString());
+    static String defaultAlternativeServicesDirectory(String baseCacheDirectory = nullString());
+    static String defaultWebSQLDatabaseDirectory(String baseDataDirectory = nullString());
+    static String defaultHSTSStorageDirectory(String baseCacheDirectory = nullString());
+    static String defaultIndexedDBDatabaseDirectory(String baseDataDirectory = nullString());
+    static String defaultIsolatedSitesDirectory(String baseDataDirectory = nullString());
+    static String defaultCacheStorageDirectory(String baseCacheDirectory = nullString());
+    static String defaultGeneralStorageDirectory(String baseDataDirectory = nullString());
+    static String defaultMediaCacheDirectory(String baseCacheDirectory = nullString());
+    static String defaultMediaKeysStorageDirectory(String baseDataDirectory = nullString());
+    static String defaultDeviceIdHashSaltsStorageDirectory(String baseDataDirectory = nullString());
 #if ENABLE(ENCRYPTED_MEDIA)
-    static String defaultMediaKeysHashSaltsStorageDirectory(const String& baseDataDirectory = nullString());
+    static String defaultMediaKeysHashSaltsStorageDirectory(String baseDataDirectory = nullString());
 #endif
-    static String defaultJavaScriptConfigurationDirectory(const String& baseDataDirectory = nullString());
+    static String defaultJavaScriptConfigurationDirectory(String baseDataDirectory = nullString());
 
 #if ENABLE(CONTENT_EXTENSIONS)
-    static String defaultResourceMonitorThrottlerDirectory(const String& baseDataDirectory = nullString());
+    static String defaultResourceMonitorThrottlerDirectory(String baseDataDirectory = nullString());
 #endif
 
     static constexpr uint64_t defaultPerOriginQuota() { return 1000 * MB; }
@@ -480,9 +533,9 @@ public:
     void countNonDefaultSessionSets(CompletionHandler<void(uint64_t)>&&);
 
     bool showPersistentNotification(IPC::Connection*, const WebCore::NotificationData&);
-    void cancelServiceWorkerNotification(const WTF::UUID& notificationID);
-    void clearServiceWorkerNotification(const WTF::UUID& notificationID);
-    void didDestroyServiceWorkerNotification(const WTF::UUID& notificationID);
+    void cancelServiceWorkerNotification(WTF::UUID notificationID);
+    void clearServiceWorkerNotification(WTF::UUID notificationID);
+    void didDestroyServiceWorkerNotification(WTF::UUID notificationID);
 
     bool hasClientGetDisplayedNotifications() const;
     void getNotifications(const URL& registrationalURL, CompletionHandler<void(Vector<WebCore::NotificationData>&&)>&&);
@@ -504,6 +557,9 @@ public:
     HashSet<Ref<WebProcessPool>> processPools(size_t limit = std::numeric_limits<size_t>::max()) const;
 
     void setServiceWorkerOverridePreferences(WebPreferences* preferences) { m_serviceWorkerOverridePreferences = preferences; }
+    // FIXME: Move these two to Swift when Swift can downcast an API::Object to WebPreferences.
+    void setServiceWorkerOverridePreferencesFromObject(API::Object& preferences) { m_serviceWorkerOverridePreferences = &downcast<WebPreferences>(preferences); }
+    void clearServiceWorkerOverridePreferences() { m_serviceWorkerOverridePreferences = nullptr; }
     WebPreferences* serviceWorkerOverridePreferences() const LIFETIME_BOUND { return m_serviceWorkerOverridePreferences.get(); }
 
     Ref<DownloadProxy> createDownloadProxy(Ref<API::DownloadClient>&&, const WebCore::ResourceRequest&, WebPageProxy* originatingPage, const std::optional<FrameInfoData>&);
@@ -528,6 +584,20 @@ public:
 
     const HashSet<URL>& persistedSiteURLs() const LIFETIME_BOUND { return m_persistedSiteURLs; }
     void setPersistedSiteURLs(HashSet<URL>&&);
+    // FIXME: Move these to Swift when Swift can downcast an API::Object.
+    Ref<API::Object> copyConfigurationObject() const { return configuration().copy(); }
+    static Ref<API::Object> createThirdPartyDataObject(ITPThirdPartyData&& data) { return API::ResourceLoadStatisticsThirdParty::create(WTF::move(data)); }
+    // FIXME: Remove these two when a HashSet<URL> imports as a safe type; the property's Swift members use the same set as a Vector.
+    Vector<URL> persistedSiteURLVector() const { return copyToVector(m_persistedSiteURLs); }
+    void setPersistedSiteURLVector(Vector<URL>&& urls)
+    {
+        HashSet<URL> validURLs;
+        for (auto& url : urls) {
+            if (url.isValid())
+                validURLs.add(WTF::move(url));
+        }
+        setPersistedSiteURLs(WTF::move(validURLs));
+    }
 
     void getAppBadgeForTesting(CompletionHandler<void(std::optional<uint64_t>)>&&);
 
@@ -559,22 +629,40 @@ public:
     void trackEnhancedSecurityForDomain(WebCore::RegistrableDomain&&, EnhancedSecurity);
     void fetchEnhancedSecurityOnlyDomains(CompletionHandler<void(HashSet<WebCore::RegistrableDomain>&&)>&&);
 
-private:
+    // Public so that the Swift members of the Cocoa file can implement them (the declarations moved from private).
     enum class ForceReinitialization : bool { No, Yes };
+    void initializeManagedDomains(ForceReinitialization = ForceReinitialization::No);
+    void platformInitialize();
+    void platformSetNetworkParameters(WebsiteDataStoreParameters&);
+#if ENABLE(MANAGED_DOMAINS)
+    static void forwardManagedDomainsToITPIfInitialized(CompletionHandler<void()>&&);
+#endif
+    HashSet<WebCore::RegistrableDomain> platformAdditionalDomainsWithUserInteraction() const;
+
+    // The Swift entry of the fetch (WebsiteDataStore+DataManagement.swift) and what its body calls; Swift sees no private member.
+    SWIFT_UNSAFE void fetchDataAndApply(OptionSet<WebsiteDataType>, OptionSet<WebsiteDataFetchOption>, WebsiteDataRecordVectorHandlerBox&);
+    void fetchAllEnhancedSecuritySites(CompletionHandler<void(HashSet<WebCore::RegistrableDomain>&&)>&&);
+    void fetchMediaCacheOriginsOnQueue(CompletionHandler<void(WebsiteData&&)>&&);
+    void fetchMediaKeysOriginsOnQueue(CompletionHandler<void(WebsiteData&&)>&&);
+    SWIFT_UNSAFE void removeDataAndCall(OptionSet<WebsiteDataType>, WallTime modifiedSince, VoidHandlerBox&);
+    void removeMediaCacheOnQueue(WallTime modifiedSince, CompletionHandler<void()>&&);
+    void removeMediaKeysStorageOnQueue(WallTime modifiedSince, CompletionHandler<void()>&&);
+    void clearProcessPoolCachesForRemoval();
+
+private:
+#if !PLATFORM(COCOA)
+    void fetchDataAndApply(OptionSet<WebsiteDataType>, OptionSet<WebsiteDataFetchOption>, Ref<WorkQueue>&&, Function<void(Vector<WebsiteDataRecord>)>&& apply);
+#endif
+
 #if ENABLE(APP_BOUND_DOMAINS)
     void initializeAppBoundDomains(ForceReinitialization = ForceReinitialization::No);
     void addTestDomains() const;
 #endif
-    void initializeManagedDomains(ForceReinitialization = ForceReinitialization::No);
 
     bool computeSiteIsolationHighValueFraudTargetDomainsEnabled() const;
     void updateIsolatedSiteStoreSettings();
 
-    void fetchDataAndApply(OptionSet<WebsiteDataType>, OptionSet<WebsiteDataFetchOption>, Ref<WorkQueue>&&, Function<void(Vector<WebsiteDataRecord>)>&& apply);
-
-    void platformInitialize();
     NODELETE void platformDestroy();
-    void platformSetNetworkParameters(WebsiteDataStoreParameters&);
     void removeRecentSearches(WallTime, CompletionHandler<void()>&&);
 
     WebsiteDataStore();
@@ -583,16 +671,15 @@ private:
     // FIXME: Only Cocoa ports respect ShouldCreateDirectory, so you cannot rely on it to create
     // directories. This is confusing.
     enum class ShouldCreateDirectory : bool { No, Yes };
-    static String tempDirectoryFileSystemRepresentation(const String& directoryName, ShouldCreateDirectory = ShouldCreateDirectory::Yes);
-    static String cacheDirectoryFileSystemRepresentation(const String& directoryName, const String& baseCacheDirectory = nullString(), ShouldCreateDirectory = ShouldCreateDirectory::Yes);
-    static String websiteDataDirectoryFileSystemRepresentation(const String& directoryName, const String& baseDataDirectory = nullString(), ShouldCreateDirectory = ShouldCreateDirectory::Yes);
+    static String cacheDirectoryFileSystemRepresentation(String directoryName, String baseCacheDirectory = nullString(), ShouldCreateDirectory = ShouldCreateDirectory::Yes);
+    static String websiteDataDirectoryFileSystemRepresentation(String directoryName, String baseDataDirectory = nullString(), ShouldCreateDirectory = ShouldCreateDirectory::Yes);
     void createHandleFromResolvedPathIfPossible(const String& resolvedPath, SandboxExtension::Handle&, SandboxExtension::Type = SandboxExtension::Type::ReadWrite);
 
     // Will create a temporary process pool is none exists yet.
     HashSet<Ref<WebProcessPool>> ensureProcessPools() const;
 
-    static Vector<WebCore::SecurityOriginData> mediaKeysStorageOrigins(const String& mediaKeysStorageDirectory);
-    static void removeMediaKeysStorage(const String& mediaKeysStorageDirectory, WallTime modifiedSince);
+    static Vector<WebCore::SecurityOriginData> mediaKeysStorageOrigins(String mediaKeysStorageDirectory);
+    static void removeMediaKeysStorage(String mediaKeysStorageDirectory, WallTime modifiedSince);
     static void removeMediaKeysStorage(const String& mediaKeysStorageDirectory, const HashSet<WebCore::SecurityOriginData>&, const FileSystem::Salt&);
 
     void registerWithSessionIDMap();
@@ -608,7 +695,6 @@ private:
 
 #if ENABLE(MANAGED_DOMAINS)
     NODELETE static const HashSet<WebCore::RegistrableDomain>* managedDomainsIfInitialized();
-    static void forwardManagedDomainsToITPIfInitialized(CompletionHandler<void()>&&);
     void setManagedDomainsForITP(const HashSet<WebCore::RegistrableDomain>&, CompletionHandler<void()>&&);
 #endif
 
@@ -618,11 +704,10 @@ private:
 #endif
 
     void handleResolvedDirectoriesAsynchronously(const WebsiteDataStoreConfiguration::Directories&, bool);
+    static ResolvedDirectories resolveDirectories(WebsiteDataStoreConfiguration::Directories);
 
     HashSet<WebCore::ProcessIdentifier> activeWebProcesses() const;
     void removeDataInNetworkProcess(WebsiteDataStore::ProcessAccessType, OptionSet<WebsiteDataType>, WallTime, CompletionHandler<void()>&&);
-
-    HashSet<WebCore::RegistrableDomain> platformAdditionalDomainsWithUserInteraction() const;
 
 #if PLATFORM(COCOA)
     EnhancedSecuritySitesHolder& enhancedSecuritySitesHolder() LIFETIME_BOUND;
@@ -630,7 +715,6 @@ private:
 
     void removeEnhancedSecuritySites(const Vector<WebCore::SecurityOriginData>&, CompletionHandler<void()>&&);
     void removeAllEnhancedSecuritySites(CompletionHandler<void()>&&);
-    void fetchAllEnhancedSecuritySites(CompletionHandler<void(HashSet<WebCore::RegistrableDomain>&&)>&&);
 
     const PAL::SessionID m_sessionID;
 
@@ -691,7 +775,7 @@ private:
     WebDeviceOrientationAndMotionAccessController m_deviceOrientationAndMotionAccessController;
 #endif
 
-    UniqueRef<WebsiteDataStoreClient> m_client;
+    Ref<WebsiteDataStoreClient> m_client;
 
     using LocalNetworkAccessPermissionKey = std::pair<WebCore::ClientOrigin, WebCore::IPAddressSpace>;
     enum class RecordLocalNetworkAccessDecision : bool { No, Yes };
@@ -730,7 +814,7 @@ private:
 #endif
 
 #if PLATFORM(COCOA)
-    const RefPtr<EnhancedSecuritySitesHolder> m_enhancedSecuritySites;
+    const std::unique_ptr<EnhancedSecuritySitesHolder> m_enhancedSecuritySites;
     std::optional<Vector<std::pair<Vector<uint8_t>, std::optional<WTF::UUID>>>> m_proxyConfigData;
 #endif
     bool m_storageSiteValidationEnabled { true };

@@ -286,7 +286,7 @@ class TestWithStreamSwiftState;
 namespace SwiftDispatch {
 namespace TestWithStreamSwiftState {
 
-bool dispatchSendToReceiver(WebKit::TestWithStreamSwiftState* WTF_NONNULL, IPC::SwiftDecoder);
+bool dispatchSendToReceiver(WebKit::TestWithStreamSwiftState* WTF_NONNULL target, IPC::SwiftDecoder);
 
 } // namespace TestWithStreamSwiftState
 } // namespace SwiftDispatch

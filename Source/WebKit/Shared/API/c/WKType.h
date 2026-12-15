@@ -28,6 +28,16 @@
 
 #include <WebKit/WKBase.h>
 
+// The function returns a +1 reference to its caller, which Swift takes ownership of.
+#if defined(__has_attribute)
+#if __has_attribute(swift_attr)
+#define WK_SWIFT_RETURNS_RETAINED __attribute__((swift_attr("returns_retained")))
+#endif
+#endif
+#ifndef WK_SWIFT_RETURNS_RETAINED
+#define WK_SWIFT_RETURNS_RETAINED
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -39,6 +49,28 @@ WK_EXPORT void WKRelease(WKTypeRef type);
 
 #ifdef __cplusplus
 }
+
+// Retain and release for the handle types that Swift imports as shared references.
+// FIXME: Swift does not accept WKRetain and WKRelease (const void*) as a shared reference's retain and release
+// functions; remove these when it does.
+struct OpaqueWKWebsiteDataStore;
+struct OpaqueWKWebsiteDataConfigurationStore;
+struct OpaqueWKString;
+struct OpaqueWKArray;
+struct OpaqueWKData;
+struct OpaqueWKURL;
+__attribute__((swift_attr("unsafe"))) static inline void WKRetainWebsiteDataStore(const struct OpaqueWKWebsiteDataStore* handle) { WKRetain(handle); }
+__attribute__((swift_attr("unsafe"))) static inline void WKReleaseWebsiteDataStore(const struct OpaqueWKWebsiteDataStore* handle) { WKRelease(handle); }
+__attribute__((swift_attr("unsafe"))) static inline void WKRetainWebsiteDataStoreConfiguration(const struct OpaqueWKWebsiteDataConfigurationStore* handle) { WKRetain(handle); }
+__attribute__((swift_attr("unsafe"))) static inline void WKReleaseWebsiteDataStoreConfiguration(const struct OpaqueWKWebsiteDataConfigurationStore* handle) { WKRelease(handle); }
+__attribute__((swift_attr("unsafe"))) static inline void WKRetainString(const struct OpaqueWKString* handle) { WKRetain(handle); }
+__attribute__((swift_attr("unsafe"))) static inline void WKReleaseString(const struct OpaqueWKString* handle) { WKRelease(handle); }
+__attribute__((swift_attr("unsafe"))) static inline void WKRetainArray(const struct OpaqueWKArray* handle) { WKRetain(handle); }
+__attribute__((swift_attr("unsafe"))) static inline void WKReleaseArray(const struct OpaqueWKArray* handle) { WKRelease(handle); }
+__attribute__((swift_attr("unsafe"))) static inline void WKRetainData(const struct OpaqueWKData* handle) { WKRetain(handle); }
+__attribute__((swift_attr("unsafe"))) static inline void WKReleaseData(const struct OpaqueWKData* handle) { WKRelease(handle); }
+__attribute__((swift_attr("unsafe"))) static inline void WKRetainURL(const struct OpaqueWKURL* handle) { WKRetain(handle); }
+__attribute__((swift_attr("unsafe"))) static inline void WKReleaseURL(const struct OpaqueWKURL* handle) { WKRelease(handle); }
 #endif
 
 #endif /* WKType_h */

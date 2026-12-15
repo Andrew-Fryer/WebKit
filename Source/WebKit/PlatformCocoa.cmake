@@ -175,6 +175,18 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKContextMenuElementInfoAdapter.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKUserContentController.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKWebsiteDataStore+SwiftOverlay.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKWebsiteDataStoreConfigurationRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/C/WKWebsiteDataStoreRef.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKWebsiteDataRecord+Properties.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKWebsiteDataStore+Client.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKWebsiteDataStore+ClientHolder.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKWebsiteDataStore+DataManagement.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKWebsiteDataStore+Private.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKWebsiteDataStore+Testing.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKWebsiteDataStore+Validated.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKWebsiteDataSize.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKWebsiteDataStoreConfiguration+Settings.swift
+    ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKWebsiteDataStoreConfiguration+Storage.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/WKWebView+RefreshControl.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKRectEdge+Extras.swift
     ${WEBKIT_DIR}/UIProcess/API/Cocoa/_WKViewportFitEdges.swift
@@ -196,6 +208,20 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/RemoteLayerTree/ios/ScrollingTreeScrollingNodeRemoteIOS.swift
     ${WEBKIT_DIR}/UIProcess/RemoteLayerTree/mac/RemoteScrollingCoordinatorProxyMac.swift
     ${WEBKIT_DIR}/UIProcess/WebPageProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy+Lifecycle.swift
+    ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy+XPC.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/Cocoa/WebsiteDataStore+Cocoa.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/EnhancedSecuritySitesHolder.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/EnhancedSecuritySitesPersistence.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/IsolatedSitePersistence.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/IsolatedSiteState.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebDeviceOrientationAndMotionAccessController.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataHandlerHolder.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataRecord.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+DataManagement.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+Network.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+Statistics.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStoreConfiguration.swift
     ${WEBKIT_DIR}/WebProcess/WebPage/MomentumEventDispatcher.swift
     ${WEBKIT_DIR}/WebProcess/WebPage/RemoteLayerTree/RemoteScrollingCoordinator.swift
 
@@ -1136,6 +1162,22 @@ add_dependencies(WebKitSwift WebKit WebKit::_WebKit_SwiftUI)
 
 WEBKIT_LIBRARY(WebKitSwift)
 
+# libWebKitCocoaEntries: Swift built without C++ interoperability, so the Objective-C exceptions its API members raise
+# reach the caller. It reads WebKit's headers from the source tree (WebKitCocoaEntries/Headers), and WebKit links it
+# whole, since nothing references its categories by symbol.
+# FIXME: Swift with C++ interoperability traps instead of passing an Objective-C exception on.
+add_library(WebKitCocoaEntries STATIC
+    ${WEBKIT_DIR}/WebKitCocoaEntries/_WKWebsiteDataStoreConfiguration+Directories.swift
+    ${WEBKIT_DIR}/WebKitCocoaEntries/WKWebsiteDataStore+Entries.swift
+)
+set_target_properties(WebKitCocoaEntries PROPERTIES Swift_MODULE_NAME WebKitCocoaEntries)
+webkit_target_add_swift_options(WebKitCocoaEntries
+    -parse-as-library
+    "-library-level other"
+    -I${WEBKIT_DIR}/WebKitCocoaEntries/Headers
+)
+target_link_libraries(WebKit PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,WebKitCocoaEntries>")
+
 # Re-sign WebKit.framework whenever the dylib inside it changes.
 list(APPEND WebKit_CODE_SIGN_INPUTS $<TARGET_FILE:WebKitSwift>)
 
@@ -1762,6 +1804,7 @@ list(APPEND WebKit_PRIVATE_FRAMEWORK_HEADERS
     UIProcess/API/Cocoa/WKWebViewPrivateForTesting.h
     UIProcess/API/Cocoa/WKWebpagePreferencesPrivate.h
     UIProcess/API/Cocoa/WKWebsiteDataRecordPrivate.h
+    UIProcess/API/Cocoa/WKWebsiteDataStoreEntries.h
     UIProcess/API/Cocoa/WKWebsiteDataStorePrivate.h
     UIProcess/API/Cocoa/WKWindowFeaturesPrivate.h
     UIProcess/API/Cocoa/_WKActivatedElementInfo.h

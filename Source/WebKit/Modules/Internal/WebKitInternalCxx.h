@@ -32,7 +32,10 @@
 #include <coroutine>
 #endif
 
+#include "APIHTTPCookieStore.h"
+#include "APIWebsiteDataRecord.h"
 #include "AuxiliaryProcess.h"
+#include "DeviceIdHashSaltStorage.h"
 #include "IPCConnectionTester.h"
 #include "IPCConnectionTesterMessages.h"
 #include "IPCStreamTester.h"
@@ -43,6 +46,8 @@
 #include "IPCSwiftWorkQueueTesterSupport.h"
 #include "IPCTesterMessages.h"
 #include "IPCTesterReceiverMessages.h"
+#include "IsolatedSiteStore.h"
+#include "LegacyGlobalSettings.h"
 #include "Logging.h"
 #include "NetworkConnectionToWebProcess.h"
 #include "ProcessThrottler.h"
@@ -50,21 +55,31 @@
 #include "StreamClientConnection.h"
 #include "StreamConnectionWorkQueue.h"
 #include "TestParameter.h"
+#include "UnifiedOriginStorageLevel.h"
 #include "WebCookieJar.h"
 #include "WebIDBConnectionToServer.h"
+#include "WebPreferencesKeys.h"
 #include "WebProcess.h"
 // WebProcess.h only forward-declares WebProcessCreationParameters, which Swift needs complete to read its fields.
 #include "WebProcessCreationParameters.h"
 #include "WebProcessMessages.h"
+#include "WebProcessProxy.h"
 #include "WebProcessSupplement.h"
 #include "WebResourceLoader.h"
 #include "WebSWClientConnection.h"
 // NetworkConnectionToWebProcess.h holds a RefPtr<WebSharedWorkerServerToContextConnection>, whose reset in Swift needs
 // the complete type.
 #include "WebSharedWorkerServerToContextConnection.h"
+#include "WebsiteDataStoreParameters.h"
 #include <WebCore/PermissionController.h>
+#include <WebCore/StorageUtilities.h>
 
 #if PLATFORM(COCOA)
+#include "APISecurityOrigin.h"
+#include "DefaultWebBrowserChecks.h"
+#include "SandboxUtilities.h"
+#include "ScreenTimeWebsiteDataSupport.h"
+#include "WebsiteDataStoreClientCocoa.h"
 #include "XPCEndpointMessages.h"
 #include "XPCUtilities.h"
 #endif
@@ -353,6 +368,8 @@
 #include "CacheStorageManager.h"
 #include "CacheStorageRecord.h"
 #include "CacheStorageStore.h"
+#include "EnhancedSecuritySwiftTypes.h"
+#include "FormDataReference.h"
 #include "OriginQuotaManager.h"
 // The network process's service worker classes and their messages, which the Swift service worker server calls.
 #include "NetworkProcess.h"
@@ -378,12 +395,25 @@
 #include "NetworkConnectionToWebProcess.h"
 #include "NetworkConnectionToWebProcessMessages.h"
 #include "NetworkProcessMessages.h"
+
+// The network process proxy and the C API's data store handles, which Swift implements or calls.
+// NetworkProcessProxyMessages.h needs RemoteWorkerType.h and ResourceLoadInfo.h for the types of its decoded arguments.
+#include "NetworkProcessProxy.h"
+#include "NetworkProcessProxyMessages.h"
+#include "NetworkProcessProxySwiftTypes.h"
+#include "RemoteWorkerType.h"
+#include "ResourceLoadInfo.h"
+#include "WKAPICast.h"
+#include "WKWebsiteDataStoreConfigurationRef.h"
+#include "WKWebsiteDataStoreRef.h"
 #include "WebResourceLoadStatisticsStore.h"
 #include "SQLiteStorageArea.h"
 #include "WebExtensionDeclarativeNetRequestSQLiteStore.h"
 #include "WebExtensionRegisteredScriptsSQLiteStore.h"
 #include "WebExtensionSQLiteStore.h"
 #include "WebExtensionStorageSQLiteStore.h"
+#include "WebNotificationManagerProxy.h"
+#include "WebPageProxyTesting.h"
 
 #if ENABLE(CONTENT_EXTENSIONS)
 // The content rule list store, its API objects and the network process's rule list manager, whose members are Swift.
@@ -461,3 +491,8 @@
 #if ENABLE(WEBASSEMBLY_DEBUGGER) && ENABLE(REMOTE_INSPECTOR)
 #include "WasmDebuggerDebuggable.h"
 #endif
+
+// The website data store and its configuration, which Swift implements.
+#include "WebsiteDataStore.h"
+#include "WebsiteDataStoreConfiguration.h"
+#include "WebsiteDataSwiftTypes.h"

@@ -422,7 +422,7 @@ messages -> TestReceiver%s {
         self.assertTrue(receiver.takes_swift_types(receiver.messages[0]))
         self.assertFalse(receiver.takes_swift_types(receiver.messages[1]))
         header = messages.generate_messages_header(receiver)
-        self.assertIn('bool dispatchSwiftMessage(WebKit::TestReceiver* WTF_NONNULL, IPC::SwiftDecoder);', header)
+        self.assertIn('bool dispatchSwiftMessage(WebKit::TestReceiver* WTF_NONNULL target, IPC::SwiftDecoder);', header)
         self.assertNotIn('dispatchCxxMessage', header)
         self.assertNotIn('MessageForwarder', header)
         handler = messages.generate_message_handler(receiver)
@@ -435,9 +435,9 @@ messages -> TestReceiver%s {
         self.assertNotIn('MessageForwarder', swift)
 
         # The dispatch function takes what HandleMessage.h passes a Swift receiver's dispatch.
-        self.assertIn('bool dispatchSwiftMessage(WebKit::TestReceiver* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);', messages.generate_messages_header(parse_swift_implementation('    SwiftMessage(uint32_t value) -> (bool reply)')))
-        self.assertIn('bool dispatchSwiftMessage(WebKit::TestReceiver* WTF_NONNULL, IPC::StreamServerConnection* WTF_NONNULL, IPC::SwiftDecoder);', messages.generate_messages_header(parse_swift_implementation('    SwiftMessage(uint32_t value) WantsConnection')))
-        self.assertIn('bool dispatchSwiftMessage(WebKit::TestReceiver* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder);', messages.generate_messages_header(parse_swift_implementation('    SwiftMessage(uint32_t value)', stream=False)))
+        self.assertIn('bool dispatchSwiftMessage(WebKit::TestReceiver* WTF_NONNULL target, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);', messages.generate_messages_header(parse_swift_implementation('    SwiftMessage(uint32_t value) -> (bool reply)')))
+        self.assertIn('bool dispatchSwiftMessage(WebKit::TestReceiver* WTF_NONNULL target, IPC::StreamServerConnection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder);', messages.generate_messages_header(parse_swift_implementation('    SwiftMessage(uint32_t value) WantsConnection')))
+        self.assertIn('bool dispatchSwiftMessage(WebKit::TestReceiver* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder);', messages.generate_messages_header(parse_swift_implementation('    SwiftMessage(uint32_t value)', stream=False)))
 
         # On the main thread, dispatch discards the Task it starts, and copies the decoder only if it decodes from it.
         swift = messages.generate_swift_message_handler(parse_swift_implementation('    EmptyMessage()\n    SwiftMessage(uint32_t value)', stream=False))
@@ -467,7 +467,7 @@ messages -> TestReceiver%s {
         self.assertIn('        IPC::handleSwiftMessageAsync<Messages::TestReceiver::SwiftReplyMessage>(connection, decoder, this, &SwiftDispatch::TestReceiver::dispatchSwiftReplyMessage);\n        return;\n    }\n#endif\n', handler)
         header = messages.generate_messages_header(receiver)
         self.assertIn('#include "SwiftCoding.h"', header)
-        self.assertIn('bool dispatchSwiftReplyMessage(WebKit::TestReceiver* WTF_NONNULL, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL);', header)
+        self.assertIn('bool dispatchSwiftReplyMessage(WebKit::TestReceiver* WTF_NONNULL target, IPC::SwiftDecoder, IPC::SwiftReplyEncoder* WTF_NONNULL encoderForReply);', header)
         self.assertNotIn('dispatchCxxMessage', header)
         swift = messages.generate_swift_message_handler(receiver)
         self.assertIn('extension SwiftDispatch.TestReceiver {\n    #if HAVE_FEATURE\n', swift)
@@ -591,7 +591,7 @@ messages -> TestReceiver %s {
         self.assertFalse(receiver.dispatches_to_swift_state(receiver.messages[1]))
         self.assertFalse(receiver.dispatches_to_swift_state(receiver.messages[2]))
         header = messages.generate_messages_header(receiver)
-        self.assertIn('bool dispatchReceiverMessage(WebKit::TestReceiver* WTF_NONNULL, IPC::Connection* WTF_NONNULL, IPC::SwiftDecoder);', header)
+        self.assertIn('bool dispatchReceiverMessage(WebKit::TestReceiver* WTF_NONNULL target, IPC::Connection* WTF_NONNULL receivingConnection, IPC::SwiftDecoder);', header)
         self.assertNotIn('dispatchStateMessage', header)
         handler = messages.generate_message_handler(receiver)
         self.assertIn('#include "Shared/WebKit-Swift.h"', handler)
@@ -660,6 +660,60 @@ messages -> TestReceiver %s {
         with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.Message takes Swift types, which is not supported with an IPC::Untrusted<> parameter 'origin'"):
             parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftReceiver', 'SwiftTypes'], '    Message(struct IPC::Untrusted<WebCore::ClientOrigin> origin)')
 
+    def test_cxx_decoded_takers(self):
+        # Only a receiver with 'CxxDecodedTakers' declares and defines the functions that take a C++-decoded argument and encode
+        # a C++-encoded reply, once for each type, under the conditions of the messages that have it.
+        text = """
+    First([CxxDecoded] WebKit::NoSwiftForm argument, [CxxDecoded] WebKit::OtherForm other) SwiftTypes
+    Second([CxxDecoded] WebKit::NoSwiftForm argument) SwiftTypes
+#if PLATFORM(COCOA)
+    Third([CxxDecoded] WebKit::CocoaForm argument) SwiftTypes
+    Fourth([CxxDecoded] WebKit::OtherForm argument) SwiftTypes
+#endif
+    Reply(uint32_t value) -> (WebKit::ReplyForm reply) SwiftTypes CxxEncodedReply
+"""
+        opted_in = parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftImplementation', 'SwiftTypes', 'CxxDecodedTakers'], text)
+        header = messages.generate_messages_header(opted_in)
+        self.assertEqual(1, header.count('WebKit::NoSwiftForm takeDecoded(CxxDecodedArgument<WebKit::NoSwiftForm>&);\n'))
+        self.assertIn('WebKit::OtherForm takeDecoded(CxxDecodedArgument<WebKit::OtherForm>&);\n', header)
+        self.assertIn('#if PLATFORM(COCOA)\nWebKit::CocoaForm takeDecoded(CxxDecodedArgument<WebKit::CocoaForm>&);\n#endif\n', header)
+        self.assertIn('namespace CxxEncodedReplies {\nnamespace TestReceiver {\n\nvoid encodeReplyReply(IPC::SwiftReplyEncoder&, const WebKit::ReplyForm&);\n', header)
+        implementation = messages.generate_message_handler(opted_in)
+        self.assertEqual(1, implementation.count('WebKit::NoSwiftForm takeDecoded(CxxDecodedArgument<WebKit::NoSwiftForm>& argument)\n{\n    auto value = argument.take();\n    RELEASE_ASSERT(value);\n    return WTF::move(*value);\n}\n'))
+        self.assertIn('void encodeReplyReply(IPC::SwiftReplyEncoder& encoder, const WebKit::ReplyForm& reply)\n{\n    encoder.encodeWithArgumentCoder(reply);\n}\n', implementation)
+
+        # Without it, neither is generated.
+        plain = parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftImplementation', 'SwiftTypes'], text)
+        for output in (messages.generate_messages_header(plain), messages.generate_message_handler(plain)):
+            self.assertNotIn('takeDecoded', output)
+            self.assertNotIn('CxxEncodedReplies', output)
+
+        with self.assertRaisesRegex(Exception, r"ERROR: Receiver TestReceiver has 'CxxDecodedTakers', which is for receivers with 'SwiftImplementation'"):
+            parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftReceiver', 'SwiftTypes', 'CxxDecodedTakers'], text)
+
+        # A type under two different conditions is declared under either, and the encoder under its message's condition.
+        conditional = parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftImplementation', 'SwiftTypes', 'CxxDecodedTakers'], """
+#if PLATFORM(COCOA)
+    Third([CxxDecoded] WebKit::CocoaForm argument) SwiftTypes
+#endif
+#if ENABLE(OTHER)
+    Fifth([CxxDecoded] WebKit::CocoaForm argument) SwiftTypes
+    Reply(uint32_t value) -> (WebKit::ReplyForm reply) SwiftTypes CxxEncodedReply
+#endif
+""")
+        header = messages.generate_messages_header(conditional)
+        self.assertIn('#if (PLATFORM(COCOA)) || (ENABLE(OTHER))\nWebKit::CocoaForm takeDecoded(CxxDecodedArgument<WebKit::CocoaForm>&);\n#endif\n', header)
+        self.assertIn('#if ENABLE(OTHER)\nvoid encodeReplyReply(IPC::SwiftReplyEncoder&, const WebKit::ReplyForm&);\n#endif\n', header)
+        self.assertIn('#if ENABLE(OTHER)\nvoid encodeReplyReply(IPC::SwiftReplyEncoder& encoder, const WebKit::ReplyForm& reply)\n{\n', messages.generate_message_handler(conditional))
+
+        # Both blocks are built under the condition the receiver's Swift implementation is built with.
+        enabled = parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftImplementation', 'SwiftReceiverBuildEnabledBy=SWIFT_TEST_CONDITION', 'SwiftTypes', 'CxxDecodedTakers'], text)
+        header = messages.generate_messages_header(enabled)
+        self.assertIn('#if ENABLE(SWIFT_TEST_CONDITION)\nnamespace IPC {\n\n#if PLATFORM(COCOA)\nWebKit::CocoaForm takeDecoded(', header)
+        self.assertIn('} // namespace CxxEncodedReplies\n\n#endif // ENABLE(SWIFT_TEST_CONDITION)\n', header)
+        self.assertIn('\n#if ENABLE(SWIFT_TEST_CONDITION)\n\nnamespace IPC {\n', messages.generate_message_handler(enabled))
+        self.assertIn('} // namespace CxxEncodedReplies\n\n#endif // ENABLE(SWIFT_TEST_CONDITION)\n', messages.generate_message_handler(enabled))
+
     def test_cxx_decoded_arguments(self):
         receiver = parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftReceiver', 'SwiftTypes'], """
     Message(uint32_t value, [CxxDecoded] WebKit::NoSwiftForm argument)
@@ -667,6 +721,24 @@ messages -> TestReceiver %s {
         self.assertIn('using MessageArgument = IPC::CxxDecodedArgument<WebKit::NoSwiftForm>;', messages.generate_messages_header(receiver))
         self.assertIn('guard let decodedArgument = CxxDecodedArguments.TestReceiver.MessageArgument.decode(&decoder) else {', messages.generate_swift_message_handler(receiver))
 
+        # A guard longer than swift-format's line length (140) is broken as swift-format breaks it: `else` on a line of its
+        # own, then the condition on a line of its own, then the call's argument on a line of its own.
+        forms = set()
+        for length in range(20, 52):
+            name = 'M' + 'e' * length
+            handler = messages.generate_swift_message_handler(parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftReceiver', 'SwiftTypes'], '    %s(uint32_t value, [CxxDecoded] WebKit::NoSwiftForm argument)\n' % name))
+            self.assertEqual([line for line in handler.split('\n') if len(line) > 140], [])
+            guard = re.search(r'\n( *)guard(\n *| )let decodedArgument = [^\n]*?\.decode\((?P<rest>&decoder\) else \{|&decoder\)\n\1else \{|\n *&decoder\n *\)\n\1else \{)', handler)
+            self.assertTrue(guard)
+            if guard.group('rest') == '&decoder) else {':
+                forms.add('one line')
+            elif guard.group('rest').startswith('\n'):
+                forms.add('argument on its own line')
+            elif guard.group(2) != ' ':
+                forms.add('condition on its own line')
+            else:
+                forms.add('else on its own line')
+        self.assertEqual(forms, {'one line', 'else on its own line', 'condition on its own line', 'argument on its own line'})
         with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.Message takes Swift types, which is not supported with attributes on reply parameter 'reply': CxxDecoded"):
             parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftReceiver', 'SwiftTypes'], '    Message(uint32_t value) -> ([CxxDecoded] WebKit::NoSwiftForm reply)')
         with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.Message has 'CxxDecoded' on parameter 'argument', which is only for messages that take Swift types"):

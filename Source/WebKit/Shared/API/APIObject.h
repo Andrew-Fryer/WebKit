@@ -254,7 +254,7 @@ public:
         new (&wrapper._apiObject) T(std::forward<Args>(args)...);
     }
 
-    id wrapper() const { return (__bridge id)m_wrapper; }
+    id wrapper() const;
 #endif
 
     SWIFT_UNSAFE void ref() const;

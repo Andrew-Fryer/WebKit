@@ -76,6 +76,11 @@ SENT_FROM_CXX_ATTRIBUTE = 'SentFromCxx'
 # On a parameter of a message that takes Swift types, for a type that has no Swift form yet: its C++ ArgumentCoder decodes
 # it into an IPC::CxxDecodedArgument, which the Swift handler passes on to C++.
 CXX_DECODED_ATTRIBUTE = 'CxxDecoded'
+# On a receiver with 'SwiftImplementation': the generated header declares, and its receiver .cpp defines, the functions
+# Swift calls for what it can't: IPC::takeDecoded() for each type that a 'CxxDecoded' parameter has, which takes the value out of
+# its IPC::CxxDecodedArgument, and, for each message with 'CxxEncodedReply', an encoder of its reply in
+# CxxEncodedReplies::<Receiver>. A receiver without it generates neither.
+CXX_DECODED_TAKERS_ATTRIBUTE = 'CxxDecodedTakers'
 LENT_ATTRIBUTE = 'Lent'
 SWIFT_SYNC_HANDLER_ATTRIBUTE = 'SwiftSyncHandler'
 # On a message with a reply, to a main-thread Swift receiver, that takes no Swift types: its handler is given a
@@ -224,6 +229,8 @@ class MessageReceiver(object):
             for message in self.messages:
                 if not message.is_async_reply and not self.takes_swift_types(message):
                     raise Exception("ERROR: Message %s.%s takes C++ types, which a receiver with '%s' can't" % (self.name, message.name, SWIFT_ACTOR_ATTRIBUTE))
+        if self.has_attribute(CXX_DECODED_TAKERS_ATTRIBUTE) and not self.is_swift_implementation():
+            raise Exception("ERROR: Receiver %s has '%s', which is for receivers with '%s'" % (self.name, CXX_DECODED_TAKERS_ATTRIBUTE, SWIFT_IMPLEMENTATION_ATTRIBUTE))
         if self.has_attribute(SWIFT_DESTINATION_ID_ATTRIBUTE):
             if not (self.is_swift_receiver() and self.has_attribute(WORK_QUEUE_ATTRIBUTE)):
                 raise Exception("ERROR: Receiver %s has '%s', which is for Swift receivers with '%s'" % (self.name, SWIFT_DESTINATION_ID_ATTRIBUTE, WORK_QUEUE_ATTRIBUTE))
