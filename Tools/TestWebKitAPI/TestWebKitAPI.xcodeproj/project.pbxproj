@@ -1225,6 +1225,7 @@
 				WebKit/WKPage/WKStringJSString.cpp,
 				WebKit/WKWebView/AnimationControl.mm,
 				WebKit/WKWebView/ContentRuleListsBenchDeclarativeNetRequest.mm,
+				WebKit/WKWebView/FormControlsBench.mm,
 				WebKit/WKWebView/FullscreenLifecycle.mm,
 				WebKit/WKWebView/GetUserMedia.mm,
 				WebKit/WKWebView/GetUserMediaNavigation.mm,

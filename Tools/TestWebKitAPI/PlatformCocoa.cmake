@@ -409,6 +409,7 @@ list(APPEND TestWebKit_SOURCES
 
     Tests/WebKit/WKWebView/AnimationControl.mm
     Tests/WebKit/WKWebView/ContentRuleListsBenchDeclarativeNetRequest.mm
+    Tests/WebKit/WKWebView/FormControlsBench.mm
     Tests/WebKit/WKWebView/FullscreenLifecycle.mm
     Tests/WebKit/WKWebView/GetUserMediaNavigation.mm
     Tests/WebKit/WKWebView/InjectedBundleHitTest.mm
