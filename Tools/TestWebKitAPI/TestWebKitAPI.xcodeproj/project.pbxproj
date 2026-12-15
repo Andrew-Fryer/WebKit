@@ -1086,6 +1086,7 @@
 				WebCore/TextCodecUTF8Bench.cpp,
 				WebCore/TextIterator.cpp,
 				WebCore/TextMeasurementCache.cpp,
+				WebCore/TextResourceDecoder.cpp,
 				WebCore/TextResourceDecoderBench.cpp,
 				WebCore/TimeRanges.cpp,
 				WebCore/TrackPrivateChangedCallbacks.cpp,

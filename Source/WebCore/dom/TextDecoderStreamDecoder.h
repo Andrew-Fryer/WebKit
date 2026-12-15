@@ -28,7 +28,7 @@
 
 namespace WebCore {
 
-class TextDecoderStreamDecoder : public RefCounted<TextDecoderStreamDecoder> {
+class SWIFT_PRIVATE_FILEID("WebCore/TextEncodingDOM.swift") TextDecoderStreamDecoder : public RefCounted<TextDecoderStreamDecoder> {
 public:
     static ExceptionOr<Ref<TextDecoderStreamDecoder>> create(const String& label, bool fatal, bool ignoreBOM);
 

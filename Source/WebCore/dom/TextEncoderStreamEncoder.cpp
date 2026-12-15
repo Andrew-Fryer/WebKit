@@ -25,10 +25,10 @@
 #include "config.h"
 #include "TextEncoderStreamEncoder.h"
 
+#include "WebCore-Swift.h"
 #include <JavaScriptCore/GenericTypedArrayViewInlines.h>
 #include <JavaScriptCore/JSCInlines.h>
 #include <JavaScriptCore/JSGenericTypedArrayViewInlines.h>
-#include <wtf/unicode/CharacterNames.h>
 
 namespace WebCore {
 
@@ -39,37 +39,15 @@ RefPtr<Uint8Array> TextEncoderStreamEncoder::encode(const String& input)
     if (!view.length())
         return nullptr;
 
-    Vector<uint8_t> bytes(WTF::checkedProduct<size_t>(view.length() + 1, 3));
-    auto bytesSpan = bytes.mutableSpan();
-    size_t bytesWritten = 0;
+    auto result = view.is8Bit()
+        ? encodeTextEncoderStream8(view.span8(), m_pendingLeadSurrogate)
+        : encodeTextEncoderStream16(view.span16(), m_pendingLeadSurrogate);
+    m_pendingLeadSurrogate = result.pendingLeadSurrogate;
 
-    for (size_t cptr = 0; cptr < view.length(); cptr++) {
-        // https://encoding.spec.whatwg.org/#convert-code-unit-to-scalar-value
-        auto token = view[cptr];
-        if (m_pendingLeadSurrogate) {
-            auto leadSurrogate = *std::exchange(m_pendingLeadSurrogate, std::nullopt);
-            if (U16_IS_TRAIL(token)) {
-                auto codePoint = U16_GET_SUPPLEMENTARY(leadSurrogate, token);
-                U8_APPEND_UNSAFE(bytesSpan, bytesWritten, codePoint);
-                continue;
-            }
-            U8_APPEND_UNSAFE(bytesSpan, bytesWritten, replacementCharacter);
-        }
-        if (U16_IS_LEAD(token)) {
-            m_pendingLeadSurrogate = token;
-            continue;
-        }
-        if (U16_IS_TRAIL(token)) {
-            U8_APPEND_UNSAFE(bytesSpan, bytesWritten, replacementCharacter);
-            continue;
-        }
-        U8_APPEND_UNSAFE(bytesSpan, bytesWritten, token);
-    }
-
-    if (!bytesWritten)
+    if (result.bytes.isEmpty())
         return nullptr;
 
-    return Uint8Array::tryCreate(bytes.span().first(bytesWritten));
+    return Uint8Array::tryCreate(result.bytes.span());
 }
 
 RefPtr<Uint8Array> TextEncoderStreamEncoder::flush()

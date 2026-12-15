@@ -43,14 +43,4 @@ TextDecoderStreamDecoder::TextDecoderStreamDecoder(Ref<TextDecoder>&& textDecode
 {
 }
 
-ExceptionOr<String> TextDecoderStreamDecoder::decode(BufferSource value)
-{
-    return m_textDecoder->decode(WTF::move(value), { true });
-}
-
-ExceptionOr<String> TextDecoderStreamDecoder::flush()
-{
-    return m_textDecoder->decode({ }, { false });
-}
-
 }

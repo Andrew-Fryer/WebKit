@@ -3471,9 +3471,13 @@ set(_webcore_swift_interop_sources_all_ports
     css/CSSStyleProperties.cpp
     css/ShorthandSerializer.cpp
     css/StyleProperties.cpp
+
+    dom/TextEncoderStreamEncoder.cpp
     ${_webcore_style_transforms_swift_interop_sources}
     html/parser/HTMLPreloadScanner.cpp
     html/parser/HTMLDocumentParser.cpp
+
+    loader/TextResourceDecoder.cpp
     platform/graphics/transforms/TransformationMatrix.cpp
     page/scrolling/ScrollingTree.cpp
     page/scrolling/ScrollingTreeLatchingController.cpp
@@ -4247,6 +4251,7 @@ if (APPLE)
         ${WEBCORE_DIR}/Modules/indexeddb/server/UniqueIDBDatabase.swift
         ${WEBCORE_DIR}/Modules/indexeddb/server/UniqueIDBDatabaseConnection.swift
         ${WEBCORE_DIR}/Modules/indexeddb/server/UniqueIDBDatabaseTransaction.swift
+        ${WEBCORE_DIR}/dom/TextEncodingDOM.swift
         ${WEBCORE_DIR}/html/parser/HTMLConstructionSite.swift
         ${WEBCORE_DIR}/html/parser/HTMLElementStack.swift
         ${WEBCORE_DIR}/html/parser/HTMLEntityParser.swift
@@ -4254,6 +4259,7 @@ if (APPLE)
         ${WEBCORE_DIR}/html/parser/HTMLPreloadScanner.swift
         ${WEBCORE_DIR}/html/parser/HTMLTokenizer.swift
         ${WEBCORE_DIR}/html/parser/HTMLTreeBuilder.swift
+        ${WEBCORE_DIR}/loader/TextResourceDecoder.swift
         ${WEBCORE_DIR}/page/scrolling/mac/MacScrollerImpState.swift
         ${WEBCORE_DIR}/page/scrolling/mac/ScrollerPairMac.swift
         ${WEBCORE_DIR}/page/scrolling/mac/ScrollingTreeScrollingNodeDelegateMac.swift
@@ -4699,6 +4705,7 @@ else ()
         ${WEBCORE_DIR}/Modules/indexeddb/server/UniqueIDBDatabase.swift
         ${WEBCORE_DIR}/Modules/indexeddb/server/UniqueIDBDatabaseConnection.swift
         ${WEBCORE_DIR}/Modules/indexeddb/server/UniqueIDBDatabaseTransaction.swift
+        ${WEBCORE_DIR}/dom/TextEncodingDOM.swift
         ${WEBCORE_DIR}/html/parser/HTMLEntityParser.swift
         ${WEBCORE_DIR}/html/parser/HTMLFastPathParser.swift
         ${WEBCORE_DIR}/html/parser/HTMLPreloadScanner.swift
@@ -4706,6 +4713,7 @@ else ()
         ${WEBCORE_DIR}/html/parser/HTMLConstructionSite.swift
         ${WEBCORE_DIR}/html/parser/HTMLElementStack.swift
         ${WEBCORE_DIR}/html/parser/HTMLTreeBuilder.swift
+        ${WEBCORE_DIR}/loader/TextResourceDecoder.swift
         ${WEBCORE_DIR}/platform/graphics/transforms/TransformationMatrix.swift
         ${WEBCORE_DIR}/platform/sql/SQLiteFileSystem.swift
         ${WEBCORE_DIR}/platform/sql/SwiftSQLiteDatabase.swift
@@ -5506,10 +5514,14 @@ else ()
         platform/text/WritingMode.h)
     list(REMOVE_DUPLICATES _webcore_swift_core_submodules)
 
+    # The DOM headers TextEncodingDOM.swift imports.
+    list(APPEND _webcore_swift_core_submodules dom/TextDecoder.h dom/TextDecoderStreamDecoder.h dom/TextEncoderStreamEncoder.h)
+
     list(APPEND WebCore_SWIFT_INTEROP_SOURCES html/parser/HTMLPreloadScanner.cpp)
     list(APPEND _webcore_swift_core_submodules
         html/parser/HTMLResourcePreloader.h html/parser/CSSPreloadScanner.h html/parser/HTMLPreloadScanner.h
         html/HTMLImageElement.h loader/LinkLoader.h)
+    list(APPEND _webcore_swift_core_submodules loader/TextResourceDecoder.h)
     target_sources(WebCore PRIVATE
         ${WEBCORE_DIR}/platform/image-decoders/ImageDecoderCore.swift
         ${WEBCORE_DIR}/platform/image-decoders/ImageDecoderFrameCache.swift

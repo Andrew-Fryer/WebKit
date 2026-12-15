@@ -2024,6 +2024,7 @@
 		419BD1B928E599FE0089D7B7 /* BitrateMode.h in Headers */ = {isa = PBXBuildFile; fileRef = 419BD1AB28E593800089D7B7 /* BitrateMode.h */; };
 		419BD1BA28E599FF0089D7B7 /* WebCodecsEncodedVideoChunkOutputCallback.h in Headers */ = {isa = PBXBuildFile; fileRef = 419BD1AD28E593810089D7B7 /* WebCodecsEncodedVideoChunkOutputCallback.h */; };
 		419BD1BF28E5C5C00089D7B7 /* VideoDecoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 419BD1BE28E5C5C00089D7B7 /* VideoDecoder.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		49D9E0E0938048958ED0C382 /* TextDecoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 5CE5D9A11DB897C300CE7A8D /* TextDecoder.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		9F70A68E552A4773813480AB /* VideoEncodedData.h in Headers */ = {isa = PBXBuildFile; fileRef = BD80140F6ACB4086AF35615B /* VideoEncodedData.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		419BE7591BC7F42B00E1C85B /* WebCoreBuiltinNames.h in Headers */ = {isa = PBXBuildFile; fileRef = 419BE7521BC7F3DB00E1C85B /* WebCoreBuiltinNames.h */; };
 		419E6EC92566D278002B5010 /* RTCPeerConnectionIceErrorEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 419E6EC72566D214002B5010 /* RTCPeerConnectionIceErrorEvent.h */; };
@@ -5124,6 +5125,7 @@
 		A5B81CAB1FAA44620037D1E6 /* InspectorDOMAgent.h in Headers */ = {isa = PBXBuildFile; fileRef = A5B81C861FAA44260037D1E6 /* InspectorDOMAgent.h */; };
 		5E9A1C032FC0000000A1B2C3 /* InspectorMediaEventTracker.h in Headers */ = {isa = PBXBuildFile; fileRef = 5E9A1C012FC0000000A1B2C3 /* InspectorMediaEventTracker.h */; };
 		6840FF92C11B4D71B1511124 /* TextEncoderStreamEncoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 410A8EF924F8F47B004F9070 /* TextEncoderStreamEncoder.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		70CF0717FFC34FDE90433E82 /* TextEncodingDOM.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18CDD56DFB334217B1E75AB9 /* TextEncodingDOM.swift */; };
 		A5B81CAC1FAA44620037D1E6 /* InspectorDOMDebuggerAgent.h in Headers */ = {isa = PBXBuildFile; fileRef = A5B81CA31FAA44270037D1E6 /* InspectorDOMDebuggerAgent.h */; };
 		A5B81CAD1FAA44620037D1E6 /* InspectorDOMStorageAgent.h in Headers */ = {isa = PBXBuildFile; fileRef = A5B81C8C1FAA44260037D1E6 /* InspectorDOMStorageAgent.h */; };
 		A5B81CAE1FAA44620037D1E6 /* InspectorIndexedDBAgent.h in Headers */ = {isa = PBXBuildFile; fileRef = A5B81C9E1FAA44260037D1E6 /* InspectorIndexedDBAgent.h */; };
@@ -5702,6 +5704,7 @@
 		B847DE321D298447456B661B /* UnifiedSource36-header-RenderStyleGetters.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 75FC345681CEC46DD9AE1331 /* UnifiedSource36-header-RenderStyleGetters.cpp */; };
 		B8DBDB4C130B0F8A00F5CDB1 /* SetSelectionCommand.h in Headers */ = {isa = PBXBuildFile; fileRef = B8DBDB48130B0F8A00F5CDB1 /* SetSelectionCommand.h */; };
 		B8DBDB4E130B0F8A00F5CDB1 /* SpellingCorrectionCommand.h in Headers */ = {isa = PBXBuildFile; fileRef = B8DBDB4A130B0F8A00F5CDB1 /* SpellingCorrectionCommand.h */; };
+		B997D99773CD4ECC8FDE3F47 /* TextResourceDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC3E9F149CB849559393262E /* TextResourceDecoder.swift */; };
 		B9CA3B402CAB1D3E00B2607C /* SpatialImageControls.h in Headers */ = {isa = PBXBuildFile; fileRef = B9CA3B3E2CAB1D3E00B2607C /* SpatialImageControls.h */; };
 		B9CA3B412CAB1D3E00B2607C /* SpatialImageControls.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B9CA3B3F2CAB1D3E00B2607C /* SpatialImageControls.cpp */; };
 		BA3BAEE52E12A7B300B8D3B7 /* DocumentPrefetcher.h in Headers */ = {isa = PBXBuildFile; fileRef = BA3BAEE32E12A7A700B8D3B7 /* DocumentPrefetcher.h */; };
@@ -7037,6 +7040,7 @@
 		DDEA91BA29946E43007E9FDA /* InlineLineTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = DDEA91B929946E43007E9FDA /* InlineLineTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		DDECCC1F2BABA8490041CD3C /* RangeBasedLineBuilder.h in Headers */ = {isa = PBXBuildFile; fileRef = DDECCC1E2BABA8480041CD3C /* RangeBasedLineBuilder.h */; };
 		DDFCB4812917014600C799C6 /* InlineFormattingConstraints.h in Headers */ = {isa = PBXBuildFile; fileRef = DDFCB4802917014500C799C6 /* InlineFormattingConstraints.h */; };
+		DE3D8F0A519449C7A4E43BE0 /* TextDecoderStreamDecoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 41F0963824F90DEC0009FB93 /* TextDecoderStreamDecoder.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		DE5F84161FA186E9006DB63A /* UnifiedSource301.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DE5F83B21FA18676006DB63A /* UnifiedSource301.cpp */; };
 		DE5F84171FA186E9006DB63A /* UnifiedSource302.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DE5F83EB1FA186AD006DB63A /* UnifiedSource302.cpp */; };
 		DE5F84181FA186E9006DB63A /* UnifiedSource303.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DE5F83E91FA186AA006DB63A /* UnifiedSource303.cpp */; };
@@ -19176,6 +19180,7 @@
 		ABC128760B33AA6D00C693D5 /* PopupMenuClient.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = PopupMenuClient.h; sourceTree = "<group>"; };
 		ABDDFE730A5C6E6F00A3E11D /* RenderMenuList.cpp */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.cpp.cpp; path = RenderMenuList.cpp; sourceTree = "<group>"; };
 		ABDDFE740A5C6E7000A3E11D /* RenderMenuList.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = RenderMenuList.h; sourceTree = "<group>"; };
+		AC3E9F149CB849559393262E /* TextResourceDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextResourceDecoder.swift; sourceTree = "<group>"; };
 		AD03AAF81468453900A39B5B /* CSSValue.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = CSSValue.cpp; sourceTree = "<group>"; };
 		AD20B18C18E9D216005A8083 /* JSNodeListCustom.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = JSNodeListCustom.h; sourceTree = "<group>"; };
 		AD4495F1141FC08900541EDF /* EventListenerMap.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = EventListenerMap.cpp; sourceTree = "<group>"; };
@@ -22991,6 +22996,7 @@
 		DCD61E9000DE48A88138DCA4 /* StyleObjectViewBox.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = StyleObjectViewBox.cpp; sourceTree = "<group>"; };
 		DD05637C29B6B88100A98258 /* InlineDisplayContent.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = InlineDisplayContent.h; sourceTree = "<group>"; };
 		0A4BB8C47333F4E8897AF8A4 /* WebCoreObjCExceptionCatching.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebCoreObjCExceptionCatching.h; sourceTree = "<group>"; };
+		18CDD56DFB334217B1E75AB9 /* TextEncodingDOM.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextEncodingDOM.swift; sourceTree = "<group>"; };
 		6F520B2B258AA72A56752636 /* WebCoreObjCExceptionCatching.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WebCoreObjCExceptionCatching.m; sourceTree = "<group>"; };
 		DD05FE0B0B8BA3C6009ACDFE /* WebCoreObjCExtras.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = WebCoreObjCExtras.h; sourceTree = "<group>"; };
 		DD089D74978D52F3A208C61F /* CSSTypeSpecifier.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSSTypeSpecifier.cpp; sourceTree = "<group>"; };
@@ -40428,6 +40434,7 @@
 				1A8F6B010DB53006001DB794 /* SubstituteResource.h */,
 				F523D27802DE43D7018635CA /* TextResourceDecoder.cpp */,
 				F523D27902DE43D7018635CA /* TextResourceDecoder.h */,
+				AC3E9F149CB849559393262E /* TextResourceDecoder.swift */,
 				B1AD4E7113A12A4600846B27 /* TextTrackLoader.cpp */,
 				B1AD4E7213A12A4600846B27 /* TextTrackLoader.h */,
 				0B90561D0F257E930095FF6A /* ThreadableLoader.cpp */,
@@ -44848,6 +44855,7 @@
 				410A8EF824F8F47A004F9070 /* TextEncoderStreamEncoder.cpp */,
 				410A8EF924F8F47B004F9070 /* TextEncoderStreamEncoder.h */,
 				410A8EF724F8F3F6004F9070 /* TextEncoderStreamEncoder.idl */,
+				18CDD56DFB334217B1E75AB9 /* TextEncodingDOM.swift */,
 				933A142B0B7D188600A53FFD /* TextEvent.cpp */,
 				933A142D0B7D188600A53FFD /* TextEvent.h */,
 				933A142C0B7D188600A53FFD /* TextEvent.idl */,
@@ -51748,6 +51756,8 @@
 				A7DBF8DE1276919C006B6008 /* TextCheckingHelper.h in Headers */,
 				86890BE4294B7CB700DB95CE /* TextCheckingRequestIdentifier.h in Headers */,
 				142B97CA13138943008BEF4B /* TextControlInnerElements.h in Headers */,
+				49D9E0E0938048958ED0C382 /* TextDecoder.h in Headers */,
+				DE3D8F0A519449C7A4E43BE0 /* TextDecoderStreamDecoder.h in Headers */,
 				582DE3251C30C85400BE02A8 /* TextDecorationPainter.h in Headers */,
 				1CFDE7EF29E79BA8006A2292 /* TextDetectorImplementation.h in Headers */,
 				1C9F4C1C29E529660015819E /* TextDetectorInterface.h in Headers */,
@@ -53720,7 +53730,9 @@
 				329C0C2328BD96D600F187D2 /* TagName.cpp in Sources */,
 				9E5793E8B2FF40F396BCC23D /* Term.swift in Sources */,
 				CE88EE262414467B007F29C2 /* TextAlternativeWithRange.mm in Sources */,
+				70CF0717FFC34FDE90433E82 /* TextEncodingDOM.swift in Sources */,
 				072F696F2E755BFA00281FC5 /* TextListParser.cpp in Sources */,
+				B997D99773CD4ECC8FDE3F47 /* TextResourceDecoder.swift in Sources */,
 				BE39137129B267F500FA5D4F /* TextTransformCocoa.cpp in Sources */,
 				51DF6D800B92A18E00C2DC85 /* ThreadCheck.mm in Sources */,
 				7E21467992D34C7C8CDDF547 /* ThreadedScrollingCoordinator.swift in Sources */,

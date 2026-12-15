@@ -27,15 +27,11 @@
 #include <wtf/Borrow.h>
 #include <wtf/RefCounted.h>
 
-namespace PAL {
-class TextCodec;
-}
-
 namespace WebCore {
 
 class HTMLMetaCharsetParser;
 
-class TextResourceDecoder : public RefCounted<TextResourceDecoder> {
+class SWIFT_PRIVATE_FILEID("WebCore/TextResourceDecoder.swift") TextResourceDecoder : public RefCounted<TextResourceDecoder> {
 public:
     enum class EncodingSource : uint8_t {
         Default,
@@ -59,16 +55,29 @@ public:
 
     WEBCORE_EXPORT static String textFromUTF8(std::span<const uint8_t>);
 
-    void setEncoding(const PAL::TextEncoding&, EncodingSource);
+    // FIXME: Swift implements a member taking a const reference only as @unsafe, so setEncoding and
+    // charsetWouldChangeEncoding take values.
+    WEBCORE_EXPORT void setEncoding(PAL::TextEncoding, EncodingSource);
     const PAL::TextEncoding& encoding() const LIFETIME_BOUND { return m_encoding; }
     ContentType contentType() const { return m_contentType; }
-    const PAL::TextEncoding* encodingForURLParsing();
+    WEBCORE_EXPORT const PAL::TextEncoding* encodingForURLParsing();
 
-    bool charsetWouldChangeEncoding(const String& charset) const;
+    WEBCORE_EXPORT bool charsetWouldChangeEncoding(String charset) const;
 
     WEBCORE_EXPORT String decode(std::span<const uint8_t>);
     WEBCORE_EXPORT String flush();
     WEBCORE_EXPORT String decodeAndFlush(std::span<const uint8_t>);
+
+    // FIXME: (rdar://192678485) Swift cannot reach a uniquely owned object, so these members reach the codec and the charset parser for it.
+    String decodeWithCodec(std::span<const uint8_t> data NOESCAPE, bool shouldFlush, bool stopOnError)
+    {
+        if (!m_codec)
+            m_codec = PAL::newTextCodec(m_encoding);
+        return m_codec->decode(data, shouldFlush, stopOnError, m_sawError);
+    }
+    bool checkForMetaCharset(std::span<const uint8_t> data NOESCAPE);
+    // FIXME: PAL::detectTextEncoding writes the encoding through a pointer; move detectEncoding to Swift once it returns the encoding.
+    PAL::TextEncoding detectEncoding(std::span<const uint8_t> data NOESCAPE) const;
 
     void setHintEncoding(const TextResourceDecoder* parentFrameDecoder);
    
@@ -81,14 +90,21 @@ private:
     TextResourceDecoder(ContentType, const PAL::TextEncoding&, bool usesEncodingDetector);
     TextResourceDecoder();
 
-    static const PAL::TextEncoding& defaultEncoding(ContentType, const PAL::TextEncoding& defaultEncoding);
+    // FIXME: (rdar://193738426) A const reference result imports as a pointer, so these return the encoding by value.
+    static PAL::TextEncoding defaultEncoding(ContentType, const PAL::TextEncoding& defaultEncoding);
+    static PAL::TextEncoding closestByteBasedEquivalent(const PAL::TextEncoding& encoding) { return encoding.closestByteBasedEquivalent(); }
 
-    size_t checkForBOM(std::span<const uint8_t>);
-    bool checkForCSSCharset(std::span<const uint8_t>, bool& movedDataToBuffer);
-    bool checkForHeadCharset(std::span<const uint8_t>, bool& movedDataToBuffer);
-    bool checkForMetaCharset(std::span<const uint8_t>);
-    void detectJapaneseEncoding(std::span<const uint8_t>);
-    NODELETE bool shouldAutoDetect() const;
+    // FIXME: (rdar://192678485) See above.
+    void clearCodec() { m_codec = nullptr; }
+    bool isCheckingForMetaCharset() const { return !!m_charsetParser; }
+
+    // FIXME: Swift cannot pass a span of a C++ field safely and checks exclusive access on each call on one, so these read m_buffer for it.
+    bool isBufferEmpty() const { return m_buffer.isEmpty(); }
+    String decodeBuffer(size_t offset, bool shouldFlush, bool stopOnError)
+    {
+        RELEASE_ASSERT(offset <= m_buffer.size());
+        return decodeWithCodec(borrow(m_buffer)->subspan(offset), shouldFlush, stopOnError);
+    }
 
     ContentType m_contentType;
     PAL::TextEncoding m_encoding;

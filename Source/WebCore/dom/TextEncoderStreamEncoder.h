@@ -25,12 +25,27 @@
 #pragma once
 
 #include <JavaScriptCore/Forward.h>
+#include <optional>
+#include <span>
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
 #include <wtf/RefPtr.h>
+#include <wtf/Vector.h>
+#include <wtf/text/Latin1Character.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
+
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so these name the types of the encoder's entries.
+using TextEncoderStreamCharacters8 = std::span<const Latin1Character>;
+using TextEncoderStreamCharacters16 = std::span<const char16_t>;
+using TextEncoderStreamLeadSurrogate = std::optional<char16_t>;
+
+// FIXME: This struct carries the lead surrogate to Swift and back, in place of private @implementation members that read m_pendingLeadSurrogate.
+struct TextEncoderStreamResult {
+    Vector<uint8_t> bytes;
+    TextEncoderStreamLeadSurrogate pendingLeadSurrogate;
+};
 
 class TextEncoderStreamEncoder : public RefCounted<TextEncoderStreamEncoder> {
 public:

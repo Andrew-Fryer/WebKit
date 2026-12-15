@@ -415,6 +415,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/TextCodecUTF8Bench.cpp
         Tests/WebCore/TextIterator.cpp
         Tests/WebCore/TextMeasurementCache.cpp
+        Tests/WebCore/TextResourceDecoder.cpp
         Tests/WebCore/TextResourceDecoderBench.cpp
         Tests/WebCore/TimeRanges.cpp
         Tests/WebCore/TrackPrivateChangedCallbacks.cpp

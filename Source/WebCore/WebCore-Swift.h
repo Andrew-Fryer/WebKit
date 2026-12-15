@@ -58,8 +58,10 @@
 #include "HTMLDocumentParser.h"
 #include "HTMLParserOptions.h"
 #include "HTMLTreeBuilderSwiftSupport.h"
+#include "TextEncoderStreamEncoder.h"
 #include "Document.h"
 #include "HTMLPreloadScanner.h"
+#include "TextResourceDecoder.h"
 
 // The image decoders are Swift where they are built: the CMake ports that do not decode through ImageIO.
 #if !PLATFORM(COCOA)

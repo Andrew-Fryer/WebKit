@@ -25,6 +25,7 @@
 #pragma once
 
 #include "BufferSource.h"
+#include "ExceptionOr.h"
 #include <pal/text/TextEncoding.h>
 #include <wtf/RefCounted.h>
 
@@ -34,9 +35,11 @@ class TextCodec;
 
 namespace WebCore {
 
-template<typename> class ExceptionOr;
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so these name the types TextDecoderStreamDecoder's Swift returns and passes to decode().
+using TextDecoderStringResult = ExceptionOr<String>;
+using TextDecoderOptionalBuffer = std::optional<BufferSource>;
 
-class TextDecoder final : public RefCounted<TextDecoder> {
+class SWIFT_PRIVATE_FILEID("WebCore/TextEncodingDOM.swift") TextDecoder final : public RefCounted<TextDecoder> {
 public:
     ~TextDecoder();
 

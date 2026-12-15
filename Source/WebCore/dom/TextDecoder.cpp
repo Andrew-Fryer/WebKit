@@ -77,9 +77,4 @@ ExceptionOr<String> TextDecoder::decode(std::optional<BufferSource> input, Decod
     return result;
 }
 
-String TextDecoder::encoding() const
-{
-    return StringView(m_textEncoding.name()).convertToASCIILowercase();
-}
-
 }
