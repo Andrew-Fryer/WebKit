@@ -2183,9 +2183,7 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
         }
         if changed {
             DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    source.setIntrinsicSize(WebCore.CaptureSourceSize(width: frameSize.width, height: frameSize.height))
-                }
+                source.setIntrinsicSize(WebCore.CaptureSourceSize(width: frameSize.width, height: frameSize.height))
             }
         }
         // MonotonicTime::now(), as AVVideoCaptureSource has it.
@@ -2194,17 +2192,13 @@ final class CameraCaptureBackend: CaptureSourceBackend, CameraCaptureSourceOwner
 
     nonisolated func cameraDidCapturePhoto(_ data: Data) {
         DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                self?.pendingPhoto.take()?(.success((data, "image/jpeg")))
-            }
+            self?.pendingPhoto.take()?(.success((data, "image/jpeg")))
         }
     }
 
     nonisolated func cameraDidFailToCapturePhoto(_ error: WebCore.CameraCapturePhotoError) {
         DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                self?.pendingPhoto.take()?(.failure(CaptureSourceFailure(message: cameraPhotoErrorMessage(error), denialReason: 0)))
-            }
+            self?.pendingPhoto.take()?(.failure(CaptureSourceFailure(message: cameraPhotoErrorMessage(error), denialReason: 0)))
         }
     }
 }
