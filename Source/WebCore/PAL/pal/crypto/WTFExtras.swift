@@ -26,9 +26,10 @@ public import Foundation
 public import wtf
 
 // EscapableByteSpan exposes borrowed C++ bytes to Foundation/CryptoKit consumers with
-// no copy. The remaining `unsafe` uses are the UnsafeRawBufferPointer that
-// ContiguousBytes' own signature demands, the non-null substitution for an empty buffer,
-// and the output copy; a copy that outlives the borrow crashes when the borrow ends.
+// no copy. The remaining `unsafe` uses are the C++ span conversions
+// (`Span(_unsafeCxxSpan:)`), the UnsafeRawBufferPointer that
+// ContiguousBytes' own signature demands and the output copy; a copy
+// that outlives the borrow crashes when the borrow ends.
 
 extension WTF.EscapableByteSpan: ContiguousBytes {
     /// Calls `body` with a raw buffer pointer over the borrowed bytes, valid only for the call.
@@ -70,10 +71,9 @@ extension WTF.EscapableByteSpan: DataProtocol {
 
 /// Bytes that are safe to hand to CryptoKit even when the source is empty.
 ///
-/// Borrowing an empty WTF::Vector/span yields a view whose base pointer is
-/// null, and CryptoKit does not tolerate a null-pointer-backed
-/// zero-length buffer. This wrapper substitutes a non-null zero-length buffer
-/// in that case.
+/// Borrowing an empty WTF::Vector/span yields a view whose base pointer may
+/// be null. This wrapper hands out the bytes of an empty array in that case, whose
+/// base pointer is non-null.
 public struct NonNullBytes: ContiguousBytes, DataProtocol, RandomAccessCollection {
     private let bytes: WTF.EscapableByteSpan
 
@@ -84,21 +84,12 @@ public struct NonNullBytes: ContiguousBytes, DataProtocol, RandomAccessCollectio
     /// Calls `body` with a raw buffer pointer over the bytes, valid only for the call.
     public func withUnsafeBytes<R, E>(_ body: (UnsafeRawBufferPointer) throws(E) -> R) throws(E) -> R where E: Error {
         if bytes.isEmpty {
-            // Safe: `placeholder` is a live local, so its address is non-null; we expose it
-            // with a zero count, so `body` can never read through it. This gives CryptoKit the
-            // non-null base pointer it requires even for an empty buffer.
-            var placeholder: UInt8 = 0
+            let empty: [UInt8] = []
             #if compiler(>=6.4)
-            return try Swift.withUnsafeBytes(of: &placeholder) { (raw: UnsafeRawBufferPointer) throws(E) in
-                // Safety: the buffer has count 0 over the live placeholder, so body can read nothing through it.
-                try unsafe body(UnsafeRawBufferPointer(start: raw.baseAddress, count: 0))
-            }
+            return try empty.span.bytes.withUnsafeBytes(body)
             #else
-            // Safety: placeholder is a live local, borrowed for the closure only.
-            return try unsafe Swift.withUnsafeBytes(of: &placeholder) { (raw: UnsafeRawBufferPointer) throws(E) in
-                // Safety: see above.
-                try unsafe body(UnsafeRawBufferPointer(start: raw.baseAddress, count: 0))
-            }
+            // Safety: the buffer is valid for the call, and body must not keep its pointer, as ContiguousBytes requires.
+            return try unsafe empty.span.bytes.withUnsafeBytes(body)
             #endif
         }
         // Safety: bytes is not empty here, so this is the borrowed bytes' buffer, valid for the call.
