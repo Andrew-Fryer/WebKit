@@ -750,8 +750,9 @@ func audioOutputUnitSetObjectProperty(_ identifier: UInt64, _ property: UInt32, 
     public func attach(ring: SharedAudioRing?, semaphore: AudioSemaphoreRight?, frameChunkSize: UInt64, bytesPerFrame: UInt64) {
         // Safety: the attachment points into the ring's memory, which this function holds, then ringOwner keeps.
         var attachment = unsafe ring?.attachment ?? WebCore.AudioOutputUnitRingAttachment()
+        let port = semaphore?.port ?? 0
         // Safety: only stores a plain value into the local attachment.
-        unsafe attachment.semaphore = semaphore?.port ?? 0
+        unsafe attachment.semaphore = port
         // Safety: only stores a plain value into the local attachment.
         unsafe attachment.frameChunkSize = frameChunkSize
         // Safety: only stores a plain value into the local attachment.
@@ -882,8 +883,9 @@ public final class SharedAudioRing: Sendable {
         unsafe attachment.header = base.map { unsafe $0.assumingMemoryBound(to: WebCore.CARingBufferBoundsStorage.self) }
         // Safety: the channels start after the header, inside the mapping, as the comment above says.
         unsafe attachment.channels = base.map { unsafe $0.advanced(by: ringHeaderByteCount).assumingMemoryBound(to: UInt8.self) }
+        let channelsByteCount = capacityBytes &* UInt64(channelCount)
         // Safety: only stores a plain value into the local attachment.
-        unsafe attachment.channelsByteCount = capacityBytes &* UInt64(channelCount)
+        unsafe attachment.channelsByteCount = channelsByteCount
         // Safety: returns the attachment, whose pointers stay valid while its owner keeps the ring, as above.
         return unsafe attachment
     }
@@ -972,8 +974,9 @@ public final class SharedAudioProducerRing: Sendable {
         unsafe attachment.header = base.map { unsafe $0.assumingMemoryBound(to: WebCore.CARingBufferBoundsStorage.self) }
         // Safety: the channels start after the header, inside the ring, as the comment above says.
         unsafe attachment.channels = base.map { unsafe $0.advanced(by: ringHeaderByteCount).assumingMemoryBound(to: UInt8.self) }
+        let channelsByteCount = capacityBytes &* UInt64(channelCount)
         // Safety: only stores a plain value into the local attachment.
-        unsafe attachment.channelsByteCount = capacityBytes &* UInt64(channelCount)
+        unsafe attachment.channelsByteCount = channelsByteCount
         // Safety: returns the attachment, whose pointers stay valid while its owner keeps the ring, as above.
         return unsafe attachment
     }
@@ -1026,8 +1029,9 @@ extension OutputUnit {
         unsafe attachment.frameCounter = counter
         // Safety: only stores a plain value into the local attachment.
         unsafe attachment.frameCounterByteCount = counterByteCount
+        let port = semaphore?.port ?? 0
         // Safety: only stores a plain value into the local attachment.
-        unsafe attachment.semaphore = semaphore?.port ?? 0
+        unsafe attachment.semaphore = port
         // Safety: only reads the local attachment, and traps unless its header, channels and counter fit.
         unsafe checkRingAttachment(attachment)
         withStoppedRenderState { reference in
@@ -1929,8 +1933,9 @@ private func renderTrack(
     var output = unsafe IOBufferList(ioData)
     // Safety: track is live while the unit renders from it, and this only exchanges an atomic.
     if unsafe track.pointee.isRendering.exchange(true, ordering: .acquiring) {
-        // Safety: track is live and bytesPerFrame is only read; output is the checked list.
-        unsafe zeroTrackOutput(&output, UInt64(frameCount) &* track.pointee.bytesPerFrame)
+        // Safety: track is live and bytesPerFrame is only read.
+        let bytesPerFrame = unsafe track.pointee.bytesPerFrame
+        zeroTrackOutput(&output, UInt64(frameCount) &* bytesPerFrame)
         // Safety: actionFlags is the pointer CoreAudio passes, live for the callback.
         unsafe actionFlags.pointee = silenceActionFlag
         return 0
@@ -1968,7 +1973,9 @@ private func renderTrack(
         )
     } else {
         // Not reached: a track renderer starts only once its track has a ring.
-        unsafe zeroTrackOutput(&output, UInt64(frameCount) &* track.pointee.bytesPerFrame)
+        // Safety: track is live and bytesPerFrame is only read.
+        let bytesPerFrame = unsafe track.pointee.bytesPerFrame
+        zeroTrackOutput(&output, UInt64(frameCount) &* bytesPerFrame)
     }
     if !fetched {
         // Safety: see above.
@@ -2387,8 +2394,9 @@ func speakerRenderCallback(
         }
         // Safety: ioData is the AudioBufferList that CoreAudio passes the callback, live for it.
         var output = unsafe IOBufferList(ioData)
-        // Safety: output is the checked list, and speakerBytesPerFrame is only read.
-        unsafe zeroTrackOutput(&output, UInt64(frameCount) &* state.pointee.speakerBytesPerFrame)
+        // Safety: state is live, and speakerBytesPerFrame is only read.
+        let speakerBytesPerFrame = unsafe state.pointee.speakerBytesPerFrame
+        zeroTrackOutput(&output, UInt64(frameCount) &* speakerBytesPerFrame)
         // Safety: actionFlags is the pointer CoreAudio passes, live for the callback.
         unsafe actionFlags.pointee = silenceActionFlag
         status = 0
