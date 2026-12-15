@@ -190,8 +190,8 @@ private struct Partition: ~Copyable {
                 )
                 setsMarkedInCurrentGeneration.append(UInt32(setIndex))
             }
-            // The element was unmarked, so the count stays at most the set's size and cannot wrap.
-            sets.setMarkedCount(set.markedCount &+ 1, at: setIndex)
+            // The element was unmarked, so the count stays at most the set's size and cannot overflow.
+            sets.setMarkedCount(set.markedCount + 1, at: setIndex)
         }
     }
 

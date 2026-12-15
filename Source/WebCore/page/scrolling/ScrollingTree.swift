@@ -405,8 +405,8 @@ private func updateScrollingTreeFromStateNode(
     while true {
         if let childIndex = currentNextChildIndex,
             let child = WebCore.scrollingStateChildAtIndex(currentStateNode, childIndex) {
-            // childIndex is below the state node's child count, so this cannot wrap.
-            currentNextChildIndex = childIndex &+ 1
+            // childIndex is below the state node's child count, so this cannot overflow.
+            currentNextChildIndex = childIndex + 1
             switch visitStateNode(locked, tree, child, frameID, frameHostingNode, &state) {
             case .failed:
                 return false

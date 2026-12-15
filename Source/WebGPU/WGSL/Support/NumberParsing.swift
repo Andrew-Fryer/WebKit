@@ -1920,7 +1920,7 @@ private func scalarMul(_ x: UInt64, _ y: UInt64, _ carry: inout UInt64) -> UInt6
     let z = x.multipliedFullWidth(by: y)
     let low = z.low.addingReportingOverflow(carry)
     // cannot overflow
-    carry = z.high &+ (low.overflow ? 1 : 0)
+    carry = z.high + (low.overflow ? 1 : 0)
     return low.partialValue
 }
 

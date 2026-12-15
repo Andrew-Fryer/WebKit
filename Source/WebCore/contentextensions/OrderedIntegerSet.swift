@@ -182,8 +182,8 @@ struct OrderedUInt64Set: OrderedIntegerSet, Sequence {
         mutating func next() -> UInt64? {
             while index < keys.count {
                 let current = index
-                // `current` is below the table's count, so this cannot wrap.
-                index = current &+ 1
+                // `current` is below the table's count, so this cannot overflow.
+                index = current + 1
                 let key = keys[current]
                 if key != 0 {
                     return key &- 1

@@ -197,7 +197,7 @@ private struct CBORCanonicalWriter {
         where keptCount == 0 || ctapKeyOrder(entries[keptCount - 1].key, in: data, entries[index].key, in: data) != 0 {
             entries[keptCount] = entries[index]
             // At most entries.count: the sum cannot overflow.
-            keptCount &+= 1
+            keptCount += 1
         }
         writer.writeHead(cborMajorMap, UInt64(keptCount))
         for index in 0..<keptCount {
