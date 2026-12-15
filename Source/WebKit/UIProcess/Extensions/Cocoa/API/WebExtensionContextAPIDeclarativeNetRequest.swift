@@ -233,9 +233,9 @@ extension WebKit.WebExtensionContext {
             return
         }
 
-        // The rules to delete are among the stored ones, so the count cannot wrap.
+        // The rules to delete are among the stored ones, so the count cannot overflow.
         let updatedRuleCount =
-            declarativeNetRequestRuleCount(.Dynamic) &+ declarativeNetRequestRuleCount(.Session)
+            declarativeNetRequestRuleCount(.Dynamic) + declarativeNetRequestRuleCount(.Session)
             &+ rulesToAddCount &- ruleIDsToDelete.size()
         if updatedRuleCount > Self.declarativeNetRequestMaximumNumberOfDynamicAndSessionRules() {
             var handler = completionHandler.take()

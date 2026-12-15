@@ -837,8 +837,8 @@ private struct MomentumDispatcher: ~Copyable {
         let fractionalFrameNumber = Float(time / idealCurveFrameInterval)
         let lastFrameNumber = UInt(count - 1)
         let lowerFrameNumber = min(lastFrameNumber, saturatingUnsignedFloor(fractionalFrameNumber))
-        // At most the table's last index, so this cannot wrap.
-        let upperFrameNumber = min(lastFrameNumber, lowerFrameNumber &+ 1)
+        // At most the table's last index, so this cannot overflow.
+        let upperFrameNumber = min(lastFrameNumber, lowerFrameNumber + 1)
         let amount = fractionalFrameNumber - Float(lowerFrameNumber)
 
         let lower = currentGesture.offsetTable[Int(lowerFrameNumber)]
@@ -947,9 +947,9 @@ private struct Axis {
         for i in 1..<firstZeroIndex {
             let value = deltas[i]
             var j = i
-            // j > 0, so this cannot wrap.
-            while j > 0 && areInIncreasingOrder(value, deltas[j &- 1]) {
-                deltas[j] = deltas[j &- 1]
+            // j > 0, so this cannot overflow.
+            while j > 0 && areInIncreasingOrder(value, deltas[j - 1]) {
+                deltas[j] = deltas[j - 1]
                 j &-= 1
             }
             deltas[j] = value
