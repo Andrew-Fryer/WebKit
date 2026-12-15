@@ -921,8 +921,8 @@ extension Span where Element == WebCore.CSSCalcNodeRecord {
                     return false
                 }
                 onlyItems = onlyItems && childRecord.kind == CalcKind.CalcMixItem.rawValue
-                child &+= Int(childRecord.subtreeSize) // child < count and the size < 2^32: no overflow.
-                childCount &+= 1 // At most count.
+                child += Int(childRecord.subtreeSize) // child < count and the size < 2^32: no overflow.
+                childCount += 1 // At most count.
             }
             guard child == node.end && childCount == node.childCount,
                 CalcNode.hasValidShape(node.kind, flags: node.flags, unit: node.unit, childCount: childCount, onlyItems: onlyItems)

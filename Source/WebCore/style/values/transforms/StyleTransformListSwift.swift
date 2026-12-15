@@ -290,7 +290,7 @@ func styleTransformListBlend(
     if context.compositeOperation == .Add {
         assert(context.progress == 1)
         // The sum of two list sizes cannot overflow.
-        functions.reserveCapacity(fromLength &+ toLength)
+        functions.reserveCapacity(fromLength + toLength)
         var index = 0
         while index < fromLength {
             functions.append(consuming: from[index])

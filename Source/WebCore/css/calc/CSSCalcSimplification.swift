@@ -632,7 +632,7 @@ struct CalcSimplifier {
                 let identity = calcNumericIdentity(record)
                 var k = 0
                 while k < firsts.count && calcNumericIdentity(arena[firsts.record(k)]) != identity {
-                    k &+= 1 // At most firsts.count.
+                    k += 1 // At most firsts.count.
                 }
                 if k < firsts.count {
                     let first = firsts.record(k)
@@ -857,7 +857,7 @@ struct CalcSimplifier {
                 let identity = calcNumericIdentity(record)
                 var k = 0
                 while k < firsts.count && calcNumericIdentity(arena[firsts.record(k)]) != identity {
-                    k &+= 1 // At most firsts.count.
+                    k += 1 // At most firsts.count.
                 }
                 if k < firsts.count {
                     let first = firsts.record(k)
@@ -965,7 +965,7 @@ struct CalcSimplifier {
         var next = 0
         let value = CalcExecutor.hypot(count: arena.childCount(index)) { i in
             precondition(i == next)
-            next &+= 1 // At most the child count.
+            next += 1 // At most the child count.
             let record = arena[child]
             child = arena.end(child)
             let kind = CalcKind(rawValue: record.kind)
