@@ -491,12 +491,12 @@ void GraphicsContextGLANGLE::bindAttribLocation(PlatformGLObject program, GCGLui
     islandCalls().bindAttribLocation(program, index, lendCString(name).view());
 }
 
-void GraphicsContextGLANGLE::bufferData(GCGLenum target, std::span<const uint8_t> data, GCGLenum usage)
+void GraphicsContextGLANGLE::bufferData(GCGLenum target, std::span<const uint8_t> data NOESCAPE, GCGLenum usage)
 {
     islandCalls().bufferData(target, lend(data).view(), usage);
 }
 
-void GraphicsContextGLANGLE::bufferSubData(GCGLenum target, GCGLintptr offset, std::span<const uint8_t> data)
+void GraphicsContextGLANGLE::bufferSubData(GCGLenum target, GCGLintptr offset, std::span<const uint8_t> data NOESCAPE)
 {
     islandCalls().bufferSubData(target, offset, lend(data).view());
 }
@@ -547,7 +547,7 @@ Vector<GCGLUniformActiveInfo> GraphicsContextGLANGLE::activeUniforms(PlatformGLO
     return result;
 }
 
-void GraphicsContextGLANGLE::getBooleanv(GCGLenum pname, std::span<GCGLboolean> value)
+void GraphicsContextGLANGLE::getBooleanv(GCGLenum pname, std::span<GCGLboolean> value NOESCAPE)
 {
     islandCalls().getBooleanv(pname, lend(value).view());
 }
@@ -557,17 +557,17 @@ GCGLErrorCodeSet GraphicsContextGLANGLE::getErrors()
     return GCGLErrorCodeSet::fromRaw(islandCalls().getErrors());
 }
 
-void GraphicsContextGLANGLE::getFloatv(GCGLenum pname, std::span<GCGLfloat> value)
+void GraphicsContextGLANGLE::getFloatv(GCGLenum pname, std::span<GCGLfloat> value NOESCAPE)
 {
     islandCalls().getFloatv(pname, lend(value).view());
 }
 
-void GraphicsContextGLANGLE::getIntegerv(GCGLenum pname, std::span<GCGLint> value)
+void GraphicsContextGLANGLE::getIntegerv(GCGLenum pname, std::span<GCGLint> value NOESCAPE)
 {
     islandCalls().getIntegerv(pname, lend(value).view());
 }
 
-void GraphicsContextGLANGLE::getIntegeri_v(GCGLenum pname, GCGLuint index, std::span<GCGLint, 4> value) // NOLINT
+void GraphicsContextGLANGLE::getIntegeri_v(GCGLenum pname, GCGLuint index, std::span<GCGLint, 4> value NOESCAPE) // NOLINT
 {
     islandCalls().getIntegeri_v(pname, index, lend(std::span<GCGLint> { value }).view());
 }
@@ -651,7 +651,7 @@ UTF8CString GraphicsContextGLANGLE::getShaderInfoLog(PlatformGLObject shader)
     return copyIslandLog(context.shaderInfoLogLength(shader), [&](auto& view) { return context.getShaderInfoLog(shader, view); });
 }
 
-void GraphicsContextGLANGLE::getShaderPrecisionFormat(GCGLenum shaderType, GCGLenum precisionType, std::span<GCGLint, 2> range, GCGLint* precision)
+void GraphicsContextGLANGLE::getShaderPrecisionFormat(GCGLenum shaderType, GCGLenum precisionType, std::span<GCGLint, 2> range NOESCAPE, GCGLint* precision)
 {
     auto format = islandCalls().getShaderPrecisionFormat(shaderType, precisionType);
     if (!format.queried)
@@ -678,22 +678,22 @@ UTF8CString GraphicsContextGLANGLE::getString(GCGLenum name)
     return string;
 }
 
-void GraphicsContextGLANGLE::getUniformfv(PlatformGLObject program, GCGLint location, std::span<GCGLfloat> value)
+void GraphicsContextGLANGLE::getUniformfv(PlatformGLObject program, GCGLint location, std::span<GCGLfloat> value NOESCAPE)
 {
     islandCalls().getUniformfv(program, location, lend(value).view());
 }
 
-void GraphicsContextGLANGLE::getUniformiv(PlatformGLObject program, GCGLint location, std::span<GCGLint> value)
+void GraphicsContextGLANGLE::getUniformiv(PlatformGLObject program, GCGLint location, std::span<GCGLint> value NOESCAPE)
 {
     islandCalls().getUniformiv(program, location, lend(value).view());
 }
 
-void GraphicsContextGLANGLE::getUniformuiv(PlatformGLObject program, GCGLint location, std::span<GCGLuint> value)
+void GraphicsContextGLANGLE::getUniformuiv(PlatformGLObject program, GCGLint location, std::span<GCGLuint> value NOESCAPE)
 {
     islandCalls().getUniformuiv(program, location, lend(value).view());
 }
 
-void GraphicsContextGLANGLE::readPixels(IntRect rect, GCGLenum format, GCGLenum type, std::span<uint8_t> data, GCGLint alignment, GCGLint rowLength, GCGLboolean reverseRowOrder)
+void GraphicsContextGLANGLE::readPixels(IntRect rect, GCGLenum format, GCGLenum type, std::span<uint8_t> data NOESCAPE, GCGLint alignment, GCGLint rowLength, GCGLboolean reverseRowOrder)
 {
     islandCalls().readPixels(rect.x(), rect.y(), rect.width(), rect.height(), format, type, lend(data).view(), alignment, rowLength, reverseRowOrder);
 }
@@ -708,97 +708,97 @@ void GraphicsContextGLANGLE::shaderSource(PlatformGLObject shader, const UTF8CSt
     islandCalls().shaderSource(shader, lendCString(source).view());
 }
 
-void GraphicsContextGLANGLE::texImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels)
+void GraphicsContextGLANGLE::texImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels NOESCAPE)
 {
     islandCalls().texImage2D(target, level, internalformat, width, height, border, format, type, lend(pixels).view());
 }
 
-void GraphicsContextGLANGLE::texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels)
+void GraphicsContextGLANGLE::texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels NOESCAPE)
 {
     islandCalls().texSubImage2D(target, level, xoffset, yoffset, width, height, format, type, lend(pixels).view());
 }
 
-void GraphicsContextGLANGLE::compressedTexImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, std::span<const uint8_t> data)
+void GraphicsContextGLANGLE::compressedTexImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, std::span<const uint8_t> data NOESCAPE)
 {
     islandCalls().compressedTexImage2D(target, level, internalformat, width, height, border, lend(data).view());
 }
 
-void GraphicsContextGLANGLE::compressedTexSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, std::span<const uint8_t> data)
+void GraphicsContextGLANGLE::compressedTexSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, std::span<const uint8_t> data NOESCAPE)
 {
     islandCalls().compressedTexSubImage2D(target, level, xoffset, yoffset, width, height, format, lend(data).view());
 }
 
-void GraphicsContextGLANGLE::uniform1fv(GCGLint location, std::span<const GCGLfloat> v)
+void GraphicsContextGLANGLE::uniform1fv(GCGLint location, std::span<const GCGLfloat> v NOESCAPE)
 {
     islandCalls().uniform1fv(location, lend(v).view());
 }
 
-void GraphicsContextGLANGLE::uniform1iv(GCGLint location, std::span<const GCGLint> v)
+void GraphicsContextGLANGLE::uniform1iv(GCGLint location, std::span<const GCGLint> v NOESCAPE)
 {
     islandCalls().uniform1iv(location, lend(v).view());
 }
 
-void GraphicsContextGLANGLE::uniform2fv(GCGLint location, std::span<const GCGLfloat> v)
+void GraphicsContextGLANGLE::uniform2fv(GCGLint location, std::span<const GCGLfloat> v NOESCAPE)
 {
     islandCalls().uniform2fv(location, lend(v).view());
 }
 
-void GraphicsContextGLANGLE::uniform2iv(GCGLint location, std::span<const GCGLint> v)
+void GraphicsContextGLANGLE::uniform2iv(GCGLint location, std::span<const GCGLint> v NOESCAPE)
 {
     islandCalls().uniform2iv(location, lend(v).view());
 }
 
-void GraphicsContextGLANGLE::uniform3fv(GCGLint location, std::span<const GCGLfloat> v)
+void GraphicsContextGLANGLE::uniform3fv(GCGLint location, std::span<const GCGLfloat> v NOESCAPE)
 {
     islandCalls().uniform3fv(location, lend(v).view());
 }
 
-void GraphicsContextGLANGLE::uniform3iv(GCGLint location, std::span<const GCGLint> v)
+void GraphicsContextGLANGLE::uniform3iv(GCGLint location, std::span<const GCGLint> v NOESCAPE)
 {
     islandCalls().uniform3iv(location, lend(v).view());
 }
 
-void GraphicsContextGLANGLE::uniform4fv(GCGLint location, std::span<const GCGLfloat> v)
+void GraphicsContextGLANGLE::uniform4fv(GCGLint location, std::span<const GCGLfloat> v NOESCAPE)
 {
     islandCalls().uniform4fv(location, lend(v).view());
 }
 
-void GraphicsContextGLANGLE::uniform4iv(GCGLint location, std::span<const GCGLint> v)
+void GraphicsContextGLANGLE::uniform4iv(GCGLint location, std::span<const GCGLint> v NOESCAPE)
 {
     islandCalls().uniform4iv(location, lend(v).view());
 }
 
-void GraphicsContextGLANGLE::uniformMatrix2fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> value)
+void GraphicsContextGLANGLE::uniformMatrix2fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> value NOESCAPE)
 {
     islandCalls().uniformMatrix2fv(location, transpose, lend(value).view());
 }
 
-void GraphicsContextGLANGLE::uniformMatrix3fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> value)
+void GraphicsContextGLANGLE::uniformMatrix3fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> value NOESCAPE)
 {
     islandCalls().uniformMatrix3fv(location, transpose, lend(value).view());
 }
 
-void GraphicsContextGLANGLE::uniformMatrix4fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> value)
+void GraphicsContextGLANGLE::uniformMatrix4fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> value NOESCAPE)
 {
     islandCalls().uniformMatrix4fv(location, transpose, lend(value).view());
 }
 
-void GraphicsContextGLANGLE::vertexAttrib1fv(GCGLuint index, std::span<const GCGLfloat, 1> values)
+void GraphicsContextGLANGLE::vertexAttrib1fv(GCGLuint index, std::span<const GCGLfloat, 1> values NOESCAPE)
 {
     islandCalls().vertexAttrib1fv(index, values[0]);
 }
 
-void GraphicsContextGLANGLE::vertexAttrib2fv(GCGLuint index, std::span<const GCGLfloat, 2> values)
+void GraphicsContextGLANGLE::vertexAttrib2fv(GCGLuint index, std::span<const GCGLfloat, 2> values NOESCAPE)
 {
     islandCalls().vertexAttrib2fv(index, values[0], values[1]);
 }
 
-void GraphicsContextGLANGLE::vertexAttrib3fv(GCGLuint index, std::span<const GCGLfloat, 3> values)
+void GraphicsContextGLANGLE::vertexAttrib3fv(GCGLuint index, std::span<const GCGLfloat, 3> values NOESCAPE)
 {
     islandCalls().vertexAttrib3fv(index, values[0], values[1], values[2]);
 }
 
-void GraphicsContextGLANGLE::vertexAttrib4fv(GCGLuint index, std::span<const GCGLfloat, 4> values)
+void GraphicsContextGLANGLE::vertexAttrib4fv(GCGLuint index, std::span<const GCGLfloat, 4> values NOESCAPE)
 {
     islandCalls().vertexAttrib4fv(index, values[0], values[1], values[2], values[3]);
 }
@@ -808,42 +808,42 @@ void GraphicsContextGLANGLE::reshape(int width, int height)
     islandCalls().reshape(width, height);
 }
 
-void GraphicsContextGLANGLE::getBufferSubData(GCGLenum target, GCGLintptr offset, std::span<uint8_t> data)
+void GraphicsContextGLANGLE::getBufferSubData(GCGLenum target, GCGLintptr offset, std::span<uint8_t> data NOESCAPE)
 {
     islandCalls().getBufferSubData(target, offset, lend(data).view());
 }
 
-void GraphicsContextGLANGLE::invalidateFramebuffer(GCGLenum target, std::span<const GCGLenum> attachments)
+void GraphicsContextGLANGLE::invalidateFramebuffer(GCGLenum target, std::span<const GCGLenum> attachments NOESCAPE)
 {
     islandCalls().invalidateFramebuffer(target, lend(attachments).view());
 }
 
-void GraphicsContextGLANGLE::invalidateSubFramebuffer(GCGLenum target, std::span<const GCGLenum> attachments, GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height)
+void GraphicsContextGLANGLE::invalidateSubFramebuffer(GCGLenum target, std::span<const GCGLenum> attachments NOESCAPE, GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height)
 {
     islandCalls().invalidateSubFramebuffer(target, lend(attachments).view(), x, y, width, height);
 }
 
-void GraphicsContextGLANGLE::getInternalformativ(GCGLenum target, GCGLenum internalformat, GCGLenum pname, std::span<GCGLint> data)
+void GraphicsContextGLANGLE::getInternalformativ(GCGLenum target, GCGLenum internalformat, GCGLenum pname, std::span<GCGLint> data NOESCAPE)
 {
     islandCalls().getInternalformativ(target, internalformat, pname, lend(data).view());
 }
 
-void GraphicsContextGLANGLE::texImage3D(GCGLenum target, GCGLint level, GCGLint internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels)
+void GraphicsContextGLANGLE::texImage3D(GCGLenum target, GCGLint level, GCGLint internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels NOESCAPE)
 {
     islandCalls().texImage3D(target, level, internalformat, width, height, depth, border, format, type, lend(pixels).view());
 }
 
-void GraphicsContextGLANGLE::texSubImage3D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels)
+void GraphicsContextGLANGLE::texSubImage3D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels NOESCAPE)
 {
     islandCalls().texSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, type, lend(pixels).view());
 }
 
-void GraphicsContextGLANGLE::compressedTexImage3D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, std::span<const uint8_t> data)
+void GraphicsContextGLANGLE::compressedTexImage3D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, std::span<const uint8_t> data NOESCAPE)
 {
     islandCalls().compressedTexImage3D(target, level, internalformat, width, height, depth, border, lend(data).view());
 }
 
-void GraphicsContextGLANGLE::compressedTexSubImage3D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLenum format, std::span<const uint8_t> data)
+void GraphicsContextGLANGLE::compressedTexSubImage3D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLenum format, std::span<const uint8_t> data NOESCAPE)
 {
     islandCalls().compressedTexSubImage3D(target, level, xoffset, yoffset, zoffset, width, height, depth, format, lend(data).view());
 }
@@ -853,82 +853,82 @@ GCGLint GraphicsContextGLANGLE::getFragDataLocation(PlatformGLObject program, co
     return islandCalls().getFragDataLocation(program, lendCString(name).view());
 }
 
-void GraphicsContextGLANGLE::uniform1uiv(GCGLint location, std::span<const GCGLuint> arg1)
+void GraphicsContextGLANGLE::uniform1uiv(GCGLint location, std::span<const GCGLuint> arg1 NOESCAPE)
 {
     islandCalls().uniform1uiv(location, lend(arg1).view());
 }
 
-void GraphicsContextGLANGLE::uniform2uiv(GCGLint location, std::span<const GCGLuint> arg1)
+void GraphicsContextGLANGLE::uniform2uiv(GCGLint location, std::span<const GCGLuint> arg1 NOESCAPE)
 {
     islandCalls().uniform2uiv(location, lend(arg1).view());
 }
 
-void GraphicsContextGLANGLE::uniform3uiv(GCGLint location, std::span<const GCGLuint> arg1)
+void GraphicsContextGLANGLE::uniform3uiv(GCGLint location, std::span<const GCGLuint> arg1 NOESCAPE)
 {
     islandCalls().uniform3uiv(location, lend(arg1).view());
 }
 
-void GraphicsContextGLANGLE::uniform4uiv(GCGLint location, std::span<const GCGLuint> arg1)
+void GraphicsContextGLANGLE::uniform4uiv(GCGLint location, std::span<const GCGLuint> arg1 NOESCAPE)
 {
     islandCalls().uniform4uiv(location, lend(arg1).view());
 }
 
-void GraphicsContextGLANGLE::uniformMatrix2x3fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data)
+void GraphicsContextGLANGLE::uniformMatrix2x3fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data NOESCAPE)
 {
     islandCalls().uniformMatrix2x3fv(location, transpose, lend(data).view());
 }
 
-void GraphicsContextGLANGLE::uniformMatrix3x2fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data)
+void GraphicsContextGLANGLE::uniformMatrix3x2fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data NOESCAPE)
 {
     islandCalls().uniformMatrix3x2fv(location, transpose, lend(data).view());
 }
 
-void GraphicsContextGLANGLE::uniformMatrix2x4fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data)
+void GraphicsContextGLANGLE::uniformMatrix2x4fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data NOESCAPE)
 {
     islandCalls().uniformMatrix2x4fv(location, transpose, lend(data).view());
 }
 
-void GraphicsContextGLANGLE::uniformMatrix4x2fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data)
+void GraphicsContextGLANGLE::uniformMatrix4x2fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data NOESCAPE)
 {
     islandCalls().uniformMatrix4x2fv(location, transpose, lend(data).view());
 }
 
-void GraphicsContextGLANGLE::uniformMatrix3x4fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data)
+void GraphicsContextGLANGLE::uniformMatrix3x4fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data NOESCAPE)
 {
     islandCalls().uniformMatrix3x4fv(location, transpose, lend(data).view());
 }
 
-void GraphicsContextGLANGLE::uniformMatrix4x3fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data)
+void GraphicsContextGLANGLE::uniformMatrix4x3fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data NOESCAPE)
 {
     islandCalls().uniformMatrix4x3fv(location, transpose, lend(data).view());
 }
 
-void GraphicsContextGLANGLE::vertexAttribI4iv(GCGLuint index, std::span<const GCGLint, 4> values)
+void GraphicsContextGLANGLE::vertexAttribI4iv(GCGLuint index, std::span<const GCGLint, 4> values NOESCAPE)
 {
     islandCalls().vertexAttribI4iv(index, values[0], values[1], values[2], values[3]);
 }
 
-void GraphicsContextGLANGLE::vertexAttribI4uiv(GCGLuint index, std::span<const GCGLuint, 4> values)
+void GraphicsContextGLANGLE::vertexAttribI4uiv(GCGLuint index, std::span<const GCGLuint, 4> values NOESCAPE)
 {
     islandCalls().vertexAttribI4uiv(index, values[0], values[1], values[2], values[3]);
 }
 
-void GraphicsContextGLANGLE::drawBuffers(std::span<const GCGLenum> bufs)
+void GraphicsContextGLANGLE::drawBuffers(std::span<const GCGLenum> bufs NOESCAPE)
 {
     islandCalls().drawBuffers(lend(bufs).view());
 }
 
-void GraphicsContextGLANGLE::clearBufferiv(GCGLenum buffer, GCGLint drawbuffer, std::span<const GCGLint> values)
+void GraphicsContextGLANGLE::clearBufferiv(GCGLenum buffer, GCGLint drawbuffer, std::span<const GCGLint> values NOESCAPE)
 {
     islandCalls().clearBufferiv(buffer, drawbuffer, lend(values).view());
 }
 
-void GraphicsContextGLANGLE::clearBufferuiv(GCGLenum buffer, GCGLint drawbuffer, std::span<const GCGLuint> values)
+void GraphicsContextGLANGLE::clearBufferuiv(GCGLenum buffer, GCGLint drawbuffer, std::span<const GCGLuint> values NOESCAPE)
 {
     islandCalls().clearBufferuiv(buffer, drawbuffer, lend(values).view());
 }
 
-void GraphicsContextGLANGLE::clearBufferfv(GCGLenum buffer, GCGLint drawbuffer, std::span<const GCGLfloat> values)
+void GraphicsContextGLANGLE::clearBufferfv(GCGLenum buffer, GCGLint drawbuffer, std::span<const GCGLfloat> values NOESCAPE)
 {
     islandCalls().clearBufferfv(buffer, drawbuffer, lend(values).view());
 }
@@ -1001,7 +1001,7 @@ UTF8CString GraphicsContextGLANGLE::getActiveUniformBlockName(PlatformGLObject p
     return UTF8CString { byteCast<char8_t>(buffer.span().first(length)) };
 }
 
-void GraphicsContextGLANGLE::getActiveUniformBlockiv(PlatformGLObject program, GCGLuint uniformBlockIndex, GCGLenum pname, std::span<GCGLint> params)
+void GraphicsContextGLANGLE::getActiveUniformBlockiv(PlatformGLObject program, GCGLuint uniformBlockIndex, GCGLenum pname, std::span<GCGLint> params NOESCAPE)
 {
     islandCalls().getActiveUniformBlockiv(program, uniformBlockIndex, pname, lend(params).view());
 }
@@ -1072,7 +1072,7 @@ bool GraphicsContextGLANGLE::enableExtension(GCGLExtension extension)
     return result;
 }
 
-void GraphicsContextGLANGLE::drawBuffersEXT(std::span<const GCGLenum> arg0)
+void GraphicsContextGLANGLE::drawBuffersEXT(std::span<const GCGLenum> arg0 NOESCAPE)
 {
     islandCalls().drawBuffersEXT(lend(arg0).view());
 }

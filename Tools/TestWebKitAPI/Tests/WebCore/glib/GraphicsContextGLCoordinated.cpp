@@ -57,7 +57,7 @@ static RefPtr<TestedGraphicsContextGLCoordinated> createTestedGraphicsContextGL(
 class MockGraphicsContextGLClient final : public GraphicsContextGL::Client {
 public:
     void forceContextLost() final { ++m_contextLostCalls; }
-    void addDebugMessage(GCGLenum, GCGLenum, GCGLenum, std::span<const char8_t>) final { }
+    void addDebugMessage(GCGLenum, GCGLenum, GCGLenum, std::span<const char8_t> message NOESCAPE) final { }
     void didChangeMemoryCost() final { }
     int contextLostCalls() { return m_contextLostCalls; }
 private:

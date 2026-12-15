@@ -102,7 +102,7 @@ private:
     void initialize(WebCore::GraphicsContextGLAttributes&&);
 
     void forceContextLost() final;
-    void addDebugMessage(GCGLenum, GCGLenum, GCGLenum, std::span<const char8_t>) final;
+    void addDebugMessage(GCGLenum, GCGLenum, GCGLenum, std::span<const char8_t> message NOESCAPE) final;
     void didChangeMemoryCost() final;
     RefPtr<WebCore::SharedMemory> mapForWriting(IPC::CxxDecodedArgument<WebCore::SharedMemoryHandle>&);
 

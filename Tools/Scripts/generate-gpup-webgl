@@ -528,9 +528,12 @@ class cpp_arg(object):
     name: str
     type: cpp_type
 
-    def __init__(self, type: cpp_type, name: str):
+    noescape: bool
+
+    def __init__(self, type: cpp_type, name: str, noescape: bool = False):
         self.name = name
         self.type = type
+        self.noescape = noescape
 
     def get_declaration(self):
         if self.name == "completionHandler":
@@ -538,7 +541,8 @@ class cpp_arg(object):
         return str(self)
 
     def __str__(self):
-        return "{} {}".format(self.type, self.name)
+        noescape = " NOESCAPE" if self.noescape else ""
+        return "{} {}{}".format(self.type, self.name, noescape)
 
 
 class cpp_decl(object):
@@ -1615,6 +1619,10 @@ class context_swift_webkit_ipc_generator(object):
 
 
 def create_cpp_arg(arg_spec: str, arg_index: int):
+    # A trailing NOESCAPE is an annotation of the parameter, not its name; the definition keeps it.
+    noescape = arg_spec.endswith(" NOESCAPE")
+    if noescape:
+        arg_spec = arg_spec[: -len(" NOESCAPE")]
     r = arg_spec.rsplit(" ", 1)
     name = ""
     type = None
@@ -1624,7 +1632,7 @@ def create_cpp_arg(arg_spec: str, arg_index: int):
     else:
         name = "arg{}".format(arg_index)
         type = get_cpp_type(arg_spec)
-    return cpp_arg(type, name)
+    return cpp_arg(type, name, noescape)
 
 
 def create_cpp_arg_list(args_specs: Iterable[str]):
@@ -1690,9 +1698,9 @@ def main():
     webkit_ipc_resolve_overload_suffix(funcs)
     # Initialize WebKit IPC generation. Construct type mappings for the used C++ types -> IPC types.
     # Populate types that are needed but not present in the interfaces.
-    for needed in ["unsigned"]:
-        cpp_type = get_cpp_type(needed)
-        webkit_ipc_types[cpp_type] = cpp_type
+    # A declaration that repeats the builtin spelling of its GraphicsContextGL virtual sends the fixed-width type.
+    for builtin_type, ipc_type in [("unsigned", "uint32_t"), ("int", "int32_t")]:
+        webkit_ipc_types[get_cpp_type(builtin_type)] = get_cpp_type(ipc_type)
 
     size_t_cpp_type = get_cpp_type("size_t")
     webkit_ipc_types[size_t_cpp_type] = get_cpp_type("uint64_t")

@@ -1225,7 +1225,7 @@ public:
         NODELETE WEBCORE_EXPORT Client();
         WEBCORE_EXPORT virtual ~Client();
         virtual void forceContextLost() = 0;
-        virtual void addDebugMessage(GCGLenum, GCGLenum, GCGLenum, std::span<const char8_t> message) = 0;
+        virtual void addDebugMessage(GCGLenum, GCGLenum, GCGLenum, std::span<const char8_t> message NOESCAPE) = 0;
         virtual void didChangeMemoryCost() = 0;
     };
 
@@ -1303,13 +1303,14 @@ public:
 
     // getParameter
     virtual UTF8CString getString(GCGLenum name) = 0;
-    virtual void getFloatv(GCGLenum pname, std::span<GCGLfloat> value) = 0;
-    virtual void getIntegerv(GCGLenum pname, std::span<GCGLint> value) = 0;
-    virtual void getIntegeri_v(GCGLenum pname, GCGLuint index, std::span<GCGLint, 4> value) = 0; // NOLINT
+    // Span parameters are NOESCAPE, and their declarations spell builtin types, so Swift imports a safe overload.
+    virtual void getFloatv(unsigned pname, std::span<float> value NOESCAPE) = 0;
+    virtual void getIntegerv(unsigned pname, std::span<int> value NOESCAPE) = 0;
+    virtual void getIntegeri_v(unsigned pname, unsigned index, std::span<int, 4> value NOESCAPE) = 0; // NOLINT
     virtual GCGLint64 getInteger64(GCGLenum pname) = 0;
     virtual GCGLint64 getInteger64i(GCGLenum pname, GCGLuint index) = 0;
     virtual GCGLint getProgrami(PlatformGLObject program, GCGLenum pname) = 0;
-    virtual void getBooleanv(GCGLenum pname, std::span<GCGLboolean> value) = 0;
+    virtual void getBooleanv(unsigned pname, std::span<unsigned char> value NOESCAPE) = 0;
 
     virtual GCGLErrorCodeSet getErrors() = 0;
 
@@ -1326,16 +1327,16 @@ public:
     virtual GCGLint getShaderi(PlatformGLObject, GCGLenum pname) = 0;
 
     virtual UTF8CString getShaderInfoLog(PlatformGLObject) = 0;
-    virtual void getShaderPrecisionFormat(GCGLenum shaderType, GCGLenum precisionType, std::span<GCGLint, 2> range, GCGLint* precision) = 0;
+    virtual void getShaderPrecisionFormat(unsigned shaderType, unsigned precisionType, std::span<int, 2> range NOESCAPE, int* precision) = 0;
 
     // getTexParameter
     virtual GCGLfloat getTexParameterf(GCGLenum target, GCGLenum pname) = 0;
     virtual GCGLint getTexParameteri(GCGLenum target, GCGLenum pname) = 0;
 
     // getUniform
-    virtual void getUniformfv(PlatformGLObject program, GCGLint location, std::span<GCGLfloat> value) = 0;
-    virtual void getUniformiv(PlatformGLObject program, GCGLint location, std::span<GCGLint> value) = 0;
-    virtual void getUniformuiv(PlatformGLObject program, GCGLint location, std::span<GCGLuint> value) = 0;
+    virtual void getUniformfv(unsigned program, int location, std::span<float> value NOESCAPE) = 0;
+    virtual void getUniformiv(unsigned program, int location, std::span<int> value NOESCAPE) = 0;
+    virtual void getUniformuiv(unsigned program, int location, std::span<unsigned> value NOESCAPE) = 0;
 
     virtual GCGLsizeiptr getVertexAttribOffset(GCGLuint index, GCGLenum pname) = 0;
 
@@ -1369,55 +1370,55 @@ public:
     virtual void texParameteri(GCGLenum target, GCGLenum pname, GCGLint param) = 0;
 
     virtual void uniform1f(GCGLint location, GCGLfloat x) = 0;
-    virtual void uniform1fv(GCGLint location, std::span<const GCGLfloat> v) = 0;
+    virtual void uniform1fv(int location, std::span<const float> v NOESCAPE) = 0;
     virtual void uniform1i(GCGLint location, GCGLint x) = 0;
-    virtual void uniform1iv(GCGLint location, std::span<const GCGLint> v) = 0;
+    virtual void uniform1iv(int location, std::span<const int> v NOESCAPE) = 0;
     virtual void uniform2f(GCGLint location, GCGLfloat x, GCGLfloat y) = 0;
-    virtual void uniform2fv(GCGLint location, std::span<const GCGLfloat> v) = 0;
+    virtual void uniform2fv(int location, std::span<const float> v NOESCAPE) = 0;
     virtual void uniform2i(GCGLint location, GCGLint x, GCGLint y) = 0;
-    virtual void uniform2iv(GCGLint location, std::span<const GCGLint> v) = 0;
+    virtual void uniform2iv(int location, std::span<const int> v NOESCAPE) = 0;
     virtual void uniform3f(GCGLint location, GCGLfloat x, GCGLfloat y, GCGLfloat z) = 0;
-    virtual void uniform3fv(GCGLint location, std::span<const GCGLfloat> v) = 0;
+    virtual void uniform3fv(int location, std::span<const float> v NOESCAPE) = 0;
     virtual void uniform3i(GCGLint location, GCGLint x, GCGLint y, GCGLint z) = 0;
-    virtual void uniform3iv(GCGLint location, std::span<const GCGLint> v) = 0;
+    virtual void uniform3iv(int location, std::span<const int> v NOESCAPE) = 0;
     virtual void uniform4f(GCGLint location, GCGLfloat x, GCGLfloat y, GCGLfloat z, GCGLfloat w) = 0;
-    virtual void uniform4fv(GCGLint location, std::span<const GCGLfloat> v) = 0;
+    virtual void uniform4fv(int location, std::span<const float> v NOESCAPE) = 0;
     virtual void uniform4i(GCGLint location, GCGLint x, GCGLint y, GCGLint z, GCGLint w) = 0;
-    virtual void uniform4iv(GCGLint location, std::span<const GCGLint> v) = 0;
-    virtual void uniformMatrix2fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> value) = 0;
-    virtual void uniformMatrix3fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> value) = 0;
-    virtual void uniformMatrix4fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> value) = 0;
+    virtual void uniform4iv(int location, std::span<const int> v NOESCAPE) = 0;
+    virtual void uniformMatrix2fv(int location, unsigned char transpose, std::span<const float> value NOESCAPE) = 0;
+    virtual void uniformMatrix3fv(int location, unsigned char transpose, std::span<const float> value NOESCAPE) = 0;
+    virtual void uniformMatrix4fv(int location, unsigned char transpose, std::span<const float> value NOESCAPE) = 0;
 
     virtual void useProgram(PlatformGLObject) = 0;
     virtual void validateProgram(PlatformGLObject) = 0;
 
     virtual void vertexAttrib1f(GCGLuint index, GCGLfloat x) = 0;
-    virtual void vertexAttrib1fv(GCGLuint index, std::span<const GCGLfloat, 1> values) = 0;
+    virtual void vertexAttrib1fv(unsigned index, std::span<const float, 1> values NOESCAPE) = 0;
     virtual void vertexAttrib2f(GCGLuint index, GCGLfloat x, GCGLfloat y) = 0;
-    virtual void vertexAttrib2fv(GCGLuint index, std::span<const GCGLfloat, 2> values) = 0;
+    virtual void vertexAttrib2fv(unsigned index, std::span<const float, 2> values NOESCAPE) = 0;
     virtual void vertexAttrib3f(GCGLuint index, GCGLfloat x, GCGLfloat y, GCGLfloat z) = 0;
-    virtual void vertexAttrib3fv(GCGLuint index, std::span<const GCGLfloat, 3> values) = 0;
+    virtual void vertexAttrib3fv(unsigned index, std::span<const float, 3> values NOESCAPE) = 0;
     virtual void vertexAttrib4f(GCGLuint index, GCGLfloat x, GCGLfloat y, GCGLfloat z, GCGLfloat w) = 0;
-    virtual void vertexAttrib4fv(GCGLuint index, std::span<const GCGLfloat, 4> values) = 0;
+    virtual void vertexAttrib4fv(unsigned index, std::span<const float, 4> values NOESCAPE) = 0;
 
     virtual void vertexAttribPointer(GCGLuint index, GCGLint size, GCGLenum type, GCGLboolean normalized, GCGLsizei stride, GCGLintptr offset) = 0;
 
     virtual void viewport(GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height) = 0;
 
     virtual void bufferData(GCGLenum target, GCGLsizeiptr, GCGLenum usage) = 0;
-    virtual void bufferData(GCGLenum target, std::span<const uint8_t> data, GCGLenum usage) = 0;
-    virtual void bufferSubData(GCGLenum target, GCGLintptr offset, std::span<const uint8_t> data) = 0;
+    virtual void bufferData(unsigned target, std::span<const uint8_t> data NOESCAPE, unsigned usage) = 0;
+    virtual void bufferSubData(unsigned target, intptr_t offset, std::span<const uint8_t> data NOESCAPE) = 0;
 
-    virtual void readPixels(IntRect, GCGLenum format, GCGLenum type, std::span<uint8_t> data, GCGLint packAlignment, GCGLint packRowLength, GCGLboolean packReverseRowOrder) = 0;
+    virtual void readPixels(IntRect, unsigned format, unsigned type, std::span<uint8_t> data NOESCAPE, int packAlignment, int packRowLength, unsigned char packReverseRowOrder) = 0;
     virtual void readPixelsBufferObject(IntRect, GCGLenum format, GCGLenum type, GCGLintptr offset, GCGLint alignment, GCGLint rowLength) = 0;
 
-    virtual void texImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, GCGLenum format, GCGLenum type,  std::span<const uint8_t> pixels) = 0;
+    virtual void texImage2D(unsigned target, int level, unsigned internalformat, int width, int height, int border, unsigned format, unsigned type, std::span<const uint8_t> pixels NOESCAPE) = 0;
     virtual void texImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, GCGLenum format, GCGLenum type, GCGLintptr offset) = 0;
-    virtual void texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels) = 0;
+    virtual void texSubImage2D(unsigned target, int level, int xoffset, int yoffset, int width, int height, unsigned format, unsigned type, std::span<const uint8_t> pixels NOESCAPE) = 0;
     virtual void texSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLenum type, GCGLintptr offset) = 0;
-    virtual void compressedTexImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, std::span<const uint8_t> data) = 0;
+    virtual void compressedTexImage2D(unsigned target, int level, unsigned internalformat, int width, int height, int border, std::span<const uint8_t> data NOESCAPE) = 0;
     virtual void compressedTexImage2D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLint border, GCGLsizei imageSize, GCGLintptr offset) = 0;
-    virtual void compressedTexSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, std::span<const uint8_t> data) = 0;
+    virtual void compressedTexSubImage2D(unsigned target, int level, int xoffset, int yoffset, int width, int height, unsigned format, std::span<const uint8_t> data NOESCAPE) = 0;
     virtual void compressedTexSubImage2D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLsizei width, GCGLsizei height, GCGLenum format, GCGLsizei imageSize, GCGLintptr offset) = 0;
 
     virtual void drawArraysInstanced(GCGLenum mode, GCGLint first, GCGLsizei count, GCGLsizei primcount) = 0;
@@ -1433,29 +1434,29 @@ public:
     // ========== WebGL 2 entry points.
 
     virtual void copyBufferSubData(GCGLenum readTarget, GCGLenum writeTarget, GCGLintptr readOffset, GCGLintptr writeOffset, GCGLsizeiptr size) = 0;
-    virtual void getBufferSubData(GCGLenum target, GCGLintptr offset, std::span<uint8_t> data) = 0;
+    virtual void getBufferSubData(unsigned target, intptr_t offset, std::span<uint8_t> data NOESCAPE) = 0;
 
     virtual void blitFramebuffer(GCGLint srcX0, GCGLint srcY0, GCGLint srcX1, GCGLint srcY1, GCGLint dstX0, GCGLint dstY0, GCGLint dstX1, GCGLint dstY1, GCGLbitfield mask, GCGLenum filter) = 0;
     virtual void framebufferTextureLayer(GCGLenum target, GCGLenum attachment, PlatformGLObject texture, GCGLint level, GCGLint layer) = 0;
-    virtual void invalidateFramebuffer(GCGLenum target, std::span<const GCGLenum> attachments) = 0;
-    virtual void invalidateSubFramebuffer(GCGLenum target, std::span<const GCGLenum> attachments, GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height) = 0;
+    virtual void invalidateFramebuffer(unsigned target, std::span<const unsigned> attachments NOESCAPE) = 0;
+    virtual void invalidateSubFramebuffer(unsigned target, std::span<const unsigned> attachments NOESCAPE, int x, int y, int width, int height) = 0;
     virtual void readBuffer(GCGLenum src) = 0;
 
     // getInternalFormatParameter
-    virtual void getInternalformativ(GCGLenum target, GCGLenum internalformat, GCGLenum pname, std::span<GCGLint> data) = 0;
+    virtual void getInternalformativ(unsigned target, unsigned internalformat, unsigned pname, std::span<int> data NOESCAPE) = 0;
     virtual void renderbufferStorageMultisample(GCGLenum target, GCGLsizei samples, GCGLenum internalformat, GCGLsizei width, GCGLsizei height) = 0;
 
     virtual void texStorage2D(GCGLenum target, GCGLsizei levels, GCGLenum internalformat, GCGLsizei width, GCGLsizei height) = 0;
     virtual void texStorage3D(GCGLenum target, GCGLsizei levels, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth) = 0;
 
-    virtual void texImage3D(GCGLenum target, GCGLint level, GCGLint internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels) = 0;
+    virtual void texImage3D(unsigned target, int level, int internalformat, int width, int height, int depth, int border, unsigned format, unsigned type, std::span<const uint8_t> pixels NOESCAPE) = 0;
     virtual void texImage3D(GCGLenum target, GCGLint level, GCGLint internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, GCGLenum format, GCGLenum type, GCGLintptr offset) = 0;
-    virtual void texSubImage3D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLenum format, GCGLenum type, std::span<const uint8_t> pixels) = 0;
+    virtual void texSubImage3D(unsigned target, int level, int xoffset, int yoffset, int zoffset, int width, int height, int depth, unsigned format, unsigned type, std::span<const uint8_t> pixels NOESCAPE) = 0;
     virtual void texSubImage3D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLenum format, GCGLenum type, GCGLintptr offset) = 0;
     virtual void copyTexSubImage3D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLint x, GCGLint y, GCGLsizei width, GCGLsizei height) = 0;
-    virtual void compressedTexImage3D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, std::span<const uint8_t> data) = 0;
+    virtual void compressedTexImage3D(unsigned target, int level, unsigned internalformat, int width, int height, int depth, int border, std::span<const uint8_t> data NOESCAPE) = 0;
     virtual void compressedTexImage3D(GCGLenum target, GCGLint level, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLint border, GCGLsizei imageSize, GCGLintptr offset) = 0;
-    virtual void compressedTexSubImage3D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLenum format, std::span<const uint8_t> data) = 0;
+    virtual void compressedTexSubImage3D(unsigned target, int level, int xoffset, int yoffset, int zoffset, int width, int height, int depth, unsigned format, std::span<const uint8_t> data NOESCAPE) = 0;
     virtual void compressedTexSubImage3D(GCGLenum target, GCGLint level, GCGLint xoffset, GCGLint yoffset, GCGLint zoffset, GCGLsizei width, GCGLsizei height, GCGLsizei depth, GCGLenum format, GCGLsizei imageSize, GCGLintptr offset) = 0;
 
     virtual GCGLint getFragDataLocation(PlatformGLObject program, const UTF8CString& name) = 0;
@@ -1464,28 +1465,28 @@ public:
     virtual void uniform2ui(GCGLint location, GCGLuint v0, GCGLuint v1) = 0;
     virtual void uniform3ui(GCGLint location, GCGLuint v0, GCGLuint v1, GCGLuint v2) = 0;
     virtual void uniform4ui(GCGLint location, GCGLuint v0, GCGLuint v1, GCGLuint v2, GCGLuint v3) = 0;
-    virtual void uniform1uiv(GCGLint location, std::span<const GCGLuint> data) = 0;
-    virtual void uniform2uiv(GCGLint location, std::span<const GCGLuint> data) = 0;
-    virtual void uniform3uiv(GCGLint location, std::span<const GCGLuint> data) = 0;
-    virtual void uniform4uiv(GCGLint location, std::span<const GCGLuint> data) = 0;
-    virtual void uniformMatrix2x3fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data) = 0;
-    virtual void uniformMatrix3x2fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data) = 0;
-    virtual void uniformMatrix2x4fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data) = 0;
-    virtual void uniformMatrix4x2fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data) = 0;
-    virtual void uniformMatrix3x4fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data) = 0;
-    virtual void uniformMatrix4x3fv(GCGLint location, GCGLboolean transpose, std::span<const GCGLfloat> data) = 0;
+    virtual void uniform1uiv(int location, std::span<const unsigned> data NOESCAPE) = 0;
+    virtual void uniform2uiv(int location, std::span<const unsigned> data NOESCAPE) = 0;
+    virtual void uniform3uiv(int location, std::span<const unsigned> data NOESCAPE) = 0;
+    virtual void uniform4uiv(int location, std::span<const unsigned> data NOESCAPE) = 0;
+    virtual void uniformMatrix2x3fv(int location, unsigned char transpose, std::span<const float> data NOESCAPE) = 0;
+    virtual void uniformMatrix3x2fv(int location, unsigned char transpose, std::span<const float> data NOESCAPE) = 0;
+    virtual void uniformMatrix2x4fv(int location, unsigned char transpose, std::span<const float> data NOESCAPE) = 0;
+    virtual void uniformMatrix4x2fv(int location, unsigned char transpose, std::span<const float> data NOESCAPE) = 0;
+    virtual void uniformMatrix3x4fv(int location, unsigned char transpose, std::span<const float> data NOESCAPE) = 0;
+    virtual void uniformMatrix4x3fv(int location, unsigned char transpose, std::span<const float> data NOESCAPE) = 0;
     virtual void vertexAttribI4i(GCGLuint index, GCGLint x, GCGLint y, GCGLint z, GCGLint w) = 0;
-    virtual void vertexAttribI4iv(GCGLuint index, std::span<const GCGLint, 4> values) = 0;
+    virtual void vertexAttribI4iv(unsigned index, std::span<const int, 4> values NOESCAPE) = 0;
     virtual void vertexAttribI4ui(GCGLuint index, GCGLuint x, GCGLuint y, GCGLuint z, GCGLuint w) = 0;
-    virtual void vertexAttribI4uiv(GCGLuint index, std::span<const GCGLuint, 4> values) = 0;
+    virtual void vertexAttribI4uiv(unsigned index, std::span<const unsigned, 4> values NOESCAPE) = 0;
     virtual void vertexAttribIPointer(GCGLuint index, GCGLint size, GCGLenum type, GCGLsizei stride, GCGLintptr offset) = 0;
 
     virtual void drawRangeElements(GCGLenum mode, GCGLuint start, GCGLuint end, GCGLsizei count, GCGLenum type, GCGLintptr offset) = 0;
 
-    virtual void drawBuffers(std::span<const GCGLenum> bufs) = 0;
-    virtual void clearBufferiv(GCGLenum buffer, GCGLint drawbuffer, std::span<const GCGLint> values) = 0;
-    virtual void clearBufferuiv(GCGLenum buffer, GCGLint drawbuffer, std::span<const GCGLuint> values) = 0;
-    virtual void clearBufferfv(GCGLenum buffer, GCGLint drawbuffer, std::span<const GCGLfloat> values) = 0;
+    virtual void drawBuffers(std::span<const unsigned> bufs NOESCAPE) = 0;
+    virtual void clearBufferiv(unsigned buffer, int drawbuffer, std::span<const int> values NOESCAPE) = 0;
+    virtual void clearBufferuiv(unsigned buffer, int drawbuffer, std::span<const unsigned> values NOESCAPE) = 0;
+    virtual void clearBufferfv(unsigned buffer, int drawbuffer, std::span<const float> values NOESCAPE) = 0;
     virtual void clearBufferfi(GCGLenum buffer, GCGLint drawbuffer, GCGLfloat depth, GCGLint stencil) = 0;
 
     virtual PlatformGLObject createQuery() = 0;
@@ -1534,7 +1535,7 @@ public:
     virtual UTF8CString getActiveUniformBlockName(PlatformGLObject program, GCGLuint uniformBlockIndex) = 0;
     virtual void uniformBlockBinding(PlatformGLObject program, GCGLuint uniformBlockIndex, GCGLuint uniformBlockBinding) = 0;
 
-    virtual void getActiveUniformBlockiv(PlatformGLObject program, GCGLuint uniformBlockIndex, GCGLenum pname, std::span<GCGLint> params) = 0;
+    virtual void getActiveUniformBlockiv(unsigned program, unsigned uniformBlockIndex, unsigned pname, std::span<int> params NOESCAPE) = 0;
 
     // ========== EGL related entry points.
 
@@ -1584,7 +1585,7 @@ public:
     virtual UTF8CString getTranslatedShaderSourceANGLE(PlatformGLObject) = 0;
 
     // GL_ARB_draw_buffers / GL_EXT_draw_buffers
-    virtual void drawBuffersEXT(std::span<const GCGLenum> bufs) = 0;
+    virtual void drawBuffersEXT(std::span<const unsigned> bufs NOESCAPE) = 0;
 
     // GL_EXT_disjoint_timer_query
     virtual PlatformGLObject createQueryEXT() = 0;

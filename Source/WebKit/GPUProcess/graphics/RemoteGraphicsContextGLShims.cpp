@@ -111,7 +111,7 @@ void RemoteGraphicsContextGLClient::forceContextLost()
     m_owner->connection().send(Messages::RemoteGraphicsContextGLProxy::WasLost(), m_identifier);
 }
 
-void RemoteGraphicsContextGLClient::addDebugMessage(GCGLenum type, GCGLenum id, GCGLenum severity, std::span<const char8_t> message)
+void RemoteGraphicsContextGLClient::addDebugMessage(GCGLenum type, GCGLenum id, GCGLenum severity, std::span<const char8_t> message NOESCAPE)
 {
     m_owner->connection().send(Messages::RemoteGraphicsContextGLProxy::addDebugMessage(type, id, severity, message), m_identifier);
 }
