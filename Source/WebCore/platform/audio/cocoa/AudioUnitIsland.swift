@@ -537,23 +537,25 @@ func takeRenderStateEvents(_ reference: RenderStateReference) -> UInt32 {
 // IO threads can't dispatch to the main thread, so a unit's posts an event bit and signals this process's audio control
 // semaphore, which wakes a thread that has C++ hop to the main thread (audioUnitEventsArrived()).
 
-// Safety: only audioControlSemaphore() accesses it, on the main thread, which it checks.
-nonisolated(unsafe) private var controlSemaphore: semaphore_t = 0
+private let controlSemaphore = Mutex<semaphore_t>(0)
 
 // Main thread only: the semaphore, which starts the control thread the first time.
 private func audioControlSemaphore() -> semaphore_t {
     precondition(WTF.isMainThread())
-    // Safety: see the declaration of controlSemaphore: main thread only, checked above.
-    if unsafe controlSemaphore == 0 {
+    let (semaphore, isNew) = controlSemaphore.withLock { stored -> (semaphore_t, Bool) in
+        if stored != 0 {
+            return (stored, false)
+        }
         var semaphore: semaphore_t = 0
         // Safety: semaphore is a live local that the call writes.
         precondition(unsafe semaphore_create(mach_task_self_, &semaphore, SYNC_POLICY_FIFO, 0) == KERN_SUCCESS)
-        // Safety: see the declaration of controlSemaphore: main thread only, checked above.
-        unsafe controlSemaphore = semaphore
+        stored = semaphore
+        return (semaphore, true)
+    }
+    if isNew {
         startAudioControlThread(semaphore)
     }
-    // Safety: see the declaration of controlSemaphore: main thread only, checked above.
-    return unsafe controlSemaphore
+    return semaphore
 }
 
 // On an IO thread: wait-free.
@@ -583,26 +585,20 @@ func freeRenderState(_ reference: RenderStateReference) {
 // not the main actor).
 nonisolated(unsafe) private var outputUnits: [UInt64: OutputUnit] = [:]
 
-// Safety: only nextAudioUnitIdentifier() and the add functions access it, on the main thread, which each checks.
-nonisolated(unsafe) private var lastOutputUnitIdentifier: UInt64 = 0
+private let lastOutputUnitIdentifier = Atomic<UInt64>(0)
 
 // An identifier for an output or capture unit, a sink, a track playout or a capture controller, which share them.
 func nextAudioUnitIdentifier() -> UInt64 {
     precondition(WTF.isMainThread())
-    // Safety: main thread only, checked above.
-    unsafe lastOutputUnitIdentifier &+= 1
-    // Safety: main thread only, checked above.
-    return unsafe lastOutputUnitIdentifier
+    return lastOutputUnitIdentifier.wrappingAdd(1, ordering: .relaxed).newValue
 }
 
 func addOutputUnit(_ unit: OutputUnit) -> UInt64 {
     precondition(WTF.isMainThread())
+    let identifier = lastOutputUnitIdentifier.wrappingAdd(1, ordering: .relaxed).newValue
     // Safety: main thread only, checked above.
-    unsafe lastOutputUnitIdentifier &+= 1
-    // Safety: main thread only, checked above.
-    unsafe outputUnits[lastOutputUnitIdentifier] = unit
-    // Safety: main thread only, checked above.
-    return unsafe lastOutputUnitIdentifier
+    unsafe outputUnits[identifier] = unit
+    return identifier
 }
 
 func outputUnit(_ identifier: UInt64) -> OutputUnit? {
@@ -1055,12 +1051,10 @@ func trackPlayout(_ identifier: UInt64) -> TrackPlayout? {
 @_expose(Cxx)
 func audioTrackPlayoutCreate() -> UInt64 {
     precondition(WTF.isMainThread())
+    let identifier = lastOutputUnitIdentifier.wrappingAdd(1, ordering: .relaxed).newValue
     // Safety: main thread only, checked above.
-    unsafe lastOutputUnitIdentifier &+= 1
-    // Safety: main thread only, checked above.
-    unsafe trackPlayouts[lastOutputUnitIdentifier] = TrackPlayout()
-    // Safety: main thread only, checked above.
-    return unsafe lastOutputUnitIdentifier
+    unsafe trackPlayouts[identifier] = TrackPlayout()
+    return identifier
 }
 
 // Its ring goes first: the units that still hold the track play out silence.
@@ -1082,12 +1076,10 @@ nonisolated(unsafe) private var captureUnits: [UInt64: CaptureUnit] = [:]
 
 func addCaptureUnit(_ unit: CaptureUnit) -> UInt64 {
     precondition(WTF.isMainThread())
+    let identifier = lastOutputUnitIdentifier.wrappingAdd(1, ordering: .relaxed).newValue
     // Safety: main thread only, checked above.
-    unsafe lastOutputUnitIdentifier &+= 1
-    // Safety: main thread only, checked above.
-    unsafe captureUnits[lastOutputUnitIdentifier] = unit
-    // Safety: main thread only, checked above.
-    return unsafe lastOutputUnitIdentifier
+    unsafe captureUnits[identifier] = unit
+    return identifier
 }
 
 func captureUnit(_ identifier: UInt64) -> CaptureUnit? {
@@ -1587,12 +1579,10 @@ nonisolated(unsafe) private var captureSinks: [UInt64: CaptureSink] = [:]
 
 func addCaptureSink(_ sink: CaptureSink) -> UInt64 {
     precondition(WTF.isMainThread())
+    let identifier = lastOutputUnitIdentifier.wrappingAdd(1, ordering: .relaxed).newValue
     // Safety: main thread only, checked above.
-    unsafe lastOutputUnitIdentifier &+= 1
-    // Safety: main thread only, checked above.
-    unsafe captureSinks[lastOutputUnitIdentifier] = sink
-    // Safety: main thread only, checked above.
-    return unsafe lastOutputUnitIdentifier
+    unsafe captureSinks[identifier] = sink
+    return identifier
 }
 
 func captureSink(_ identifier: UInt64) -> CaptureSink? {

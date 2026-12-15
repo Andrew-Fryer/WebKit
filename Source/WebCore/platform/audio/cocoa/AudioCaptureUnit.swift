@@ -331,8 +331,7 @@ extension CaptureUnit {
     func configureMicrophone(_ sampleRate: Float64) -> CaptureUnitFormatResult {
         var result = CaptureUnitFormatResult()
         if let mock {
-            mock.outputFormat.mSampleRate = sampleRate
-            result.format = mock.outputFormat
+            result.format = mock.setOutputSampleRate(sampleRate)
             return result
         }
         withOwner(()) { owner in
@@ -455,8 +454,7 @@ extension CaptureUnit {
             return
         }
         if deviceSampleRate != 0 {
-            mock.inputFormat.mSampleRate = deviceSampleRate
-            mock.outputFormat.mSampleRate = deviceSampleRate
+            mock.setSampleRates(deviceSampleRate)
         }
         mock.bufferSize.store(bufferSize, ordering: .relaxed)
     }
@@ -588,24 +586,47 @@ func audioCaptureUnitDestroyForTesting(_ identifier: UInt64) {
 // MockAudioCaptureInternalUnit: a capture unit without hardware. Every 20 ms, its queue fills its buffers with a bip-bop,
 // a hum and, without echo cancellation, a noise, then calls the unit's microphone and speaker callbacks. The main thread
 // changes its formats only while it is stopped.
-final class MockCaptureBackend: @unchecked Sendable {
+private struct MockCaptureState {
     // The speaker's format, which its buffers have (kAudioUnitScope_Input), and the microphone's (kAudioUnitScope_Output).
     var inputFormat: AudioStreamBasicDescription
     var outputFormat: AudioStreamBasicDescription
+    // The queue's.
+    var bipBop: [Float] = []
+    var samplesEmitted: UInt64 = 0
+    var samplesRendered: UInt64 = 0
+}
+
+final class MockCaptureBackend: Sendable {
     let bufferSize = Atomic<Int>(512)
     private let enableEchoCancellation: Bool
     private let buffers = makeMockCaptureBuffers()
-    // The queue's.
-    private var bipBop: [Float] = []
-    private var samplesEmitted: UInt64 = 0
-    private var samplesRendered: UInt64 = 0
+    private let state: Mutex<MockCaptureState>
     private let isProducingData = Atomic<Bool>(false)
     private let queue = DispatchQueue(label: "MockAudioCaptureInternalUnit Capture Queue", qos: .userInteractive)
 
     init(enableEchoCancellation: Bool) {
         self.enableEchoCancellation = enableEchoCancellation
-        inputFormat = mockFormat(sampleRate: 44100, channelCount: 2)
-        outputFormat = inputFormat
+        let format = mockFormat(sampleRate: 44100, channelCount: 2)
+        state = Mutex(MockCaptureState(inputFormat: format, outputFormat: format))
+    }
+
+    var inputFormat: AudioStreamBasicDescription {
+        get { state.withLock { $0.inputFormat } }
+        set { state.withLock { $0.inputFormat = newValue } }
+    }
+
+    func setOutputSampleRate(_ sampleRate: Float64) -> AudioStreamBasicDescription {
+        state.withLock {
+            $0.outputFormat.mSampleRate = sampleRate
+            return $0.outputFormat
+        }
+    }
+
+    func setSampleRates(_ sampleRate: Float64) {
+        state.withLock {
+            $0.inputFormat.mSampleRate = sampleRate
+            $0.outputFormat.mSampleRate = sampleRate
+        }
     }
 
     var isRunning: Bool {
@@ -613,7 +634,7 @@ final class MockCaptureBackend: @unchecked Sendable {
     }
 
     func initialize() -> OSStatus {
-        outputFormat.mSampleRate != inputFormat.mSampleRate ? -1 : noErr
+        state.withLock { $0.outputFormat.mSampleRate != $0.inputFormat.mSampleRate ? -1 : noErr }
     }
 
     // Once stopped.
@@ -650,10 +671,11 @@ final class MockCaptureBackend: @unchecked Sendable {
     private func reconfigure(_ format: AudioStreamBasicDescription) {
         let rate = sampleRate(format)
         buffers.allocate(format, frameCount: roundUpToPowerOfTwo(Int(renderInterval * Double(rate) * 2)))
-        bipBop = makeBipBop(rate, enableEchoCancellation)
+        let samples = makeBipBop(rate, enableEchoCancellation)
+        state.withLock { $0.bipBop = samples }
     }
 
-    private func generate(_ renderTime: DispatchTime, _ state: RenderStateReference, _ format: AudioStreamBasicDescription) {
+    private func generate(_ renderTime: DispatchTime, _ renderState: RenderStateReference, _ format: AudioStreamBasicDescription) {
         var nextRenderTime = renderTime + renderInterval
         let now = DispatchTime.now()
         if nextRenderTime < now {
@@ -662,10 +684,10 @@ final class MockCaptureBackend: @unchecked Sendable {
         let renderTime = nextRenderTime
         queue.asyncAfter(deadline: renderTime) { [self] in
             if isProducingData.load(ordering: .relaxed) {
-                generate(renderTime, state, format)
+                generate(renderTime, renderState, format)
             }
         }
-        if !buffers.isAllocated || bipBop.isEmpty {
+        if !buffers.isAllocated || state.withLock({ $0.bipBop.isEmpty }) {
             reconfigure(format)
         }
         let rate = sampleRate(format)
@@ -674,21 +696,24 @@ final class MockCaptureBackend: @unchecked Sendable {
         var frameCount = min(totalFrameCount, bufferSize)
         let humPeriod = Float(rate) / Float(150)
         while frameCount != 0 {
-            let bipBopStart = UInt32(truncatingIfNeeded: samplesRendered % UInt64(bipBop.count))
-            let bipBopCount = min(frameCount, UInt32(truncatingIfNeeded: bipBop.count) - bipBopStart)
-            buffers.fill(
-                byteCount: frameCount &* format.mBytesPerFrame,
-                bipBop,
-                start: Int(bipBopStart),
-                count: Int(bipBopCount),
-                humStart: samplesRendered,
-                humPeriod: humPeriod
-            )
-            let sampleTime = Double(Int64(bitPattern: samplesEmitted)) / Double(Int32(truncatingIfNeeded: rate))
-            samplesEmitted &+= UInt64(bipBopCount)
+            let (sampleTime, bipBopCount) = state.withLock { state in
+                let bipBopStart = UInt32(truncatingIfNeeded: state.samplesRendered % UInt64(state.bipBop.count))
+                let bipBopCount = min(frameCount, UInt32(truncatingIfNeeded: state.bipBop.count) - bipBopStart)
+                buffers.fill(
+                    byteCount: frameCount &* format.mBytesPerFrame,
+                    state.bipBop,
+                    start: Int(bipBopStart),
+                    count: Int(bipBopCount),
+                    humStart: state.samplesRendered,
+                    humPeriod: humPeriod
+                )
+                let sampleTime = Double(Int64(bitPattern: state.samplesEmitted)) / Double(Int32(truncatingIfNeeded: rate))
+                state.samplesEmitted &+= UInt64(bipBopCount)
+                state.samplesRendered &+= UInt64(bipBopCount)
+                return (sampleTime, bipBopCount)
+            }
             let exposedFrameCount = mockShouldIncreaseBufferSize.load(ordering: .relaxed) ? 10 &* bipBopCount : bipBopCount
-            emitMockQuantum(state, buffers, sampleTime: sampleTime, frameCount: bipBopCount, exposedFrameCount: exposedFrameCount)
-            samplesRendered &+= UInt64(bipBopCount)
+            emitMockQuantum(renderState, buffers, sampleTime: sampleTime, frameCount: bipBopCount, exposedFrameCount: exposedFrameCount)
             totalFrameCount &-= bipBopCount
             frameCount = min(totalFrameCount, bufferSize)
         }
