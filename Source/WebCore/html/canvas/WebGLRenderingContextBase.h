@@ -173,6 +173,28 @@ using WebGLCanvas = Variant<
 #endif
 >;
 
+// Typed-array elements or bytes a C++ forwarder lends to a Swift member for one call. Swift reads them with no
+// `unsafe`, as long as it spells the type: `let values: Span<Float> = data.span()`.
+struct SWIFT_VIEW WebGLLentFloats {
+    std::span<const GCGLfloat> values;
+    std::span<const GCGLfloat> span() const LIFETIME_BOUND { return values; }
+};
+
+struct SWIFT_VIEW WebGLLentInts {
+    std::span<const GCGLint> values;
+    std::span<const GCGLint> span() const LIFETIME_BOUND { return values; }
+};
+
+struct SWIFT_VIEW WebGLLentUints {
+    std::span<const GCGLuint> values;
+    std::span<const GCGLuint> span() const LIFETIME_BOUND { return values; }
+};
+
+struct SWIFT_VIEW WebGLLentBytes {
+    std::span<const uint8_t> values;
+    std::span<const uint8_t> span() const LIFETIME_BOUND { return values; }
+};
+
 class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderingContextBase.swift") WebGLRenderingContextBase : public GraphicsContextGL::Client, public GPUBasedCanvasRenderingContext {
     WTF_MAKE_TZONE_ALLOCATED(WebGLRenderingContextBase);
     friend class WebGLDefaultFramebuffer;
@@ -1122,6 +1144,23 @@ protected:
     bool updateErrors();
 
 private:
+    void uniform1fvBody(const WebGLUniformLocation*, WebGLLentFloats data);
+    void uniform2fvBody(const WebGLUniformLocation*, WebGLLentFloats data);
+    void uniform3fvBody(const WebGLUniformLocation*, WebGLLentFloats data);
+    void uniform4fvBody(const WebGLUniformLocation*, WebGLLentFloats data);
+    void uniform1ivBody(const WebGLUniformLocation*, WebGLLentInts data);
+    void uniform2ivBody(const WebGLUniformLocation*, WebGLLentInts data);
+    void uniform3ivBody(const WebGLUniformLocation*, WebGLLentInts data);
+    void uniform4ivBody(const WebGLUniformLocation*, WebGLLentInts data);
+    void uniformMatrix2fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats data);
+    void uniformMatrix3fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats data);
+    void uniformMatrix4fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats data);
+    void vertexAttrib1fvBody(GCGLuint index, WebGLLentFloats data);
+    void vertexAttrib2fvBody(GCGLuint index, WebGLLentFloats data);
+    void vertexAttrib3fvBody(GCGLuint index, WebGLLentFloats data);
+    void vertexAttrib4fvBody(GCGLuint index, WebGLLentFloats data);
+    void bufferDataBody(GCGLenum target, WebGLLentBytes data, GCGLenum usage);
+    void bufferSubDataBody(GCGLenum target, long long offset, WebGLLentBytes data);
     void scheduleTaskToDispatchContextLostEvent();
     // Helper for restoration after context lost.
     void maybeRestoreContextSoon(Seconds timeout = 0_s);

@@ -40,8 +40,13 @@ namespace WebCore {
 
 class GLIslandCalls;
 
+// A UTF8CString made from bytes Swift lends for the call.
+// FIXME: Move to Swift when UTF8CString can be built from a Span.
+inline UTF8CString makeUTF8CStringFromBytes(std::span<const uint8_t> bytes NOESCAPE) { return UTF8CString::fromUTF8(byteCast<char>(bytes)); }
+
 // Base class for GraphicsContextGL contexts that use ANGLE. Its GL logic is the WebGL island's (WebCoreWebGL); the members
 // that only call it are in GraphicsContextGLANGLE.swift.
+
 class WEBCORE_EXPORT SWIFT_PRIVATE_FILEID("WebCore/GraphicsContextGLANGLE.swift") GraphicsContextGLANGLE : public GraphicsContextGL {
     WTF_FORBID_HEAP_ALLOCATION_FOR_ABSTRACT_CLASS(GraphicsContextGLANGLE);
 public:

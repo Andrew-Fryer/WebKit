@@ -54,6 +54,11 @@ public:
     void multiDrawElementsInstancedWEBGL(GCGLenum mode, Int32List&& countsList, GCGLuint countsOffset, GCGLenum type, Int32List&& offsetsList, GCGLuint offsetsOffset, Int32List&& instanceCountsList, GCGLuint instanceCountsOffset, GCGLsizei drawcount);
 
 private:
+    void multiDrawArraysWEBGLBody(GCGLenum mode, WebGLLentInts firstsList, GCGLuint firstsOffset, WebGLLentInts countsList, GCGLuint countsOffset, GCGLsizei drawcount);
+    void multiDrawElementsWEBGLBody(GCGLenum mode, WebGLLentInts countsList, GCGLuint countsOffset, GCGLenum type, WebGLLentInts offsetsList, GCGLuint offsetsOffset, GCGLsizei drawcount);
+    void multiDrawArraysInstancedWEBGLBody(GCGLenum mode, WebGLLentInts firstsList, GCGLuint firstsOffset, WebGLLentInts countsList, GCGLuint countsOffset, WebGLLentInts instanceCountsList, GCGLuint instanceCountsOffset, GCGLsizei drawcount);
+    void multiDrawElementsInstancedWEBGLBody(GCGLenum mode, WebGLLentInts countsList, GCGLuint countsOffset, GCGLenum type, WebGLLentInts offsetsList, GCGLuint offsetsOffset, WebGLLentInts instanceCountsList, GCGLuint instanceCountsOffset, GCGLsizei drawcount);
+
     bool validateDrawcount(WebGLRenderingContextBase&, ASCIILiteral functionName, GCGLsizei drawcount);
     bool validateOffset(WebGLRenderingContextBase&, ASCIILiteral functionName, ASCIILiteral outOfBoundsDescription, size_t, GCGLuint offset, GCGLsizei drawcount);
 };

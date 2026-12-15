@@ -262,6 +262,34 @@ public:
 
 private:
     using WebGLRenderingContextBase::WebGLRenderingContextBase;
+    void uniform1uivBody(const WebGLUniformLocation*, WebGLLentUints data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniform2uivBody(const WebGLUniformLocation*, WebGLLentUints data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniform3uivBody(const WebGLUniformLocation*, WebGLLentUints data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniform4uivBody(const WebGLUniformLocation*, WebGLLentUints data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniformMatrix2x3fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
+    void uniformMatrix3x2fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
+    void uniformMatrix2x4fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
+    void uniformMatrix4x2fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
+    void uniformMatrix3x4fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
+    void uniformMatrix4x3fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats value, uint64_t srcOffset, GCGLuint srcLength);
+    void uniform1fvBody(const WebGLUniformLocation*, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniform2fvBody(const WebGLUniformLocation*, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniform3fvBody(const WebGLUniformLocation*, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniform4fvBody(const WebGLUniformLocation*, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniform1ivBody(const WebGLUniformLocation*, WebGLLentInts data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniform2ivBody(const WebGLUniformLocation*, WebGLLentInts data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniform3ivBody(const WebGLUniformLocation*, WebGLLentInts data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniform4ivBody(const WebGLUniformLocation*, WebGLLentInts data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniformMatrix2fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniformMatrix3fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
+    void uniformMatrix4fvBody(const WebGLUniformLocation*, GCGLboolean transpose, WebGLLentFloats data, uint64_t srcOffset, GCGLuint srcLength);
+    void vertexAttribI4ivBody(GCGLuint index, WebGLLentInts v);
+    void vertexAttribI4uivBody(GCGLuint index, WebGLLentUints v);
+    void clearBufferivBody(GCGLenum buffer, GCGLint drawbuffer, WebGLLentInts values);
+    void clearBufferuivBody(GCGLenum buffer, GCGLint drawbuffer, WebGLLentUints values);
+    void clearBufferfvBody(GCGLenum buffer, GCGLint drawbuffer, WebGLLentFloats values);
+    void bufferDataBody(GCGLenum target, WebGLLentBytes data, GCGLenum usage);
+    void bufferSubDataBody(GCGLenum target, long long offset, WebGLLentBytes data);
     void initializeContextState() WTF_REQUIRES_LOCK(objectGraphLock()) final;
 
     RefPtr<ArrayBufferView> arrayBufferViewSliceFactory(ASCIILiteral functionName, const ArrayBufferView& data, size_t startByte, size_t numElements);
