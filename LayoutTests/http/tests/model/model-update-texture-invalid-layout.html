@@ -27,27 +27,22 @@
 // an upload region larger than the texture it is written into -- a destination overflow
 // that no amount of source-side bounds checking catches.
 //
-// GPU-process <model> support is compiled out in most configurations
-// (ENABLE(GPU_PROCESS_MODEL)); when the messages are absent the test skips with the same
-// output.
+// Without window.IPC (a build without the IPC testing API) the test skips with the same
+// output; with it, a missing message or receiver fails the test.
 
 if (window.testRunner) {
     testRunner.dumpAsText();
     testRunner.waitUntilDone();
 }
 
-function finish() {
-    document.body.innerHTML = '<p>This test passes if WebKit does not hit assertions or crash under ASAN</p>PASS';
+function finish(failure) {
+    document.body.innerHTML = failure ? `FAIL: ${failure}` : '<p>This test passes if WebKit does not hit assertions or crash under ASAN</p>PASS';
     if (window.testRunner)
         testRunner.notifyDone();
 }
 
 // Fail safe: never hang the harness if the GPU process stops answering.
-setTimeout(finish, 30000);
-
-function withTimeout(promise, ms) {
-    return Promise.race([promise, new Promise(resolve => setTimeout(resolve, ms))]);
-}
+setTimeout(() => finish('timed out'), 30000);
 
 (async () => {
     if (!window.IPC) {
@@ -55,9 +50,8 @@ function withTimeout(promise, ms) {
         return;
     }
 
-    // ENABLE(GPU_PROCESS_MODEL) is off in this configuration.
-    if (!IPC.messages.RemoteGPU_CreateModelBacking || !IPC.messages.RemoteMesh_UpdateTexture) {
-        finish();
+    if (!IPC.messages.RemoteGPUModel_CreateModelBacking || !IPC.messages.RemoteMesh_UpdateTexture) {
+        finish('window.IPC lacks RemoteGPUModel_CreateModelBacking or RemoteMesh_UpdateTexture');
         return;
     }
 
@@ -70,11 +64,11 @@ function withTimeout(promise, ms) {
             throw new Error(`no ${enumType} named ${name}`);
         return value;
     }
-    const dimensionCube = enumValue('WebCore::WebGPU::TextureViewDimension', 'Cube');
-    const dimension2D = enumValue('WebCore::WebGPU::TextureViewDimension', '_2d');
-    const formatR16Float = enumValue('WebCore::WebGPU::TextureFormat', 'R16float');
-    const formatR8Unorm = enumValue('WebCore::WebGPU::TextureFormat', 'R8unorm');
-    const usageTextureBinding = enumValue('WebCore::WebGPU::TextureUsage', 'TextureBinding');
+    const dimensionCube = enumValue('::WebGPU::TextureViewDimension', 'Cube');
+    const dimension2D = enumValue('::WebGPU::TextureViewDimension', '_2d');
+    const formatR16Float = enumValue('::WebGPU::TextureFormat', 'R16float');
+    const formatR8Unorm = enumValue('::WebGPU::TextureFormat', 'R8unorm');
+    const usageTextureBinding = enumValue('::WebGPU::TextureUsage', 'TextureBinding');
 
     // Well clear of any identifier the page itself might have allocated.
     let nextIdentifier = 987654000;
@@ -90,7 +84,7 @@ function withTimeout(promise, ms) {
             pixelFormat: properties.pixelFormat,
             mipmapLevelCount: properties.mipmapLevelCount,
             arrayLength: properties.arrayLength,
-            textureUsage: { alias: usageTextureBinding },
+            textureUsage: usageTextureBinding,
             // MTLTextureSwizzle raw values: Red = 2, Green = 3, Blue = 4, Alpha = 5.
             swizzle: { red: 2, green: 3, blue: 4, alpha: 5 },
         };
@@ -103,12 +97,14 @@ function withTimeout(promise, ms) {
         renderingBackendIdentifier: backendIdentifier,
         connectionHandle: backendConnection,
     });
-    const didInitialize = backendConnection.connection.waitForMessage(backendIdentifier, IPC.messages.RemoteRenderingBackendProxy_DidInitialize.name, 5);
-    if (!didInitialize) {
-        finish();
-        return;
+    if (IPC.messages.RemoteRenderingBackendProxy_DidInitialize) {
+        const didInitialize = backendConnection.connection.waitForMessage(backendIdentifier, IPC.messages.RemoteRenderingBackendProxy_DidInitialize.name, 5);
+        if (!didInitialize) {
+            finish('no DidInitialize from the RemoteRenderingBackend');
+            return;
+        }
+        backendConnection.connection.setSemaphores(didInitialize[0].value, didInitialize[1].value);
     }
-    backendConnection.connection.setSemaphores(didInitialize[0].value, didInitialize[1].value);
 
     // 2. RemoteGPU.
     const gpuIdentifier = newIdentifier();
@@ -120,11 +116,12 @@ function withTimeout(promise, ms) {
     });
     const wasCreated = gpuConnection.connection.waitForMessage(gpuIdentifier, IPC.messages.RemoteGPUProxy_WasCreated.name, 5);
     if (!wasCreated || !wasCreated[0].value) {
-        finish();
+        finish('could not create a RemoteGPU');
         return;
     }
-    gpuConnection.connection.setSemaphores(wasCreated[1].value, wasCreated[2].value);
-    const remoteGPU = gpuConnection.newInterface('RemoteGPU', gpuIdentifier);
+    if (wasCreated.length >= 3)
+        gpuConnection.connection.setSemaphores(wasCreated[1].value, wasCreated[2].value);
+    const remoteGPU = gpuConnection.newInterface('RemoteGPUModel', gpuIdentifier);
 
     // 3. RemoteMesh. RemoteGPU::createModelBacking MESSAGE_CHECKs that the two bootstrap
     //    assets match Mesh.h's WEBMODEL_WEB_MODEL_PLAYER_DECLARE_DIFFUSE_AND_SPECULAR_TEXTURES
@@ -192,9 +189,10 @@ function withTimeout(promise, ms) {
     function updateTexture(asset, layout) {
         // The reply is unconditionally true, so it is a barrier rather than a result: once
         // it arrives the GPU process has processed this descriptor and is still alive.
-        return withTimeout(new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            setTimeout(() => reject(new Error(`no UpdateTexture reply for case ${caseNumber}`)), 5000);
             remoteMesh.UpdateTexture({ descriptor: [newDescriptor(asset, layout)] }, resolve);
-        }), 5000);
+        });
     }
 
     // dataOffset alone lands 1GB past a 4KB mapping.
@@ -245,7 +243,7 @@ function withTimeout(promise, ms) {
     ]);
 
     finish();
-})().catch(() => finish());
+})().catch(error => finish(error));
 </script>
 </body>
 </html>

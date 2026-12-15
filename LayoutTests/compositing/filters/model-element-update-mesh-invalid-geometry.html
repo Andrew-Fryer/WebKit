@@ -7,7 +7,7 @@
 <script>
 'use strict';
 
-const supported = !!window.IPC && !!IPC.messages.RemoteGPU_CreateModelBacking && !!IPC.messages.RemoteMesh_UpdateModel;
+const supported = !!window.IPC && !!IPC.messages.RemoteGPUModel_CreateModelBacking && !!IPC.messages.RemoteMesh_UpdateModel;
 
 function enumValue(enumType, name) {
     const value = IPC.serializedEnumInfo[enumType]?.valueMap?.find(entry => entry.name === name)?.value;
@@ -77,7 +77,7 @@ function createMesh(environment) {
     // RemoteGPU::createModelBacking MESSAGE_CHECKs for exactly these bootstrap assets:
     // a 64x64 R16float cube (49152 bytes) and a 9-mip 256x256 R16float cube (1048572 bytes).
     const meshIdentifier = newIdentifier();
-    gpu.connection.newInterface('RemoteGPU', gpu.identifier).CreateModelBacking({
+    gpu.connection.newInterface('RemoteGPUModel', gpu.identifier).CreateModelBacking({
         width: 64,
         height: 64,
         diffuseAsset: cubeAsset(49152, 64, 1),
@@ -222,8 +222,9 @@ let meshCreationFailed = false;
 
 function rejectTest(description, steps) {
     promise_test(async () => {
-        if (!supported)
+        if (!window.IPC)
             return;
+        assert_true(supported, 'window.IPC has RemoteGPUModel_CreateModelBacking and RemoteMesh_UpdateModel');
         assert_false(gpuProcessWasLost, 'the GPU process was lost in an earlier test');
         assert_false(meshCreationFailed, 'a RemoteMesh could not be created in an earlier test');
         const env = await environment();
@@ -250,8 +251,9 @@ let acceptedMeshStalled = false;
 
 function acceptTest(description, steps) {
     promise_test(async () => {
-        if (!supported)
+        if (!window.IPC)
             return;
+        assert_true(supported, 'window.IPC has RemoteGPUModel_CreateModelBacking and RemoteMesh_UpdateModel');
         assert_false(gpuProcessWasLost, 'the GPU process was lost in an earlier test');
         assert_false(acceptedMeshStalled, 'an earlier update stopped the stream from being serviced');
         const env = await environment();

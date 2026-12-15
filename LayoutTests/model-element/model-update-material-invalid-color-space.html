@@ -36,9 +36,13 @@ window.addEventListener('unhandledrejection', (e) => { e.preventDefault(); });
 (async () => {
     let gpuConnection = null;
     try {
-        // ENABLE(GPU_PROCESS_MODEL) is off in this configuration, so there is nothing to test.
-        if (!window.IPC || !IPC.messages.RemoteGPU_CreateModelBacking || !IPC.messages.RemoteMesh_UpdateMaterial) {
+        if (!window.IPC) {
             log('PASS');
+            return;
+        }
+
+        if (!IPC.messages.RemoteGPUModel_CreateModelBacking || !IPC.messages.RemoteMesh_UpdateMaterial) {
+            log('FAIL: window.IPC lacks RemoteGPUModel_CreateModelBacking or RemoteMesh_UpdateMaterial');
             return;
         }
 
@@ -70,8 +74,10 @@ window.addEventListener('unhandledrejection', (e) => { e.preventDefault(); });
         const backendIdentifier = newIdentifier();
         IPC.sendMessage('GPU', 0, messages.GPUConnectionToWebProcess_CreateRenderingBackend.name,
             [u64(backendIdentifier), { type: 'StreamServerConnectionHandle', value: backendHandle }]);
-        const didInitialize = backendConnection.waitForMessage(backendIdentifier, messages.RemoteRenderingBackendProxy_DidInitialize.name);
-        backendConnection.setSemaphores(didInitialize[0].value, didInitialize[1].value);
+        if (messages.RemoteRenderingBackendProxy_DidInitialize) {
+            const didInitialize = backendConnection.waitForMessage(backendIdentifier, messages.RemoteRenderingBackendProxy_DidInitialize.name);
+            backendConnection.setSemaphores(didInitialize[0].value, didInitialize[1].value);
+        }
 
         // 2. RemoteGPU.
         const gpuHandlePair = IPC.createStreamClientConnection(18, timeoutSeconds);
@@ -85,7 +91,8 @@ window.addEventListener('unhandledrejection', (e) => { e.preventDefault(); });
             log('FAIL: could not create a RemoteGPU');
             return;
         }
-        gpuConnection.setSemaphores(wasCreated[1].value, wasCreated[2].value);
+        if (wasCreated.length >= 3)
+            gpuConnection.setSemaphores(wasCreated[1].value, wasCreated[2].value);
 
         // 3. RemoteMesh. RemoteGPU::createModelBacking MESSAGE_CHECKs the two bootstrap environment
         //    maps against Mesh.h's WEBMODEL_WEB_MODEL_PLAYER_DECLARE_DIFFUSE_AND_SPECULAR_TEXTURES
@@ -97,15 +104,15 @@ window.addEventListener('unhandledrejection', (e) => { e.preventDefault(); });
             boolean(1),                                     // std::optional<SharedMemory::Handle> engaged
             { type: 'SharedMemory', value: sharedMemory, protection: 'ReadWrite' },
             i64(widthAndHeight), i64(widthAndHeight), i64(1),
-            u8(enumValue('WebCore::WebGPU::TextureViewDimension', 'Cube')),
-            u8(enumValue('WebCore::WebGPU::TextureFormat', 'R16float')),
+            u8(enumValue('::WebGPU::TextureViewDimension', 'Cube')),
+            u8(enumValue('::WebGPU::TextureFormat', 'R16float')),
             i64(mipmapLevelCount), i64(6),
             u8(4),                                          // OptionSet { TextureUsage::TextureBinding }
             u8(0), u8(0), u8(0), u8(0)                      // swizzle red, green, blue, alpha
         ]);
 
         const meshIdentifier = newIdentifier();
-        gpuConnection.sendSyncMessage(gpuIdentifier, messages.RemoteGPU_CreateModelBacking.name, [
+        gpuConnection.sendSyncMessage(gpuIdentifier, messages.RemoteGPUModel_CreateModelBacking.name, [
             u32(64), u32(64),
             imageAsset(IPC.createSharedMemory(49152), 64, 1),
             imageAsset(IPC.createSharedMemory(1048572), 256, 9),

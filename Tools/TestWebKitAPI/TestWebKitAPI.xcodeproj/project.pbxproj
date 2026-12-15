@@ -1378,6 +1378,7 @@
 				WebKit/WKWebView/MediaLoading.mm,
 				WebKit/WKWebView/MediaStreamingActivitySuspended.mm,
 				WebKit/WKWebView/MediaStreamTrackDetached.mm,
+				WebKit/WKWebView/ModelBridgeBench.mm,
 				WebKit/WKWebView/MSEIsTypeSupportedCaching.mm,
 				WebKit/WKWebView/NoHistoryItemScrollToFragment.mm,
 				WebKit/WKWebView/NowPlayingMetadataObserver.mm,
