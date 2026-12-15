@@ -968,7 +968,7 @@ private func extractReasonPhraseFromHTTPStatusLineBody<CodeUnit: FixedWidthInteg
         return WebCore.HTTPHeaderExtent(start: 0, length: 0, isNull: true)
     }
     // start is at most the count.
-    return httpHeaderExtent(HTTPHeaderSubstringExtent(start: start, length: characters.count &- start))
+    return httpHeaderExtent(HTTPHeaderSubstringExtent(start: start, length: characters.count - start))
 }
 
 @inline(always)
@@ -1085,7 +1085,7 @@ private func requestHeaderAppendDelimiterIndexBody<CodeUnit: FixedWidthInteger &
         return 0
     }
     // The raw value is at most 3.
-    return delimiter.rawValue &+ 1
+    return delimiter.rawValue + 1
 }
 
 @inline(never)

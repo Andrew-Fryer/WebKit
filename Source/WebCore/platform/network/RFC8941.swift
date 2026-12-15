@@ -590,7 +590,7 @@ private struct RFC8941Parser {
                 return false
             }
             // An ASCII digit, and at most 15 of them, so the value stays below 10^15.
-            integerValue = integerValue &* 10 &+ (Int64(truncatingIfNeeded: input[position]) - 0x30)
+            integerValue = integerValue * 10 + (Int64(truncatingIfNeeded: input[position]) - 0x30)
             position += 1
         }
         if integerDigits == 0 {
@@ -598,7 +598,7 @@ private struct RFC8941Parser {
         }
         if !skipExactly(input, 0x2E) { // '.'
             // Below 10^15, so the negation cannot overflow.
-            emit(.Integer, integer: isNegative ? 0 &- integerValue : integerValue, &steps)
+            emit(.Integer, integer: isNegative ? 0 - integerValue : integerValue, &steps)
             return true
         }
 
