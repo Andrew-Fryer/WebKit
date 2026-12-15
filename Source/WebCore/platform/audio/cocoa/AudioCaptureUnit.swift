@@ -103,7 +103,6 @@ final class CaptureUnit {
             mock.stop()
             renderState.freeSnapshotsWhileStopped()
             renderState.freeMicrophoneBuffers()
-            mock.freeBuffers()
             freeRenderState(renderState)
             return false
         }
@@ -599,7 +598,7 @@ private struct MockCaptureState {
 final class MockCaptureBackend: Sendable {
     let bufferSize = Atomic<Int>(512)
     private let enableEchoCancellation: Bool
-    private let buffers = makeMockCaptureBuffers()
+    private let buffers = MockCaptureBuffers()
     private let state: Mutex<MockCaptureState>
     private let isProducingData = Atomic<Bool>(false)
     private let queue = DispatchQueue(label: "MockAudioCaptureInternalUnit Capture Queue", qos: .userInteractive)
@@ -635,11 +634,6 @@ final class MockCaptureBackend: Sendable {
 
     func initialize() -> OSStatus {
         state.withLock { $0.outputFormat.mSampleRate != $0.inputFormat.mSampleRate ? -1 : noErr }
-    }
-
-    // Once stopped.
-    func freeBuffers() {
-        freeMockCaptureBuffers(buffers)
     }
 
     func attachRender(_ state: RenderStateReference) {

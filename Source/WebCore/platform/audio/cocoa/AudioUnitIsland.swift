@@ -2412,140 +2412,108 @@ func speakerRenderCallback(
 // is big enough (mockCaptureRender()).
 let mockShouldIncreaseBufferSize = Atomic<Bool>(false)
 
-// The mock microphone's buffers (AudioCaptureUnit.swift's MockCaptureBackend), at an address that stays put for the mock's
-// life, which its render function copies into the microphone's, as MockAudioCaptureInternalUnit's did. The mock's queue
-// allocates them before its first quantum.
-@unsafe struct MockCaptureBuffers: ~Copyable {
-    var list: UnsafeMutablePointer<AudioBufferList>? = nil
-    var data: UnsafeMutableRawPointer? = nil
-    var bytesPerBuffer: Int = 0
+// The mock microphone's buffers (AudioCaptureUnit.swift's MockCaptureBackend), as MockAudioCaptureInternalUnit's were: one
+// run of Float samples that holds bufferCount buffers of floatsPerBuffer each, which its render function copies into the
+// microphone's. The AudioBufferList over them is built only for a call into C.
+private struct MockCaptureBufferState {
+    var samples: [Float] = []
+    var bufferCount = 0
+    var floatsPerBuffer = 0
+    var channelsPerBuffer: UInt32 = 0
+    var dataByteSize: UInt32 = 0
     var bytesPerPacket: UInt32 = 0
 }
 
-@safe struct MockCaptureBuffersReference: @unchecked Sendable {
-    fileprivate let buffers: UnsafeMutablePointer<MockCaptureBuffers>
-}
+final class MockCaptureBuffers: Sendable {
+    fileprivate let storage = Mutex(MockCaptureBufferState())
 
-func makeMockCaptureBuffers() -> MockCaptureBuffersReference {
-    let buffers = UnsafeMutablePointer<MockCaptureBuffers>.allocate(capacity: 1)
-    // Safety: buffers was allocated above for one MockCaptureBuffers, uninitialized, so this is its first write.
-    unsafe buffers.initialize(to: MockCaptureBuffers())
-    // Safety: the reference owns the allocation, which freeMockCaptureBuffers() frees once.
-    return unsafe MockCaptureBuffersReference(buffers: buffers)
-}
-
-// Once the mock's queue is done with them.
-func freeMockCaptureBuffers(_ reference: MockCaptureBuffersReference) {
-    reference.freeList()
-    // Safety: the buffers are the allocation made by makeMockCaptureBuffers(), freed here once, after the mock's queue.
-    unsafe reference.buffers.deinitialize(count: 1)
-    // Safety: see above.
-    unsafe reference.buffers.deallocate()
-}
-
-extension MockCaptureBuffersReference {
     var isAllocated: Bool {
-        // Safety: only reads a field of the live buffers.
-        unsafe buffers.pointee.list != nil
-    }
-
-    fileprivate func freeList() {
-        // Safety: see above.
-        if let list = unsafe buffers.pointee.list {
-            // Safety: list was allocated by allocate(), freed once and cleared below.
-            unsafe UnsafeMutableRawPointer(list).deallocate()
-        }
-        // Safety: data was allocated by allocate(), freed once and cleared below.
-        unsafe buffers.pointee.data?.deallocate()
-        // Safety: the mock's queue owns the buffers, as the comment above says.
-        unsafe buffers.pointee.list = nil
-        // Safety: see above.
-        unsafe buffers.pointee.data = nil
+        storage.withLock { $0.bufferCount != 0 }
     }
 
     // A WebAudioBufferList's buffers for frameCount frames of the format, zeroed.
     func allocate(_ format: AudioStreamBasicDescription, frameCount: Int) {
-        freeList()
         let isInterleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
         let bufferCount = isInterleaved ? 1 : Int(format.mChannelsPerFrame)
         let channelsPerBuffer: UInt32 = isInterleaved ? format.mChannelsPerFrame : 1
         let sizes = webAudioBufferListSizes(channelsPerBuffer, format.mBytesPerFrame, UInt32(bufferCount), UInt64(frameCount))
         precondition(sizes.isValid && bufferCount > 0 && sizes.bytesPerBuffer <= UInt64(UInt32.max))
         let bytesPerBuffer = Int(sizes.bytesPerBuffer)
-        // Safety: allocates room for the count and bufferCount AudioBuffers, freed by freeList().
-        let list = unsafe UnsafeMutableRawPointer.allocate(byteCount: 8 &+ bufferCount &* MemoryLayout<AudioBuffer>.stride, alignment: 16)
-            .assumingMemoryBound(to: AudioBufferList.self)
-        // Safety: list was allocated above, and the count matches the buffers initialized below.
-        unsafe list.pointee.mNumberBuffers = UInt32(bufferCount)
-        let flatByteCount = Int(sizes.flatBufferSize)
-        let data = UnsafeMutableRawPointer.allocate(byteCount: flatByteCount == 0 ? 1 : flatByteCount, alignment: 16)
-        // Safety: data was allocated above with at least flatByteCount bytes.
-        unsafe data.initializeMemory(as: UInt8.self, repeating: 0, count: flatByteCount)
-        // Safety: the buffers follow the 8-byte header, in the room allocated above.
-        let audioBuffers = unsafe UnsafeMutableRawPointer(list).advanced(by: 8).assumingMemoryBound(to: AudioBuffer.self)
-        var index = 0
-        while index < bufferCount {
-            // Safety: index < bufferCount, so the buffer is inside the list allocated above.
-            unsafe audioBuffers.advanced(by: index).initialize(
-                to: AudioBuffer(
-                    mNumberChannels: channelsPerBuffer,
-                    mDataByteSize: UInt32(bytesPerBuffer),
-                    mData: data.advanced(by: index &* bytesPerBuffer)
-                )
-            )
-            index &+= 1
+        precondition(bytesPerBuffer % MemoryLayout<Float>.stride == 0)
+        let floatsPerBuffer = bytesPerBuffer / MemoryLayout<Float>.stride
+        let samples = [Float](repeating: 0, count: bufferCount * floatsPerBuffer)
+        let bytesPerPacket = format.mBytesPerPacket
+        storage.withLock { state in
+            state.samples = samples
+            state.bufferCount = bufferCount
+            state.floatsPerBuffer = floatsPerBuffer
+            state.channelsPerBuffer = channelsPerBuffer
+            state.dataByteSize = UInt32(bytesPerBuffer)
+            state.bytesPerPacket = bytesPerPacket
         }
-        // Safety: the mock's queue owns the buffers, as the comment above says.
-        unsafe buffers.pointee.list = list
-        // Safety: see above.
-        unsafe buffers.pointee.data = data
-        // Safety: see above.
-        unsafe buffers.pointee.bytesPerBuffer = bytesPerBuffer
-        // Safety: see above.
-        unsafe buffers.pointee.bytesPerPacket = format.mBytesPerPacket
     }
 
     // MockAudioCaptureInternalUnit::generateSampleBuffers(): each buffer holds byteCount bytes, the first count Float32
     // samples of which are samples from start plus a hum of humPeriod frames from frame humStart, as addHum() made it.
-    func fill(byteCount: UInt32, _ samples: borrowing [Float], start: Int, count: Int, humStart: UInt64, humPeriod: Float) {
-        // Safety: only reads the list pointer, which the guard checks.
-        guard let list = unsafe buffers.pointee.list else {
-            preconditionFailure()
-        }
-        // Safety: only reads a field of the live buffers.
-        let bytesPerBuffer = unsafe buffers.pointee.bytesPerBuffer
-        precondition(Int(byteCount) <= bytesPerBuffer && count >= 0 && count &* 4 <= Int(byteCount))
-        precondition(start >= 0 && count <= samples.count &- start)
-        // Safety: the buffers follow the 8-byte header of the live list, as CoreAudio lays it out.
-        let audioBuffers = unsafe UnsafeMutableRawPointer(list).advanced(by: 8).assumingMemoryBound(to: AudioBuffer.self)
+    func fill(byteCount: UInt32, _ samples: [Float], start: Int, count: Int, humStart: UInt64, humPeriod: Float) {
         let tau = 2 * Double.pi
-        var index = 0
-        // Safety: reads mNumberBuffers of the live list.
-        while index < Int(unsafe list.pointee.mNumberBuffers) {
-            // Safety: index < mNumberBuffers, so the AudioBuffer is inside the list.
-            let buffer = unsafe audioBuffers.advanced(by: index)
-            // Safety: byteCount <= bytesPerBuffer (checked above), the size each buffer was allocated with.
-            unsafe buffer.pointee.mDataByteSize = byteCount
-            // Safety: mData is the buffer's allocation of bytesPerBuffer bytes, which the guard checks is non-nil.
-            guard let floats = unsafe buffer.pointee.mData?.assumingMemoryBound(to: Float.self) else {
-                preconditionFailure()
+        storage.withLock { state in
+            precondition(state.bufferCount != 0)
+            precondition(Int(byteCount) <= state.floatsPerBuffer * MemoryLayout<Float>.stride && count >= 0)
+            precondition(count * MemoryLayout<Float>.stride <= Int(byteCount))
+            precondition(start >= 0 && count <= samples.count - start)
+            state.dataByteSize = byteCount
+            for index in 0..<state.bufferCount {
+                let base = index * state.floatsPerBuffer
+                for frame in 0..<count {
+                    let hum = Float(Double(Float(0.1)) * sin(Double(humStart &+ UInt64(frame)) * tau / Double(humPeriod)))
+                    state.samples[base + frame] = samples[start + frame] + hum
+                }
             }
-            var frame = 0
-            while frame < count {
-                let hum = Float(Double(Float(0.1)) * sin(Double(humStart &+ UInt64(frame)) * tau / Double(humPeriod)))
-                // Safety: frame < count and count * 4 <= bytesPerBuffer (checked above), so the float is inside.
-                unsafe floats[frame] = samples[start &+ frame] + hum
-                frame &+= 1
+        }
+    }
+
+    fileprivate func withBufferList(_ body: (UnsafeMutablePointer<AudioBufferList>) -> Void) {
+        storage.withLock { state in
+            precondition(state.bufferCount != 0)
+            let bufferCount = state.bufferCount
+            let floatsPerBuffer = state.floatsPerBuffer
+            let channelsPerBuffer = state.channelsPerBuffer
+            let dataByteSize = state.dataByteSize
+            let headerSize = 8
+            let bufferStride = unsafe MemoryLayout<AudioBuffer>.stride
+            let listSize = headerSize + bufferCount * bufferStride
+            state.samples.withUnsafeMutableBufferPointer { samples in
+                // Safety: the temporary allocation is zeroed, then laid out as CoreAudio lays out an AudioBufferList: the count,
+                // then bufferCount AudioBuffers from the 8-byte header on, each over its own floatsPerBuffer samples of the
+                // array, which stays in place while the body runs.
+                withUnsafeTemporaryAllocation(byteCount: listSize, alignment: 16) { raw in
+                    guard let rawBase = raw.baseAddress, let samplesBase = samples.baseAddress else {
+                        preconditionFailure()
+                    }
+                    precondition(samples.count == bufferCount * floatsPerBuffer)
+                    unsafe raw.initializeMemory(as: UInt8.self, repeating: 0)
+                    let list = unsafe rawBase.assumingMemoryBound(to: AudioBufferList.self)
+                    unsafe list.pointee.mNumberBuffers = UInt32(bufferCount)
+                    let audioBuffers = unsafe (rawBase + headerSize).assumingMemoryBound(to: AudioBuffer.self)
+                    for index in 0..<bufferCount {
+                        unsafe (audioBuffers + index).pointee = AudioBuffer(
+                            mNumberChannels: channelsPerBuffer,
+                            mDataByteSize: dataByteSize,
+                            mData: UnsafeMutableRawPointer(samplesBase + index * floatsPerBuffer)
+                        )
+                    }
+                    unsafe body(list)
+                }
             }
-            index &+= 1
         }
     }
 }
 
 // The microphone callback of a mock capture unit renders the mock's buffers with mockCaptureRender().
-func attachMockCaptureRender(_ state: RenderStateReference, _ buffers: MockCaptureBuffersReference) {
-    // Safety: buffers.buffers is the mock's allocation, live for the mock's life, as the comment above says.
-    unsafe state.setCaptureRender(mockCaptureRender, target: UnsafeMutableRawPointer(buffers.buffers))
+func attachMockCaptureRender(_ state: RenderStateReference, _ buffers: MockCaptureBuffers) {
+    // Safety: the mock keeps its buffers alive until its queue is done with them, as long as the unit's callbacks run.
+    unsafe state.setCaptureRender(mockCaptureRender, target: Unmanaged.passUnretained(buffers).toOpaque())
 }
 
 // MockAudioCaptureInternalUnit::render(): copies frameCount packets of each mock buffer into the destination, or fails as
@@ -2559,70 +2527,62 @@ private func mockCaptureRender(
     _ destination: UnsafeMutablePointer<AudioBufferList>
 ) -> OSStatus {
     // Safety: target is the MockCaptureBuffers that attachMockCaptureRender installed, live for the mock's life.
-    let mock = unsafe target.assumingMemoryBound(to: MockCaptureBuffers.self)
+    let mock = unsafe Unmanaged<MockCaptureBuffers>.fromOpaque(target).takeUnretainedValue()
     // Safety: destination is the capture unit's live microphone list.
     let destinationCount = Int(unsafe destination.pointee.mNumberBuffers)
     // Safety: the buffers follow the 8-byte header of the live list, as CoreAudio lays it out.
     let destinationBuffers = unsafe UnsafeMutableRawPointer(destination).advanced(by: 8).assumingMemoryBound(to: AudioBuffer.self)
-    // Safety: only reads a field of the live buffers.
-    let copySize = Int(frameCount) &* Int(unsafe mock.pointee.bytesPerPacket)
-    if mockShouldIncreaseBufferSize.load(ordering: .relaxed) {
-        // Safety: only reads a field of the first destination buffer, after the count check.
-        if destinationCount != 0 && copySize <= Int(unsafe destinationBuffers.pointee.mDataByteSize) {
-            mockShouldIncreaseBufferSize.store(false, ordering: .relaxed)
-        }
-        // Still an error: there isn't enough data to write.
-        return -50
-    }
-    // Safety: only reads the list pointer, which the guard checks.
-    guard let source = unsafe mock.pointee.list else {
-        preconditionFailure()
-    }
-    // Safety: reads mNumberBuffers of the mock's live list.
-    let sourceCount = Int(unsafe source.pointee.mNumberBuffers)
-    if destinationCount > sourceCount {
-        return -50
-    }
-    // Safety: the buffers follow the 8-byte header of the live list, as CoreAudio lays it out.
-    let sourceBuffers = unsafe UnsafeMutableRawPointer(source).advanced(by: 8).assumingMemoryBound(to: AudioBuffer.self)
-    var index = 0
-    while index < destinationCount {
-        // Safety: index < destinationCount <= sourceCount, so both buffers are inside their lists.
-        let from = unsafe sourceBuffers.advanced(by: index).pointee
-        // Safety: see above.
-        let to = unsafe destinationBuffers.advanced(by: index).pointee
-        // Safety: see above.
-        precondition(copySize <= Int(unsafe from.mDataByteSize))
-        // Safety: see above.
-        if copySize > Int(unsafe to.mDataByteSize) {
+    return mock.storage.withLock { state in
+        let copySize = Int(frameCount) * Int(state.bytesPerPacket)
+        if mockShouldIncreaseBufferSize.load(ordering: .relaxed) {
+            // Safety: only reads a field of the first destination buffer, after the count check.
+            if destinationCount != 0 && copySize <= Int(unsafe destinationBuffers.pointee.mDataByteSize) {
+                mockShouldIncreaseBufferSize.store(false, ordering: .relaxed)
+            }
+            // Still an error: there isn't enough data to write.
             return -50
         }
-        if copySize != 0 {
-            // Safety: only unwraps the data pointers of buffers inside their lists.
-            guard let toData = unsafe to.mData, let fromData = unsafe from.mData else {
-                preconditionFailure()
-            }
-            // Safety: copySize <= both buffers' mDataByteSize (checked above), and the two do not overlap.
-            _ = unsafe memmove(toData, fromData, copySize)
+        precondition(state.bufferCount != 0)
+        if destinationCount > state.bufferCount {
+            return -50
         }
-        index &+= 1
+        let bytesPerBuffer = state.floatsPerBuffer * MemoryLayout<Float>.stride
+        for index in 0..<destinationCount {
+            precondition(copySize <= Int(state.dataByteSize))
+            // Safety: index < destinationCount, so the buffer is inside the destination list.
+            let to = unsafe destinationBuffers.advanced(by: index).pointee
+            // Safety: see above.
+            if copySize > Int(unsafe to.mDataByteSize) {
+                return -50
+            }
+            if copySize != 0 {
+                // Safety: only unwraps the data pointer of a buffer inside the destination list.
+                guard let toData = unsafe to.mData else {
+                    preconditionFailure()
+                }
+                let start = index * bytesPerBuffer
+                state.samples.withUnsafeBytes { source in
+                    precondition(start + copySize <= source.count)
+                    // Safety: copySize <= the destination buffer's mDataByteSize (checked above), and the source range is
+                    // inside the samples (checked above); the two do not overlap.
+                    unsafe UnsafeMutableRawBufferPointer(start: toData, count: copySize)
+                        .copyMemory(from: UnsafeRawBufferPointer(rebasing: source[start..<start + copySize]))
+                }
+            }
+        }
+        return 0
     }
-    return 0
 }
 
 // MockAudioCaptureInternalUnit::emitSampleBuffers(): calls a capture unit's microphone callback for exposedFrameCount
 // frames, then its speaker callback for frameCount frames into the mock's buffers, as its IO thread would.
 func emitMockQuantum(
     _ state: RenderStateReference,
-    _ buffers: MockCaptureBuffersReference,
+    _ buffers: MockCaptureBuffers,
     sampleTime: Float64,
     frameCount: UInt32,
     exposedFrameCount: UInt32
 ) {
-    // Safety: only reads the list pointer, which the guard checks.
-    guard let list = unsafe buffers.buffers.pointee.list else {
-        preconditionFailure()
-    }
     var timeStamp = AudioTimeStamp()
     timeStamp.mSampleTime = sampleTime
     timeStamp.mHostTime = saturatingUInt64(sampleTime)
@@ -2630,8 +2590,10 @@ func emitMockQuantum(
     // Safety: state is the unit's live state, and flags and timeStamp are live locals.
     _ = unsafe microphoneRenderCallback(state.refCon, &flags, &timeStamp, 1, exposedFrameCount, nil)
     flags = 0
-    // Safety: as above, and list is the mock's live list.
-    _ = unsafe speakerRenderCallback(state.refCon, &flags, &timeStamp, 1, frameCount, list)
+    // Safety: as above, and list is the live list that withBufferList built over the mock's buffers.
+    unsafe buffers.withBufferList { list in
+        _ = unsafe speakerRenderCallback(state.refCon, &flags, &timeStamp, 1, frameCount, list)
+    }
 }
 
 
