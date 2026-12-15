@@ -78,8 +78,9 @@ private typealias AudioTrackDelegateBox = SwiftDelegateBox<any AudioTrackPrivate
     _ track: WebCore.AudioTrackPrivate,
     delegate: any AudioTrackPrivateClientDelegate
 ) -> WebCore.SwiftAudioTrackPrivateClientAdapter {
+    let box = AudioTrackDelegateBox.retained { [weak delegate] in delegate }
     // Safety: the box is retained for the adapter, whose destructor releases it.
-    unsafe WebCore.SwiftAudioTrackPrivateClientAdapter.create(track, AudioTrackDelegateBox.retained { [weak delegate] in delegate })
+    return unsafe WebCore.SwiftAudioTrackPrivateClientAdapter.create(track, box)
 }
 
 // What Swift can't read of a track itself: its configuration, which C++ returns by reference, and its equality.
@@ -165,8 +166,9 @@ private typealias VideoTrackDelegateBox = SwiftDelegateBox<any VideoTrackPrivate
     _ track: WebCore.VideoTrackPrivate,
     delegate: any VideoTrackPrivateClientDelegate
 ) -> WebCore.SwiftVideoTrackPrivateClientAdapter {
+    let box = VideoTrackDelegateBox.retained { [weak delegate] in delegate }
     // Safety: the box is retained for the adapter, whose destructor releases it.
-    unsafe WebCore.SwiftVideoTrackPrivateClientAdapter.create(track, VideoTrackDelegateBox.retained { [weak delegate] in delegate })
+    return unsafe WebCore.SwiftVideoTrackPrivateClientAdapter.create(track, box)
 }
 
 @_spi(WebKitGPU) public func trackPrivateConfiguration(_ track: WebCore.VideoTrackPrivate) -> WebCore.PlatformVideoTrackConfiguration {
@@ -251,8 +253,9 @@ private typealias TextTrackDelegateBox = SwiftDelegateBox<any InbandTextTrackPri
     _ track: WebCore.InbandTextTrackPrivate,
     delegate: any InbandTextTrackPrivateClientDelegate
 ) -> WebCore.SwiftInbandTextTrackPrivateClientAdapter {
+    let box = TextTrackDelegateBox.retained { [weak delegate] in delegate }
     // Safety: the box is retained for the adapter, whose destructor releases it.
-    unsafe WebCore.SwiftInbandTextTrackPrivateClientAdapter.create(track, TextTrackDelegateBox.retained { [weak delegate] in delegate })
+    return unsafe WebCore.SwiftInbandTextTrackPrivateClientAdapter.create(track, box)
 }
 
 @_spi(WebKitGPU) public func trackPrivatesAreEqual(_ a: WebCore.InbandTextTrackPrivate, _ b: WebCore.InbandTextTrackPrivate) -> Bool {

@@ -253,8 +253,9 @@ private typealias CDMInstanceClientDelegateBox = SwiftDelegateBox<any CDMInstanc
     guard let instance = cdm.createInstance() else {
         return nil
     }
+    let box = CDMInstanceClientDelegateBox.retained { [weak delegate] in delegate }
     // Safety: the box is retained for the adapter, whose destructor releases it.
-    let adapter = unsafe WebCore.CDMInstanceClientSwiftAdapter.create(cdm, instance, CDMInstanceClientDelegateBox.retained { [weak delegate] in delegate })
+    let adapter = unsafe WebCore.CDMInstanceClientSwiftAdapter.create(cdm, instance, box)
     return (adapter, instance)
 }
 
@@ -312,8 +313,9 @@ private typealias LegacyCDMSessionClientDelegateBox = SwiftDelegateBox<any Legac
     keySystem: WTF.String,
     delegate: any LegacyCDMClientDelegate
 ) -> WebCore.LegacyCDMClientSwiftAdapter? {
+    let box = LegacyCDMClientDelegateBox.retained { [weak delegate] in delegate }
     // Safety: the box is retained for the adapter, or released if there's none.
-    unsafe WebCore.LegacyCDMClientSwiftAdapter.create(keySystem, LegacyCDMClientDelegateBox.retained { [weak delegate] in delegate })
+    return unsafe WebCore.LegacyCDMClientSwiftAdapter.create(keySystem, box)
 }
 
 // A session of the legacy CDM, with a client whose callbacks go to `delegate`, which owns the adapter.
@@ -323,13 +325,9 @@ private typealias LegacyCDMSessionClientDelegateBox = SwiftDelegateBox<any Legac
     logIdentifier: UInt64,
     delegate: any LegacyCDMSessionClientDelegate
 ) -> WebCore.LegacyCDMSessionClientSwiftAdapter {
+    let box = LegacyCDMSessionClientDelegateBox.retained { [weak delegate] in delegate }
     // Safety: the box is retained for the adapter, whose destructor releases it.
-    unsafe WebCore.LegacyCDMSessionClientSwiftAdapter.create(
-        cdm,
-        logger,
-        logIdentifier,
-        LegacyCDMSessionClientDelegateBox.retained { [weak delegate] in delegate }
-    )
+    return unsafe WebCore.LegacyCDMSessionClientSwiftAdapter.create(cdm, logger, logIdentifier, box)
 }
 
 extension WebCore.LegacyCDMClientSwiftAdapter {
