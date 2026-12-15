@@ -25,6 +25,7 @@
 #if ENABLE(GPU_PROCESS) && ENABLE(WEBGL)
 
 [
+    CxxStreamSenders=WebKit::RemoteGraphicsContextGLIdentifier,
     DispatchedFrom=WebContent,
     DispatchedTo=GPU,
     EnabledBy=WebGLEnabled,

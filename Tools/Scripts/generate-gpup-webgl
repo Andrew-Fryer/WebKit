@@ -143,7 +143,7 @@ gl_swift_companion_template_messages = """    void Reshape(int32_t width, int32_
 
 gl_messages_template = (
     template_preamble
-    + "#if ENABLE(GPU_PROCESS) && ENABLE(WEBGL)\n\n[\n    DispatchedFrom=WebContent,\n    DispatchedTo=GPU,\n    EnabledBy=WebGLEnabled,\n    SwiftReceiver,\n    SwiftTypes,\n    SwiftReceiverOwner,\n    SwiftSends=RemoteGraphicsContextGLProxy"
+    + "#if ENABLE(GPU_PROCESS) && ENABLE(WEBGL)\n\n[\n    CxxStreamSenders=WebKit::RemoteGraphicsContextGLIdentifier,\n    DispatchedFrom=WebContent,\n    DispatchedTo=GPU,\n    EnabledBy=WebGLEnabled,\n    SwiftReceiver,\n    SwiftTypes,\n    SwiftReceiverOwner,\n    SwiftSends=RemoteGraphicsContextGLProxy"
     + "\n]\nmessages -> RemoteGraphicsContextGL Stream {{\n"
     + gl_swift_template_messages
     + "{}\n#if PLATFORM(COCOA)\n"
