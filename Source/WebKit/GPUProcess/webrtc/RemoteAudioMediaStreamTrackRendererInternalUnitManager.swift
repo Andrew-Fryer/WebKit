@@ -120,10 +120,10 @@ private final class RemoteAudioTrackUnit: AudioSpeakerSamplesProducer {
             return
         }
         // Safety: the port is the right that the message's handle carries and owns.
-        let ring = unsafe SharedMemoryMapping(port: storageHandle.memory.port, size: storageHandle.memory.size, writable: false)
-            .flatMap {
-                SharedAudioRing(memory: $0, format: format, frameCount: storageHandle.frameCount)
-            }
+        let mapping = unsafe SharedMemoryMapping(port: storageHandle.memory.port, size: storageHandle.memory.size, writable: false)
+        let ring = mapping.flatMap {
+            SharedAudioRing(memory: $0, format: format, frameCount: storageHandle.frameCount)
+        }
         guard let ring else {
             return
         }

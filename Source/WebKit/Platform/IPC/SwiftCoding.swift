@@ -1222,8 +1222,9 @@ extension IPCTypes {
         }
 
         static func encode(_ value: consuming Self, to encoder: IPC.SwiftReplyEncoder) {
+            let right = value.leakSendRight()
             // Safety: the right is the consumed value's own, so the encoder is its only owner.
-            unsafe encoder.encodeSendRight(value.leakSendRight())
+            unsafe encoder.encodeSendRight(right)
         }
     }
 
