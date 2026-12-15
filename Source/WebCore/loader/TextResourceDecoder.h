@@ -21,7 +21,10 @@
 
 #pragma once
 
+#include <pal/text/TextCodec.h>
 #include <pal/text/TextEncoding.h>
+#include <pal/text/TextEncodingRegistry.h>
+#include <wtf/Borrow.h>
 #include <wtf/RefCounted.h>
 
 namespace PAL {
