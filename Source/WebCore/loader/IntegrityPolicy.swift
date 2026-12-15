@@ -188,7 +188,7 @@ private struct IntegrityPolicyInnerListTokens: ~Escapable {
 private func integrityPolicyText(_ step: StructuredFieldStep) -> Range<Int> {
     let start = Int(step.start)
     // A 32-bit start and length cannot overflow Int.
-    return start..<start &+ Int(step.length)
+    return start..<start + Int(step.length)
 }
 
 /// Whether a step is not a byte sequence, or one that base64 decodes.

@@ -495,7 +495,7 @@ func crossOriginAccessControlFindComma<CodeUnit: HTTPHeaderStringCodeUnit>(_ cha
         let wordOffset = min(offset, byteCount &- 8)
         let differences = bytes.load(fromByteOffset: wordOffset, as: UInt64.self) ^ commas
         // Code units whose bits but the highest are at most lowBits, plus lowBits: no carry leaves a code unit.
-        let sums = (differences & lowBits) &+ lowBits
+        let sums = (differences & lowBits) + lowBits
         // The highest bit of each code unit that is a comma, then without the ones before offset.
         var found = ~(sums | differences | lowBits)
         // Fewer than eight bytes before offset.

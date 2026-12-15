@@ -127,7 +127,7 @@ func resourceCryptographicDigestValueEquals<CodeUnit: FixedWidthInteger & Unsign
         alphabets |= entry
         bits = (bits &<< 6) | UInt32(entry & 0x3F)
         // Cannot overflow: bitCount is below 8 before each character, and byteIndex below bytes.count.
-        bitCount &+= 6
+        bitCount += 6
         if bitCount >= 8 {
             bitCount &-= 8
             if UInt8(truncatingIfNeeded: bits &>> bitCount) != bytes[byteIndex] {

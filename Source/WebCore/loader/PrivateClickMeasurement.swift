@@ -363,9 +363,9 @@ func pcmEphemeralNonceIsValid(_ nonce: consuming WTF.String) -> Bool {
 
 /// The sextet of a base64url character, or nil.
 private func base64URLSextet<CodeUnit: FixedWidthInteger & UnsignedInteger>(_ character: CodeUnit) -> UInt8? {
-    // Each range starts at the value it subtracts, so the subtraction cannot wrap.
+    // Each range starts at the value it subtracts, so the subtractions cannot overflow.
     switch character {
-    case 0x41...0x5A: UInt8(truncatingIfNeeded: character &- 0x41)
+    case 0x41...0x5A: UInt8(truncatingIfNeeded: character - 0x41)
     case 0x61...0x7A: UInt8(truncatingIfNeeded: character &- 0x61 &+ 26)
     case 0x30...0x39: UInt8(truncatingIfNeeded: character &- 0x30 &+ 52)
     case 0x2D: 62
