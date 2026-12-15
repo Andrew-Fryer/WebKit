@@ -41,13 +41,13 @@ using TextDecoderOptionalBuffer = std::optional<BufferSource>;
 
 class SWIFT_PRIVATE_FILEID("WebCore/TextEncodingDOM.swift") TextDecoder final : public RefCounted<TextDecoder> {
 public:
-    ~TextDecoder();
+    WEBCORE_EXPORT ~TextDecoder();
 
     struct Options {
         bool fatal { false };
         bool ignoreBOM { false };
     };
-    static ExceptionOr<Ref<TextDecoder>> create(const String& label, Options);
+    WEBCORE_EXPORT static ExceptionOr<Ref<TextDecoder>> create(const String& label, Options);
 
     String encoding() const;
     bool fatal() const { return m_options.fatal; }
@@ -56,7 +56,7 @@ public:
     struct DecodeOptions {
         bool stream { false };
     };
-    ExceptionOr<String> decode(std::optional<BufferSource>, DecodeOptions);
+    WEBCORE_EXPORT ExceptionOr<String> decode(std::optional<BufferSource>, DecodeOptions);
 
 private:
     TextDecoder(StringView, Options);

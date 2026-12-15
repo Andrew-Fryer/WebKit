@@ -45,18 +45,18 @@ public:
     bool isValid() const { return !m_name.isNull(); }
     ASCIILiteral name() const { return m_name; }
     PAL_EXPORT ASCIILiteral domName() const; // name exposed via DOM
-    bool usesVisualOrdering() const;
-    bool isJapanese() const;
+    PAL_EXPORT bool usesVisualOrdering() const;
+    PAL_EXPORT bool isJapanese() const;
 
-    const TextEncoding& closestByteBasedEquivalent() const;
-    const TextEncoding& encodingForFormSubmissionOrURLParsing() const;
+    PAL_EXPORT const TextEncoding& closestByteBasedEquivalent() const;
+    PAL_EXPORT const TextEncoding& encodingForFormSubmissionOrURLParsing() const;
 
     PAL_EXPORT String decode(std::span<const uint8_t>, bool stopOnError, bool& sawError) const;
     String decode(std::span<const uint8_t>) const;
     PAL_EXPORT Vector<uint8_t> encode(StringView, PAL::UnencodableHandling, NFCNormalize = NFCNormalize::Yes) const;
     Vector<uint8_t> encodeForURLParsing(StringView string) const final { return encode(string, PAL::UnencodableHandling::URLEncodedEntities, NFCNormalize::No); }
 
-    char16_t backslashAsCurrencySymbol() const;
+    PAL_EXPORT char16_t backslashAsCurrencySymbol() const;
     bool isByteBasedEncoding() const { return !isNonByteBasedEncoding(); }
 
 private:
