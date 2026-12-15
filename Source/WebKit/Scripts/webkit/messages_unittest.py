@@ -565,8 +565,11 @@ messages -> TestReceiver Stream {
             parser.parse(io.StringIO('[ExceptionForEnabledBy, ExceptionForDispatchedFrom, ExceptionForDispatchedTo, CxxStreamSenders=WebKit::WebGPUIdentifier]\nmessages -> TestReceiver Stream {\n    Clash(uint64_t sendResult) -> (bool flag) Synchronous\n}\n'))
         with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.Clash has a reply parameter named 'succeeded'"):
             parser.parse(io.StringIO('[ExceptionForEnabledBy, ExceptionForDispatchedFrom, ExceptionForDispatchedTo, CxxStreamSenders=WebKit::WebGPUIdentifier]\nmessages -> TestReceiver Stream {\n    Clash() -> (bool succeeded) Synchronous\n}\n'))
-        with self.assertRaisesRegex(Exception, r"ERROR: Message TestReceiver.View has a reply parameter 'data' of type 'std::span<const uint8_t>', which does not own its storage"):
-            parser.parse(io.StringIO('[ExceptionForEnabledBy, ExceptionForDispatchedFrom, ExceptionForDispatchedTo, CxxStreamSenders=WebKit::WebGPUIdentifier]\nmessages -> TestReceiver Stream {\n    View() -> (std::span<const uint8_t> data) Synchronous\n}\n'))
+        # A Synchronous message whose reply does not own its storage gets no sender, as the result would outlive the reply's buffer.
+        view = parser.parse(io.StringIO('[ExceptionForEnabledBy, ExceptionForDispatchedFrom, ExceptionForDispatchedTo, CxxStreamSenders=WebKit::WebGPUIdentifier]\nmessages -> TestReceiver Stream {\n    View() -> (std::span<const uint8_t> data) Synchronous\n    Owned() -> (Vector<uint8_t> data) Synchronous\n}\n'))
+        view_header = messages.generate_messages_header(view)
+        self.assertNotIn('sendView', view_header)
+        self.assertIn('sendOwned', view_header)
 
     def test_swift_state(self):
         def parse(messages_text, receiver_attributes='WorkQueue', attributes=('SwiftImplementation', 'SwiftTypes', 'SwiftState=TestState')):

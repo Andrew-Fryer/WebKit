@@ -125,9 +125,14 @@ _SWIFT_TYPES_RESERVED_PARAMETER_NAMES = frozenset(['connection', 'decoder', 'dec
 _NON_OWNING_TYPE_PATTERN = re.compile(r'\b(?:span|ArrayReferenceTuple)\s*<|\b(?:StringView|string_view|CStringView)\b')
 
 
-# A 'CxxStreamSenders' receiver's messages that get a sender: those without a reply, or with a Synchronous one.
+# A 'CxxStreamSenders' receiver's messages that get a sender: those without a reply, or with a Synchronous one
+# whose reply owns its storage, since the sender's result holds the reply beyond its buffer.
 def has_cxx_stream_sender(message):
-    return not message.is_async_reply and (message.reply_parameters is None or message.has_attribute(SYNCHRONOUS_ATTRIBUTE))
+    if message.is_async_reply:
+        return False
+    if message.reply_parameters is None:
+        return True
+    return message.has_attribute(SYNCHRONOUS_ATTRIBUTE) and not any(has_non_owning_type(parameter) for parameter in message.reply_parameters)
 
 
 # Whether a parameter's type refers to storage it doesn't own.

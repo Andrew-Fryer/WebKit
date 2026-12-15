@@ -317,9 +317,6 @@ def parse(file):
             for parameter in message.reply_parameters or []:
                 if parameter.name == 'succeeded':
                     raise Exception("ERROR: Message %s.%s has a reply parameter named 'succeeded', which its C++ sender's result ('%s') has itself" % (destination, message.name, model.CXX_STREAM_SENDERS_ATTRIBUTE))
-                # The result outlives the reply's buffer.
-                if model.has_cxx_stream_sender(message) and model.has_non_owning_type(parameter):
-                    raise Exception("ERROR: Message %s.%s has a reply parameter '%s' of type '%s', which does not own its storage, so its C++ sender's result ('%s') can't hold it" % (destination, message.name, parameter.name, parameter.type, model.CXX_STREAM_SENDERS_ATTRIBUTE))
         receiver.cxx_stream_senders_destination = cxx_stream_senders_destination
     if not messages_from:
         receiver.enforce_swift_types_constraints()
