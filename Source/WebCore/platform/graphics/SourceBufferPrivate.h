@@ -101,7 +101,7 @@ public:
     WEBCORE_EXPORT void setMediaSourceEnded(bool);
     WEBCORE_EXPORT void setMode(SourceBufferAppendMode);
     void reenqueueMediaIfNeeded(const MediaTime& currentMediaTime);
-    void addTrackBuffer(TrackID, RefPtr<MediaDescription>&&);
+    SWIFT_UNSAFE WEBCORE_EXPORT void addTrackBuffer(TrackID, RefPtr<MediaDescription>&&);
     void resetTrackBuffers();
     void clearTrackBuffers(bool shouldReportToClient = false);
     void setAllTrackBuffersNeedRandomAccess();
