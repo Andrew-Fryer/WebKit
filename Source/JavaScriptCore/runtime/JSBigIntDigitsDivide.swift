@@ -330,7 +330,7 @@ func withSchoolbookBuffers<R>(
         return body(&dividend, &divisor, &multiple)
     }
     // The counts are digit counts, so adding one cannot overflow.
-    var dividendStorage = UniqueArray<UInt64>(repeating: 0, count: dividendCount &+ 1)
+    var dividendStorage = UniqueArray<UInt64>(repeating: 0, count: dividendCount + 1)
     var divisorStorage = UniqueArray<UInt64>(repeating: 0, count: divisorCount)
     var multipleStorage = UniqueArray<UInt64>(repeating: 0, count: divisorCount &+ 1)
     var dividend = dividendStorage.mutableSpan
@@ -449,7 +449,7 @@ func divideSchoolbookIntoBuffers(
 
     // Each iteration reads and writes the n + 1 digit window of U starting at its own digit, and writes one digit of Q.
     // m + 1 is at most a.count, so it cannot overflow.
-    let quotientCount = qCount == 0 ? 0 : min(m &+ 1, qCount)
+    let quotientCount = qCount == 0 ? 0 : min(m + 1, qCount)
     if shift > 0 {
         let filled = leftShift(&divisorScratch, 0, n, b, shift)
         assert(filled == n)

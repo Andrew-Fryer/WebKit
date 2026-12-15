@@ -122,8 +122,8 @@ func digitDivInline(_ high: UInt64, _ low: UInt64, _ divisor: UInt64) -> (quotie
 
     // sZeroMask is 0 if s == 0 and all 1-bits otherwise, which clears low's contribution when the shift below
     // would be by digitBits. s is at most 63, so neither subtraction can wrap.
-    let sZeroMask = UInt64(bitPattern: (0 &- Int64(s)) >> (digitBits - 1))
-    let un32 = (high &<< s) | ((low &>> ((UInt64(digitBits) &- s) & (UInt64(digitBits) - 1))) & sZeroMask)
+    let sZeroMask = UInt64(bitPattern: (0 - Int64(s)) >> (digitBits - 1))
+    let un32 = (high &<< s) | ((low &>> ((UInt64(digitBits) - s) & (UInt64(digitBits) - 1))) & sZeroMask)
 
     let un10 = low &<< s
     let un1 = un10 >> halfDigitBits
