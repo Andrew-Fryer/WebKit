@@ -46,7 +46,9 @@
 # figures for the tip of each branch.
 #
 # For swift-experiments-main it also records the proportion that is Swift of
-# each kind of code in CATEGORIES, for comparison with the overall proportion.
+# each kind of code in CATEGORIES, for comparison with the overall proportion,
+# and for both branches the proportion that is Swift of the GPU process's code
+# in GPU_PROCESS_DIRECTORIES.
 #
 # Lines of code are counted by cloc in Source/, excluding vendored third-party
 # code, untracked files, blank lines and comments.
@@ -83,10 +85,10 @@ KEYCHAIN_SERVICE = 'quip-api-token'
 DATE_HEADER = 'Date'
 FINGERPRINT_LABEL = 'Last run script revision'
 
-Branch = collections.namedtuple('Branch', ['name', 'repository', 'commit_header', 'percentage_header'])
+Branch = collections.namedtuple('Branch', ['name', 'repository', 'commit_header', 'percentage_header', 'gpu_process_header'])
 BRANCHES = [
-    Branch('main', 'git@github.com:WebKit/WebKit.git', 'git reference used for main', 'main'),
-    Branch('swift-experiments-main', 'git@github.com:adetaylor/WebKit.git', 'git reference used for swift-experiments-main', 'swift-adoption'),
+    Branch('main', 'git@github.com:WebKit/WebKit.git', 'git reference used for main', 'main', 'GPU process (main)'),
+    Branch('swift-experiments-main', 'git@github.com:adetaylor/WebKit.git', 'git reference used for swift-experiments-main', 'swift-adoption', 'GPU process (swift-experiments-main)'),
 ]
 
 # Kinds of code each covering a quarter to a third of the counted code. A directory ending in "/" counts
@@ -148,6 +150,54 @@ CATEGORIES = [
         'Source/WebCore/style/',
     ]),
 ]
+
+# The code built only for the GPU process, and the WebCore media and graphics code most of which the GPU
+# process runs when it is in use, as a static reachability analysis of the GPU process's binaries found.
+# The libraries every process uses, such as WTF, bmalloc, PAL and IPC, are left out.
+GPU_PROCESS_DIRECTORIES = [
+    'Source/WebKit/GPUProcess/',
+    # Almost all reached by the GPU process, though other processes use it too.
+    'Source/WebKit/Shared/graphics',
+    # Built into the GPU process, despite its path.
+    'Source/WebKit/WebProcess/GPU/graphics/cocoa',
+    'Source/WebGPU/',
+    'Source/WebCore/Modules/WebGPU/Implementation',
+    'Source/WebCore/Modules/ShapeDetection/Implementation/Cocoa',
+    'Source/WebCore/platform/video-codecs/',
+    'Source/WebCore/platform/graphics',
+    'Source/WebCore/platform/graphics/angle/',
+    'Source/WebCore/platform/graphics/avfoundation',
+    'Source/WebCore/platform/graphics/avfoundation/objc',
+    'Source/WebCore/platform/graphics/cg',
+    'Source/WebCore/platform/graphics/cocoa',
+    'Source/WebCore/platform/graphics/cocoa/controls',
+    'Source/WebCore/platform/graphics/controls',
+    'Source/WebCore/platform/graphics/coreimage',
+    # Mostly reached by the GPU process, though WebContent also uses it heavily for text layout.
+    'Source/WebCore/platform/graphics/coretext',
+    'Source/WebCore/platform/graphics/cv',
+    'Source/WebCore/platform/graphics/displaylists',
+    'Source/WebCore/platform/graphics/filters',
+    # Only on swift-experiments-main, so not in the analysis; part of the filters code.
+    'Source/WebCore/platform/graphics/filters/parameters',
+    'Source/WebCore/platform/graphics/filters/software',
+    'Source/WebCore/platform/graphics/iso',
+    'Source/WebCore/platform/graphics/mac/controls',
+    'Source/WebCore/platform/encryptedmedia/',
+    'Source/WebCore/platform/mediastream',
+    'Source/WebCore/platform/mediastream/cocoa',
+    'Source/WebCore/platform/audio/mac',
+    # Only on swift-experiments-main, so not in the analysis; the codec parsers in graphics use it.
+    'Source/WebCore/platform/media-parsers',
+    # Left out, though partly reached:
+    # - platform/audio/cocoa, platform/mediastream/libwebrtc, platform/graphics/opentype,
+    #   svg/graphics/filters: few of their functions are reached.
+    # - platform/libwebrtc, platform/graphics/mac: little of their code is reached.
+    # - platform/graphics/ca, platform/graphics/transforms: layer code for WebContent and the UI process.
+    # - platform/mock: test-only.
+    # - Modules/encryptedmedia, Modules/mediasource: the DOM side, mostly unreached.
+]
+
 REF_NAMESPACE = 'refs/swift-progress'
 
 SWIFT_LANGUAGE = 'Swift'
@@ -166,6 +216,11 @@ Row = collections.namedtuple('Row', ['date', 'cells'])
 Measurement = collections.namedtuple('Measurement', ['swift', 'c_family'])
 
 WEEK = datetime.timedelta(days=7)
+
+
+def categories_of(branch):
+    categories = CATEGORIES if branch.name == CATEGORIES_BRANCH else []
+    return categories + [Category(branch.gpu_process_header, GPU_PROCESS_DIRECTORIES)]
 
 
 def run(*command, capture=True, check=True):
@@ -313,11 +368,12 @@ class Sheet:
 
         date_column = column(DATE_HEADER)
         self.columns = {branch.name: (column(branch.commit_header), column(branch.percentage_header)) for branch in BRANCHES}
-        self.category_columns = [column(category.header) for category in CATEGORIES]
+        self.category_columns = {branch.name: [column(category.header) for category in categories_of(branch)] for branch in BRANCHES}
+        all_category_columns = [index for indices in self.category_columns.values() for index in indices]
         self.rows = []
         for row in parser.rows[1:]:
             cells = cells_of(row)
-            if len(cells) <= max(date_column, *self.category_columns, *(index for pair in self.columns.values() for index in pair)):
+            if len(cells) <= max(date_column, *all_category_columns, *(index for pair in self.columns.values() for index in pair)):
                 continue
             date_cell = cells[date_column]
             if not date_cell.text:
@@ -332,13 +388,13 @@ class Sheet:
         for row in self.rows:
             for pair in self.columns.values():
                 self.writable_section_ids.update(row.cells[index].section_id for index in pair)
-            self.writable_section_ids.update(row.cells[index].section_id for index in self.category_columns)
+            self.writable_section_ids.update(row.cells[index].section_id for index in all_category_columns)
         if None in self.writable_section_ids:
             sys.exit('Some spreadsheet cells have no section ID')
 
     def cells(self, row, branch):
         commit_column, percentage_column = self.columns[branch.name]
-        category_cells = [row.cells[index] for index in self.category_columns] if branch.name == CATEGORIES_BRANCH else []
+        category_cells = [row.cells[index] for index in self.category_columns[branch.name]]
         return row.cells[commit_column], row.cells[percentage_column], category_cells
 
 
@@ -476,15 +532,14 @@ def main():
             if commit_cell.text != commit:
                 write(commit_cell, commit)
             write(percentage_cell, f'{row_proportion:.2%}')
-            for category, category_cell in zip(CATEGORIES, category_cells):
+            for category, category_cell in zip(categories_of(branch), category_cells):
                 write(category_cell, f'{proportion(files, f"{row.date} {category.header}", category.directories):.2%}')
 
         for branch in BRANCHES:
             files = files_at(git('rev-parse', tracking_ref(branch)), f'Now {branch.name}')
             proportion(files, f'Now {branch.name}')
-            if branch.name == CATEGORIES_BRANCH:
-                for category in CATEGORIES:
-                    proportion(files, f'Now {category.header}', category.directories)
+            for category in categories_of(branch):
+                proportion(files, f'Now {category.header}', category.directories)
     finally:
         git('checkout', '--quiet', original_checkout)
 
