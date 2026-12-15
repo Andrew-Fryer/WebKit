@@ -269,8 +269,8 @@ public protocol AudioVideoRendererClient: AnyObject, Sendable {
     func rendererAudioRendererWasFlushed(trackId: UInt64, time: AudioVideoRendererTime)
 }
 
-private final class ClientEventSink: AudioVideoRendererEventSink, @unchecked Sendable {
-    private weak var client: (any AudioVideoRendererClient)?
+private final class ClientEventSink: AudioVideoRendererEventSink, Sendable {
+    private weak let client: (any AudioVideoRendererClient)?
     private let host: HostEventSink
 
     init(_ client: any AudioVideoRendererClient, host: HostEventSink) {
@@ -2059,7 +2059,7 @@ final class AudioVideoRendererCore: @unchecked Sendable, VideoMediaSampleRendere
         return VideoMediaSampleMainRenderer(kind: object, renderer: renderer, videoRenderer: videoRendererHandle(renderingObject))
     }
 
-    private func updateDisplayLayerIfNeeded(_ completion: ((Bool) -> Void)?) {
+    private func updateDisplayLayerIfNeeded(_ completion: (@Sendable (Bool) -> Void)?) {
         if enabledVideoTrackId == nil {
             completion?(true)
             return
@@ -2081,7 +2081,7 @@ final class AudioVideoRendererCore: @unchecked Sendable, VideoMediaSampleRendere
         return renderingCanBeAccelerated
     }
 
-    private func ensureLayerOrVideoRenderer(_ completion: ((Bool) -> Void)?) {
+    private func ensureLayerOrVideoRenderer(_ completion: (@Sendable (Bool) -> Void)?) {
         switch acceleratedVideoMode {
         case .layer:
             ensureLayer()
@@ -2159,7 +2159,7 @@ final class AudioVideoRendererCore: @unchecked Sendable, VideoMediaSampleRendere
         destroyVideoRendererForTarget()
     }
 
-    private func setVideoRenderer(_ object: WebCore.AudioVideoRendererObject?, _ completion: ((Bool) -> Void)?) {
+    private func setVideoRenderer(_ object: WebCore.AudioVideoRendererObject?, _ completion: (@Sendable (Bool) -> Void)?) {
         log(.Always, "AudioVideoRendererAVFObjC::setVideoRenderer !!renderer = \(object != nil)")
 
         if videoRenderer != nil {
@@ -2240,7 +2240,7 @@ final class AudioVideoRendererCore: @unchecked Sendable, VideoMediaSampleRendere
         }
     }
 
-    private func stageVideoRenderer(_ object: WebCore.AudioVideoRendererObject?, _ completion: ((Bool) -> Void)?) {
+    private func stageVideoRenderer(_ object: WebCore.AudioVideoRendererObject?, _ completion: (@Sendable (Bool) -> Void)?) {
         guard let videoRenderer else {
             completion?(false)
             return
@@ -2289,10 +2289,9 @@ final class AudioVideoRendererCore: @unchecked Sendable, VideoMediaSampleRendere
         log(.Always, "AudioVideoRendererAVFObjC::stageVideoRenderer renderer: \(object != nil) flushRequired: \(flushRequired)")
 
         let expiring = ObjectToExpire(value: objectToExpire)
-        let box = CompletionBox(completion: completion)
         videoRenderer.changeRenderer(mainRenderer(object)) { [weak self] in
             guard let self else {
-                box.completion?(false)
+                completion?(false)
                 return
             }
             if let objectToExpire = expiring.value {
@@ -2303,7 +2302,7 @@ final class AudioVideoRendererCore: @unchecked Sendable, VideoMediaSampleRendere
             } else if self.readyToRequestVideoData {
                 self.setReadyToRequestVideoData()
             }
-            box.completion?(true)
+            completion?(true)
         }
     }
 
@@ -2781,8 +2780,4 @@ extension WebCore.AudioVideoRendererAVFObjC {
 
 private struct ObjectToExpire: @unchecked Sendable {
     let value: (object: WebCore.AudioVideoRendererObject, trackId: UInt64)?
-}
-
-private struct CompletionBox: @unchecked Sendable {
-    let completion: ((Bool) -> Void)?
 }

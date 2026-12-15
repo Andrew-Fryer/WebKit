@@ -520,9 +520,8 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
             }
         }
 
-        let box = VideoRendererBox(handle: videoRenderer)
         queue.async { [weak self] in
-            self?.changeRendererOnQueue(box.handle)
+            self?.changeRendererOnQueue(videoRenderer)
             DispatchQueue.main.async(execute: completion)
         }
     }
@@ -1322,9 +1321,8 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
 
         if managesDecodedFrames(), let videoRenderer = mainRenderer?.videoRenderer {
             // stopRequestingMediaData may deadlock if used on the main thread while enqueuing on the queue.
-            let box = VideoRendererBox(handle: videoRenderer)
             queue.async {
-                box.handle?.queued.stopRequestingMediaData()
+                videoRenderer.queued.stopRequestingMediaData()
             }
         }
     }
@@ -1444,10 +1442,6 @@ final class VideoMediaSampleRendererCore: @unchecked Sendable, WebAVSampleBuffer
     func lastCopiedPresentationTime() -> CMTime {
         copiedPresentationTime.time
     }
-}
-
-private struct VideoRendererBox: @unchecked Sendable {
-    let handle: VideoRendererHandle?
 }
 
 private let vp8FourCC: FourCharCode = 0x7670_3038 // 'vp08'
