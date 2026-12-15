@@ -685,7 +685,7 @@ private final class CameraCaptureSource {
 #if HAVE_AVCAPTUREPHOTOOUTPUT_READINESS_COORDINATOR
     private var readinessCoordinator: AVCapturePhotoOutputReadinessCoordinator?
     private var pendingPhotoSettings: AVCapturePhotoSettings?
-    private var pendingCaptureWatchdog: DispatchWorkItem?
+    private var pendingCaptureWatchdogGeneration: UInt64 = 0
 #endif
     private var state = CameraCaptureState()
     private var defaultTorchMode: AVCaptureDevice.TorchMode
@@ -727,7 +727,7 @@ private final class CameraCaptureSource {
         startupTimer = nil
 #endif
 #if HAVE_AVCAPTUREPHOTOOUTPUT_READINESS_COORDINATOR
-        pendingCaptureWatchdog?.cancel()
+        pendingCaptureWatchdogGeneration += 1
 #endif
         removeNotificationObservers()
         removeKeyValueObserver(delegate, from: device, keyPath: "suspended")
@@ -821,8 +821,7 @@ private final class CameraCaptureSource {
         readinessCoordinator = nil
         if case .some = pendingPhotoSettings {
             pendingPhotoSettings = nil
-            pendingCaptureWatchdog?.cancel()
-            pendingCaptureWatchdog = nil
+            pendingCaptureWatchdogGeneration += 1
             cameraDidFailToCapturePhoto(identifier, .SessionCleared)
         }
 #endif
@@ -1826,14 +1825,14 @@ private final class CameraCaptureSource {
 #if HAVE_AVCAPTUREPHOTOOUTPUT_READINESS_COORDINATOR
         if let readinessCoordinator, readinessCoordinator.captureReadiness != .ready {
             pendingPhotoSettings = photoSettings
-            pendingCaptureWatchdog?.cancel()
-            let watchdog = DispatchWorkItem { [weak self] in
-                MainActor.assumeIsolated {
-                    self?.pendingCaptureTimedOut()
+            pendingCaptureWatchdogGeneration += 1
+            let generation = pendingCaptureWatchdogGeneration
+            DispatchQueue.main.asyncAfter(deadline: .now() + photoCapturePipelineReadinessTimeout) { [weak self] in
+                guard let self, pendingCaptureWatchdogGeneration == generation else {
+                    return
                 }
+                pendingCaptureTimedOut()
             }
-            pendingCaptureWatchdog = watchdog
-            DispatchQueue.main.asyncAfter(deadline: .now() + photoCapturePipelineReadinessTimeout, execute: watchdog)
             return
         }
 #endif
@@ -1877,8 +1876,7 @@ private final class CameraCaptureSource {
         let readiness = readinessCoordinator.captureReadiness
         if readiness == .sessionNotRunning {
             self.pendingPhotoSettings = nil
-            pendingCaptureWatchdog?.cancel()
-            pendingCaptureWatchdog = nil
+            pendingCaptureWatchdogGeneration += 1
             cameraDidFailToCapturePhoto(identifier, .SessionNotRunning)
             return
         }
@@ -1886,8 +1884,7 @@ private final class CameraCaptureSource {
             return
         }
 
-        pendingCaptureWatchdog?.cancel()
-        pendingCaptureWatchdog = nil
+        pendingCaptureWatchdogGeneration += 1
         self.pendingPhotoSettings = nil
         if let photoOutput {
             dispatchCaptureOnPhotoQueue(photoOutput, pendingPhotoSettings)

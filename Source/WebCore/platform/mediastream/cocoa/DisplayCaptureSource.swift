@@ -341,7 +341,7 @@ private final class MockDisplayCapturer: DisplayCapturer {
     private var frameRate: Float = 0
     private var isRunning = false
     private var isWaitingForReady = false
-    private var readyTimer: DispatchWorkItem?
+    private var readyTimerGeneration: UInt64 = 0
 
     init(display: WebCore.MockDisplayDescription) {
         self.display = display
@@ -397,20 +397,19 @@ private final class MockDisplayCapturer: DisplayCapturer {
         assert(!isRunning)
 
         isWaitingForReady = true
-        readyTimer?.cancel()
-        let readyTimer = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                self?.readyTimerFired()
+        readyTimerGeneration += 1
+        let generation = readyTimerGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50)) { [weak self] in
+            guard let self, readyTimerGeneration == generation else {
+                return
             }
+            readyTimerFired()
         }
-        self.readyTimer = readyTimer
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50), execute: readyTimer)
     }
 
     private func readyTimerFired() {
         assert(!isRunning)
 
-        readyTimer = nil
         source?.capturerConfigurationChanged()
         isWaitingForReady = false
         source?.capturerIsReady()
@@ -428,8 +427,7 @@ private final class MockDisplayCapturer: DisplayCapturer {
     }
 
     func invalidate() {
-        readyTimer?.cancel()
-        readyTimer = nil
+        readyTimerGeneration += 1
         generator.invalidate()
     }
 }
