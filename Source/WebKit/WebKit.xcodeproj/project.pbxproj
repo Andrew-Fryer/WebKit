@@ -95,6 +95,18 @@
 			name = "Derived Sources";
 			productName = "Derived Sources";
 		};
+		4D1C7E0A5B9F3A6200C1D001 /* WebKit Migrated Headers */ = {
+			isa = PBXAggregateTarget;
+			buildConfigurationList = 4D1C7E0A5B9F3A6200C1D002 /* Build configuration list for PBXAggregateTarget "WebKit Migrated Headers" */;
+			buildPhases = (
+				DDC907B5298B2DE800ECA4D6 /* Migrate WebCore and WebKitLegacy Headers */,
+			);
+			dependencies = (
+				4D1C7E0A5B9F3A6200C1D008 /* PBXTargetDependency */,
+			);
+			name = "WebKit Migrated Headers";
+			productName = "WebKit Migrated Headers";
+		};
 		CD0C36D52639D39A004E35D8 /* Everything */ = {
 			isa = PBXAggregateTarget;
 			buildConfigurationList = CD0C36D62639D39A004E35D8 /* Build configuration list for PBXAggregateTarget "Everything" */;
@@ -3794,6 +3806,27 @@
 			remoteInfo = WebKitGPUProxySwift;
 		};
 		67F29D34D5B044CD1A636CC0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0867D690FE84028FC02AAC07 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C0CE72851247E66800BC0EC4;
+			remoteInfo = "Derived Sources";
+		};
+		4D1C7E0A5B9F3A6200C1D009 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0867D690FE84028FC02AAC07 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4D1C7E0A5B9F3A6200C1D001;
+			remoteInfo = "WebKit Migrated Headers";
+		};
+		4D1C7E0A5B9F3A6200C1D00A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0867D690FE84028FC02AAC07 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4D1C7E0A5B9F3A6200C1D001;
+			remoteInfo = "WebKit Migrated Headers";
+		};
+		4D1C7E0A5B9F3A6200C1D00B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 0867D690FE84028FC02AAC07 /* Project object */;
 			proxyType = 1;
@@ -10313,6 +10346,7 @@
 		234039BBE04769FF4F9D7E61 /* RemoteXRViewProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteXRViewProxy.swift; sourceTree = "<group>"; };
 		65E499EE37EEC4FE0734A877 /* libWebKitGPUProxySwift.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libWebKitGPUProxySwift.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		38288FFD741EA9786C0CFAE0 /* WebKitGPUProxySwift.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WebKitGPUProxySwift.xcconfig; sourceTree = "<group>"; };
+		4D1C7E0A5B9F3A6200C1D00C /* WebKitMigratedHeaders.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WebKitMigratedHeaders.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11212,6 +11246,7 @@
 				BCB86F4B116AAACD00CE20B7 /* WebKit.xcconfig */,
 				38288FFD741EA9786C0CFAE0 /* WebKitGPUProxySwift.xcconfig */,
 				22DEE0F582D0D20521B4481F /* WebKitCocoaEntries.xcconfig */,
+				4D1C7E0A5B9F3A6200C1D00C /* WebKitMigratedHeaders.xcconfig */,
 				7B9FC5A228A2A0B5007570E7 /* WebKitPlatform.xcconfig */,
 				CD09FD0A26152E2300E4ACF1 /* WebKitSwift.xcconfig */,
 				5C1579DD27165BE500ED5280 /* webpushd.xcconfig */,
@@ -21785,7 +21820,6 @@
 				DDE992F2278D05FA00F60D26 /* Product Dependencies */,
 				1A07D2F51919AA8A00ECDA16 /* Make Frameworks Symbolic Link */,
 				8DC2EF500486A6940098B216 /* Headers */,
-				DDC907B5298B2DE800ECA4D6 /* Migrate WebCore and WebKitLegacy Headers */,
 				84AF2C7A2952366300563FA5 /* Copy Private Module Map */,
 				2E16B6F42019BC25008996D6 /* Copy Additional Resources */,
 				8DC2EF520486A6940098B216 /* Resources */,
@@ -21821,6 +21855,7 @@
 				7B9FC5BD28A5233B007570E7 /* PBXTargetDependency */,
 				7DA60361D66D9C25716B58B2 /* PBXTargetDependency */,
 				DDFE17060000000000000001 /* PBXTargetDependency */,
+				4D1C7E0A5B9F3A6200C1D006 /* PBXTargetDependency */,
 				B8DE1C5BF3765550433E662B /* PBXTargetDependency */,
 			);
 			name = WebKit;
@@ -21899,12 +21934,14 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = FC52296C3BD1BD9713765BD2 /* Build configuration list for PBXNativeTarget "WebKitGPUProxySwift" */;
 			buildPhases = (
+				B6E3B44779094062B2402CB0 /* Wait for WebKit Headers */,
 				E73920DDE19B4F77D0496626 /* Sources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				81AEDAF9D7B19F637F662AEB /* PBXTargetDependency */,
+				4D1C7E0A5B9F3A6200C1D007 /* PBXTargetDependency */,
 			);
 			name = WebKitGPUProxySwift;
 			productName = WebKitGPUProxySwift;
@@ -21989,6 +22026,7 @@
 				3155F0E45B5824E98ACAE85E /* WebKitCocoaEntries */,
 				2D7DEBD821269C6B00B9F73C /* Generate Unified Sources */,
 				C0CE72851247E66800BC0EC4 /* Derived Sources */,
+				4D1C7E0A5B9F3A6200C1D001 /* WebKit Migrated Headers */,
 				BC3DE46515A91763008D26FC /* WebContent */,
 				7A7E8DE12748392500DCC97A /* WebContent.CaptivePortal */,
 				372EBB382017E64300085064 /* WebContent.Development */,
@@ -23107,6 +23145,27 @@
 			shellPath = /bin/sh;
 			shellScript = "if [ -f \"${SCRIPT_INPUT_FILE_0}\" ]\nthen \"${SCRIPT_INPUT_FILE_0}\" \"${BUILT_PRODUCTS_DIR}/WebKit.framework/WebKit\" \"${BUILT_PRODUCTS_DIR}/WebKit.framework/${WK_FRAMEWORK_VERSION_PREFIX}Frameworks/libWebKitSwift.dylib\" \"${BUILT_PRODUCTS_DIR}/_WebKit_SwiftUI.framework/_WebKit_SwiftUI\" -L \"${BUILT_PRODUCTS_DIR}/WebKit.framework/${WK_FRAMEWORK_VERSION_PREFIX}Frameworks\" -framework WebKit -framework WebCore -framework WebGPU -framework JavaScriptCore -lwebrtc -lWebKitSwift\nfi && touch \"${DERIVED_FILES_DIR}/audit-spi.d\"\n";
 		};
+		B6E3B44779094062B2402CB0 /* Wait for WebKit Headers */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"$(SRCROOT)/MigratedHeaders-output.xcfilelist",
+			);
+			inputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/MigratedHeaders.stamp",
+			);
+			name = "Wait for WebKit Headers";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exit 0\n";
+		};
 		DDC907B5298B2DE800ECA4D6 /* Migrate WebCore and WebKitLegacy Headers */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -23124,6 +23183,7 @@
 				"$(SRCROOT)/MigratedHeaders-output.xcfilelist",
 			);
 			outputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/MigratedHeaders.stamp",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -24967,6 +25027,21 @@
 			target = C0CE72851247E66800BC0EC4 /* Derived Sources */;
 			targetProxy = 67F29D34D5B044CD1A636CC0 /* PBXContainerItemProxy */;
 		};
+		4D1C7E0A5B9F3A6200C1D006 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4D1C7E0A5B9F3A6200C1D001 /* WebKit Migrated Headers */;
+			targetProxy = 4D1C7E0A5B9F3A6200C1D009 /* PBXContainerItemProxy */;
+		};
+		4D1C7E0A5B9F3A6200C1D007 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4D1C7E0A5B9F3A6200C1D001 /* WebKit Migrated Headers */;
+			targetProxy = 4D1C7E0A5B9F3A6200C1D00A /* PBXContainerItemProxy */;
+		};
+		4D1C7E0A5B9F3A6200C1D008 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C0CE72851247E66800BC0EC4 /* Derived Sources */;
+			targetProxy = 4D1C7E0A5B9F3A6200C1D00B /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
@@ -25649,6 +25724,27 @@
 			};
 			name = Production;
 		};
+		4D1C7E0A5B9F3A6200C1D003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4D1C7E0A5B9F3A6200C1D00C /* WebKitMigratedHeaders.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		4D1C7E0A5B9F3A6200C1D004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4D1C7E0A5B9F3A6200C1D00C /* WebKitMigratedHeaders.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		4D1C7E0A5B9F3A6200C1D005 /* Production */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4D1C7E0A5B9F3A6200C1D00C /* WebKitMigratedHeaders.xcconfig */;
+			buildSettings = {
+			};
+			name = Production;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -25908,6 +26004,16 @@
 				C0CE72861247E66800BC0EC4 /* Debug */,
 				C0CE72871247E66800BC0EC4 /* Release */,
 				C0CE72881247E66800BC0EC4 /* Production */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Production;
+		};
+		4D1C7E0A5B9F3A6200C1D002 /* Build configuration list for PBXAggregateTarget "WebKit Migrated Headers" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4D1C7E0A5B9F3A6200C1D003 /* Debug */,
+				4D1C7E0A5B9F3A6200C1D004 /* Release */,
+				4D1C7E0A5B9F3A6200C1D005 /* Production */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Production;

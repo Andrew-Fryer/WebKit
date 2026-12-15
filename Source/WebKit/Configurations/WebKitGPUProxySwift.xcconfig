@@ -70,6 +70,11 @@ WK_SWIFT_IMPORTED_CXX_NO_BUILTIN_FLAGS = $(WK_SWIFT_IMPORTED_CXX_NO_BUILTIN_FLAG
 WK_SWIFT_IMPORTED_CXX_NO_BUILTIN_FLAGS_YES = -Xcc -Xclang -Xcc -default-function-attr -Xcc -Xclang -Xcc no-builtin-calloc -Xcc -Xclang -Xcc -default-function-attr -Xcc -Xclang -Xcc no-builtin-stpcpy;
 OTHER_SWIFT_FLAGS = $(inherited) -Xcc -fno-exceptions -Xcc -fignore-exceptions -Xcc -DWK_GPU_PROXY_SWIFT_MODULE=WebKitGPUProxySwift $(WK_SWIFT_SYSTEM_FRAMEWORK_FLAGS) $(WK_SWIFT_IMPORTED_CXX_OPTIMIZATION_FLAGS) $(WK_SWIFT_IMPORTED_CXX_NO_BUILTIN_FLAGS);
 
+// -track-system-dependencies makes the Swift tasks depend on files WebKit writes after linking this library: a dependency cycle.
+// FIXME: Remove this override when CommonBase.xcconfig no longer passes -track-system-dependencies (rdar://170129992).
+// FIXME: Remove the "Wait for WebKit Headers" build phase of WebKitGPUProxySwift when that is resolved.
+WK_SWIFT_TRACK_SYSTEM_DEPENDENCIES_FLAGS = ;
+
 // WebKit_Internal's headers include three of WebKit's own headers as <WebKit/...>, which only WebKit's own header map
 // resolves, and it is written by WebKit's target, which depends on this one. Modules/GPUProxySwift/WebKit forwards them.
 HEADER_SEARCH_PATHS = $(inherited) $(SRCROOT)/Modules/GPUProxySwift;
