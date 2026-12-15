@@ -554,10 +554,8 @@ private final class CameraCaptureDelegate: NSObject, AVCaptureVideoDataOutputSam
             return
         }
         DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                if let source = self.source {
-                    work(source)
-                }
+            if let source = self.source {
+                work(source)
             }
         }
     }
@@ -949,18 +947,16 @@ private final class CameraCaptureSource {
         isWhiteBalanceModeChangePending = whiteBalanceModeChanged
         isTorchChangePending = torchChanged
         DispatchQueue.main.async { [self] in
-            MainActor.assumeIsolated {
-                startApplyingConstraints()
-                if whiteBalanceModeChanged {
-                    updateWhiteBalanceMode()
-                }
-                if torchChanged {
-                    updateTorch()
-                }
-                endApplyingConstraints()
-                isWhiteBalanceModeChangePending = false
-                isTorchChangePending = false
+            startApplyingConstraints()
+            if whiteBalanceModeChanged {
+                updateWhiteBalanceMode()
             }
+            if torchChanged {
+                updateTorch()
+            }
+            endApplyingConstraints()
+            isWhiteBalanceModeChangePending = false
+            isTorchChangePending = false
         }
     }
 
@@ -1421,41 +1417,37 @@ private final class CameraCaptureSource {
 
     func captureSessionIsRunningDidChange(_ running: Bool) {
         DispatchQueue.main.async { [self] in
-            MainActor.assumeIsolated {
-                logger.log("AVVideoCaptureSource::captureSessionIsRunningDidChange \(running)")
-                let isMuted = cameraIsMuted(identifier)
-                if !state.runningDidChange(running, isMuted: isMuted) {
-                    return
-                }
+            logger.log("AVVideoCaptureSource::captureSessionIsRunningDidChange \(running)")
+            let isMuted = cameraIsMuted(identifier)
+            if !state.runningDidChange(running, isMuted: isMuted) {
+                return
+            }
 
-                reconfigureIfNeeded()
+            reconfigureIfNeeded()
 
-                updateVerifyCapturingTimer()
+            updateVerifyCapturingTimer()
 
 #if os(iOS) || os(visionOS) || os(tvOS)
-                if startupTimer != nil {
-                    state.shouldCallNotifyMutedChange = true
-                    return
-                }
+            if startupTimer != nil {
+                state.shouldCallNotifyMutedChange = true
+                return
+            }
 #endif
 
-                event(.MutedChanged, !state.isRunning)
-            }
+            event(.MutedChanged, !state.isRunning)
         }
     }
 
     func captureDeviceSuspendedDidChange() {
 #if os(macOS)
         DispatchQueue.main.async { [self] in
-            MainActor.assumeIsolated {
-                state.interrupted = device.isSuspended
-                logger.log("AVVideoCaptureSource::captureDeviceSuspendedDidChange \(self.state.interrupted)")
+            state.interrupted = device.isSuspended
+            logger.log("AVVideoCaptureSource::captureDeviceSuspendedDidChange \(self.state.interrupted)")
 
-                updateVerifyCapturingTimer()
+            updateVerifyCapturingTimer()
 
-                if state.interrupted != cameraIsMuted(identifier) {
-                    event(.MutedChanged, state.interrupted)
-                }
+            if state.interrupted != cameraIsMuted(identifier) {
+                event(.MutedChanged, state.interrupted)
             }
         }
 #endif
