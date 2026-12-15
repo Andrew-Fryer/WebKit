@@ -33,6 +33,8 @@
 namespace WebCore {
 
 class ProgressBarAdwaita final : public ControlAdwaita {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(ProgressBarAdwaita);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ProgressBarAdwaita);
 public:
     ProgressBarAdwaita(ControlPart&, ControlFactoryAdwaita&);
 

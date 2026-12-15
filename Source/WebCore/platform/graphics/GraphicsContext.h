@@ -59,6 +59,7 @@ class Gradient;
 class ImageBuffer;
 class MeshGradient;
 class Path;
+class PlatformControl;
 class SourceImage;
 class SystemImage;
 class TextRun;
@@ -503,6 +504,49 @@ public:
     void beginTransparencyLayer(float opacity) const { (**this).beginTransparencyLayer(opacity); }
     void endTransparencyLayer() const { (**this).endTransparencyLayer(); }
     AffineTransform getCTMIncludingDeviceScale() const { return (**this).getCTM(GraphicsContext::DefinitelyIncludeDeviceScale); }
+#if USE(CG)
+    CGContextRef platformContext() const CF_RETURNS_NOT_RETAINED { return (**this).platformContext(); }
+#endif
+    ColorSpace colorSpace() const { return (**this).colorSpace(); }
+    WindRule fillRule() const { return (**this).fillRule(); }
+    void setFillRule(WindRule rule) const { (**this).setFillRule(rule); }
+    void setFillColor(const Color& color) const { (**this).setFillColor(color); }
+    void scale(float scale) const { (**this).scale(scale); }
+    void scale(FloatSize scale) const { (**this).scale(scale); }
+    void translate(float x, float y) const { (**this).translate(x, y); }
+    void fillRect(FloatRect rect) const { (**this).fillRect(rect); }
+    void fillRect(const FloatRect& rect, const Color& color) const { (**this).fillRect(rect, color); }
+    void fillPath(const Path& path) const { (**this).fillPath(path); }
+    void drawPath(const Path& path) const { (**this).drawPath(path); }
+    void fillEllipse(const FloatRect& ellipse) const { (**this).fillEllipse(ellipse); }
+    void drawSystemImage(SystemImage& image, FloatRect destinationRect) const { (**this).drawSystemImage(image, destinationRect); }
+    IntRect clipBounds() const { return (**this).clipBounds(); }
+    void fillRoundedRect(const FloatRoundedRect& rect, const Color& color) const { (**this).fillRoundedRect(rect, color); }
+    void clipRoundedRect(const FloatRoundedRect& rect) const { (**this).clipRoundedRect(rect); }
+    void clipPath(const Path& path, WindRule rule = WindRule::EvenOdd) const { (**this).clipPath(path, rule); }
+    void clipOut(const Path& path) const { (**this).clipOut(path); }
+    void strokePath(const Path& path) const { (**this).strokePath(path); }
+    WEBCORE_EXPORT FloatRect shrinkRectByOneDevicePixel(const FloatRect&, float devicePixelRatio) const;
+    void strokeRect(FloatRect rect, float lineWidth) const { (**this).strokeRect(rect, lineWidth); }
+    void setStrokeColor(const Color& color) const { (**this).setStrokeColor(color); }
+    // FIXME: (rdar://155050719) Swift cannot construct a Gradient::Data, so it strokes and fills with sRGB gradients made here.
+    void setStrokeConicGradient(FloatPoint center, float angleRadians, GradientColorStops stops) const
+    {
+        (**this).setStrokeGradient(Gradient::create(Gradient::ConicData { center, angleRadians }, { ColorInterpolationMethod::SRGB { }, AlphaPremultiplication::Unpremultiplied }, GradientSpreadMethod::Pad, WTF::move(stops)));
+    }
+    void setFillLinearGradient(FloatPoint start, FloatPoint end, GradientColorStops stops) const
+    {
+        (**this).setFillGradient(Gradient::create(Gradient::LinearData { start, end }, { ColorInterpolationMethod::SRGB { }, AlphaPremultiplication::Unpremultiplied }, GradientSpreadMethod::Pad, WTF::move(stops)));
+    }
+    void setStrokeThickness(float thickness) const { (**this).setStrokeThickness(thickness); }
+    void setStrokeStyle(StrokeStyle style) const { (**this).setStrokeStyle(style); }
+    void setDropShadow(FloatSize offset, float radius, const Color& color) const { (**this).setDropShadow({ offset, radius, color, ShadowRadiusMode::Default }); }
+    void drawFocusRing(const Path& path, float outlineWidth, const Color& color, float zoomFactor) const { (**this).drawFocusRing(path, outlineWidth, color, zoomFactor); }
+    // FIXME: (rdar://N) Swift does not import GraphicsContext.
+    bool hasPlatformContext() const { return (**this).hasPlatformContext(); }
+    // FIXME: (rdar://N) A C++ member taking a lent view imports into Swift as unsafe.
+    void drawPlatformControl(PlatformControl&, FloatRoundedRect borderRect, float deviceScaleFactor, ControlStyle) const;
+    void drawControlPart(ControlPart&, FloatRoundedRect borderRect, float deviceScaleFactor, const ControlStyle&) const;
 
 private:
     LentGraphicsContextTarget* m_context;

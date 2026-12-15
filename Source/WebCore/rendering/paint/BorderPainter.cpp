@@ -1335,4 +1335,10 @@ const Document& BorderPainter::document() const
 }
 
 } // namespace Paint
+
+FloatRect LentGraphicsContext::shrinkRectByOneDevicePixel(const FloatRect& rect, float devicePixelRatio) const
+{
+    return FloatRect { Paint::shrinkRectByOneDevicePixel(**this, LayoutRect(rect), devicePixelRatio) };
+}
+
 } // namespace WebCore

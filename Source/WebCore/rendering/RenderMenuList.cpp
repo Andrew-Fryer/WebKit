@@ -152,18 +152,6 @@ void RenderMenuList::updateOptionsWidth()
         setNeedsLayoutAndInvalidateContentLogicalWidths();
 }
 
-void RenderMenuList::updateFromElement()
-{
-    if (m_needsOptionsWidthUpdate) {
-        updateOptionsWidth();
-        m_needsOptionsWidthUpdate = false;
-    }
-#if PLATFORM(IOS_FAMILY)
-    // iOS border-radius hack.
-    setNeedsLayout();
-#endif
-}
-
 LayoutRect RenderMenuList::controlClipRect(const LayoutPoint& additionalOffset) const
 {
     auto internalPadding = theme().popupInternalPaddingBox(protect(style()));

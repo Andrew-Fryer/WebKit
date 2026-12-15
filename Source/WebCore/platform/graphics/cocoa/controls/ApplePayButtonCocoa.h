@@ -36,6 +36,7 @@ class ApplePayButtonPart;
 
 class ApplePayButtonCocoa final : public PlatformControl {
     WTF_MAKE_TZONE_ALLOCATED(ApplePayButtonCocoa);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ApplePayButtonCocoa);
 public:
     explicit ApplePayButtonCocoa(ApplePayButtonPart&);
 

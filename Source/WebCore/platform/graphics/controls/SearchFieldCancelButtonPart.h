@@ -49,6 +49,9 @@ private:
     }
 };
 
+// FIXME: (rdar://N) Swift cannot convert the Ref<SearchFieldCancelButtonPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeSearchFieldCancelButtonPart() { return SearchFieldCancelButtonPart::create(); }
+
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_CONTROL_PART(SearchFieldCancelButton)

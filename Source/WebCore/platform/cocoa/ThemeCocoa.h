@@ -29,12 +29,11 @@
 
 namespace WebCore {
 
+// The base of ThemeMac and ThemeIOS. Its named-image drawing is in ThemeCocoa.swift, which Theme.swift calls on
+// Cocoa platforms, where the Theme singleton is always a ThemeCocoa.
 class ThemeCocoa : public Theme {
 protected:
     ThemeCocoa() = default;
-private:
-    void drawNamedImage(const String&, GraphicsContext&, const FloatSize&) const final;
-    String invertedNamedImage(const String&) const final;
 };
 
 } // namespace WebCore

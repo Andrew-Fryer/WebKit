@@ -41,6 +41,7 @@
 #include "FloatRoundedRect.h"
 #include "FloatingObjects.h"
 #include "FontBaseline.h"
+#include "FormControlsBoundaryTypesInlines.h"
 #include "GraphicsContext.h"
 #include "HTMLBodyElement.h"
 #include "HTMLButtonElement.h"
@@ -3427,6 +3428,11 @@ bool RenderBox::flexItemMainAxisIsInlineAxis(const RenderBlock& block)
 bool RenderBox::flexItemHasDefiniteCrossSize(const RenderBlock& block)
 {
     return FlexFormattingUtils::hasDefiniteCrossSizeForFlexItem(block);
+}
+
+FloatRoundedRect formControlsControlPartBorderRect(const RenderBox& box, FloatRect zoomedRect, float deviceScaleFactor)
+{
+    return BorderShape::shapeForBorderRect(box.usedStyle(), LayoutRect(zoomedRect)).deprecatedPixelSnappedRoundedRect(deviceScaleFactor);
 }
 
 } // namespace WebCore

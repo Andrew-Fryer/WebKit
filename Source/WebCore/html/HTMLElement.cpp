@@ -38,6 +38,7 @@
 #include "Chrome.h"
 #include "ChromeClient.h"
 #include "CloseWatcher.h"
+#include "ColorSerialization.h"
 #include "CommonAtomStrings.h"
 #include "CustomElementReactionQueue.h"
 #include "DOMTokenList.h"
@@ -56,6 +57,7 @@
 #include "EventListener.h"
 #include "EventLoop.h"
 #include "EventNames.h"
+#include "FormControlsBoundaryTypesInlines.h"
 #include "FrameLoader.h"
 #include "HTMLBRElement.h"
 #include "HTMLButtonElement.h"
@@ -1574,6 +1576,11 @@ void HTMLElement::setPopover(const AtomString& value)
 SelectionRenderingBehavior HTMLElement::selectionRenderingBehavior(const Node* node)
 {
     return ImageOverlay::isOverlayText(node) ? SelectionRenderingBehavior::UseIndividualQuads : SelectionRenderingBehavior::CoalesceBoundingRects;
+}
+
+void htmlElementSetBackgroundColor(HTMLElement& element, const Color& color)
+{
+    element.setInlineStyleProperty(CSSPropertyID::BackgroundColor, serializationForHTML(color));
 }
 
 } // namespace WebCore

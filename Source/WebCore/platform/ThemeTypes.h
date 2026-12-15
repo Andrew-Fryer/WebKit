@@ -90,7 +90,11 @@ enum class ThemeColor : uint8_t {
 };
 
 WTF::TextStream& operator<<(WTF::TextStream&, SelectionPart);
-WTF::TextStream& operator<<(WTF::TextStream&, ThemeFont);
-WTF::TextStream& operator<<(WTF::TextStream&, ThemeColor);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, ThemeFont);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, ThemeColor);
 
 } // namespace WebCore
+
+// Defined in ThemeTypes.swift.
+WTF::String themeFontDescription(WebCore::ThemeFont);
+WTF::String themeColorDescription(WebCore::ThemeColor);

@@ -26,6 +26,7 @@
 #pragma once
 
 namespace WTF {
+class String;
 class TextStream;
 }
 
@@ -81,6 +82,9 @@ enum class StyleAppearance : uint8_t {
 
 constexpr int appearanceBitWidth = 7;
 
-WTF::TextStream& operator<<(WTF::TextStream&, StyleAppearance);
+WEBCORE_EXPORT WTF::TextStream& operator<<(WTF::TextStream&, StyleAppearance);
 
 } // namespace WebCore
+
+// Defined in StyleAppearance.swift.
+WTF::String styleAppearanceDescription(WebCore::StyleAppearance);

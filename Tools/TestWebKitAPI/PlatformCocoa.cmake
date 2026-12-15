@@ -193,6 +193,7 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/ContentExtensions.cpp
     Tests/WebCore/ContentRuleListsBench.cpp
     Tests/WebCore/ContentSecurityPolicyBench.cpp
+    Tests/WebCore/FormControlsWebCoreTests.mm
     Tests/WebCore/HysteresisActivityTests.cpp
     Tests/WebCore/ISOBox.cpp
     Tests/WebCore/KeyboardScrollingKeys.cpp
@@ -410,6 +411,7 @@ list(APPEND TestWebKit_SOURCES
     Tests/WebKit/WKWebView/AnimationControl.mm
     Tests/WebKit/WKWebView/ContentRuleListsBenchDeclarativeNetRequest.mm
     Tests/WebKit/WKWebView/FormControlsBench.mm
+    Tests/WebKit/WKWebView/FormControlsTests.mm
     Tests/WebKit/WKWebView/FullscreenLifecycle.mm
     Tests/WebKit/WKWebView/GetUserMediaNavigation.mm
     Tests/WebKit/WKWebView/InjectedBundleHitTest.mm

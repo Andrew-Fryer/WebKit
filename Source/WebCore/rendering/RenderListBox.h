@@ -39,6 +39,7 @@ namespace WebCore {
 class HTMLOptGroupElement;
 class HTMLOptionElement;
 class HTMLSelectElement;
+class HitTestResultView;
 
 class RenderListBox final : public RenderBlockFlow, public ScrollableArea {
     WTF_MAKE_TZONE_ALLOCATED(RenderListBox);
@@ -60,16 +61,14 @@ public:
 
     void setOptionsChanged(bool changed) { m_optionsChanged = changed; }
 
-    int listIndexAtOffset(const LayoutSize&) const;
-    LayoutRect itemBoundingBoxRect(const LayoutPoint&, int index) const;
+    int listIndexAtOffset(LayoutSize) const;
+    LayoutRect itemBoundingBoxRect(LayoutPoint, int index) const;
 
     std::optional<LayoutRect> localBoundsOfOption(const HTMLOptionElement&) const;
     std::optional<LayoutRect> localBoundsOfOptGroup(const HTMLOptGroupElement&) const;
 
     bool scrollToRevealElementAtListIndex(int index);
     bool listIndexIsVisible(int index);
-
-    int scrollToward(const IntPoint&); // Returns the new index or -1 if no scroll occurred
 
     unsigned size() const;
 
@@ -81,6 +80,9 @@ public:
     NODELETE bool isScrollableOrRubberbandable() final;
 
 private:
+    // FIXME: (rdar://186743273) A static constexpr data member is not imported into Swift, so this is static const.
+    static const int itemBlockSpacing = 1;
+
     bool isVisibleToHitTesting() const final;
 
     void willBeDestroyed() override;
@@ -120,9 +122,6 @@ private:
     int scrollHeight() const override;
     void setScrollLeft(int, const ScrollPositionChangeOptions&) override;
     void setScrollTop(int, const ScrollPositionChangeOptions&) override;
-
-    int logicalScrollTop() const;
-    void setLogicalScrollTop(int);
 
     bool nodeAtPoint(const HitTestRequest&, HitTestResult&, const HitTestLocation& locationInContainer, const LayoutPoint& accumulatedOffset, HitTestAction) override;
 
@@ -165,9 +164,7 @@ private:
     std::optional<ScrollbarStyle> scrollbarStyleOverride() const final;
 
     // NOTE: This should only be called by the overridden setScrollOffset from ScrollableArea.
-    void scrollTo(const ScrollPosition&);
-
-    void scrollToPosition(int positionIndex);
+    void scrollTo(ScrollPosition);
 
     using PaintFunction = Function<void(PaintInfo&, const LayoutPoint&, int listItemIndex)>;
     void paintItem(PaintInfo&, const LayoutPoint&, NOESCAPE const PaintFunction&);
@@ -190,8 +187,6 @@ private:
     int numItems() const;
     LayoutUnit listLogicalHeight() const;
 
-    std::optional<int> optionRowIndex(const HTMLOptionElement&) const;
-
     NODELETE float deviceScaleFactor() const final;
 
     LayoutRect rectForScrollbar(const Scrollbar&) const;
@@ -207,6 +202,28 @@ private:
 
     int indexOffset() const;
 
+    // Defined in RenderListBox.swift. autoscroll() and panScroll(), which take a const reference, forward to these.
+    void performAutoscroll();
+    void performPanScroll(IntPoint);
+
+    // Helpers RenderListBox.swift calls.
+    // FIXME: (rdar://N) Swift imports the ScrollableArea members that scroll as mutating, which it cannot call on a renderer.
+    void scrollToOffsetWithoutAnimationForSwift(ScrollbarOrientation orientation, float offset) { scrollToOffsetWithoutAnimation(orientation, offset); }
+    // FIXME: (rdar://N) Swift imports ScrollAnimator as an opaque pointer.
+    void setupWheelEventTestMonitorForSwift();
+    // FIXME: (rdar://N) Swift cannot protect a Document or Page for a call.
+    void addPendingScrollEventForSwift(ScrollEventType);
+    // FIXME: (rdar://N) Swift cannot protect a Document or Page for a call.
+    void scheduleScrollRenderingUpdateForSwift();
+    // FIXME: (rdar://N) Swift does not import LocalFrame::eventHandler().
+    IntPoint lastKnownMousePositionForSwift() const;
+    // FIXME: (rdar://N) Swift does not import LocalFrame::eventHandler().
+    IntPoint lastKnownMousePositionInContentsForSwift() const;
+    // FIXME: (rdar://N) Swift does not import the members of ComputedStyle's bases.
+    bool fieldSizingIsContentForSwift() const;
+    // FIXME: (rdar://N) Swift does not import default arguments.
+    FloatPoint localToAbsoluteForSwift() const;
+
     bool m_optionsChanged { true };
     bool m_scrollToRevealSelectionAfterLayout { false };
     bool m_inAutoscroll { false };
@@ -220,9 +237,17 @@ private:
     std::optional<int> m_indexOfFirstVisibleItemInsidePaddingBeforeArea;
     std::optional<int> m_indexOfFirstVisibleItemInsidePaddingAfterArea;
 
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderListBox.swift");
 
 } // namepace WebCore
+
+// Defined in RenderListBox.swift: overrides that take a C++ reference to a value. Swift cannot implement such a member
+// without @unsafe, since C++ callers may change the value through another reference during the call.
+WebCore::LayoutRect renderListBoxControlClipRect(const WebCore::RenderListBox& self, WebCore::LayoutPoint additionalOffset);
+bool renderListBoxIsPointInOverflowControl(WebCore::RenderListBox& self, WebCore::HitTestResultView, WebCore::LayoutPoint locationInContainer, WebCore::LayoutPoint accumulatedOffset);
+void renderListBoxInvalidateScrollbarRect(WebCore::RenderListBox& self, WebCore::Scrollbar&, WebCore::IntRect);
+void renderListBoxSetScrollLeft(WebCore::RenderListBox& self, int newLeft);
+void renderListBoxSetScrollTop(WebCore::RenderListBox& self, int newTop);
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::RenderListBox)
     static bool isType(const WebCore::RenderObject& renderer) { return renderer.isRenderListBox(); }

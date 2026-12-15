@@ -67,3 +67,6 @@ WEBCORE_EXPORT TextStream& operator<<(TextStream&, ControlStyle::State);
 WEBCORE_EXPORT TextStream& operator<<(TextStream&, const ControlStyle&);
 
 } // namespace WebCore
+
+// Defined in ControlStyle.swift.
+WTF::String controlStyleStateDescription(WebCore::ControlStyle::State);

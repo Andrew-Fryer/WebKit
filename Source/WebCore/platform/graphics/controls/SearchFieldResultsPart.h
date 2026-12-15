@@ -50,6 +50,9 @@ private:
     }
 };
 
+// FIXME: (rdar://N) Swift cannot convert the Ref<SearchFieldResultsPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeSearchFieldResultsPart(StyleAppearance appearance) { return SearchFieldResultsPart::create(appearance); }
+
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::SearchFieldResultsPart) \

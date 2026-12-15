@@ -27,12 +27,24 @@
 #include "PlatformControl.h"
 
 #include "ControlPart.h"
+#include "FloatRoundedRect.h"
+#include "GraphicsContext.h"
 
 namespace WebCore {
 
 PlatformControl::PlatformControl(ControlPart& owningPart)
     : m_owningPart(owningPart)
 {
+}
+
+void LentGraphicsContext::drawPlatformControl(PlatformControl& control, FloatRoundedRect borderRect, float deviceScaleFactor, ControlStyle style) const
+{
+    control.draw(**this, borderRect, deviceScaleFactor, style);
+}
+
+void LentGraphicsContext::drawControlPart(ControlPart& part, FloatRoundedRect borderRect, float deviceScaleFactor, const ControlStyle& style) const
+{
+    (**this).drawControlPart(part, borderRect, deviceScaleFactor, style);
 }
 
 } // namespace WebCore

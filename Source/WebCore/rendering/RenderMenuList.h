@@ -82,7 +82,7 @@ private:
     bool m_needsOptionsWidthUpdate;
     int m_optionsWidth;
     int m_widthWithoutOptions { 0 };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderMenuList.swift");
 
 } // namespace WebCore
 

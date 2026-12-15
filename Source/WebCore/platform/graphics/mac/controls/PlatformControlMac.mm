@@ -52,39 +52,15 @@
 
 #if PLATFORM(MAC)
 
-#import "ColorCocoa.h"
 #import "ControlFactoryMac.h"
 #import "FloatRoundedRect.h"
 #import "GraphicsContext.h"
-#import "LocalDefaultSystemAppearance.h"
 #import "MacControlPainter.h"
-#import "MeterPart.h"
-#import "ProgressBarPart.h"
-#import "SliderTrackPart.h"
-#import "SwitchPart.h"
-#import <pal/spi/mac/NSCellSPI.h>
-#import <wtf/MonotonicTime.h>
-#import <wtf/RuntimeApplicationChecks.h>
-#import <wtf/SetForScope.h>
 #import <wtf/TZoneMallocInlines.h>
 
 namespace WebCore {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(PlatformControlMac);
-
-static bool drawsViewlessCells()
-{
-    static std::optional<bool> drawsViewlessCells;
-    if (!drawsViewlessCells) {
-        // FIXME: rdar://105249508 - Remove the GPUP check when the viewless focus ring an be drawn without a problem.
-#if ENABLE(GPU_PROCESS)
-        drawsViewlessCells = isInGPUProcess() && [NSCell instancesRespondToSelector:@selector(_setFallbackBackingScaleFactor:)];
-#else
-        drawsViewlessCells = [NSCell instancesRespondToSelector:@selector(_setFallbackBackingScaleFactor:)];
-#endif
-    }
-    return *drawsViewlessCells;
-}
 
 PlatformControlMac::PlatformControlMac(ControlPart& owningPart, ControlFactoryMac& controlFactory)
     : PlatformControl(owningPart)
@@ -97,53 +73,7 @@ PlatformControlMac::~PlatformControlMac() = default;
 MacControlState PlatformControlMac::state(const ControlStyle& style) const
 {
     auto part = m_owningPart.get();
-    auto& states = style.states;
-
-    MacControlState state;
-    state.appearance = part->type();
-    state.isPressed = states.contains(ControlStyle::State::Pressed);
-    state.isFocused = states.contains(ControlStyle::State::Focused);
-    state.isEnabled = states.contains(ControlStyle::State::Enabled);
-    state.isChecked = states.contains(ControlStyle::State::Checked);
-    state.isWindowActive = states.contains(ControlStyle::State::WindowActive);
-    state.isIndeterminate = states.contains(ControlStyle::State::Indeterminate);
-    state.isSpinUp = states.contains(ControlStyle::State::SpinUp);
-    state.isPresenting = states.contains(ControlStyle::State::Presenting);
-    state.isInFormSemanticContext = states.contains(ControlStyle::State::FormSemanticContext);
-    state.usesDarkAppearance = states.contains(ControlStyle::State::DarkAppearance);
-    state.isInlineFlipped = states.contains(ControlStyle::State::InlineFlippedWritingMode);
-    state.usesLargeControls = states.contains(ControlStyle::State::LargeControls);
-    state.isReadOnly = states.contains(ControlStyle::State::ReadOnly);
-    state.hasListButton = states.contains(ControlStyle::State::ListButton);
-    state.isListButtonPressed = states.contains(ControlStyle::State::ListButtonPressed);
-    state.isVertical = states.contains(ControlStyle::State::VerticalWritingMode);
-    state.fontSize = style.fontSize;
-    state.zoomFactor = style.zoomFactor;
-    state.borderTop = style.borderWidth.top();
-    state.borderRight = style.borderWidth.right();
-    state.borderBottom = style.borderWidth.bottom();
-    state.borderLeft = style.borderWidth.left();
-
-    if (RefPtr meter = dynamicDowncast<MeterPart>(part)) {
-        state.meterValue = meter->value();
-        state.meterMinimum = meter->minimum();
-        state.meterMaximum = meter->maximum();
-        state.meterGaugeRegion = static_cast<uint8_t>(meter->gaugeRegion());
-    } else if (RefPtr progressBar = dynamicDowncast<ProgressBarPart>(part)) {
-        state.progressPosition = progressBar->position();
-        state.progressAnimationStartTime = progressBar->animationStartTime().seconds();
-    } else if (RefPtr switchPart = dynamicDowncast<SwitchPart>(part)) {
-        state.switchIsOn = switchPart->isOn();
-        state.switchProgress = switchPart->progress();
-    } else if (RefPtr sliderTrack = dynamicDowncast<SliderTrackPart>(part)) {
-        state.sliderThumbWidth = sliderTrack->thumbSize().width();
-        state.sliderThumbHeight = sliderTrack->thumbSize().height();
-        state.sliderTrackX = sliderTrack->trackBounds().x();
-        state.sliderTrackY = sliderTrack->trackBounds().y();
-        state.sliderTrackWidth = sliderTrack->trackBounds().width();
-        state.sliderTrackHeight = sliderTrack->trackBounds().height();
-    }
-    return state;
+    return platformControlMacState(part, style);
 }
 
 void PlatformControlMac::setFocusRingClipRect(const FloatRect& clipBounds)
@@ -168,37 +98,7 @@ FloatRect PlatformControlMac::rectForBounds(const FloatRect& bounds, const Contr
 
 void PlatformControlMac::draw(GraphicsContext& context, const FloatRoundedRect& borderRect, float deviceScaleFactor, const ControlStyle& style)
 {
-    auto state = this->state(style);
-    bool isSlider = state.appearance == StyleAppearance::SliderHorizontal || state.appearance == StyleAppearance::SliderVertical;
-    Vector<double> tickRatios;
-    if (isSlider) {
-        auto part = m_owningPart.get();
-        tickRatios = downcast<SliderTrackPart>(part).tickRatios();
-        state.tickRatios = reinterpret_cast<uintptr_t>(&tickRatios);
-    }
-    if (state.appearance == StyleAppearance::ProgressBar)
-        state.progressAnimationTime = MonotonicTime::now().secondsSinceEpoch().seconds();
-    state.drawsViewlessCells = drawsViewlessCells();
-    state.focusRingClipRect = m_focusRingClipRect;
-
-    RetainPtr<NSColor> accentColor;
-    if (style.accentColor.isValid())
-        accentColor = cocoaColor(style.accentColor);
-
-    RetainPtr<CGColorRef> textColor;
-    if (state.appearance == StyleAppearance::MenulistButton || isSlider)
-        textColor = cachedCGColorInDestinationStandardRange(style.textColor, context.colorSpace());
-    if (state.appearance == StyleAppearance::MenulistButton)
-        state.fillsEvenOdd = context.fillRule() == WindRule::EvenOdd;
-
-    // The color of a cell's focus ring, in the appearance the cell draws in.
-    RetainPtr<CGColorRef> focusRingColor;
-    if (state.isFocused) {
-        LocalDefaultSystemAppearance localAppearance(state.usesDarkAppearance, style.accentColor);
-        focusRingColor = cachedCGColor(colorFromCocoaColor([NSColor keyboardFocusIndicatorColor]).opaqueColor());
-    }
-
-    m_controlFactory->painter().draw(context.platformContext(), borderRect.rect(), deviceScaleFactor, state, (__bridge CFTypeRef)accentColor.get(), textColor.get(), focusRingColor.get());
+    m_controlFactory->painter().draw(LentGraphicsContext(context), borderRect.rect(), deviceScaleFactor, protect(m_owningPart), style, m_focusRingClipRect);
 }
 
 MacControlPainter::~MacControlPainter()
@@ -207,21 +107,14 @@ MacControlPainter::~MacControlPainter()
         destroySwiftState(m_swiftState);
 }
 
-size_t MacControlPainter::tickRatioCount(uintptr_t tickRatios)
+CGColorRef MacControlPainter::copyCachedCGColor(const Color& color)
 {
-    return reinterpret_cast<const Vector<double>*>(tickRatios)->size();
+    return cachedCGColor(color).leakRef();
 }
 
-double MacControlPainter::tickRatio(uintptr_t tickRatios, size_t index)
+CGColorRef MacControlPainter::copyCachedCGColorInDestinationStandardRange(const Color& color, const ColorSpace& colorSpace)
 {
-    return reinterpret_cast<const Vector<double>*>(tickRatios)->at(index);
-}
-
-CGRendererColorData MacControlPainter::keyboardFocusIndicatorColor()
-{
-    CGRendererColorValue value;
-    CGRendererColorValueOf(colorFromCocoaColor([NSColor keyboardFocusIndicatorColor]).opaqueColor(), value);
-    return value.data;
+    return cachedCGColorInDestinationStandardRange(color, colorSpace).leakRef();
 }
 
 } // namespace WebCore

@@ -65,75 +65,9 @@ NODELETE HTMLAttachmentElement& RenderAttachment::attachmentElement() const
     return downcast<HTMLAttachmentElement>(nodeForNonAnonymous());
 }
 
-LayoutSize RenderAttachment::layoutWideLayoutAttachmentOnly()
-{
-    if (auto* wideLayoutShadowElement = attachmentElement().wideLayoutShadowContainer()) {
-        if (CheckedPtr wideLayoutShadowRenderer = downcast<RenderBox>(wideLayoutShadowElement->renderer())) {
-            if (wideLayoutShadowRenderer->needsLayout())
-                wideLayoutShadowRenderer->layout();
-            ASSERT(!wideLayoutShadowRenderer->needsLayout());
-            return wideLayoutShadowRenderer->borderBoxSize();
-        }
-    }
-    return { };
-}
-
-void RenderAttachment::layout()
-{
-    if (auto size = layoutWideLayoutAttachmentOnly(); !size.isEmpty()) {
-        setIntrinsicSize(size);
-        RenderReplaced::layout();
-        if (hasShadowContent())
-            layoutShadowContent(intrinsicSize());
-        return;
-    }
-
-    LayoutSize newIntrinsicSize = theme().attachmentIntrinsicSize(*this);
-
-    if (!theme().attachmentShouldAllowWidthToShrink(*this)) {
-        m_minimumIntrinsicWidth = std::max(m_minimumIntrinsicWidth, newIntrinsicSize.width());
-        newIntrinsicSize.setWidth(m_minimumIntrinsicWidth);
-    }
-
-    setIntrinsicSize(newIntrinsicSize);
-
-    RenderReplaced::layout();
-    
-    if (hasShadowContent())
-        layoutShadowContent(newIntrinsicSize);
-}
-
-bool RenderAttachment::shouldDrawBorder() const
-{
-    if (style().usedAppearance() == StyleAppearance::BorderlessAttachment)
-        return false;
-    return m_shouldDrawBorder;
-}
-
-void RenderAttachment::setSelectionState(HighlightState state)
-{
-    RenderReplaced::setSelectionState(state);
-
-    // HTMLAttachmentElement::HighlightState is duck-typed to match these RenderObject::HighlightState underlying values.
-    static_assert(uint8_t(HTMLAttachmentElement::HighlightState::None) == uint8_t(RenderObject::HighlightState::None));
-    static_assert(uint8_t(HTMLAttachmentElement::HighlightState::Start) == uint8_t(RenderObject::HighlightState::Start));
-    static_assert(uint8_t(HTMLAttachmentElement::HighlightState::Inside) == uint8_t(RenderObject::HighlightState::Inside));
-    static_assert(uint8_t(HTMLAttachmentElement::HighlightState::End) == uint8_t(RenderObject::HighlightState::End));
-    static_assert(uint8_t(HTMLAttachmentElement::HighlightState::Both) == uint8_t(RenderObject::HighlightState::Both));
-    protect(attachmentElement())->addSelectionClasses(HTMLAttachmentElement::HighlightState(uint8_t(state)));
-}
-
 void RenderAttachment::paintReplaced(PaintInfo& paintInfo, const LayoutPoint& offset)
 {
-    ASSERT(!isSkippedContentRoot(*this));
-
-    if (paintInfo.phase != PaintPhase::Selection || !hasVisibleBoxDecorations() || !style().hasUsedAppearance())
-        return;
-
-    auto paintRect = borderBoxRect();
-    paintRect.moveBy(offset);
-
-    theme().paint(*this, paintInfo, paintRect);
+    renderAttachmentPaintReplaced(*this, paintInfo, offset);
 }
 
 void RenderAttachment::layoutShadowContent(const LayoutSize& size)
@@ -147,30 +81,14 @@ void RenderAttachment::layoutShadowContent(const LayoutSize& size)
     }
 }
 
-bool RenderAttachment::paintWideLayoutAttachmentOnly(const PaintInfo& paintInfo, const LayoutPoint& offset) const
+void RenderAttachment::paintWideLayoutShadow(RenderElement& wideLayoutShadowRenderer, NOESCAPE PaintInfoView paintInfo, LayoutPoint offset) const
 {
-    if (paintInfo.phase != PaintPhase::Foreground && paintInfo.phase != PaintPhase::Selection)
-        return false;
-
-    if (auto* wideLayoutShadowElement = attachmentElement().wideLayoutShadowContainer()) {
-        if (CheckedPtr wideLayoutShadowRenderer = wideLayoutShadowElement->renderer()) {
-            auto shadowPaintInfo = paintInfo;
-            shadowPaintInfo.updateSubtreePaintRootForChildren(this);
-            for (PaintPhase phase : { PaintPhase::BlockBackground, PaintPhase::ChildBlockBackgrounds, PaintPhase::Float, PaintPhase::Foreground, PaintPhase::Outline }) {
-                shadowPaintInfo.phase = phase;
-                wideLayoutShadowRenderer->paint(shadowPaintInfo, offset);
-            }
-        }
-
-        protect(attachmentElement())->requestWideLayoutIconIfNeeded();
-        return true;
+    auto shadowPaintInfo = *paintInfo;
+    shadowPaintInfo.updateSubtreePaintRootForChildren(this);
+    for (PaintPhase phase : { PaintPhase::BlockBackground, PaintPhase::ChildBlockBackgrounds, PaintPhase::Float, PaintPhase::Foreground, PaintPhase::Outline }) {
+        shadowPaintInfo.phase = phase;
+        wideLayoutShadowRenderer.paint(shadowPaintInfo, offset);
     }
-    return false;
-}
-
-NaturalDimensions RenderAttachment::zoomedNaturalDimensions() const
-{
-    return NaturalDimensions::fixed(FloatSize { intrinsicSize() });
 }
 
 } // namespace WebCore

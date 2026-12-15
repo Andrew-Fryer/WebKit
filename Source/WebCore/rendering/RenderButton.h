@@ -54,7 +54,8 @@ public:
 
     void updateAnonymousChildStyle(Style::ComputedStyle&) const override;
 
-    void setText(const String&);
+    // FIXME: (rdar://170148161) Swift does not import createRenderer<RenderTextFragment>(), a function template returning a std::unique_ptr.
+    void setText(String);
     NODELETE String text() const;
 
     RenderTextFragment* textRenderer() const { return m_buttonText.get(); }

@@ -44,4 +44,7 @@ private:
 
 } // namespace WebCore
 
+// Defined in ThemeMac.swift.
+WebCore::InterfaceContrastPreference themeMacUserPreferredContrast();
+
 #endif // PLATFORM(MAC)

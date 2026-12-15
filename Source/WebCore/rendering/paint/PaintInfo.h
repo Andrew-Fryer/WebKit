@@ -230,6 +230,10 @@ public:
         return (**this).context().paintingDisabled();
     }
 
+    // The context as Swift draws through it, valid while the lent PaintInfo is.
+    // FIXME: (rdar://N) Swift does not import GraphicsContext.
+    LentGraphicsContext lentContext() const LIFETIME_BOUND { return LentGraphicsContext((**this).context()); }
+
     bool shouldPaintWithinRoot(const RenderObject& renderer) const
     {
         return (**this).shouldPaintWithinRoot(renderer);

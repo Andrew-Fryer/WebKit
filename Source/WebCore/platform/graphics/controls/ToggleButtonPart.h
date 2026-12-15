@@ -50,6 +50,9 @@ private:
     }
 };
 
+// FIXME: (rdar://N) Swift cannot convert the Ref<ToggleButtonPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeToggleButtonPart(StyleAppearance appearance) { return ToggleButtonPart::create(appearance); }
+
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::ToggleButtonPart) \

@@ -25,12 +25,20 @@
 
 #pragma once
 
+#include <WebCore/BoxExtents.h>
 #include <WebCore/FlowMode.h>
 #include <WebCore/StyleComputedStyle.h>
 
 #define COMPUTED_STYLE_PROPERTIES_GETTERS_INLINES_INCLUDE_TRAP 1
 #include <WebCore/StyleComputedStyleProperties+GettersInlines.h>
 #undef COMPUTED_STYLE_PROPERTIES_GETTERS_INLINES_INCLUDE_TRAP
+
+#include <wtf/CheckedPtr.h>
+#include <wtf/CheckedRef.h>
+
+namespace WebCore {
+class Document;
+}
 
 namespace WebCore::Style {
 
@@ -718,3 +726,142 @@ inline const Style::GridTemplateList& ComputedStyle::gridTemplateList(Style::Gri
 }
 
 } // namespace WebCore::Style
+
+namespace WebCore {
+
+// MARK: - Lent style views
+
+// FIXME: (rdar://N) Swift does not import the members of ComputedStyle's bases.
+
+// The read-only form of LentComputedStyle below, for a parent style or a style a member only reads. The members that
+// evaluate or convert lengths are defined out of line in StyleComputedStyle.cpp, which has the evaluation.
+class LentConstComputedStyle {
+public:
+    explicit LentConstComputedStyle(const Style::ComputedStyle& style LIFETIME_BOUND)
+        : m_style(style)
+    {
+    }
+
+    const Style::ComputedStyle& operator*() const LIFETIME_BOUND { return m_style.get(); }
+
+    WritingMode writingMode() const { return (**this).writingMode(); }
+    bool nativeAppearanceDisabled() const { return (**this).nativeAppearanceDisabled(); }
+    bool usedLocaleIsAuto() const { return (**this).usedLocale().isAuto(); }
+    String usedPlatformLocale() const { return (**this).usedLocale().platform().string(); }
+#if ENABLE(APPLE_PAY)
+    ApplePayButtonType applePayButtonType() const { return (**this).applePayButtonType(); }
+    ApplePayButtonStyle applePayButtonStyle() const { return (**this).applePayButtonStyle(); }
+#endif
+    OutlineStyle outlineStyle() const { return (**this).outlineStyle(); }
+    float usedFontSize() const { return (**this).usedFontSize(); }
+    Color visitedDependentColorApplyingColorFilter() const { return (**this).visitedDependentColorApplyingColorFilter(); }
+    bool hasExplicitlySetPaddingTop() const { return (**this).hasExplicitlySetPaddingTop(); }
+    bool hasExplicitlySetPaddingRight() const { return (**this).hasExplicitlySetPaddingRight(); }
+    bool hasExplicitlySetPaddingBottom() const { return (**this).hasExplicitlySetPaddingBottom(); }
+    bool hasExplicitlySetPaddingLeft() const { return (**this).hasExplicitlySetPaddingLeft(); }
+    bool accentColorIsAuto() const { return (**this).accentColor().isAuto(); }
+    bool hasExplicitlySetColor() const { return (**this).hasExplicitlySetColor(); }
+    Style::ZoomFactor usedZoomForLength() const { return (**this).usedZoomForLength(); }
+    Style::PreferredSize logicalWidth() const { return (**this).logicalWidth(); }
+    FieldSizing fieldSizing() const { return (**this).fieldSizing(); }
+    FloatBoxExtent evaluatedBorderWidths() const;
+    // A fixed width or height times the used zoom, truncated to int as C++ does; nullopt if it is not fixed.
+    std::optional<int> truncatedFixedWidthResolvingZoom() const;
+    std::optional<int> truncatedFixedHeightResolvingZoom() const;
+    // Style::emToPxZoomed<int>() and Style::emToPx<float>().
+    int emToPxZoomedInt(double value) const;
+    float emToPx(double value, const Document&) const;
+    // Document::styleColorOptions() for this style: Swift passes the address only of a copy of the style, and only
+    // as unsafe.
+    OptionSet<StyleColorOptions> styleColorOptions(const Document&, StyleColorOptionsPurpose) const;
+
+private:
+    CheckedRef<const Style::ComputedStyle> m_style;
+} SWIFT_VIEW;
+
+// A ComputedStyle that C++ lends to Swift for the duration of a call, as LentGraphicsContext lends a GraphicsContext.
+// Made from a reference, so it is never null; operator* is the style. Its members read and set the referent only.
+// Swift gets a view only as a parameter of the C++ that lends it, so the view lives no longer than the call. Its
+// getters return copies, so Swift holds no reference into the style that a setter could invalidate.
+// It holds a CheckedRef, so a heap style destroyed while lent is zeroed and not freed, and the view crashes when it
+// lets go of it; a style on the stack or in a member is caught only by an assertion in debug builds.
+// The setters are defined out of line in StyleComputedStyle.cpp, so this header does not need the setters, which
+// WebCore does not export to WebKit.
+class LentComputedStyle {
+public:
+    explicit LentComputedStyle(Style::ComputedStyle& style LIFETIME_BOUND)
+        : m_style(style)
+    {
+    }
+
+    Style::ComputedStyle& operator*() const LIFETIME_BOUND { return m_style.get(); }
+
+    Style::DisplayType display() const { return (**this).display().value; }
+    bool nativeAppearanceDisabled() const { return (**this).nativeAppearanceDisabled(); }
+    bool borderAndBackgroundEqualDefaultStyle() const { return (**this).borderAndBackgroundEqual(Style::ComputedStyle::defaultStyleSingleton()); }
+    WritingMode writingMode() const { return (**this).writingMode(); }
+    Style::ZoomFactor usedZoomForLength() const { return (**this).usedZoomForLength(); }
+    float deviceScaleFactor() const { return (**this).deviceScaleFactor(); }
+    Style::LineWidthBox borderWidths() const { return Style::effectiveBorderWidths(**this).to<Style::LineWidthBox>(); }
+    Style::PaddingBox paddingBox() const { return (**this).paddingBox(); }
+    Style::PreferredSize width() const { return (**this).width(); }
+    Style::PreferredSize height() const { return (**this).height(); }
+    Style::PreferredSize logicalWidth() const { return (**this).logicalWidth(); }
+    Style::PreferredSize logicalHeight() const { return (**this).logicalHeight(); }
+    Style::MinimumSize minWidth() const { return (**this).minWidth(); }
+    Style::MinimumSize minHeight() const { return (**this).minHeight(); }
+    // The same style, for the getters only the read-only form has.
+    LentConstComputedStyle readOnly() const LIFETIME_BOUND { return LentConstComputedStyle(**this); }
+
+    void setUsedAppearance(StyleAppearance) const;
+    void setDisplayMaintainingOriginalDisplay(Style::DisplayType) const;
+    void setBoxShadowNone() const;
+    void setBorderTopWidth(const Style::LineWidth&) const;
+    void setBorderRightWidth(const Style::LineWidth&) const;
+    void setBorderBottomWidth(const Style::LineWidth&) const;
+    void setBorderLeftWidth(const Style::LineWidth&) const;
+    void resetBorderTop() const;
+    void resetBorderRight() const;
+    void resetBorderBottom() const;
+    void resetBorderLeft() const;
+    void setPaddingBox(const Style::PaddingBox&) const;
+    void setWhiteSpaceCollapse(WhiteSpaceCollapse) const;
+    void setTextWrapMode(TextWrapMode) const;
+    void setWidth(const Style::PreferredSize&) const;
+    void setHeight(const Style::PreferredSize&) const;
+    void setLogicalWidth(const Style::PreferredSize&) const;
+    void setLogicalHeight(const Style::PreferredSize&) const;
+    void setMinWidth(const Style::MinimumSize&) const;
+    void setMinHeight(const Style::MinimumSize&) const;
+    void setInitialLineHeight() const;
+    void setInitialTextAutosizingAdjustedLineHeight() const;
+    void setInsideDefaultButton(bool) const;
+    void setOverflowX(Overflow) const;
+    void setOverflowY(Overflow) const;
+    void resetBorder() const;
+    void setAlignSelfStretch() const;
+    void setColor(const Color&) const;
+    void setInsideSubmitButton(bool) const;
+    void setMarginEnd(float) const;
+
+private:
+    CheckedRef<Style::ComputedStyle> m_style;
+} SWIFT_VIEW;
+
+// The read-only form for a style that may be null, such as an old style. value() is the style; it crashes if there
+// is none, so check hasValue() first.
+class LentOptionalConstComputedStyle {
+public:
+    explicit LentOptionalConstComputedStyle(const Style::ComputedStyle* style LIFETIME_BOUND)
+        : m_style(style)
+    {
+    }
+
+    bool hasValue() const { return !!m_style; }
+    LentConstComputedStyle value() const LIFETIME_BOUND { return LentConstComputedStyle(*m_style); }
+
+private:
+    CheckedPtr<const Style::ComputedStyle> m_style;
+} SWIFT_VIEW;
+
+} // namespace WebCore

@@ -34,10 +34,12 @@
 namespace WebCore {
 
 class FloatRect;
+class FloatRoundedRect;
 class GraphicsContext;
 class ControlFactory;
+class LentGraphicsContext;
 
-class ControlPart : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<ControlPart> {
+class SWIFT_PRIVATE_FILEID("WebCore/ControlPart.swift") ControlPart : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<ControlPart> {
 public:
     virtual ~ControlPart() = default;
 
@@ -46,8 +48,8 @@ public:
     WEBCORE_EXPORT ControlFactory& controlFactory() const;
     WEBCORE_EXPORT void setOverrideControlFactory(RefPtr<ControlFactory>&&);
 
-    FloatSize sizeForBounds(const FloatRect& bounds, const ControlStyle&);
-    FloatRect rectForBounds(const FloatRect& bounds, const ControlStyle&);
+    FloatSize sizeForBounds(FloatRect bounds, ControlStyle);
+    FloatRect rectForBounds(FloatRect bounds, ControlStyle);
     void draw(GraphicsContext&, const FloatRoundedRect& borderRect, float deviceScaleFactor, const ControlStyle&) const;
 
 protected:
@@ -60,9 +62,12 @@ protected:
 
     mutable std::unique_ptr<PlatformControl> m_platformControl;
     RefPtr<ControlFactory> m_overrideControlFactory;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebCore
+
+// Defined in ControlPart.swift.
+void controlPartDraw(const WebCore::ControlPart& self, WebCore::LentGraphicsContext, WebCore::FloatRoundedRect borderRect, float deviceScaleFactor, WebCore::ControlStyle);
 
 #define SPECIALIZE_TYPE_TRAITS_CONTROL_PART(PartName) \
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::PartName##Part) \

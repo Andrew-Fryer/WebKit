@@ -97,17 +97,4 @@ std::pair<LayoutUnit, LayoutUnit> RenderSlider::computeIntrinsicLogicalWidthCont
     return computeIntrinsicLogicalWidths();
 }
 
-double RenderSlider::valueRatio() const
-{
-    Ref element = this->element();
-
-    auto min = element->minimum();
-    auto max = element->maximum();
-    auto value = element->valueAsNumber();
-
-    if (max <= min)
-        return 0;
-    return (value - min) / (max - min);
-}
-
 } // namespace WebCore

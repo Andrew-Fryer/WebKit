@@ -460,9 +460,9 @@ private:
 
 // cachedCGColorInDestinationStandardRange() of a color's data, in sRGB without a color space, and cachedCGColor() of it.
 #if ENABLE(APPLE_PAY)
-// ApplePayButtonCocoa's draw: PassKit's Apple Pay button of the ApplePayButtonType and ApplePayButtonStyle, in the locale, in the
-// rect of a flipped context, with the largest radius of its corners.
-WEBCORE_EXPORT void CGRendererDrawApplePayButton(CGContextRef _Nonnull, CGRect, CGFloat largestCornerRadius, uint8_t buttonType, uint8_t buttonStyle, CFStringRef _Nullable locale);
+// PKDrawApplePayButtonWithCornerRadius() of a valid ApplePayButtonType and ApplePayButtonStyle.
+// FIXME: Move this call to Swift when PassKitSoftLink.h declares PassKit's functions in a module.
+void CGRendererDrawPassKitApplePayButton(CGContextRef _Nonnull flippedContext, CGRect, CGFloat largestCornerRadius, uint8_t buttonType, uint8_t buttonStyle, CFStringRef _Nullable locale);
 #endif
 
 WEBCORE_EXPORT CGColorRef _Nullable CGRendererCopyCGColorForData(const CGRendererColorData&, const CGRendererDestinationColorSpace&) CF_RETURNS_RETAINED;

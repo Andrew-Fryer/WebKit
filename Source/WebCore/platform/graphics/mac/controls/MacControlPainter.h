@@ -55,6 +55,10 @@
 
 #include <CoreGraphics/CoreGraphics.h>
 #include <WebCore/CGRendererSwiftBridge.h>
+#include <WebCore/Color.h>
+#include <WebCore/ControlPart.h>
+#include <WebCore/ControlStyle.h>
+#include <WebCore/GraphicsContext.h>
 #include <WebCore/StyleAppearance.h>
 #include <cstdint>
 #include <utility>
@@ -120,9 +124,6 @@ struct MacControlState {
 
     // For draw() of the menu list button: the context's fill rule, which its glyph fills with.
     bool fillsEvenOdd { false };
-
-    // For draw() of a slider: its tick marks' ratios of its track, which tickRatio() reads.
-    uintptr_t tickRatios { 0 };
 };
 
 // The Mac controls' AppKit cells, one set per ControlFactoryMac, and their drawing. MacControlPainter.swift implements
@@ -140,15 +141,13 @@ public:
     void updateCellStates(CGRect bounds, MacControlState);
     CGSize sizeForBounds(CGRect bounds, MacControlState);
     CGRect rectForBounds(CGRect bounds, MacControlState);
-    // accentColor is an NSColor. textColor is in the context's color space.
-    void draw(CGContextRef, CGRect borderRect, float deviceScaleFactor, MacControlState, CFTypeRef accentColor, CGColorRef textColor, CGColorRef focusRingColor);
+    // PlatformControlMac::draw(): the owning part's control in its style, with what the context gives it.
+    void draw(LentGraphicsContext, CGRect borderRect, float deviceScaleFactor, ControlPart& owningPart, ControlStyle, CGRect focusRingClipRect);
     CGSize servicesRolloverButtonCellSize();
 
-    // A slider's tick ratios: `tickRatios` must be MacControlState's, from the draw() being called.
-    SWIFT_UNSAFE static size_t tickRatioCount(uintptr_t tickRatios);
-    SWIFT_UNSAFE static double tickRatio(uintptr_t tickRatios, size_t index);
-    // NSColor's keyboard focus indicator color in the current appearance, opaque, as GraphicsContext's focus rings take it.
-    static CGRendererColorData keyboardFocusIndicatorColor();
+    // FIXME: (rdar://N) RetainPtr<CGColorRef>::get() imports into Swift as an OpaquePointer.
+    static CGColorRef copyCachedCGColor(const Color&) CF_RETURNS_RETAINED;
+    static CGColorRef copyCachedCGColorInDestinationStandardRange(const Color&, const ColorSpace&) CF_RETURNS_RETAINED;
 
 private:
     static void destroySwiftState(uintptr_t);

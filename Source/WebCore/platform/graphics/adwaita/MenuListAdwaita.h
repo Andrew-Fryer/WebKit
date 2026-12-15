@@ -32,6 +32,8 @@
 namespace WebCore {
 
 class MenuListAdwaita final : public ControlAdwaita {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(MenuListAdwaita);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(MenuListAdwaita);
 public:
     MenuListAdwaita(ControlPart&, ControlFactoryAdwaita&);
 

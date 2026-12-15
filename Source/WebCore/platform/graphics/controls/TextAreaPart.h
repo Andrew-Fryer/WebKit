@@ -50,6 +50,9 @@ private:
     }
 };
 
+// FIXME: (rdar://N) Swift cannot convert the Ref<TextAreaPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeTextAreaPart(StyleAppearance appearance) { return TextAreaPart::create(appearance); }
+
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::TextAreaPart) \

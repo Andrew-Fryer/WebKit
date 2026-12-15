@@ -57,16 +57,6 @@ NODELETE HTMLFormControlElement& RenderButton::formControlElement() const
     return downcast<HTMLFormControlElement>(nodeForNonAnonymous());
 }
 
-bool RenderButton::canBeSelectionLeaf() const
-{
-    return protect(formControlElement())->hasEditableStyle();
-}
-
-bool RenderButton::hasLineIfEmpty() const
-{
-    return is<HTMLInputElement>(formControlElement());
-}
-
 void RenderButton::setInnerRenderer(RenderBlock& innerRenderer)
 {
     ASSERT(!m_inner.get());
@@ -91,16 +81,7 @@ void RenderButton::updateAnonymousChildStyle(Style::ComputedStyle& childStyle) c
     childStyle.setTextBoxTrim(style().textBoxTrim());
 }
 
-void RenderButton::updateFromElement()
-{
-    // If we're an input element, we may need to change our button text.
-    if (RefPtr input = dynamicDowncast<HTMLInputElement>(formControlElement())) {
-        String value = input->valueWithDefault();
-        setText(value);
-    }
-}
-
-void RenderButton::setText(const String& str)
+void RenderButton::setText(String str)
 {
     if (!m_buttonText && str.isEmpty())
         return;
@@ -135,24 +116,10 @@ String RenderButton::text() const
     return { };
 }
 
-bool RenderButton::canHaveGeneratedChildren() const
-{
-    // Input elements can't have generated children, but button elements can. We'll
-    // write the code assuming any other button types that might emerge in the future
-    // can also have children.
-    return !is<HTMLInputElement>(formControlElement());
-}
-
 LayoutRect RenderButton::controlClipRect(const LayoutPoint& additionalOffset) const
 {
     // Clip to the padding box to at least give content the extra padding space.
     return LayoutRect(additionalOffset.x() + borderLeft(), additionalOffset.y() + borderTop(), borderBoxWidth() - borderLeft() - borderRight(), borderBoxHeight() - borderTop() - borderBottom());
-}
-
-// Only clip overflow on input elements, to match other browsers.
-bool RenderButton::hasControlClip() const
-{
-    return is<HTMLInputElement>(formControlElement());
 }
 
 } // namespace WebCore

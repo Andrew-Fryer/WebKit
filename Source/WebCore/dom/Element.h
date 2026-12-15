@@ -40,7 +40,7 @@
 namespace JSC {
 class JSGlobalObject;
 class JSValue;
-}
+} // namespace JSC
 
 namespace WebCore {
 
@@ -170,11 +170,11 @@ enum class ContentRelevancy : uint8_t {
 
 namespace CSSCalc {
 struct RandomCachingKey;
-}
+} // namespace CSSCalc
 
 namespace CSS {
 struct SerializationContext;
-}
+} // namespace CSS
 
 namespace Style {
 class ComputedStyle;
@@ -184,7 +184,7 @@ struct PseudoElementIdentifier;
 struct ResolutionContext;
 struct ResolvedStyle;
 struct UnadjustedStyle;
-}
+} // namespace Style
 
 class Element : public ContainerNode {
     WTF_MAKE_TZONE_ALLOCATED(Element);

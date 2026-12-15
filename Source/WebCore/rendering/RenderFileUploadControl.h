@@ -59,8 +59,28 @@ private:
 
     NODELETE HTMLInputElement* uploadButton() const;
 
+    NODELETE static int nodeLogicalWidth(Node*);
+#if PLATFORM(COCOA)
+    NODELETE static int nodeLogicalHeight(Node*);
+#endif
+
+    // FIXME: (rdar://186743273) A static constexpr data member is not imported into Swift, so these are static const.
+    static const int afterButtonSpacing = 4;
+
+#if !PLATFORM(COCOA)
+    // On Cocoa platforms the icon height matches the button height, to maximize the icon size.
+    static const int iconLogicalHeight = 16;
+    static const int iconLogicalWidth = 16;
+#endif
+
+#if !PLATFORM(IOS_FAMILY)
+    static const int iconFilenameSpacing = 2;
+#else
+    static const int iconFilenameSpacing = afterButtonSpacing;
+#endif
+
     bool m_canReceiveDroppedFiles;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderFileUploadControl.swift");
 
 } // namespace WebCore
 

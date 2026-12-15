@@ -100,6 +100,9 @@
 #include "Page.h"
 #endif
 
+#import "FormControlsBoundaryTypesInlines.h"
+#import "WebCore-Swift.h"
+
 @interface WebCoreRenderThemeNotificationObserver : NSObject
 @end
 
@@ -164,60 +167,14 @@ RenderThemeMac& RenderTheme::singleton()
     return theme;
 }
 
-bool RenderThemeMac::canPaint(const PaintInfo& paintInfo, const Settings& settings, StyleAppearance appearance) const
+bool RenderThemeMac::canPaint(NOESCAPE PaintInfoView paintInfo, const Settings& settings, StyleAppearance appearance) const
 {
-#if !ENABLE(FORM_CONTROL_REFRESH)
-    UNUSED_PARAM(settings);
-#endif
-
-    switch (appearance) {
-#if ENABLE(ATTACHMENT_ELEMENT)
-    case StyleAppearance::Attachment:
-    case StyleAppearance::BorderlessAttachment:
-#endif
-#if ENABLE(APPLE_PAY)
-    case StyleAppearance::ApplePayButton:
-#endif
-    case StyleAppearance::Button:
-    case StyleAppearance::Checkbox:
-    case StyleAppearance::ColorWell:
-    case StyleAppearance::ColorWellSwatch:
-    case StyleAppearance::ColorWellSwatchOverlay:
-    case StyleAppearance::ColorWellSwatchWrapper:
-    case StyleAppearance::DefaultButton:
-#if ENABLE(SERVICE_CONTROLS)
-    case StyleAppearance::ImageControlsButton:
-#endif
-    case StyleAppearance::InnerSpinButton:
-    case StyleAppearance::Listbox:
-    case StyleAppearance::Menulist:
-    case StyleAppearance::MenulistButton:
-    case StyleAppearance::Meter:
-    case StyleAppearance::ProgressBar:
-    case StyleAppearance::Radio:
-    case StyleAppearance::PushButton:
-    case StyleAppearance::SearchField:
-    case StyleAppearance::SearchFieldDecoration:
-    case StyleAppearance::SearchFieldCancelButton:
-    case StyleAppearance::SearchFieldResultsButton:
-    case StyleAppearance::SearchFieldResultsDecoration:
-    case StyleAppearance::SliderThumbHorizontal:
-    case StyleAppearance::SliderThumbVertical:
-    case StyleAppearance::SliderHorizontal:
-    case StyleAppearance::SliderVertical:
-    case StyleAppearance::Switch:
-    case StyleAppearance::SquareButton:
-    case StyleAppearance::TextArea:
-    case StyleAppearance::TextField:
-        return true;
 #if ENABLE(FORM_CONTROL_REFRESH)
-    case StyleAppearance::ListButton:
-        return settings.formControlRefreshEnabled();
+    return renderThemeMacCanPaint(*this, paintInfo, settings.formControlRefreshEnabled(), appearance);
+#else
+    UNUSED_PARAM(settings);
+    return renderThemeMacCanPaint(*this, paintInfo, false, appearance);
 #endif
-    default:
-        break;
-    }
-    return paintInfo.context().hasPlatformContext();
 }
 
 RenderThemeMac::RenderThemeMac()
@@ -225,73 +182,7 @@ RenderThemeMac::RenderThemeMac()
 {
 }
 
-bool RenderThemeMac::canCreateControlPartForRenderer(const RenderElement& renderer) const
-{
-#if ENABLE(FORM_CONTROL_REFRESH)
-    if (renderer.settings().formControlRefreshEnabled())
-        return RenderThemeCocoa::canCreateControlPartForRendererForVectorBasedControls(renderer);
-#endif
-
-    auto type = renderer.style().usedAppearance();
-    return type == StyleAppearance::Button
-        || type == StyleAppearance::Checkbox
-#if ENABLE(APPLE_PAY)
-        || type == StyleAppearance::ApplePayButton
-#endif
-        || type == StyleAppearance::ColorWell
-        || type == StyleAppearance::DefaultButton
-#if ENABLE(SERVICE_CONTROLS)
-        || type == StyleAppearance::ImageControlsButton
-#endif
-        || type == StyleAppearance::InnerSpinButton
-        || type == StyleAppearance::Menulist
-        || type == StyleAppearance::Meter
-        || type == StyleAppearance::ProgressBar
-        || type == StyleAppearance::PushButton
-        || type == StyleAppearance::Radio
-        || type == StyleAppearance::SearchField
-        || type == StyleAppearance::SearchFieldCancelButton
-        || type == StyleAppearance::SearchFieldResultsButton
-        || type == StyleAppearance::SearchFieldResultsDecoration
-        || type == StyleAppearance::SliderThumbHorizontal
-        || type == StyleAppearance::SliderThumbVertical
-        || type == StyleAppearance::SliderHorizontal
-        || type == StyleAppearance::SliderVertical
-        || type == StyleAppearance::SquareButton
-        || type == StyleAppearance::Switch;
-}
-
-bool RenderThemeMac::canCreateControlPartForBorderOnly(const RenderElement& renderer) const
-{
-#if ENABLE(FORM_CONTROL_REFRESH)
-    if (renderer.settings().formControlRefreshEnabled())
-        return RenderThemeCocoa::canCreateControlPartForBorderOnlyForVectorBasedControls(renderer);
-#endif
-
-    auto appearance = renderer.style().usedAppearance();
-    return appearance == StyleAppearance::Listbox
-        || appearance == StyleAppearance::TextArea
-        || appearance == StyleAppearance::TextField;
-}
-
-bool RenderThemeMac::canCreateControlPartForDecorations(const RenderElement& renderer) const
-{
-#if ENABLE(FORM_CONTROL_REFRESH)
-    if (renderer.settings().formControlRefreshEnabled())
-        return RenderThemeCocoa::canCreateControlPartForDecorationsForVectorBasedControls(renderer);
-#endif
-
-    return renderer.style().usedAppearance() == StyleAppearance::MenulistButton;
-}
-
-int RenderThemeMac::baselinePosition(const RenderBox& renderer) const
-{
-    auto appearance = renderer.style().usedAppearance();
-    auto baseline = RenderTheme::baselinePosition(renderer);
-    if ((appearance == StyleAppearance::Checkbox || appearance == StyleAppearance::Radio) && renderer.isHorizontalWritingMode())
-        return baseline - (2 * renderer.style().usedZoom());
-    return baseline;
-}
+RenderThemeMac::~RenderThemeMac() = default;
 
 static bool supportsLargeFormControls()
 {
@@ -304,124 +195,16 @@ bool RenderThemeMac::supportsLargeFormControls() const
     return WebCore::supportsLargeFormControls();
 }
 
-Color RenderThemeMac::platformActiveSelectionBackgroundColor(OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    return colorFromCocoaColor([NSColor selectedTextBackgroundColor]);
-}
-
-Color RenderThemeMac::platformInactiveSelectionBackgroundColor(OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    return colorFromCocoaColor([NSColor unemphasizedSelectedTextBackgroundColor]);
-}
-
-Color RenderThemeMac::transformSelectionBackgroundColor(const Color& color, OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    if (localAppearance.usingDarkAppearance()) {
-        // Use an alpha value that is similar to results from blendWithWhite() on light colors.
-        static const float darkAppearanceAlpha = 0.8;
-        return !color.isOpaque() ? color : color.colorWithAlpha(darkAppearanceAlpha);
-    }
-
-    return RenderTheme::transformSelectionBackgroundColor(color, options);
-}
-
-bool RenderThemeMac::supportsSelectionForegroundColors(OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    return localAppearance.usingDarkAppearance();
-}
-
-Color RenderThemeMac::platformActiveSelectionForegroundColor(OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    if (localAppearance.usingDarkAppearance())
-        return colorFromCocoaColor([NSColor selectedTextColor]);
-    return { };
-}
-
-Color RenderThemeMac::platformInactiveSelectionForegroundColor(OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    if (localAppearance.usingDarkAppearance())
-        return colorFromCocoaColor([NSColor unemphasizedSelectedTextColor]);
-    return { };
-}
-
-Color RenderThemeMac::platformActiveListBoxSelectionBackgroundColor(OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    return colorFromCocoaColor([NSColor selectedContentBackgroundColor]);
-}
-
-Color RenderThemeMac::platformInactiveListBoxSelectionBackgroundColor(OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    return colorFromCocoaColor([NSColor unemphasizedSelectedContentBackgroundColor]);
-
-}
-
-Color RenderThemeMac::platformActiveListBoxSelectionForegroundColor(OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    return colorFromCocoaColor([NSColor alternateSelectedControlTextColor]);
-}
-
-Color RenderThemeMac::platformInactiveListBoxSelectionForegroundColor(OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    return colorFromCocoaColor([NSColor unemphasizedSelectedTextColor]);
-}
-
 inline static Color defaultFocusRingColor(OptionSet<StyleColorOptions> options)
 {
     // Hardcoded to avoid exposing a user appearance preference to the web for fingerprinting.
+    static constexpr SRGBA<uint8_t> darkAppearanceColor { 26, 169, 255 };
+    static constexpr SRGBA<uint8_t> lightAppearanceColor { 0, 103, 244 };
+    static_assert(darkAppearanceColor == SRGBA<uint8_t> { 26, 169, 255 } && lightAppearanceColor == SRGBA<uint8_t> { 0, 103, 244 }, "RenderThemeMac.swift copies these colors");
     return {
-        options.contains(StyleColorOptions::UseDarkAppearance) ? SRGBA<uint8_t> { 26, 169, 255 } : SRGBA<uint8_t> { 0, 103, 244 },
+        options.contains(StyleColorOptions::UseDarkAppearance) ? darkAppearanceColor : lightAppearanceColor,
         Color::Flags::Semantic
     };
-}
-
-Color RenderThemeMac::platformFocusRingColor(OptionSet<StyleColorOptions> options) const
-{
-    if (usesTestModeFocusRingColor())
-        return oldAquaFocusRingColor();
-    if (!options.contains(StyleColorOptions::UseSystemAppearance))
-        return defaultFocusRingColor(options);
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    // The color is expected to be opaque, since CoreGraphics will apply opacity when drawing (because opacity is normally animated).
-    return colorFromCocoaColor([NSColor keyboardFocusIndicatorColor]).opaqueColor();
-}
-
-Color RenderThemeMac::platformTextSearchHighlightColor(OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    return colorFromCocoaColor([NSColor findHighlightColor]);
-}
-
-Color RenderThemeMac::platformAnnotationHighlightBackgroundColor(OptionSet<StyleColorOptions>) const
-{
-    // FIXME: expose the real value from AppKit.
-    return SRGBA<uint8_t> { 255, 238, 190 };
-}
-
-Color RenderThemeMac::platformDefaultButtonTextColor(OptionSet<StyleColorOptions> options) const
-{
-    LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-    return colorFromCocoaColor([NSColor alternateSelectedControlTextColor]);
-}
-
-Color RenderThemeMac::platformAutocorrectionReplacementMarkerColor(OptionSet<StyleColorOptions> options) const
-{
-#if HAVE(AUTOCORRECTION_ENHANCEMENTS)
-    if ([NSSpellChecker respondsToSelector:@selector(correctionIndicatorUnderlineColor)]) {
-        LocalDefaultSystemAppearance localAppearance(options.contains(StyleColorOptions::UseDarkAppearance));
-        return colorFromCocoaColor([NSSpellChecker correctionIndicatorUnderlineColor]);
-    }
-#endif
-    return RenderThemeCocoa::platformAutocorrectionReplacementMarkerColor(options);
 }
 
 #if !ENABLE(FORM_CONTROL_REFRESH)
@@ -796,11 +579,6 @@ Color RenderThemeMac::systemColor(CSSValueID cssValueID, OptionSet<StyleColorOpt
     return color;
 }
 
-bool RenderThemeMac::usesTestModeFocusRingColor() const
-{
-    return WebCore::usesTestModeFocusRingColor();
-}
-
 bool RenderThemeMac::searchFieldShouldAppearAsTextField(const Style::ComputedStyle& style, const Settings& settings) const
 {
 #if ENABLE(FORM_CONTROL_REFRESH)
@@ -828,24 +606,6 @@ bool RenderThemeMac::isControlStyled(const Style::ComputedStyle& style) const
         return true;
 
     return RenderTheme::isControlStyled(style);
-}
-
-NODELETE static FloatRect inflateRect(const FloatRect& rect, const IntSize& size, std::span<const int, 4> margins, float zoomLevel)
-{
-    // Only do the inflation if the available width/height are too small. Otherwise try to
-    // fit the glow/check space into the available box's width/height.
-    int widthDelta = rect.width() - (size.width() + margins[leftMargin] * zoomLevel + margins[rightMargin] * zoomLevel);
-    int heightDelta = rect.height() - (size.height() + margins[topMargin] * zoomLevel + margins[bottomMargin] * zoomLevel);
-    FloatRect result(rect);
-    if (widthDelta < 0) {
-        result.setX(result.x() - margins[leftMargin] * zoomLevel);
-        result.setWidth(result.width() - widthDelta);
-    }
-    if (heightDelta < 0) {
-        result.setY(result.y() - margins[topMargin] * zoomLevel);
-        result.setHeight(result.height() - heightDelta);
-    }
-    return result;
 }
 
 static NSControlSize controlSizeFromPixelSize(std::span<const IntSize, 4> sizes, const IntSize& minSize, float zoomLevel)
@@ -899,19 +659,6 @@ static Style::PreferredSizePair sizeFromFont(const FontCascade& font, const Styl
     return sizeFromNSControlSize(controlSizeForFont(font), zoomedSize, zoomFactor, sizes);
 }
 
-// Popup button
-
-NODELETE static std::span<const int, 4> popupButtonMargins(NSControlSize size)
-{
-    static constexpr std::array margins {
-        std::array { 0, 3, 1, 3 },
-        std::array { 0, 3, 2, 3 },
-        std::array { 0, 1, 0, 1 },
-        std::array { 0, 6, 2, 6 },
-    };
-    return margins[size];
-}
-
 NODELETE static std::span<const IntSize, 4> popupButtonSizes()
 {
     static constexpr std::array sizes {
@@ -920,6 +667,7 @@ NODELETE static std::span<const IntSize, 4> popupButtonSizes()
         IntSize { 0, 15 },
         IntSize { 0, 24 },
     };
+    static_assert(sizes == std::array { IntSize { 0, 21 }, IntSize { 0, 18 }, IntSize { 0, 15 }, IntSize { 0, 24 } }, "RenderThemeMac.swift copies this table");
     return sizes;
 }
 
@@ -944,19 +692,8 @@ NODELETE static const std::span<const IntSize, 4> checkboxSizes()
         IntSize { 10, 10 },
         IntSize { 16, 16 },
     };
+    static_assert(sizes == std::array { IntSize { 14, 14 }, IntSize { 12, 12 }, IntSize { 10, 10 }, IntSize { 16, 16 } }, "RenderThemeMac.swift copies this table");
     return sizes;
-}
-
-NODELETE static std::span<const int, 4> checkboxMargins(NSControlSize controlSize)
-{
-    static constexpr std::array margins {
-        // top right bottom left
-        std::array { 2, 2, 2, 2 },
-        std::array { 2, 1, 2, 1 },
-        std::array { 0, 0, 1, 0 },
-        std::array { 2, 2, 2, 2 },
-    };
-    return margins[controlSize];
 }
 
 static Style::PreferredSizePair checkboxSize(const Style::PreferredSizePair& zoomedSize, float zoomFactor)
@@ -972,24 +709,13 @@ static Style::PreferredSizePair checkboxSize(const Style::PreferredSizePair& zoo
 
 static const std::span<const IntSize, 4> radioSizes()
 {
-    static std::array<IntSize, 4> sizes = [] {
-        if (supportsLargeFormControls())
-            return std::array<IntSize, 4> { { IntSize(14, 14), IntSize(12, 12), IntSize(10, 10), IntSize(16, 16) } };
-        return std::array<IntSize, 4> { { IntSize(16, 16), IntSize(12, 12), IntSize(10, 10), IntSize(0, 0) } };
-    }();
+    static constexpr std::array<IntSize, 4> largeFormControlSizes { { IntSize(14, 14), IntSize(12, 12), IntSize(10, 10), IntSize(16, 16) } };
+    static constexpr std::array<IntSize, 4> sizes { { IntSize(16, 16), IntSize(12, 12), IntSize(10, 10), IntSize(0, 0) } };
+    static_assert(largeFormControlSizes == std::array { IntSize { 14, 14 }, IntSize { 12, 12 }, IntSize { 10, 10 }, IntSize { 16, 16 } }, "RenderThemeMac.swift copies this table");
+    static_assert(sizes == std::array { IntSize { 16, 16 }, IntSize { 12, 12 }, IntSize { 10, 10 }, IntSize { 0, 0 } }, "RenderThemeMac.swift copies this table");
+    if (supportsLargeFormControls())
+        return largeFormControlSizes;
     return sizes;
-}
-
-NODELETE static std::span<const int, 4> radioMargins(NSControlSize controlSize)
-{
-    static constexpr std::array margins {
-        // top right bottom left
-        std::array { 1, 0, 1, 2 },
-        std::array { 1, 1, 2, 1 },
-        std::array { 0, 0, 1, 1 },
-        std::array { 1, 0, 1, 2 },
-    };
-    return margins[controlSize];
 }
 
 static Style::PreferredSizePair radioSize(const Style::PreferredSizePair& zoomedSize, float zoomFactor)
@@ -1012,21 +738,8 @@ NODELETE static const std::span<const IntSize, 4> buttonSizes()
         IntSize { 0, 13 },
         IntSize { 0, 28 },
     };
+    static_assert(sizes == std::array { IntSize { 0, 20 }, IntSize { 0, 16 }, IntSize { 0, 13 }, IntSize { 0, 28 } }, "RenderThemeMac.swift copies this table");
     return sizes;
-}
-
-NODELETE static std::span<const int, 4> buttonMargins(NSControlSize controlSize)
-{
-    // FIXME: These values may need to be reevaluated. They appear to have been originally chosen
-    // to reflect the size of shadows around native form controls on macOS, but as of macOS 10.15,
-    // these margins extend well past the boundaries of a native button cell's shadows.
-    static constexpr std::array margins {
-        std::array { 5, 7, 7, 7 },
-        std::array { 4, 6, 7, 6 },
-        std::array { 1, 2, 2, 2 },
-        std::array { 6, 6, 6, 6 },
-    };
-    return margins[controlSize];
 }
 
 // Stepper
@@ -1039,6 +752,7 @@ NODELETE static const std::span<const IntSize, 4> stepperSizes()
         IntSize { 13, 15 },
         IntSize { 19, 27 },
     };
+    static_assert(sizes == std::array { IntSize { 19, 27 }, IntSize { 15, 22 }, IntSize { 13, 15 }, IntSize { 19, 27 } }, "RenderThemeMac.swift copies this table");
     return sizes;
 }
 
@@ -1066,20 +780,8 @@ NODELETE static const std::span<const IntSize, 4> switchSizes()
         IntSize { 26, 15 },
         IntSize { 38, 22 }
     };
+    static_assert(sizes == std::array { IntSize { 38, 22 }, IntSize { 32, 18 }, IntSize { 26, 15 }, IntSize { 38, 22 } }, "RenderThemeMac.swift copies this table");
     return sizes;
-}
-
-NODELETE static std::span<const int, 4> visualSwitchMargins(NSControlSize controlSize, bool isVertical)
-{
-    static constexpr std::array switchMarginsNonMini { 2, 2, 1, 2 };
-    static constexpr std::array switchMarginsMini { 1, 1, 0, 1 };
-    static constexpr std::array switchMarginsNonMiniVertical { switchMarginsNonMini[3], switchMarginsNonMini[0], switchMarginsNonMini[1], switchMarginsNonMini[2] };
-    static constexpr std::array switchMarginsMiniVertical { switchMarginsMini[3], switchMarginsMini[0], switchMarginsMini[1], switchMarginsMini[2] };
-
-    if (controlSize == NSControlSizeMini)
-        return isVertical ? switchMarginsMiniVertical : switchMarginsMini;
-
-    return isVertical ? switchMarginsNonMiniVertical : switchMarginsNonMini;
 }
 
 static Style::PreferredSizePair switchSize(const Style::PreferredSizePair& zoomedSize, float zoomFactor)
@@ -1091,121 +793,9 @@ static Style::PreferredSizePair switchSize(const Style::PreferredSizePair& zoome
     return sizeFromNSControlSize(NSControlSizeSmall, zoomedSize, zoomFactor, switchSizes());
 }
 
-static void inflateControlPaintRect(StyleAppearance appearance, FloatRect& zoomedRect, float zoomFactor, bool isVertical)
-{
-    BEGIN_BLOCK_OBJC_EXCEPTIONS
-    auto zoomRectSize = IntSize(zoomedRect.size());
-    switch (appearance) {
-    case StyleAppearance::Checkbox: {
-        auto size = controlSizeFromPixelSize(checkboxSizes(), zoomRectSize, zoomFactor);
-        auto zoomedSize = checkboxSizes()[size];
-        zoomedSize.setHeight(zoomedSize.height() * zoomFactor);
-        zoomedSize.setWidth(zoomedSize.width() * zoomFactor);
-        zoomedRect = inflateRect(zoomedRect, zoomedSize, checkboxMargins(size), zoomFactor);
-        break;
-    }
-    case StyleAppearance::Radio: {
-        auto size = controlSizeFromPixelSize(radioSizes(), zoomRectSize, zoomFactor);
-        auto zoomedSize = radioSizes()[size];
-        zoomedSize.setHeight(zoomedSize.height() * zoomFactor);
-        zoomedSize.setWidth(zoomedSize.width() * zoomFactor);
-        zoomedRect = inflateRect(zoomedRect, zoomedSize, radioMargins(size), zoomFactor);
-        break;
-    }
-    case StyleAppearance::Switch: {
-        auto logicalZoomRectSize = isVertical ? zoomRectSize.transposedSize() : zoomRectSize;
-        auto controlSize = controlSizeFromPixelSize(switchSizes(), logicalZoomRectSize, zoomFactor);
-        auto zoomedSize = switchSizes()[controlSize];
-        zoomedSize.setHeight(zoomedSize.height() * zoomFactor);
-        zoomedSize.setWidth(zoomedSize.width() * zoomFactor);
-        if (isVertical)
-            zoomedSize = zoomedSize.transposedSize();
-        zoomedRect = inflateRect(zoomedRect, zoomedSize, visualSwitchMargins(controlSize, isVertical), zoomFactor);
-        break;
-    }
-    case StyleAppearance::PushButton:
-    case StyleAppearance::DefaultButton:
-    case StyleAppearance::Button: {
-        auto largestControlSize = supportsLargeFormControls() ? NSControlSizeLarge : NSControlSizeRegular;
-        if (zoomedRect.height() > buttonSizes()[largestControlSize].height() * zoomFactor)
-            break;
-        auto size = controlSizeFromPixelSize(buttonSizes(), zoomRectSize, zoomFactor);
-        auto zoomedSize = buttonSizes()[size];
-        zoomedSize.setHeight(zoomedSize.height() * zoomFactor);
-        zoomedSize.setWidth(zoomedRect.width()); // Buttons don't ever constrain width, so the zoomed width can just be honored.
-        zoomedRect = inflateRect(zoomedRect, zoomedSize, buttonMargins(size), zoomFactor);
-        break;
-    }
-    case StyleAppearance::InnerSpinButton: {
-        static constexpr std::array stepperMargin = { 0, 0, 0, 0 };
-        auto controlSize = controlSizeFromPixelSize(stepperSizes(), zoomRectSize, zoomFactor);
-        IntSize zoomedSize = stepperSizes()[controlSize];
-        zoomedSize.setHeight(zoomedSize.height() * zoomFactor);
-        zoomedSize.setWidth(zoomedSize.width() * zoomFactor);
-        zoomedRect = inflateRect(zoomedRect, zoomedSize, stepperMargin, zoomFactor);
-        break;
-    }
-    default:
-        break;
-    }
-    END_BLOCK_OBJC_EXCEPTIONS
-}
-
 void RenderThemeMac::inflateRectForControlRenderer(const RenderElement& renderer, FloatRect& rect)
 {
-#if ENABLE(FORM_CONTROL_REFRESH)
-    if (renderer.settings().formControlRefreshEnabled()) {
-        RenderThemeCocoa::inflateRectForControlRenderer(renderer, rect);
-        return;
-    }
-#endif
-
-    auto appearance = renderer.style().usedAppearance();
-
-    switch (appearance) {
-    case StyleAppearance::Button:
-    case StyleAppearance::Checkbox:
-    case StyleAppearance::DefaultButton:
-    case StyleAppearance::InnerSpinButton:
-    case StyleAppearance::PushButton:
-    case StyleAppearance::Radio:
-    case StyleAppearance::Switch:
-        inflateControlPaintRect(renderer.style().usedAppearance(), rect, renderer.style().usedZoom(), !renderer.writingMode().isHorizontal());
-        break;
-    case StyleAppearance::Menulist: {
-        auto zoomLevel = renderer.style().usedZoom();
-        auto controlSize = controlSizeFromPixelSize(popupButtonSizes(), IntSize(rect.size()), zoomLevel);
-        auto size = popupButtonSizes()[controlSize];
-        size.setHeight(size.height() * zoomLevel);
-        size.setWidth(rect.width());
-        rect = inflateRect(rect, size, popupButtonMargins(controlSize), zoomLevel);
-        break;
-    }
-    default:
-        break;
-    }
-}
-
-bool RenderThemeMac::controlSupportsTints(const RenderElement& renderer) const
-{
-#if ENABLE(FORM_CONTROL_REFRESH)
-    if (renderer.settings().formControlRefreshEnabled())
-        return RenderThemeCocoa::controlSupportsTints(renderer);
-#endif
-    // An alternate way to implement this would be to get the appropriate cell object
-    // and call the private _needRedrawOnWindowChangedKeyState method. An advantage of
-    // that would be that we would match AppKit behavior more closely, but a disadvantage
-    // would be that we would rely on an AppKit SPI method.
-
-    if (!isEnabled(renderer))
-        return false;
-
-    // Checkboxes only have tint when checked.
-    if (renderer.style().usedAppearance() == StyleAppearance::Checkbox)
-        return isChecked(renderer);
-
-    // For now assume other controls have tint if enabled.
-    return true;
+    rect = renderThemeMacInflateRectForControlRenderer(*this, renderer, rect);
 }
 
 static NSControlSize controlSizeForSystemFont(const Style::ComputedStyle& style)
@@ -1297,21 +887,6 @@ void RenderThemeMac::adjustImageControlsButtonStyle(Style::ComputedStyle& style,
 }
 #endif
 
-FloatSize RenderThemeMac::meterSizeForBounds(const RenderMeter& renderMeter, const FloatRect& bounds) const
-{
-    RefPtr control = const_cast<RenderMeter&>(renderMeter).ensureControlPartForRenderer();
-    if (!control)
-        return bounds.size();
-
-    auto controlStyle = extractControlStyleForRenderer(renderMeter);
-    return control->sizeForBounds(bounds, controlStyle);
-}
-
-bool RenderThemeMac::supportsMeter(StyleAppearance appearance) const
-{
-    return appearance == StyleAppearance::Meter;
-}
-
 void RenderThemeMac::createColorWellSwatchSubtree(HTMLElement& swatch)
 {
     Ref document = swatch.document();
@@ -1334,7 +909,7 @@ void RenderThemeMac::setColorWellSwatchBackground(HTMLElement& swatch, Color col
     swatchChild->setInlineStyleProperty(CSSPropertyID::BackgroundColor, serializationForHTML(foregroundColor));
 }
 
-IntRect RenderThemeMac::progressBarRectForBounds(const RenderProgress& renderProgress, const IntRect& bounds) const
+IntRect RenderThemeMac::progressBarRectForBounds(const RenderProgress& renderProgress, IntRect bounds) const
 {
     RefPtr control = const_cast<RenderProgress&>(renderProgress).ensureControlPartForRenderer();
     if (!control)
@@ -1443,7 +1018,6 @@ PopupMenuStyle::Size RenderThemeMac::popupMenuSize(const Style::ComputedStyle& s
         return PopupMenuStyle::Size::Normal;
     }
 }
-
 void RenderThemeMac::adjustMenuListButtonStyle(Style::ComputedStyle& style, const Element* element) const
 {
 #if ENABLE(FORM_CONTROL_REFRESH)
@@ -1467,15 +1041,9 @@ void RenderThemeMac::adjustMenuListButtonStyle(Style::ComputedStyle& style, cons
     style.setTextAutosizingAdjustedLineHeight(Style::ComputedStyle::initialLineHeight());
 }
 
-std::span<const IntSize, 4> RenderThemeMac::menuListSizes() const
-{
-    static constexpr std::array sizes { IntSize(9, 0), IntSize(5, 0), IntSize(0, 0), IntSize(13, 0) };
-    return sizes;
-}
-
 int RenderThemeMac::minimumMenuListSize(const Style::ComputedStyle& style) const
 {
-    return sizeForSystemFont(style, menuListSizes()).width();
+    return renderThemeMacMinimumMenuListSize(*this, LentConstComputedStyle(style));
 }
 
 void RenderThemeMac::adjustSliderTrackStyle(Style::ComputedStyle& style, const Element* element) const
@@ -1638,16 +1206,6 @@ void RenderThemeMac::adjustSearchFieldResultsButtonStyle(Style::ComputedStyle& s
     style.setBoxShadow(CSS::Keyword::None { });
 }
 
-IntSize RenderThemeMac::sliderTickSize() const
-{
-    return IntSize(1, 3);
-}
-
-int RenderThemeMac::sliderTickOffsetFromTrackCenter() const
-{
-    return -9;
-}
-
 // FIXME (<rdar://problem/80870479>): Ideally, this constant should be obtained from AppKit using -[NSSliderCell knobThickness].
 // However, the method currently returns an incorrect value, both with and without a control view associated with the cell.
 constexpr int sliderThumbThickness = 17;
@@ -1685,23 +1243,6 @@ std::optional<FontCascadeDescription> RenderThemeMac::controlFont(StyleAppearanc
     }
     default:
         return std::nullopt;
-    }
-}
-
-Style::PaddingBox RenderThemeMac::controlPadding(StyleAppearance appearance, const Style::PaddingBox& padding, float zoomFactor) const
-{
-    switch (appearance) {
-    case StyleAppearance::PushButton: {
-        // Just use 8px. AppKit wants to use 11px for mini buttons, but that padding is just too large
-        // for real-world Web sites (creating a huge necessary minimum width for buttons whose space is
-        // by definition constrained, since we select mini only for small cramped environments).
-        // This also guarantees the HTML <button> will match our rendering by default, since we're using
-        // a consistent padding.
-        auto edge = toTruncatedPaddingEdge(8 * zoomFactor);
-        return { 2_css_px, edge, 3_css_px, edge };
-    }
-    default:
-        return RenderTheme::controlPadding(appearance, padding, zoomFactor);
     }
 }
 
@@ -1767,11 +1308,6 @@ Style::LineWidthBox RenderThemeMac::controlBorder(StyleAppearance appearance, co
     }
 }
 
-bool RenderThemeMac::controlRequiresPreWhiteSpace(StyleAppearance appearance) const
-{
-    return appearance == StyleAppearance::PushButton;
-}
-
 String RenderThemeMac::fileListNameForWidth(const FileList* fileList, const FontCascade& font, int width, bool multipleFilesAllowed) const
 {
     if (width <= 0)
@@ -1803,12 +1339,6 @@ bool RenderThemeMac::isImageControlsButton(const Element& element) const
 #endif
 
 #if ENABLE(ATTACHMENT_ELEMENT)
-
-LayoutSize RenderThemeMac::attachmentIntrinsicSize(const RenderAttachment& attachment) const
-{
-    AttachmentLayout layout(attachment, AttachmentLayoutStyle::NonSelected);
-    return LayoutSize(layout.attachmentRect.size());
-}
 
 static RefPtr<Icon> iconForAttachment(const String& fileExtension, const String& attachmentType, const String& title)
 {
@@ -2014,7 +1544,7 @@ static void paintAttachmentPlaceholderBorder(const RenderAttachment& attachment,
     context.strokePath(borderPath);
 }
 
-bool RenderThemeMac::paintAttachment(const RenderElement& renderer, const PaintInfo& paintInfo, const IntRect& paintRect)
+bool RenderThemeMac::paintAttachment(const RenderElement& renderer, NOESCAPE PaintInfoView paintInfo, IntRect paintRect)
 {
     auto* attachment = dynamicDowncast<RenderAttachment>(renderer);
     if (!attachment)
@@ -2026,7 +1556,7 @@ bool RenderThemeMac::paintAttachment(const RenderElement& renderer, const PaintI
     Ref element = attachment->attachmentElement();
 
     auto layoutStyle = AttachmentLayoutStyle::NonSelected;
-    if (attachment->selectionState() != RenderObject::HighlightState::None && paintInfo.phase != PaintPhase::Selection)
+    if (attachment->selectionState() != RenderObject::HighlightState::None && (*paintInfo).phase != PaintPhase::Selection)
         layoutStyle = AttachmentLayoutStyle::Selected;
 
     AttachmentLayout layout(*attachment, layoutStyle);
@@ -2037,7 +1567,7 @@ bool RenderThemeMac::paintAttachment(const RenderElement& renderer, const PaintI
     if (!progressString.isEmpty())
         progress = progressString.toFloat(&validProgress);
 
-    GraphicsContext& context = paintInfo.context();
+    GraphicsContext& context = (*paintInfo).context();
     GraphicsContextStateSaver saver(context);
 
     context.translate(toFloatSize(paintRect.location()));

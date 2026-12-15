@@ -31,6 +31,7 @@ namespace WebCore {
 
 class FloatSize;
 class GraphicsContext;
+class LentGraphicsContext;
 
 enum class InterfaceContrastPreference : uint8_t {
     NoPreference,
@@ -40,7 +41,7 @@ enum class InterfaceContrastPreference : uint8_t {
 
 class Theme {
 public:
-    NODELETE static Theme& singleton();
+    NODELETE WEBCORE_EXPORT static Theme& singleton();
 
     virtual void drawNamedImage(const String&, GraphicsContext&, const FloatSize&) const;
     virtual String invertedNamedImage(const String&) const;
@@ -60,3 +61,7 @@ private:
 };
 
 } // namespace WebCore
+
+// Defined in Theme.swift.
+String themeInvertedNamedImage(String name);
+void themeDrawNamedImage(String name, WebCore::LentGraphicsContext, WebCore::FloatSize);

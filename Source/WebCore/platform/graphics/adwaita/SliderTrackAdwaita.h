@@ -33,6 +33,8 @@
 namespace WebCore {
 
 class SliderTrackAdwaita final : public ControlAdwaita {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(SliderTrackAdwaita);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(SliderTrackAdwaita);
 public:
     SliderTrackAdwaita(ControlPart&, ControlFactoryAdwaita&);
 

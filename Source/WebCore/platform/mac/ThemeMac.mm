@@ -43,9 +43,7 @@ Theme& Theme::singleton()
 
 InterfaceContrastPreference ThemeMac::userPreferredContrast() const
 {
-    if ([[NSWorkspace sharedWorkspace] accessibilityDisplayShouldIncreaseContrast])
-        return InterfaceContrastPreference::MoreContrast;
-    return InterfaceContrastPreference::NoPreference;
+    return themeMacUserPreferredContrast();
 }
 
 bool ThemeMac::userPrefersDifferentiationWithoutColor() const

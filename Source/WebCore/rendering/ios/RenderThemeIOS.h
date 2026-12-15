@@ -48,8 +48,8 @@ public:
     friend NeverDestroyed<RenderThemeIOS>;
 
 #if USE(SYSTEM_PREVIEW)
-    void paintSystemPreviewBadge(RefPtr<NativeImage>&&, const PaintInfo&, const FloatRect&) final;
-    void paintSystemPreviewBadge(const PaintInfo&, const FloatRect&) final;
+    void paintSystemPreviewBadge(RefPtr<NativeImage>&&, PaintInfoView, FloatRect) final;
+    void paintSystemPreviewBadge(PaintInfoView, FloatRect) final;
 #endif
 
     using CSSValueToSystemColorMap = HashMap<CSSValueKey, Color>;
@@ -84,15 +84,15 @@ public:
     void adjustInnerSpinButtonStyle(Style::ComputedStyle&, const Element*) const final { }
 
     void adjustTextFieldStyle(Style::ComputedStyle&, const Element*) const final;
-    void paintTextFieldDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) final;
+    void paintTextFieldDecorations(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) final;
     void adjustTextAreaStyle(Style::ComputedStyle&, const Element*) const final;
-    void paintTextAreaDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) final;
+    void paintTextAreaDecorations(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustMenuListButtonStyle(Style::ComputedStyle&, const Element*) const final;
-    void paintMenuListButtonDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) final;
+    void paintMenuListButtonDecorations(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustSliderTrackStyle(Style::ComputedStyle&, const Element*) const final;
-    bool paintSliderTrack(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintSliderTrack(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustSliderThumbSize(Style::ComputedStyle&, const Element*) const final;
 
@@ -102,35 +102,35 @@ public:
     bool hasSwitchHapticFeedback(SwitchTrigger) const final { return true; }
 #endif
 
-    bool paintProgressBar(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintProgressBar(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     IntSize sliderTickSize() const final;
     int sliderTickOffsetFromTrackCenter() const final;
 
     void adjustSearchFieldStyle(Style::ComputedStyle&, const Element*) const final;
-    void paintSearchFieldDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) final;
+    void paintSearchFieldDecorations(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) final;
 
-    bool paintCheckbox(const RenderElement&, const PaintInfo&, const FloatRect&) final;
-    bool paintRadio(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintCheckbox(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
+    bool paintRadio(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     bool supportsMeter(StyleAppearance) const final;
-    bool paintMeter(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintMeter(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
-    bool paintListButton(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintListButton(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
-    void paintSliderTicks(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    void paintSliderTicks(const RenderElement&, PaintInfoView, FloatRect) final;
 
-    void paintColorWellDecorations(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    void paintColorWellDecorations(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustSearchFieldDecorationPartStyle(Style::ComputedStyle&, const Element*) const final;
-    bool paintSearchFieldDecorationPart(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintSearchFieldDecorationPart(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustSearchFieldResultsDecorationPartStyle(Style::ComputedStyle&, const Element*) const final;
 
-    bool paintSearchFieldResultsDecorationPart(const RenderBox&, const PaintInfo&, const FloatRect&) final;
+    bool paintSearchFieldResultsDecorationPart(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustSearchFieldResultsButtonStyle(Style::ComputedStyle&, const Element*) const final;
-    bool paintSearchFieldResultsButton(const RenderBox&, const PaintInfo&, const FloatRect&) final;
+    bool paintSearchFieldResultsButton(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) final;
 
     bool supportsFocusRing(const RenderElement&, const Style::ComputedStyle&) const final;
 
@@ -150,7 +150,7 @@ public:
     LayoutSize attachmentIntrinsicSize(const RenderAttachment&) const final;
     bool attachmentShouldAllowWidthToShrink(const RenderAttachment&) const final { return true; }
     String attachmentStyleSheet() const final;
-    bool paintAttachment(const RenderElement&, const PaintInfo&, const IntRect&) final;
+    bool paintAttachment(const RenderElement&, NOESCAPE PaintInfoView, IntRect) final;
 #endif
 
     bool shouldHaveSpinButton(const HTMLInputElement&) const final;

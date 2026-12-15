@@ -342,7 +342,6 @@ platform/cocoa/StringUtilities.mm @nonARC
 platform/cocoa/SystemVersion.mm @nonARC
 platform/cocoa/TelephoneNumberDetectorCocoa.cpp
 platform/cocoa/TextRecognitionResultCocoa.mm @nonARC
-platform/cocoa/ThemeCocoa.mm @nonARC
 platform/cocoa/ThermalMitigationNotifier.mm @nonARC
 platform/cocoa/UserAgentCocoa.mm @nonARC
 platform/cocoa/VideoPresentationModelVideoElement.mm @nonARC

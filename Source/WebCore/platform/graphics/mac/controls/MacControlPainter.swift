@@ -71,7 +71,13 @@
 import AppKit
 import Synchronization
 import WebCore_Private.Core.CGRendererSPI
+import WebCore_Private.Core.Color
+import WebCore_Private.Core.ColorCocoa
+import WebCore_Private.Core.ControlPart
+import WebCore_Private.Core.ControlStyle
+import WebCore_Private.Core.GraphicsContext
 import WebCore_Private.Core.MacControlPainter
+import WebCore_Private.Core.SliderTrackPart
 import WebCore_Private.Core.WebControlView
 import pal.spi.cg.CoreGraphicsSPI
 import pal.spi.cocoa.NSButtonCellSPI
@@ -83,6 +89,7 @@ import pal.spi.mac.NSSearchFieldCellSPI
 #if ENABLE_SERVICE_CONTROLS
 import pal.spi.mac.NSServicesRolloverButtonCellSPI
 #endif
+import pal.spi.mac.NSTextFieldCellSPI
 import pal.spi.mac.NSViewSPI
 import wtf.Core.RuntimeApplicationChecks
 
@@ -90,11 +97,11 @@ import wtf.Core.RuntimeApplicationChecks
 
 // AppKit isolates its cells and views to the main actor, but the GPU process's rendering backends draw them without a
 // view off the main thread, as the C++ did. Each ControlFactoryMac, and so each MacControlCells, is used on one thread:
-// the web process's main thread, or one rendering backend's. MacControlCells is entered only through this, which runs
-// its main-actor code on that thread without checking it.
+// the web process's main thread, or one rendering backend's. MacControlCells and the control view below are entered only
+// through this, which runs their main-actor code on that thread without checking it.
 private func enterControlDrawing<Argument, Result>(_ argument: Argument, _ body: @MainActor (Argument) -> Result) -> Result {
     withoutActuallyEscaping(body) { body in
-        // Safety: only the main-actor isolation of the closure changes; one thread uses each cells object, as above.
+        // Safety: see above; each MacControlCells is used only on the thread that made it.
         unsafe unsafeBitCast(body, to: ((Argument) -> Result).self)(argument)
     }
 }
@@ -307,10 +314,10 @@ private func sliderTrackGradientInterpolate(
     let darkAlpha: Float = 0.678
     let lightColor: Float = 0
     let lightAlpha: Float = 0.13
-    // Safety: CG passes the one input component (domainDimension 1), and room for four outputs (rangeDimension 4).
+    // Safety: the function's domain has one dimension, so inData holds one value.
     let a = Float(unsafe inData[0])
     let color = CGFloat((1 - a) * darkColor + a * lightColor)
-    // Safety: see above.
+    // Safety: the function's range has four dimensions, so outData holds four values.
     unsafe (outData[0], outData[1], outData[2], outData[3]) = (color, color, color, CGFloat((1 - a) * darkAlpha + a * lightAlpha))
 }
 
@@ -360,7 +367,7 @@ private final class MacControlLayers {
         let backendHeight = (scale * height).rounded(.up)
         guard layers.count < Int(UInt8.max), backendWidth >= 1, backendHeight >= 1, backendWidth <= Float(Int32.max), backendHeight <= Float(Int32.max),
             let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-            // Without data, CoreGraphics allocates the bitmap.
+            // Safety: without data, CoreGraphics allocates the bitmap.
             let context = unsafe CGContext(
                 data: nil,
                 width: Int(backendWidth),
@@ -424,7 +431,7 @@ private final class MacControlLayers {
 
     // The platform's focus ring around the rect, in the keyboard focus indicator color, opaque.
     func drawFocusRing(_ rect: CGRect, _ zoomFactor: Float) {
-        let color = CGRendererCopyCachedCGColorForData(WebCore.MacControlPainter.keyboardFocusIndicatorColor())
+        let color = opaqueKeyboardFocusIndicatorColor()
         CGRendererCore.drawFocusRing(current, rect, color, zoomFactor)
     }
 }
@@ -450,6 +457,9 @@ private func copySharedServicesRolloverButtonCell() -> Any? {
 @MainActor
 private final class MacControlCells {
     private var drawingViewStorage: WebControlView?
+    // The key appearance and the focus ring clip of the current draw, which drawingView(_:_:) gives the view.
+    private var hasKeyAppearance = false
+    private var focusRingClipBounds = NSRect.zero
     private var buttonCellStorage: NSButtonCell?
     private var defaultButtonCellStorage: NSButtonCell?
     private var checkboxCellStorage: NSButtonCell?
@@ -930,7 +940,7 @@ private final class MacControlCells {
             break
         }
 
-        WebControlWindow.hasKeyAppearance = state.isWindowActive
+        hasKeyAppearance = state.isWindowActive
 
         switch state.appearance {
         case .Button, .DefaultButton, .PushButton, .SquareButton:
@@ -1098,8 +1108,11 @@ private final class MacControlCells {
             return
         }
 
-        WebControlView.clipBounds = state.focusRingClipRect
-        defer { WebControlView.clipBounds = .zero }
+        focusRingClipBounds = state.focusRingClipRect
+        defer {
+            focusRingClipBounds = .zero
+            drawingViewStorage?.clipBounds = .zero
+        }
 
         switch state.appearance {
         case .Button, .DefaultButton, .PushButton, .SquareButton:
@@ -1296,7 +1309,7 @@ private final class MacControlCells {
         let view = drawingView(rect, state)
         withCurrentGraphicsContext(context) {
             cell.draw(withFrame: rect.cgRect, in: view)
-            // Safety: assigns nil, so the cell keeps no unretained pointer to the view, which is freed after this.
+            // Safety: clears the cell's unretained reference to the view, which the draw above used.
             unsafe cell.controlView = nil
         }
     }
@@ -1315,7 +1328,7 @@ private final class MacControlCells {
         context.saveGState()
 
         var focusRingStyle = CGFocusRingStyle()
-        // Safety: focusRingStyle is a live local that the call writes.
+        // Safety: focusRingStyle is a local that outlives the call.
         _ = unsafe NSInitializeCGFocusRingStyleForTime(.only, &focusRingStyle, .greatestFiniteMagnitude)
 
         // We want to respect the CGContext clipping and also not overpaint any
@@ -1325,6 +1338,7 @@ private final class MacControlCells {
         focusRingStyle.accumulate = -1
 
         // The color is opaque, since CoreGraphics applies the opacity when drawing.
+        // Safety: the call reads focusRingStyle, a local that outlives it.
         let style = unsafe CGStyleCreateFocusRingWithColor(&focusRingStyle, color)
         CGContextSetStyle(context, style)
 
@@ -1376,6 +1390,8 @@ private final class MacControlCells {
     private func drawingView(_ rect: MacFloatRect, _ state: WebCore.MacControlState) -> WebControlView {
         let view = drawingViewStorage ?? WebControlView()
         drawingViewStorage = view
+        view.hasKeyAppearance = hasKeyAppearance
+        view.clipBounds = focusRingClipBounds
         view.setFrameSize(rect.size.cgSize)
         view.appearance = NSAppearance.currentDrawing()
         if state.isInFormSemanticContext {
@@ -1871,9 +1887,10 @@ private final class MacControlCells {
         context.clip(to: logicalRect.cgRect)
 
         // Interpolates from { 0, 0, 0, 0.678 } to { 0, 0, 0, 0.13 }.
+        // Safety: sliderTrackGradientInterpolate reads one value and writes four, the dimensions below.
         var callbacks = unsafe CGFunctionCallbacks(version: 0, evaluate: sliderTrackGradientInterpolate, releaseInfo: nil)
         guard
-            // Safety: info is nil and the callback uses none; callbacks is a live local, which CGFunction copies.
+            // Safety: CGFunction copies callbacks, a local that outlives the call.
             let function = unsafe CGFunction(
                 info: nil,
                 domainDimension: 1,
@@ -2299,7 +2316,7 @@ private final class MacControlCells {
                 // Color::black and Color::darkGray, in sRGB.
                 let gray: CGFloat = enabled ? 0 : CGFloat(Float(128) / 255)
                 if let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-                    // Safety: components has four values, as many as sRGB has with alpha.
+                    // Safety: the four components are sRGB's three and alpha.
                     let strokeColor = unsafe CGColor(colorSpace: colorSpace, components: [gray, gray, gray, 1])
                 {
                     context.setStrokeColor(strokeColor)
@@ -2375,9 +2392,44 @@ private func drawMacControl(
 @available(*, unavailable)
 extension MacControlPainterCells: Sendable {}
 
-// Whether a Swift receiver draws cells without a view, as PlatformControlMac does: only in the GPU process, not when a
-// recording is replayed in the process printing it.
-private let receiverDrawsViewlessCells = WTF.isInGPUProcess() && NSCell.instancesRespond(to: Selector(("_setFallbackBackingScaleFactor:")))
+// Whether cells draw without a view: in the GPU process only, not when a recording is replayed in the process printing it.
+// FIXME: rdar://105249508 - Remove the GPUP check when the viewless focus ring an be drawn without a problem.
+#if ENABLE_GPU_PROCESS
+private let processDrawsViewlessCells = WTF.isInGPUProcess() && NSCell.instancesRespond(to: Selector(("_setFallbackBackingScaleFactor:")))
+#else
+private let processDrawsViewlessCells = NSCell.instancesRespond(to: Selector(("_setFallbackBackingScaleFactor:")))
+#endif
+
+// The keyboard focus indicator color in the current appearance, opaque.
+private func opaqueKeyboardFocusIndicatorColor() -> CGColor? {
+    WebCore.MacControlPainter.copyCachedCGColor(WebCore.colorFromCocoaColor(NSColor.keyboardFocusIndicatorColor).opaqueColor())
+}
+
+// The color of a cell's focus ring, in the appearance the cell draws in.
+private func focusRingColor(_ usesDarkAppearance: Bool, _ accentColor: NSColor?) -> CGColor? {
+    enterControlDrawing((usesDarkAppearance, accentColor)) { arguments in
+        var color: CGColor? = nil
+        withLocalDefaultSystemAppearance(arguments.0, arguments.1) {
+            color = opaqueKeyboardFocusIndicatorColor()
+        }
+        return color
+    }
+}
+
+extension WebCore.MacControlState {
+    // What a control is drawn with besides its own state: the progress bar's animation time, whether cells draw without a
+    // view, the focus ring's clip and, for a menu list button, its fill rule.
+    fileprivate mutating func prepareForDrawing(focusRingClipRect: CGRect, fillsEvenOdd: @autoclosure () -> Bool) {
+        if appearance == .ProgressBar {
+            progressAnimationTime = WTF.MonotonicTime.now().secondsSinceEpoch().value()
+        }
+        drawsViewlessCells = processDrawsViewlessCells
+        self.focusRingClipRect = focusRingClipRect
+        if appearance == .MenulistButton {
+            self.fillsEvenOdd = fillsEvenOdd()
+        }
+    }
+}
 
 // ControlPart::draw() of a Mac control part that a Swift receiver draws: the cells' states updated for its rect, then the
 // control drawn as PlatformControlMac::draw() draws it, with what the context it draws into gives it. `state` is
@@ -2398,28 +2450,11 @@ func drawMacControlPart(
         let controlCells: MacControlCells = arguments.0
         controlCells.updateCellStates(arguments.1, arguments.2)
     }
-    var drawState = state
-    if state.appearance == .ProgressBar {
-        drawState.progressAnimationTime = WTF.MonotonicTime.now().secondsSinceEpoch().value()
-    }
-    drawState.drawsViewlessCells = receiverDrawsViewlessCells
-    drawState.focusRingClipRect = context.boundingBoxOfClipPath
-    if state.appearance == .MenulistButton {
-        drawState.fillsEvenOdd = fillsEvenOdd
-    }
     let accent = accentColor.flatMap { NSColor(cgColor: $0) }
-    var focusRingColor: CGColor? = nil
-    if state.isFocused {
-        let usesDarkAppearance = state.usesDarkAppearance
-        focusRingColor = enterControlDrawing((usesDarkAppearance, accent)) { arguments in
-            var color: CGColor? = nil
-            withLocalDefaultSystemAppearance(arguments.0, arguments.1) {
-                color = CGRendererCopyCachedCGColorForData(WebCore.MacControlPainter.keyboardFocusIndicatorColor())
-            }
-            return color
-        }
-    }
-    drawMacControl(cells.cells, context, rect, deviceScaleFactor, drawState, accent, textColor, focusRingColor, tickRatios)
+    var drawState = state
+    drawState.prepareForDrawing(focusRingClipRect: context.boundingBoxOfClipPath, fillsEvenOdd: fillsEvenOdd)
+    let focusRing = drawState.isFocused ? focusRingColor(drawState.usesDarkAppearance, accent) : nil
+    drawMacControl(cells.cells, context, rect, deviceScaleFactor, drawState, accent, textColor, focusRing, tickRatios)
 }
 
 // MARK: MacControlPainter
@@ -2427,13 +2462,13 @@ func drawMacControlPart(
 extension WebCore.MacControlPainter {
     // The factory's cells, made on first use. m_swiftState holds a +1 reference, which destroySwiftState() releases.
     private mutating func controlCells() -> MacControlCells {
-        // Safety: m_swiftState is 0 or the +1 reference made below, which destroySwiftState() releases.
+        // Safety: m_swiftState is 0 or the pointer to the cells that the line below retained.
         if let state = unsafe UnsafeRawPointer(bitPattern: m_swiftState) {
             // Safety: see above.
             return unsafe Unmanaged<MacControlCells>.fromOpaque(state).takeUnretainedValue()
         }
         let cells = enterControlDrawing(()) { _ in MacControlCells() }
-        // Safety: the +1 retain is released by destroySwiftState(), which the painter calls once.
+        // Safety: destroySwiftState() releases the +1 reference, once.
         m_swiftState = UInt(bitPattern: unsafe Unmanaged.passRetained(cells).toOpaque())
         return cells
     }
@@ -2441,9 +2476,9 @@ extension WebCore.MacControlPainter {
     @cxx
     @implementation
     static func destroySwiftState(_ swiftState: UInt) {
-        // Safety: swiftState is 0 or the +1 reference controlCells() made.
+        // Safety: swiftState is 0 or the pointer that controlCells() retained.
         if let state = unsafe UnsafeRawPointer(bitPattern: swiftState) {
-            // Safety: see above.
+            // Safety: releases the reference controlCells() took, as the factory is destroyed.
             unsafe Unmanaged<MacControlCells>.fromOpaque(state).release()
         }
     }
@@ -2475,36 +2510,43 @@ extension WebCore.MacControlPainter {
     @cxx
     @implementation
     mutating func draw(
-        _ context: CGContext?,
+        _ context: WebCore.LentGraphicsContext,
         _ borderRect: CGRect,
         _ deviceScaleFactor: Float,
-        _ state: WebCore.MacControlState,
-        _ accentColor: CFTypeRef?,
-        _ textColor: CGColor?,
-        _ focusRingColor: CGColor?
+        _ owningPart: WebCore.ControlPart,
+        _ style: WebCore.ControlStyle,
+        _ focusRingClipRect: CGRect
     ) {
-        guard let context else {
-            return
-        }
-        var tickRatios: [Double] = []
-        if state.tickRatios != 0 {
-            // Safety: PlatformControlMac::draw() set state.tickRatios to its tick ratios, which last until this draw returns.
-            let count = unsafe WebCore.MacControlPainter.tickRatioCount(state.tickRatios)
-            tickRatios.reserveCapacity(count)
-            for index in 0..<count {
-                // Safety: index < count, and state.tickRatios is valid until this draw returns, as above.
-                unsafe tickRatios.append(WebCore.MacControlPainter.tickRatio(state.tickRatios, index))
+        var state = platformControlMacState(owningPart, style)
+        let isSlider = state.appearance == .SliderHorizontal || state.appearance == .SliderVertical
+        let tickRatios: [Double] =
+            if isSlider, let sliderTrack = WebCore.SliderTrackPart.fromControlPart(owningPart) {
+                (0..<sliderTrack.tickRatioCount()).map { sliderTrack.tickRatio($0) }
+            } else {
+                []
             }
+
+        let accentColor: NSColor? = style.accentColor.isValid() ? WebCore.cocoaColor(style.accentColor).get() : nil
+
+        let textColor: CGColor? =
+            state.appearance == .MenulistButton || isSlider
+            ? WebCore.MacControlPainter.copyCachedCGColorInDestinationStandardRange(style.textColor, context.colorSpace()) : nil
+
+        state.prepareForDrawing(focusRingClipRect: focusRingClipRect, fillsEvenOdd: context.fillRule() == .EvenOdd)
+        let focusRing = state.isFocused ? focusRingColor(state.usesDarkAppearance, accentColor) : nil
+
+        guard let platformContext = context.platformContext() else {
+            return
         }
         drawMacControl(
             controlCells(),
-            context,
+            platformContext,
             MacFloatRect(borderRect),
             deviceScaleFactor,
             state,
-            accentColor as? NSColor,
+            accentColor,
             textColor,
-            focusRingColor,
+            focusRing,
             tickRatios
         )
     }
@@ -2566,6 +2608,101 @@ private func withLocalDefaultSystemAppearance(_ usesDarkAppearance: Bool, _ tint
         appearance = tintedAppearance
     }
     withDrawingAppearance(appearance, body)
+}
+
+@objc(WebControlWindow)
+private final class WebControlWindow: NSWindow {
+    private let keyAppearance = Mutex(false)
+
+    @objc
+    nonisolated var hasKeyAppearance: Bool {
+        get {
+            keyAppearance.withLock { $0 }
+        }
+        set {
+            keyAppearance.withLock { $0 = newValue }
+        }
+    }
+
+    nonisolated override var isKeyWindow: Bool { hasKeyAppearance }
+
+    // FIXME: rdar://105250168 - Remove this code once viewless NSCell drawing is complete.
+    @objc(_needsToResetDragMargins)
+    nonisolated func needsToResetDragMargins() -> Bool { false }
+
+    @objc(_setNeedsToResetDragMargins:)
+    nonisolated func setNeedsToResetDragMargins(_ needs: Bool) {}
+}
+
+@objc(WebControlView)
+private final class WebControlView: NSControl {
+    private let clipBoundsState = Mutex(NSRect.zero)
+
+    nonisolated var clipBounds: NSRect {
+        get {
+            clipBoundsState.withLock { $0 }
+        }
+        set {
+            clipBoundsState.withLock { $0 = newValue }
+        }
+    }
+
+    nonisolated var hasKeyAppearance: Bool {
+        get {
+            controlWindow.hasKeyAppearance
+        }
+        set {
+            controlWindow.hasKeyAppearance = newValue
+        }
+    }
+
+    private let controlWindow: WebControlWindow
+
+    convenience init() {
+        self.init(frame: .zero)
+    }
+
+    override init(frame frameRect: NSRect) {
+        // Using defer: true prevents us from wasting any window server resources for this window, since we're not
+        // actually going to draw into it. The other arguments match what you get when calling NSWindow's init().
+        controlWindow = WebControlWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 100, height: 100),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: true
+        )
+        super.init(frame: frameRect)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    nonisolated override var window: NSWindow? { controlWindow }
+    nonisolated override var isFlipped: Bool { true }
+    nonisolated override func currentEditor() -> NSText? { nil }
+
+    @objc(_automaticFocusRingDisabled)
+    nonisolated var automaticFocusRingDisabled: Bool { true }
+
+    @objc(_focusRingVisibleRect)
+    nonisolated var focusRingVisibleRect: NSRect {
+        let bounds = clipBounds
+        if NSIsEmptyRect(bounds) {
+            return enterControlDrawing(self) { view in view.visibleRect }
+        }
+        return bounds
+    }
+
+    @objc(_focusRingClipAncestor)
+    nonisolated var focusRingClipAncestor: NSView { self }
+
+    @objc(_viewRoot)
+    nonisolated var viewRoot: NSWindow? { controlWindow }
+
+    // By doing nothing in this method we forbid controls from adding subviews.
+    // This tells AppKit to not use layer-backed animation for control rendering.
+    nonisolated override func addSubview(_ view: NSView) {}
 }
 
 #endif // ENABLE_WEBCORE_SWIFT && WTF_PLATFORM_MAC

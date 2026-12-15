@@ -65,6 +65,7 @@
 #include "FocusController.h"
 #include "FocusEvent.h"
 #include "FormAssociatedCustomElement.h"
+#include "FormControlsBoundaryTypesInlines.h"
 #include "FrameLoader.h"
 #include "FrameSelection.h"
 #include "FullscreenOptions.h"
@@ -167,6 +168,7 @@
 #include "TouchAction.h"
 #include "TrustedType.h"
 #include "TypedElementDescendantIteratorInlines.h"
+#include "UserAgentParts.h"
 #include "VisibilityAdjustment.h"
 #include "VoidCallback.h"
 #include "WebAnimation.h"
@@ -7357,6 +7359,11 @@ void Element::ariaNotify(const String& announcement, const AriaNotifyOptions& op
 
     if (CheckedPtr cache = protect(document())->axObjectCache())
         cache->postARIANotifyNotification(*this, announcement, options);
+}
+
+bool elementIsListButtonPart(const Element& element)
+{
+    return element.userAgentPart() == UserAgentParts::webkitListButton();
 }
 
 } // namespace WebCore

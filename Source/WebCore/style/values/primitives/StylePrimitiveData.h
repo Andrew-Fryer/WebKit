@@ -95,7 +95,7 @@ struct PrimitiveData {
 
     float value() const { ASSERT(!usesHandle()); return m_floatValue; }
     NODELETE Calculation::Value& calculationValue() const;
-    NODELETE CalcSizeValue& calcSizeValue() const;
+    NODELETE WEBCORE_EXPORT CalcSizeValue& calcSizeValue() const;
 
     bool isKnownZero(PrimitiveDataEvaluationKind) const;
     bool isKnownPositive(PrimitiveDataEvaluationKind) const;

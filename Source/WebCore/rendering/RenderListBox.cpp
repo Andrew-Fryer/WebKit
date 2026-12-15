@@ -85,12 +85,7 @@ using namespace HTMLNames;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(RenderListBox);
  
-const int itemBlockSpacing = 1;
-
 const int optionsSpacingInlineStart = 2;
-
-// Default size when the multiple attribute is present but size attribute is absent.
-const int defaultSize = 4;
 
 RenderListBox::RenderListBox(HTMLSelectElement& element, UniqueRef<Style::ComputedStyle>&& style)
     : RenderBlockFlow(Type::ListBox, element, WTF::move(style))
@@ -161,17 +156,6 @@ void RenderListBox::updateFromElement()
     }
 }
 
-void RenderListBox::selectionChanged()
-{
-    repaint();
-    if (!m_inAutoscroll) {
-        if (m_optionsChanged || needsLayout())
-            m_scrollToRevealSelectionAfterLayout = true;
-        else
-            scrollToRevealSelection();
-    }
-}
-
 void RenderListBox::layout()
 {
     StackStats::LayoutCheckPoint layoutCheckPoint;
@@ -211,15 +195,6 @@ void RenderListBox::styleDidChange(Style::Difference diff, const Style::Computed
         if (m_scrollbar)
             setHasScrollbar(scrollbarOrientationForWritingMode());
     }
-}
-
-void RenderListBox::scrollToRevealSelection()
-{    
-    m_scrollToRevealSelectionAfterLayout = false;
-
-    int firstIndex = protect(selectElement())->activeSelectionStartListIndex();
-    if (firstIndex >= 0 && !listIndexIsVisible(protect(selectElement())->activeSelectionEndListIndex()))
-        scrollToRevealElementAtListIndex(firstIndex);
 }
 
 std::pair<LayoutUnit, LayoutUnit> RenderListBox::computeIntrinsicLogicalWidths() const
@@ -269,18 +244,6 @@ std::pair<LayoutUnit, LayoutUnit> RenderListBox::computeIntrinsicLogicalWidthCon
 }
 
 
-unsigned RenderListBox::size() const
-{
-    if (style().fieldSizing() == FieldSizing::Content)
-        return static_cast<unsigned>(numItems());
-
-    unsigned specifiedSize = selectElement().size();
-    if (specifiedSize >= 1)
-        return specifiedSize;
-
-    return defaultSize;
-}
-
 int RenderListBox::numVisibleItems(ConsiderPadding considerPadding) const
 {
     // Only count fully visible rows. But don't return 0 even if only part of a row shows.
@@ -289,94 +252,6 @@ int RenderListBox::numVisibleItems(ConsiderPadding considerPadding) const
         return visibleItemsExcludingPadding;
 
     return numberOfVisibleItemsInPaddingBefore() + visibleItemsExcludingPadding + numberOfVisibleItemsInPaddingAfter();
-}
-
-int RenderListBox::numItems() const
-{
-    return protect(selectElement())->listItems().size();
-}
-
-LayoutUnit RenderListBox::listLogicalHeight() const
-{
-    return itemLogicalHeight() * numItems() - itemBlockSpacing;
-}
-
-RenderBox::LogicalExtentComputedValues RenderListBox::computeLogicalHeight(LayoutUnit, LayoutUnit logicalTop) const
-{
-    LayoutUnit logicalHeight = itemLogicalHeight() * size() - itemBlockSpacing;
-
-    if (shouldApplySizeContainment()) {
-        if (auto explicitIntrinsicHeight = explicitIntrinsicInnerLogicalHeight())
-            logicalHeight = explicitIntrinsicHeight.value();
-    }
-
-    if (CheckedPtr flexContainer = dynamicDowncast<RenderFlexibleBox>(parent()))
-        flexContainer->setFlexItemContentLogicalHeightFromLayout(*this, logicalHeight);
-    logicalHeight += writingMode().isHorizontal() ? verticalBorderAndPaddingExtent() : horizontalBorderAndPaddingExtent();
-    return RenderBox::computeLogicalHeight(logicalHeight, logicalTop);
-}
-
-LayoutRect RenderListBox::itemBoundingBoxRect(const LayoutPoint& additionalOffset, int index) const
-{
-    LayoutUnit x = additionalOffset.x() + borderLeft() + paddingLeft();
-    LayoutUnit y = additionalOffset.y() + borderTop() + paddingTop();
-
-    if (RefPtr vBar = verticalScrollbar(); vBar && shouldPlaceVerticalScrollbarOnLeft())
-        x += vBar->occupiedWidth();
-
-    auto itemOffset = itemLogicalHeight() * (index - indexOffset());
-    if (writingMode().isBlockFlipped())
-        itemOffset = contentBoxLogicalHeight() - itemLogicalHeight() - itemOffset;
-
-    if (writingMode().isVertical())
-        return LayoutRect(x + itemOffset, y, itemLogicalHeight(), contentBoxHeight());
-
-    return LayoutRect(x, y + itemOffset, contentBoxWidth(), itemLogicalHeight());
-}
-
-std::optional<int> RenderListBox::optionRowIndex(const HTMLOptionElement& optionElement) const
-{
-    // We can't use optionElement.index(), because it doesn't account for optgroup items.
-    int rowIndex = 0;
-    for (auto& item : protect(selectElement())->listItems()) {
-        if (item == &optionElement)
-            return rowIndex;
-
-        ++rowIndex;
-    }
-
-    return { };
-}
-
-std::optional<LayoutRect> RenderListBox::localBoundsOfOption(const HTMLOptionElement& optionElement) const
-{
-    auto rowIndex = optionRowIndex(optionElement);
-    if (!rowIndex)
-        return { };
-
-    return itemBoundingBoxRect({ }, *rowIndex);
-}
-
-std::optional<LayoutRect> RenderListBox::localBoundsOfOptGroup(const HTMLOptGroupElement& optGroupElement) const
-{
-    if (optGroupElement.ownerSelectElement() != &selectElement())
-        return { };
-
-    std::optional<LayoutRect> boundingBox;
-    int rowIndex = 0;
-
-    for (auto& item : protect(selectElement())->listItems()) {
-        if (boundingBox) {
-            if (!item->isDescendantOf(optGroupElement))
-                break;
-
-            boundingBox->setHeight(boundingBox->height() + itemBoundingBoxRect({ }, rowIndex).height());
-        } else if (item == &optGroupElement)
-            boundingBox = itemBoundingBoxRect({ }, rowIndex);
-        ++rowIndex;
-    }
-
-    return boundingBox;
 }
 
 void RenderListBox::paintItem(PaintInfo& paintInfo, const LayoutPoint& paintOffset, NOESCAPE const PaintFunction& paintFunction)
@@ -571,177 +446,17 @@ void RenderListBox::paintItemBackground(PaintInfo& paintInfo, const LayoutPoint&
 
 bool RenderListBox::isPointInOverflowControl(HitTestResult& result, const LayoutPoint& locationInContainer, const LayoutPoint& accumulatedOffset)
 {
-    RefPtr activeScrollbar = verticalScrollbar();
-    if (!activeScrollbar)
-        activeScrollbar = horizontalScrollbar();
-
-    if (!activeScrollbar || !activeScrollbar->shouldParticipateInHitTesting())
-        return false;
-
-    auto scrollbarRect = rectForScrollbar(*activeScrollbar);
-    scrollbarRect.moveBy(accumulatedOffset);
-
-    if (!scrollbarRect.contains(locationInContainer))
-        return false;
-
-    result.setScrollbar(WTF::move(activeScrollbar));
-    return true;
-}
-
-int RenderListBox::listIndexAtOffset(const LayoutSize& offset) const
-{
-    if (!numItems())
-        return -1;
-
-    int scrollbarHeight = 0;
-    if (RefPtr hBar = horizontalScrollbar())
-        scrollbarHeight = hBar->height();
-
-    if (offset.height() < borderTop() || offset.height() > borderBoxHeight() - borderBottom() - scrollbarHeight)
-        return -1;
-
-    int scrollbarWidth = 0;
-    if (RefPtr vBar = verticalScrollbar())
-        scrollbarWidth = vBar->width();
-
-    if (shouldPlaceVerticalScrollbarOnLeft() && (offset.width() < borderLeft() + paddingLeft() + scrollbarWidth || offset.width() > borderBoxWidth() - borderRight() - paddingRight()))
-        return -1;
-    if (!shouldPlaceVerticalScrollbarOnLeft() && (offset.width() < borderLeft() + paddingLeft() || offset.width() > borderBoxWidth() - borderRight() - paddingRight() - scrollbarWidth))
-        return -1;
-
-    auto offsetLogicalHeight = writingMode().isHorizontal() ? offset.height() : offset.width();
-
-    int newOffset;
-    if (writingMode().isBlockFlipped())
-        newOffset = (logicalHeight() - borderAndPaddingBefore() - offsetLogicalHeight) / itemLogicalHeight() + indexOffset();
-    else
-        newOffset = (offsetLogicalHeight - borderAndPaddingBefore()) / itemLogicalHeight() + indexOffset();
-
-    return newOffset < numItems() ? newOffset : -1;
+    return renderListBoxIsPointInOverflowControl(*this, HitTestResultView { result }, locationInContainer, accumulatedOffset);
 }
 
 void RenderListBox::panScroll(const IntPoint& panStartMousePosition)
 {
-    // FIXME: This does not support vertical writing mode or flipped block directions.
-
-    const int maxSpeed = 20;
-    const int iconRadius = 7;
-    const int speedReducer = 4;
-
-    // FIXME: This doesn't work correctly with transforms.
-    FloatPoint absOffset = localToAbsolute();
-
-    IntPoint lastKnownMousePosition = flooredIntPoint(frame().eventHandler().lastKnownMousePosition());
-    // We need to check if the last known mouse position is out of the window. When the mouse is out of the window, the position is incoherent
-    static IntPoint previousMousePosition;
-    if (lastKnownMousePosition.y() < 0)
-        lastKnownMousePosition = previousMousePosition;
-    else
-        previousMousePosition = lastKnownMousePosition;
-
-    int yDelta = lastKnownMousePosition.y() - panStartMousePosition.y();
-
-    // If the point is too far from the center we limit the speed
-    yDelta = std::max<int>(std::min<int>(yDelta, maxSpeed), -maxSpeed);
-    
-    if (std::abs(yDelta) < iconRadius) // at the center we let the space for the icon
-        return;
-
-    if (yDelta > 0)
-        absOffset.move(0, listLogicalHeight());
-    else if (yDelta < 0)
-        yDelta--;
-
-    // Let's attenuate the speed
-    yDelta /= speedReducer;
-
-    IntPoint scrollPoint(0, 0);
-    scrollPoint.setY(absOffset.y() + yDelta);
-    int newOffset = scrollToward(scrollPoint);
-    if (newOffset < 0) 
-        return;
-
-    m_inAutoscroll = true;
-    protect(selectElement())->updateListBoxSelection(!selectElement().multiple());
-    m_inAutoscroll = false;
-}
-
-int RenderListBox::scrollToward(const IntPoint& destination)
-{
-    // FIXME: This doesn't work correctly with transforms.
-    FloatPoint absPos = localToAbsolute();
-    IntSize positionOffset = roundedIntSize(destination - absPos);
-    int positionOffsetLogicalHeight = writingMode().isHorizontal() ? positionOffset.height() : positionOffset.width();
-
-    int rows = numVisibleItems();
-    int offset = indexOffset();
-
-    if (writingMode().isBlockFlipped()) {
-        if (positionOffsetLogicalHeight < borderAndPaddingAfter() && scrollToRevealElementAtListIndex(offset + rows))
-            return offset + rows - 1;
-
-        if (positionOffsetLogicalHeight > logicalHeight() - borderAndPaddingBefore() && scrollToRevealElementAtListIndex(offset - 1))
-            return offset - 1;
-    } else {
-        if (positionOffsetLogicalHeight < borderAndPaddingBefore() && scrollToRevealElementAtListIndex(offset - 1))
-            return offset - 1;
-
-        if (positionOffsetLogicalHeight > logicalHeight() - borderAndPaddingAfter() && scrollToRevealElementAtListIndex(offset + rows))
-            return offset + rows - 1;
-    }
-
-    return listIndexAtOffset(positionOffset);
+    performPanScroll(panStartMousePosition);
 }
 
 void RenderListBox::autoscroll(const IntPoint&)
 {
-    IntPoint pos = flooredIntPoint(protect(frame().view())->windowToContents(frame().eventHandler().lastKnownMousePosition()));
-
-    int endIndex = scrollToward(pos);
-    if (selectElement().isDisabledFormControl())
-        return;
-
-    if (endIndex >= 0) {
-        m_inAutoscroll = true;
-        protect(selectElement())->updateListBoxSelectionForDrag(endIndex);
-        m_inAutoscroll = false;
-    }
-}
-
-void RenderListBox::stopAutoscroll()
-{
-    if (selectElement().isDisabledFormControl())
-        return;
-
-    protect(selectElement())->handleListBoxMouseRelease();
-}
-
-bool RenderListBox::scrollToRevealElementAtListIndex(int index)
-{
-    if (index < 0 || index >= numItems() || listIndexIsVisible(index))
-        return false;
-
-    int newOffset;
-    if (index < indexOffset())
-        newOffset = index;
-    else
-        newOffset = index - numVisibleItems() + 1;
-
-    if (writingMode().isBlockFlipped())
-        newOffset *= -1;
-
-    scrollToPosition(newOffset);
-    return true;
-}
-
-bool RenderListBox::listIndexIsVisible(int index)
-{
-    int firstIndex = m_indexOfFirstVisibleItemInsidePaddingBeforeArea.value_or(indexOffset());
-    int endIndex = m_indexOfFirstVisibleItemInsidePaddingAfterArea
-        ? m_indexOfFirstVisibleItemInsidePaddingAfterArea.value() + numberOfVisibleItemsInPaddingAfter()
-        : indexOffset() + numVisibleItems();
-
-    return index >= firstIndex && index < endIndex;
+    performAutoscroll();
 }
 
 bool RenderListBox::scroll(ScrollDirection direction, ScrollGranularity granularity, unsigned stepCount, Element**, RenderBox*, const IntPoint&)
@@ -754,30 +469,9 @@ bool RenderListBox::logicalScroll(ScrollLogicalDirection direction, ScrollGranul
     return ScrollableArea::scroll(logicalToPhysical(direction, writingMode().isHorizontal(), writingMode().isBlockFlipped()), granularity, stepCount);
 }
 
-int RenderListBox::indexOffset() const
-{
-    auto scrollPosition = this->scrollPosition();
-    if (!writingMode().isHorizontal())
-        scrollPosition = scrollPosition.transposedPoint();
-    return std::abs(scrollPosition.y());
-}
-
-ScrollPosition RenderListBox::scrollPosition() const
-{
-    return m_scrollPosition;
-}
-
 ScrollPosition RenderListBox::minimumScrollPosition() const
 {
     return scrollPositionFromOffset(ScrollOffset());
-}
-
-ScrollPosition RenderListBox::maximumScrollPosition() const
-{
-    auto maximumScrollOffset = ScrollOffset(0, numItems() - numVisibleItems());
-    if (!writingMode().isHorizontal())
-        maximumScrollOffset = maximumScrollOffset.transposedPoint();
-    return scrollPositionFromOffset(maximumScrollOffset);
 }
 
 void RenderListBox::setScrollOffset(const ScrollOffset& offset)
@@ -804,36 +498,6 @@ int RenderListBox::numberOfVisibleItemsInPaddingAfter() const
         return 0;
 
     return std::min(maximumNumberOfItemsThatFitInPaddingAfterArea(), numItems() - indexOffset() - numVisibleItems());
-}
-
-void RenderListBox::computeFirstIndexesVisibleInPaddingBeforeAfterAreas()
-{
-    m_indexOfFirstVisibleItemInsidePaddingBeforeArea = std::nullopt;
-    m_indexOfFirstVisibleItemInsidePaddingAfterArea = std::nullopt;
-
-    int maximumNumberOfItemsThatFitInPaddingBeforeArea = paddingBefore() / itemLogicalHeight();
-    if (maximumNumberOfItemsThatFitInPaddingBeforeArea) {
-        if (indexOffset())
-            m_indexOfFirstVisibleItemInsidePaddingBeforeArea = std::max(0, indexOffset() - maximumNumberOfItemsThatFitInPaddingBeforeArea);
-    }
-
-    if (maximumNumberOfItemsThatFitInPaddingAfterArea()) {
-        if (numItems() > (indexOffset() + numVisibleItems()))
-            m_indexOfFirstVisibleItemInsidePaddingAfterArea = indexOffset() + numVisibleItems();
-    }
-}
-
-void RenderListBox::scrollTo(const ScrollPosition& position)
-{
-    if (position == m_scrollPosition)
-        return;
-
-    m_scrollPosition = position;
-
-    computeFirstIndexesVisibleInPaddingBeforeAfterAreas();
-
-    repaint();
-    protect(document())->addPendingScrollEventTarget(protect(selectElement()), ScrollEventType::Scroll);
 }
 
 LayoutUnit RenderListBox::itemLogicalHeight() const
@@ -880,107 +544,22 @@ ScrollbarOrientation RenderListBox::scrollbarOrientationForWritingMode() const
     return ScrollbarOrientation::Horizontal;
 }
 
-// FIXME: We ignore padding in the vertical direction as far as these values are concerned, since that's
-// how the control currently paints.
-int RenderListBox::scrollWidth() const
-{
-    if (writingMode().isHorizontal())
-        return roundToInt(paddingBoxWidth());
-
-    return roundToInt(std::max(paddingBoxWidth(), listLogicalHeight()));
-}
-
-int RenderListBox::scrollHeight() const
-{
-    if (writingMode().isHorizontal())
-        return roundToInt(std::max(paddingBoxHeight(), listLogicalHeight()));
-
-    return roundToInt(paddingBoxHeight());
-}
-
-int RenderListBox::scrollLeft() const
-{
-    if (writingMode().isHorizontal())
-        return 0;
-    return logicalScrollTop();
-}
-
 void RenderListBox::setScrollLeft(int newLeft, const ScrollPositionChangeOptions&)
 {
-    if (writingMode().isHorizontal())
-        return;
-
-    setLogicalScrollTop(newLeft);
+    renderListBoxSetScrollLeft(*this, newLeft);
 }
 
-int RenderListBox::scrollTop() const
+void RenderListBox::setupWheelEventTestMonitorForSwift()
 {
-    if (writingMode().isHorizontal())
-        return logicalScrollTop();
-    return 0;
-}
-
-static void setupWheelEventTestMonitor(RenderListBox& renderer)
-{
-    if (!renderer.page().isMonitoringWheelEvents())
+    if (!page().isMonitoringWheelEvents())
         return;
 
-    renderer.scrollAnimator().setWheelEventTestMonitor(renderer.page().wheelEventTestMonitor());
+    scrollAnimator().setWheelEventTestMonitor(page().wheelEventTestMonitor());
 }
 
 void RenderListBox::setScrollTop(int newTop, const ScrollPositionChangeOptions&)
 {
-    if (!writingMode().isHorizontal())
-        return;
-
-    setLogicalScrollTop(newTop);
-}
-
-int RenderListBox::logicalScrollTop() const
-{
-    int logicalTop = indexOffset() * itemLogicalHeight();
-    if (writingMode().isBlockFlipped())
-        logicalTop *= -1;
-    return logicalTop;
-}
-
-void RenderListBox::scrollToPosition(int positionIndex)
-{
-    auto orientation = scrollbarOrientationForWritingMode();
-    auto scrollOrigin = this->scrollOrigin();
-
-    int offsetIndex = positionIndex;
-
-    switch (orientation) {
-    case ScrollbarOrientation::Vertical:
-        offsetIndex = positionIndex + scrollOrigin.y();
-        break;
-    case ScrollbarOrientation::Horizontal:
-        offsetIndex = positionIndex + scrollOrigin.x();
-        break;
-    }
-
-    scrollToOffsetWithoutAnimation(orientation, offsetIndex);
-}
-
-void RenderListBox::setLogicalScrollTop(int newLogicalScrollTop)
-{
-    bool isFlipped = writingMode().isBlockFlipped();
-
-    int newTop = newLogicalScrollTop;
-    if (isFlipped)
-        newTop *= -1;
-
-    int index = newTop / itemLogicalHeight();
-    index = std::clamp(index, 0, std::max(0, numItems() - 1));
-    if (index == indexOffset())
-        return;
-
-    if (isFlipped)
-        index *= -1;
-
-    setupWheelEventTestMonitor(*this);
-    scrollToPosition(index);
+    renderListBoxSetScrollTop(*this, newTop);
 }
 
 bool RenderListBox::nodeAtPoint(const HitTestRequest& request, HitTestResult& result, const HitTestLocation& locationInContainer, const LayoutPoint& accumulatedOffset, HitTestAction hitTestAction)
@@ -1009,43 +588,12 @@ bool RenderListBox::nodeAtPoint(const HitTestRequest& request, HitTestResult& re
 
 LayoutRect RenderListBox::controlClipRect(const LayoutPoint& additionalOffset) const
 {
-    // Clip against the padding box, to give <option>s and overlay scrollbar some extra space
-    // to get painted.
-    LayoutRect clipRect = paddingBoxRect();
-    clipRect.moveBy(additionalOffset);
-    return clipRect;
-}
-
-bool RenderListBox::isActive() const
-{
-    return page().focusController().isActive();
-}
-
-LayoutRect RenderListBox::rectForScrollbar(const Scrollbar& scrollbar) const
-{
-    LayoutUnit left, top, width, height;
-
-    if (scrollbar.orientation() == ScrollbarOrientation::Vertical) {
-        left = shouldPlaceVerticalScrollbarOnLeft() ? borderLeft() : this->borderBoxWidth() - borderRight() - scrollbar.width();
-        top = borderTop();
-        width = scrollbar.width();
-        height = this->borderBoxHeight() - verticalBorderExtent();
-    } else {
-        left = borderLeft();
-        top = this->borderBoxHeight() - borderBottom() - scrollbar.height();
-        width = this->borderBoxWidth() - horizontalBorderExtent();
-        height = scrollbar.height();
-    }
-
-    return LayoutRect { left, top, width, height };
+    return renderListBoxControlClipRect(*this, additionalOffset);
 }
 
 void RenderListBox::invalidateScrollbarRect(Scrollbar& scrollbar, const IntRect& rect)
 {
-    auto scrollRect = rect;
-    auto scrollbarLocation = rectForScrollbar(scrollbar).location();
-    scrollRect.move(scrollbarLocation.x(), scrollbarLocation.y());
-    repaintRectangle(scrollRect);
+    renderListBoxInvalidateScrollbarRect(*this, scrollbar, rect);
 }
 
 IntRect RenderListBox::convertFromScrollbarToContainingView(const Scrollbar& scrollbar, const IntRect& scrollbarRect) const
@@ -1078,11 +626,6 @@ IntPoint RenderListBox::convertFromContainingViewToScrollbar(const Scrollbar& sc
     auto scrollbarLocation = rectForScrollbar(scrollbar).location();
     point.move(-scrollbarLocation.x(), -scrollbarLocation.y());
     return point;
-}
-
-IntSize RenderListBox::contentsSize() const
-{
-    return IntSize(scrollWidth(), scrollHeight());
 }
 
 IntPoint RenderListBox::lastKnownMousePositionInView() const
@@ -1150,11 +693,6 @@ String RenderListBox::debugDescription() const
     return RenderObject::debugDescription();
 }
 
-void RenderListBox::didStartScrollAnimation()
-{
-    protect(page())->scheduleRenderingUpdate({ RenderingUpdateStep::Scroll });
-}
-
 Ref<Scrollbar> RenderListBox::createScrollbar(ScrollbarOrientation orientation)
 {
     RefPtr<Scrollbar> widget;
@@ -1216,6 +754,36 @@ void RenderListBox::scrollDidEnd()
         setIsAwaitingScrollend(false);
         protect(selectElement().document())->addPendingScrollEventTarget(protect(selectElement()), ScrollEventType::Scrollend);
     }
+}
+
+void RenderListBox::addPendingScrollEventForSwift(ScrollEventType type)
+{
+    protect(document())->addPendingScrollEventTarget(protect(selectElement()), type);
+}
+
+void RenderListBox::scheduleScrollRenderingUpdateForSwift()
+{
+    protect(page())->scheduleRenderingUpdate({ RenderingUpdateStep::Scroll });
+}
+
+IntPoint RenderListBox::lastKnownMousePositionForSwift() const
+{
+    return flooredIntPoint(frame().eventHandler().lastKnownMousePosition());
+}
+
+IntPoint RenderListBox::lastKnownMousePositionInContentsForSwift() const
+{
+    return flooredIntPoint(protect(frame().view())->windowToContents(frame().eventHandler().lastKnownMousePosition()));
+}
+
+bool RenderListBox::fieldSizingIsContentForSwift() const
+{
+    return style().fieldSizing() == FieldSizing::Content;
+}
+
+FloatPoint RenderListBox::localToAbsoluteForSwift() const
+{
+    return localToAbsolute();
 }
 
 } // namespace WebCore

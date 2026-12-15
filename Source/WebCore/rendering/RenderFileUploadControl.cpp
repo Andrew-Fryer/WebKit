@@ -55,20 +55,11 @@ using namespace HTMLNames;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(RenderFileUploadControl);
 
-constexpr int afterButtonSpacing = 4;
 constexpr int buttonShadowHeight = 2;
 
-#if !PLATFORM(COCOA)
-// On Cocoa platforms the icon height matches the button height, to maximize the icon size.
-constexpr int iconLogicalHeight = 16;
-constexpr int iconLogicalWidth = 16;
-#endif
-
 #if !PLATFORM(IOS_FAMILY)
-constexpr int iconFilenameSpacing = 2;
 constexpr int defaultWidthNumChars = 34;
 #else
-constexpr int iconFilenameSpacing = afterButtonSpacing;
 constexpr int defaultWidthNumChars = 38;
 #endif
 
@@ -86,46 +77,17 @@ NODELETE HTMLInputElement& RenderFileUploadControl::inputElement() const
     return downcast<HTMLInputElement>(nodeForNonAnonymous());
 }
 
-void RenderFileUploadControl::updateFromElement()
-{
-    ASSERT(inputElement().isFileUpload());
-
-    if (RefPtr button = uploadButton()) {
-        bool newCanReceiveDroppedFilesState = inputElement().canReceiveDroppedFiles();
-        if (m_canReceiveDroppedFiles != newCanReceiveDroppedFilesState) {
-            m_canReceiveDroppedFiles = newCanReceiveDroppedFilesState;
-            button->setActive(newCanReceiveDroppedFilesState);
-        }
-    }
-
-    // This only supports clearing out the files, but that's OK because for
-    // security reasons that's the only change the DOM is allowed to make.
-    RefPtr files = inputElement().files();
-    ASSERT(files);
-    if (files && files->isEmpty())
-        repaint();
-}
-
-NODELETE static int nodeLogicalWidth(Node* node)
+int RenderFileUploadControl::nodeLogicalWidth(Node* node)
 {
     return (node && node->renderBox()) ? roundToInt(node->renderBox()->logicalSize().width()) : 0;
 }
 
 #if PLATFORM(COCOA)
-NODELETE static int nodeLogicalHeight(Node* node)
+int RenderFileUploadControl::nodeLogicalHeight(Node* node)
 {
     return (node && node->renderBox()) ? roundToInt(node->renderBox()->logicalSize().height()) : 0;
 }
 #endif
-
-int RenderFileUploadControl::maxFilenameLogicalWidth() const
-{
-#if PLATFORM(COCOA)
-    int iconLogicalWidth = nodeLogicalHeight(uploadButton());
-#endif
-    return std::max(0, roundToInt(contentBoxLogicalWidth()) - nodeLogicalWidth(uploadButton()) - afterButtonSpacing
-        - (inputElement().icon() ? iconLogicalWidth + iconFilenameSpacing : 0));
-}
 
 void RenderFileUploadControl::paintObject(PaintInfo& paintInfo, const LayoutPoint& paintOffset)
 {

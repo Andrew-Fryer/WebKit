@@ -31,7 +31,10 @@
 #include <WebCore/StylePreferredSize.h>
 #include <WebCore/SwitchTrigger.h>
 #include <WebCore/ThemeTypes.h>
+#include <wtf/CheckedPtr.h>
 #include <wtf/HashMap.h>
+#include <wtf/RefCounted.h>
+#include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
 
@@ -75,7 +78,48 @@ using LineWidthBox = MinimallySerializingSpaceSeparatedRectEdges<LineWidth>;
 using PaddingBox = MinimallySerializingSpaceSeparatedRectEdges<PaddingEdge>;
 }
 
-class RenderTheme {
+// The colours one set of style options has resolved so far. RenderTheme's map holds each by Ref, so a cache stays
+// where it is when the map grows, and Swift retains the one it reads or writes.
+struct RenderThemeColorCache : RefCounted<RenderThemeColorCache> {
+    static Ref<RenderThemeColorCache> create() { return adoptRef(*new RenderThemeColorCache); }
+
+    HashMap<CSSValueID, Color> systemStyleColors;
+
+    Color systemLinkColor;
+    Color systemActiveLinkColor;
+    Color systemVisitedLinkColor;
+    Color systemFocusRingColor;
+    Color systemControlAccentColor;
+
+    Color activeSelectionBackgroundColor;
+    Color inactiveSelectionBackgroundColor;
+    Color activeSelectionForegroundColor;
+    Color inactiveSelectionForegroundColor;
+
+    Color activeListBoxSelectionBackgroundColor;
+    Color inactiveListBoxSelectionBackgroundColor;
+    Color activeListBoxSelectionForegroundColor;
+    Color inactiveListBoxSelectionForegroundColor;
+
+    Color textSearchHighlightColor;
+    Color annotationHighlightBackgroundColor;
+    Color annotationHighlightForegroundColor;
+
+    Color defaultButtonTextColor;
+    Color defaultSubmitButtonTextColor;
+
+    Color spellingMarkerColor;
+    Color dictationAlternativesMarkerColor;
+    Color autocorrectionReplacementMarkerColor;
+    Color grammarMarkerColor;
+
+private:
+    RenderThemeColorCache() = default;
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
+
+class SWIFT_PRIVATE_FILEID("WebCore/RenderTheme.swift") RenderTheme : public CanMakeCheckedPtr<RenderTheme, WTF::DefaultedOperatorEqual::No, WTF::CheckedPtrDeleteCheckException::Yes> {
+    WTF_MAKE_TZONE_ALLOCATED(RenderTheme);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(RenderTheme);
 protected:
     RenderTheme();
     virtual ~RenderTheme();
@@ -114,11 +158,11 @@ public:
     // These methods are called to paint the widget as a background of the RenderElement. A widget's foreground, e.g., the
     // text of a button, is always rendered by the engine itself. The boolean return value indicates
     // whether the CSS border/background should also be painted.
-    bool paint(const RenderBox&, ControlPart&, const PaintInfo&, const LayoutRect&);
-    bool paint(const RenderBox&, const PaintInfo&, const LayoutRect&);
+    bool paint(const RenderBox&, ControlPart&, PaintInfoView, LayoutRect);
+    bool paint(const RenderBox&, NOESCAPE PaintInfoView, LayoutRect);
     
-    bool paintBorderOnly(const RenderBox&, const PaintInfo&);
-    void paintDecorations(const RenderBox&, const PaintInfo&, const LayoutRect&);
+    bool paintBorderOnly(const RenderBox&, PaintInfoView);
+    void paintDecorations(const RenderBox&, PaintInfoView, LayoutRect);
 
     // The remaining methods should be implemented by the platform-specific portion of the theme, e.g.,
     // RenderThemeMac.cpp for macOS.
@@ -127,8 +171,8 @@ public:
 #if ENABLE(VIDEO)
     virtual Vector<String, 4> mediaControlsStyleSheets(const HTMLMediaElement&) { return { }; }
     virtual Vector<String, 2> mediaControlsScripts() { return { }; }
-    virtual RefPtr<FragmentedSharedBuffer> mediaControlsImageDataForIconNameAndType(const String&, const String&) { return nullptr; }
-    virtual String mediaControlsBase64StringForIconNameAndType(const String&, const String&) { return String(); }
+    virtual RefPtr<FragmentedSharedBuffer> mediaControlsImageDataForIconNameAndType(String, String) { return nullptr; }
+    virtual String mediaControlsBase64StringForIconNameAndType(String, String) { return String(); }
     virtual String mediaControlsFormattedStringForDuration(double) { return String(); }
     virtual String youTubeQuirkScript() { return { }; }
     virtual String cnnQuirkScript() { return { }; }
@@ -137,7 +181,7 @@ public:
     virtual String attachmentStyleSheet() const;
 #endif
 
-    virtual LayoutRect adjustedPaintRect(const RenderBox&, const LayoutRect& paintRect) const { return paintRect; }
+    virtual LayoutRect adjustedPaintRect(const RenderBox&, LayoutRect paintRect) const { return paintRect; }
 
     // A method to obtain the baseline position for a "leaf" control.  This will only be used if a baseline
     // position cannot be determined by examining child content. Checkboxes and radio buttons are examples of
@@ -179,7 +223,7 @@ public:
     // Text selection colors.
     WEBCORE_EXPORT Color activeSelectionBackgroundColor(OptionSet<StyleColorOptions>) const;
     WEBCORE_EXPORT Color inactiveSelectionBackgroundColor(OptionSet<StyleColorOptions>) const;
-    virtual Color transformSelectionBackgroundColor(const Color&, OptionSet<StyleColorOptions>) const;
+    virtual Color transformSelectionBackgroundColor(Color, OptionSet<StyleColorOptions>) const;
     Color activeSelectionForegroundColor(OptionSet<StyleColorOptions>) const;
     Color inactiveSelectionForegroundColor(OptionSet<StyleColorOptions>) const;
 
@@ -198,7 +242,7 @@ public:
 
     Color defaultButtonTextColor(OptionSet<StyleColorOptions>) const;
 
-    Color datePlaceholderTextColor(const Color& textColor, const Color& backgroundColor) const;
+    Color datePlaceholderTextColor(Color textColor, Color backgroundColor) const;
 
     WEBCORE_EXPORT Color documentMarkerLineColor(const RenderText&, DocumentMarkerLineStyleMode) const;
 
@@ -230,9 +274,9 @@ public:
 
     virtual Seconds animationRepeatIntervalForProgressBar(const RenderProgress&) const { return 0_s; }
     virtual Seconds animationDurationForProgressBar() const { return 0_s; }
-    virtual IntRect progressBarRectForBounds(const RenderProgress&, const IntRect& bounds) const { return bounds; }
+    virtual IntRect progressBarRectForBounds(const RenderProgress&, IntRect bounds) const { return bounds; }
 
-    virtual FloatSize meterSizeForBounds(const RenderMeter&, const FloatRect&) const;
+    virtual FloatSize meterSizeForBounds(const RenderMeter&, FloatRect) const;
     virtual bool supportsMeter(StyleAppearance) const { return false; }
 
     // Returns the threshold distance for snapping to a slider tick mark.
@@ -242,7 +286,7 @@ public:
     virtual IntSize sliderTickSize() const { return IntSize(); };
     // Returns the distance of slider tick origin from the slider track center.
     virtual int sliderTickOffsetFromTrackCenter() const { return 0; };
-    virtual void paintSliderTicks(const RenderElement&, const PaintInfo&, const FloatRect&);
+    virtual void paintSliderTicks(const RenderElement&, PaintInfoView, FloatRect);
 
     virtual bool shouldHaveSpinButton(const HTMLInputElement&) const;
     virtual bool shouldHaveCapsLockIndicator(const HTMLInputElement&) const { return false; }
@@ -274,8 +318,8 @@ public:
     virtual InnerSpinButtonLayout innerSpinButtonLayout(const RenderElement&) const { return InnerSpinButtonLayout::Vertical; }
 
 #if USE(SYSTEM_PREVIEW)
-    virtual void paintSystemPreviewBadge(RefPtr<NativeImage>&&, const PaintInfo&, const FloatRect&);
-    virtual void paintSystemPreviewBadge(const PaintInfo&, const FloatRect&);
+    virtual void paintSystemPreviewBadge(RefPtr<NativeImage>&&, PaintInfoView, FloatRect);
+    virtual void paintSystemPreviewBadge(PaintInfoView, FloatRect);
 #endif
     virtual Seconds switchAnimationVisuallyOnDuration() const { return 0_s; }
     virtual Seconds switchAnimationHeldDuration() const { return 0_s; }
@@ -301,10 +345,9 @@ public:
     // The size here is in zoomed coordinates already. If a new size is returned, it also needs to be in zoomed coordinates.
     virtual Style::PreferredSizePair controlSize(StyleAppearance, const FontCascade&, const Style::PreferredSizePair&, float zoomFactor) const;
 
-protected:
     ControlStyle extractControlStyleForRenderer(const RenderElement&) const;
 
-    virtual bool canPaint(const PaintInfo&, const Settings&, StyleAppearance) const { return true; }
+    virtual bool canPaint(NOESCAPE PaintInfoView, const Settings&, StyleAppearance) const { return true; }
 
     // The platform selection color.
     virtual Color platformActiveSelectionBackgroundColor(OptionSet<StyleColorOptions>) const;
@@ -333,98 +376,102 @@ protected:
     virtual void adjustControlBorderRadius(Style::ComputedStyle&, const Element&) const;
 
     // Methods for each appearance value.
+    // Safety: a NOESCAPE PaintInfoView, here, in paint(), canPaint() and paintImageControlsButton(), and in every
+    // override, lends the C++ caller's PaintInfo for this call only: the callee draws through it during the call and
+    // keeps nothing (no view, &*paintInfo or context past it), as the replaced C++ passed its reference. Swift calls
+    // these without unsafe on that claim, which the compiler does not check in a C++ body.
     virtual void adjustCheckboxStyle(Style::ComputedStyle&, const Element*) const;
-    virtual bool paintCheckbox(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintCheckbox(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustRadioStyle(Style::ComputedStyle&, const Element*) const;
-    virtual bool paintRadio(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintRadio(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustButtonStyle(Style::ComputedStyle&, const Element*) const;
-    virtual bool paintButton(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintButton(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustColorWellStyle(Style::ComputedStyle&, const Element*) const;
-    virtual bool paintColorWell(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
-    virtual void paintColorWellDecorations(const RenderElement&, const PaintInfo&, const FloatRect&) { }
+    virtual bool paintColorWell(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
+    virtual void paintColorWellDecorations(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { }
 
     virtual void adjustColorWellSwatchStyle(Style::ComputedStyle&, const Element*) const { }
     virtual void adjustColorWellSwatchOverlayStyle(Style::ComputedStyle&, const Element*) const { }
     virtual void adjustColorWellSwatchWrapperStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintColorWellSwatch(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintColorWellSwatch(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustInnerSpinButtonStyle(Style::ComputedStyle&, const Element*) const;
-    virtual bool paintInnerSpinButton(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintInnerSpinButton(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustTextFieldStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintTextField(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
-    virtual void paintTextFieldDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) { }
+    virtual bool paintTextField(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
+    virtual void paintTextFieldDecorations(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) { }
 
     virtual void adjustTextAreaStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintTextArea(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
-    virtual void paintTextAreaDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) { }
+    virtual bool paintTextArea(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
+    virtual void paintTextAreaDecorations(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) { }
 
     virtual void adjustMenuListStyle(Style::ComputedStyle&, const Element*) const;
-    virtual bool paintMenuList(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
-    virtual void paintMenuListDecorations(const RenderElement&, const PaintInfo&, const FloatRect&) { }
+    virtual bool paintMenuList(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
+    virtual void paintMenuListDecorations(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { }
 
     virtual void adjustMenuListButtonStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual void paintMenuListButtonDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) { }
-    virtual bool paintMenuListButton(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual void paintMenuListButtonDecorations(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) { }
+    virtual bool paintMenuListButton(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustMeterStyle(Style::ComputedStyle&, const Element*) const;
-    virtual bool paintMeter(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintMeter(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
 #if ENABLE(APPLE_PAY)
     virtual void adjustApplePayButtonStyle(Style::ComputedStyle&, const Element*) const { }
 #endif
 
 #if ENABLE(ATTACHMENT_ELEMENT)
-    virtual bool paintAttachment(const RenderElement&, const PaintInfo&, const IntRect&) { return false; }
+    virtual bool paintAttachment(const RenderElement&, NOESCAPE PaintInfoView, IntRect) { return false; }
     virtual void paintAttachmentText(GraphicsContext&, AttachmentLayout*) { }
 #endif
 
     virtual void adjustListButtonStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintListButton(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintListButton(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
     
 #if ENABLE(SERVICE_CONTROLS)
     virtual void adjustImageControlsButtonStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintImageControlsButton(const RenderElement&, const PaintInfo&, const IntRect&) { return true; }
+    virtual bool paintImageControlsButton(const RenderElement&, NOESCAPE PaintInfoView, const IntRect&) { return true; }
     virtual bool isImageControlsButton(const Element&) const { return false; }
 #endif
 
     virtual void adjustProgressBarStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintProgressBar(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintProgressBar(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustSliderTrackStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintSliderTrack(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintSliderTrack(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustSliderThumbStyle(Style::ComputedStyle&, const Element*) const;
-    virtual bool paintSliderThumb(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintSliderThumb(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustSearchFieldStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintSearchField(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
-    virtual void paintSearchFieldDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) { }
+    virtual bool paintSearchField(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
+    virtual void paintSearchFieldDecorations(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) { }
 
     virtual void adjustSearchFieldCancelButtonStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintSearchFieldCancelButton(const RenderBox&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintSearchFieldCancelButton(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustSearchFieldDecorationPartStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintSearchFieldDecorationPart(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintSearchFieldDecorationPart(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustSearchFieldResultsDecorationPartStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintSearchFieldResultsDecorationPart(const RenderBox&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintSearchFieldResultsDecorationPart(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustSearchFieldResultsButtonStyle(Style::ComputedStyle&, const Element*) const { }
-    virtual bool paintSearchFieldResultsButton(const RenderBox&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintSearchFieldResultsButton(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     virtual void adjustSwitchStyle(Style::ComputedStyle&, const Element*) const;
-    virtual bool paintSwitch(const RenderElement&, const PaintInfo&, const FloatRect&) { return true; }
+    virtual bool paintSwitch(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) { return true; }
 
     // The font description result should have a zoomed font size.
     virtual std::optional<FontCascadeDescription> controlFont(StyleAppearance, const FontCascade&, float) const;
 
     virtual Style::PaddingBox platformPopupInternalPaddingBox(const Style::ComputedStyle&) const;
 
-    virtual Style::PaddingBox controlPadding(StyleAppearance, const Style::PaddingBox&, float zoomFactor) const;
+    virtual Style::PaddingBox controlPadding(StyleAppearance, Style::PaddingBox, float zoomFactor) const;
 
     // Returns the minimum size for a control in zoomed coordinates.
     Style::MinimumSizePair minimumControlSize(StyleAppearance, const FontCascade&, const Style::MinimumSizePair&, const Style::PreferredSizePair&, float zoomFactor) const;
@@ -463,37 +510,7 @@ public:
     bool hasListButtonPressed(const RenderElement&) const;
 
 protected:
-    struct ColorCache {
-        HashMap<CSSValueID, Color> systemStyleColors;
-
-        Color systemLinkColor;
-        Color systemActiveLinkColor;
-        Color systemVisitedLinkColor;
-        Color systemFocusRingColor;
-        Color systemControlAccentColor;
-
-        Color activeSelectionBackgroundColor;
-        Color inactiveSelectionBackgroundColor;
-        Color activeSelectionForegroundColor;
-        Color inactiveSelectionForegroundColor;
-
-        Color activeListBoxSelectionBackgroundColor;
-        Color inactiveListBoxSelectionBackgroundColor;
-        Color activeListBoxSelectionForegroundColor;
-        Color inactiveListBoxSelectionForegroundColor;
-
-        Color textSearchHighlightColor;
-        Color annotationHighlightBackgroundColor;
-        Color annotationHighlightForegroundColor;
-
-        Color defaultButtonTextColor;
-        Color defaultSubmitButtonTextColor;
-
-        Color spellingMarkerColor;
-        Color dictationAlternativesMarkerColor;
-        Color autocorrectionReplacementMarkerColor;
-        Color grammarMarkerColor;
-    };
+    using ColorCache = RenderThemeColorCache;
 
     virtual ColorCache& colorCache(OptionSet<StyleColorOptions>) const;
 
@@ -510,9 +527,12 @@ private:
     Color dictationAlternativesMarkerColor(OptionSet<StyleColorOptions>) const;
     Color grammarMarkerColor(OptionSet<StyleColorOptions>) const;
 
-    mutable HashMap<uint8_t, ColorCache> m_colorCacheMap;
+protected:
+    void clearColorCaches() { m_colorCacheMap.clear(); }
+
+    mutable HashMap<uint8_t, Ref<RenderThemeColorCache>> m_colorCacheMap;
 
     bool m_useFormSemanticContext { false };
-};
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebCore

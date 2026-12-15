@@ -112,6 +112,12 @@ inline Color blackColor()
     return Color::black;
 }
 
+// FIXME: (rdar://N) Swift cannot name a C++ class template specialization.
+inline Color displayP3Color(float red, float green, float blue, float alpha)
+{
+    return Color { DisplayP3<float> { red, green, blue, alpha } };
+}
+
 } // namespace GraphicsContextSwiftBridge
 
 } // namespace WebCore

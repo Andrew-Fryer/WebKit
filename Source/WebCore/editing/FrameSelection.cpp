@@ -50,6 +50,7 @@
 #include "EventNames.h"
 #include "FloatQuad.h"
 #include "FocusController.h"
+#include "FormControlsBoundaryTypesInlines.h"
 #include "FrameDestructionObserverInlines.h"
 #include "FrameTree.h"
 #include "GCReachableRef.h"
@@ -2498,6 +2499,12 @@ void FrameSelection::setFocused(bool isFocused)
 bool FrameSelection::isFocusedAndActive() const
 {
     return m_focused && m_document->page() && m_document->page()->focusController().isActive();
+}
+
+bool documentFrameSelectionIsFocusedAndActive(const Document& document)
+{
+    auto* frame = document.frame();
+    return frame && frame->selection().isFocusedAndActive();
 }
 
 #if ENABLE(TEXT_CARET)

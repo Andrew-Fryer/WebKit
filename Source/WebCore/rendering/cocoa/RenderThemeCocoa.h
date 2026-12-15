@@ -34,8 +34,17 @@
 OBJC_CLASS NSDateComponentsFormatter;
 struct AttachmentLayout;
 
+#ifdef __OBJC__
+#import <Foundation/NSObject.h>
+
+@interface WebCoreRenderThemeBundle : NSObject
+@end
+#endif
+
 namespace WebCore {
 
+class LentComputedStyle;
+class LentConstComputedStyle;
 class Node;
 
 #if ENABLE(FORM_CONTROL_REFRESH)
@@ -52,10 +61,41 @@ struct RoundedShape {
     CornerType cornerType = CornerType::Noncontinuous;
 };
 
+struct PathWithSize {
+    Path path;
+    FloatSize originalSize;
+};
+
 enum class ShouldComputePath : bool  {
     No,
     Yes
 };
+
+enum class ControlSize : uint8_t {
+    Micro,
+    Mini,
+    Small,
+    Medium,
+    Large,
+    ExtraLarge
+};
+
+constexpr float controlTintLuminanceThreshold = 0.5f;
+
+constexpr double kDisabledControlAlpha = 0.4;
+
+constexpr float nativeControlBorderInlineSizeForVectorBasedControls = 1.0f;
+
+constexpr auto cssValueForProgressAndMeterTrackColor = CSSValueID::AppleSystemOpaqueFill;
+
+constexpr float defaultCornerRadiusForTextBasedControls = 5.f;
+
+#if PLATFORM(MAC)
+constexpr double trackThicknessForVectorBasedControls = 8.0;
+#else
+constexpr double trackThicknessForVectorBasedControls = 4.0;
+#endif
+constexpr double tickLengthForVectorBasedControls = trackThicknessForVectorBasedControls / 4.0;
 
 #endif
 
@@ -65,10 +105,27 @@ public:
 
     void adjustRepaintRect(const RenderBox&, FloatRect&) final;
 
+    // FIXME: Move canShowCapsLockIndicatorForSwift() to Swift when WebKit's Swift can test HAVE(ACCELERATED_TEXT_INPUT).
+    static bool canShowCapsLockIndicatorForSwift();
+
 #if ENABLE(FORM_CONTROL_REFRESH)
     Color controlTintColorWithContrast(const Style::ComputedStyle&, OptionSet<StyleColorOptions>) const;
-    static std::optional<RoundedShape> shapeForInteractionRegion(const RenderBox&, const FloatRect&, ShouldComputePath);
+    static std::optional<RoundedShape> shapeForInteractionRegion(const RenderBox&, FloatRect, ShouldComputePath);
     static FloatSize inflateRectForInteractionRegion(const RenderElement&, FloatRect&);
+
+    // FIXME: Move these helpers to Swift when the C++ painters that share them with RenderThemeCocoa.swift are in Swift.
+    static void drawFocusRingForPathForVectorBasedControlsForSwift(const RenderElement&, NOESCAPE PaintInfoView, const FloatRect&, const Path&);
+    static Color platformAdjustedColorForPressedStateForSwift(const Color&, OptionSet<StyleColorOptions>);
+    static RoundedShape shapeForButtonForSwift(const RenderElement&, const FloatRect&);
+    static RoundedShape shapeForCheckboxForSwift(const FloatRect&);
+    static RoundedShape shapeForRadioButtonForSwift(const FloatRect&);
+    static RoundedShape shapeForSearchFieldForSwift(const RenderElement&, const FloatRect&);
+    static RoundedShape shapeForSliderThumbForSwift(const RenderElement&, const FloatRect&);
+    static PathWithSize chevronDownBoldPathForSwift();
+#if PLATFORM(MAC)
+    static Color colorWithContrastOverlayForSwift(const Color&, OptionSet<StyleColorOptions>, float opacity);
+    static FloatRect spinButtonRectForContentRectForSwift(const RenderElement&, const FloatRect&);
+#endif
     bool controlSupportsTints(const RenderElement&) const override;
     bool supportsControlTints() const override { return true; }
 #endif
@@ -84,9 +141,9 @@ public:
 
 #if ENABLE(VIDEO)
     Vector<String, 4> mediaControlsStyleSheets(const HTMLMediaElement&) final;
-    String mediaControlsBase64StringForIconNameAndType(const String&, const String&) final;
+    String mediaControlsBase64StringForIconNameAndType(String, String) final;
     Vector<String, 2> mediaControlsScripts() final;
-    RefPtr<FragmentedSharedBuffer> mediaControlsImageDataForIconNameAndType(const String&, const String&) final;
+    RefPtr<FragmentedSharedBuffer> mediaControlsImageDataForIconNameAndType(String, String) final;
     String mediaControlsFormattedStringForDuration(double) final;
     String youTubeQuirkScript() final;
     String cnnQuirkScript() final;
@@ -98,7 +155,6 @@ public:
 #endif
 
     void purgeCaches() final;
-    void adjustTextControlInnerContainerStyle(Style::ComputedStyle&, const Style::ComputedStyle&, const Element*) const final;
     void adjustTextControlInnerTextStyle(Style::ComputedStyle&, const Style::ComputedStyle&, const Element*) const final;
     void adjustTextControlInnerPlaceholderStyle(Style::ComputedStyle&, const Style::ComputedStyle&, const Element*) const final;
     bool shouldHaveCapsLockIndicator(const HTMLInputElement&) const final;
@@ -123,76 +179,72 @@ protected:
     Color platformGrammarMarkerColor(OptionSet<StyleColorOptions>) const final;
 
     void adjustCheckboxStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintCheckbox(const RenderElement&, const PaintInfo&, const FloatRect&) override;
+    bool paintCheckbox(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) override;
 
     void adjustRadioStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintRadio(const RenderElement&, const PaintInfo&, const FloatRect&) override;
+    bool paintRadio(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) override;
 
     void adjustButtonStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintButton(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintButton(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustColorWellStyle(Style::ComputedStyle&, const Element*) const final;
-    bool paintColorWell(const RenderElement&, const PaintInfo&, const FloatRect&) final;
-    void paintColorWellDecorations(const RenderElement&, const PaintInfo&, const FloatRect&) override;
+    bool paintColorWell(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
+    void paintColorWellDecorations(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) override;
 
     void adjustColorWellSwatchStyle(Style::ComputedStyle&, const Element*) const final;
     void adjustColorWellSwatchOverlayStyle(Style::ComputedStyle&, const Element*) const final;
     void adjustColorWellSwatchWrapperStyle(Style::ComputedStyle&, const Element*) const final;
-    bool paintColorWellSwatch(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintColorWellSwatch(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustInnerSpinButtonStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintInnerSpinButton(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintInnerSpinButton(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustTextFieldStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintTextField(const RenderElement&, const PaintInfo&, const FloatRect&) final;
-    void paintTextFieldDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) override;
+    bool paintTextField(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustTextAreaStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintTextArea(const RenderElement&, const PaintInfo&, const FloatRect&) final;
-    void paintTextAreaDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) override;
+    bool paintTextArea(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustMenuListStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintMenuList(const RenderElement&, const PaintInfo&, const FloatRect&) final;
-    void paintMenuListDecorations(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintMenuList(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustMenuListButtonStyle(Style::ComputedStyle&, const Element*) const override;
-    void paintMenuListButtonDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) override;
-    bool paintMenuListButton(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    void paintMenuListButtonDecorations(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) override;
+    bool paintMenuListButton(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustMeterStyle(Style::ComputedStyle&, const Element*) const final;
-    bool paintMeter(const RenderElement&, const PaintInfo&, const FloatRect&) override;
+    bool paintMeter(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) override;
 
     void adjustListButtonStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintListButton(const RenderElement&, const PaintInfo&, const FloatRect&) override;
+    bool paintListButton(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) override;
 
     void adjustProgressBarStyle(Style::ComputedStyle&, const Element*) const final;
-    bool paintProgressBar(const RenderElement&, const PaintInfo&, const FloatRect&) override;
+    bool paintProgressBar(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) override;
 
     void adjustSliderTrackStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintSliderTrack(const RenderElement&, const PaintInfo&, const FloatRect&) override;
+    bool paintSliderTrack(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) override;
 
     void adjustSliderThumbSize(Style::ComputedStyle&, const Element*) const override;
     void adjustSliderThumbStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintSliderThumb(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintSliderThumb(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustSearchFieldStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintSearchField(const RenderElement&, const PaintInfo&, const FloatRect&) final;
-    void paintSearchFieldDecorations(const RenderBox&, const PaintInfo&, const FloatRect&) override;
+    bool paintSearchField(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustSearchFieldCancelButtonStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintSearchFieldCancelButton(const RenderBox&, const PaintInfo&, const FloatRect&) final;
+    bool paintSearchFieldCancelButton(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void adjustSearchFieldDecorationPartStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintSearchFieldDecorationPart(const RenderElement&, const PaintInfo&, const FloatRect&) override;
+    bool paintSearchFieldDecorationPart(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) override;
 
     void adjustSearchFieldResultsDecorationPartStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintSearchFieldResultsDecorationPart(const RenderBox&, const PaintInfo&, const FloatRect&) override;
+    bool paintSearchFieldResultsDecorationPart(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) override;
 
     void adjustSearchFieldResultsButtonStyle(Style::ComputedStyle&, const Element*) const override;
-    bool paintSearchFieldResultsButton(const RenderBox&, const PaintInfo&, const FloatRect&) override;
+    bool paintSearchFieldResultsButton(const RenderBox&, NOESCAPE PaintInfoView, FloatRect) override;
 
     void adjustSwitchStyle(Style::ComputedStyle&, const Element*) const final;
-    bool paintSwitch(const RenderElement&, const PaintInfo&, const FloatRect&) final;
+    bool paintSwitch(const RenderElement&, NOESCAPE PaintInfoView, FloatRect) final;
 
     void paintPlatformResizer(const RenderLayerModelObject&, GraphicsContext&, const LayoutRect&) final;
     void paintPlatformResizerFrame(const RenderLayerModelObject&, GraphicsContext&, const LayoutRect&) final;
@@ -200,80 +252,50 @@ protected:
     bool supportsFocusRing(const RenderElement&, const Style::ComputedStyle&) const override;
 
 #if ENABLE(FORM_CONTROL_REFRESH)
-    NODELETE bool inflateRectForControlRendererForVectorBasedControls(const RenderElement& renderer, FloatRect&) const;
-
-    NODELETE bool canCreateControlPartForRendererForVectorBasedControls(const RenderElement&) const;
-    NODELETE bool canCreateControlPartForBorderOnlyForVectorBasedControls(const RenderElement&) const;
-    NODELETE bool canCreateControlPartForDecorationsForVectorBasedControls(const RenderElement&) const;
-
-    Color checkboxRadioBackgroundColorForVectorBasedControls(const Style::ComputedStyle&, OptionSet<ControlStyle::State>, OptionSet<StyleColorOptions>) const;
-
-    bool paintCheckboxForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
-
-    bool paintRadioForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
-
+    // Safety: each NOESCAPE PaintInfoView below, and drawFocusRingForPathForVectorBasedControlsForSwift()'s, is lent
+    // as RenderTheme.h's paint members say: for the call only, with nothing kept past it.
     bool adjustButtonStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintButtonForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
 
     bool adjustColorWellStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintColorWellForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
-    bool paintColorWellDecorationsForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
+    bool paintColorWellForVectorBasedControls(const RenderElement&, NOESCAPE PaintInfoView, FloatRect);
+    bool paintColorWellDecorationsForVectorBasedControls(const RenderElement&, NOESCAPE PaintInfoView, FloatRect);
 
     NODELETE bool adjustColorWellSwatchStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
     NODELETE bool adjustColorWellSwatchOverlayStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
     bool adjustColorWellSwatchWrapperStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintColorWellSwatchForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
 
     bool adjustInnerSpinButtonStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintInnerSpinButtonForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
+    bool paintInnerSpinButtonForVectorBasedControls(const RenderElement&, NOESCAPE PaintInfoView, FloatRect);
 
     bool adjustTextFieldStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintTextFieldForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
-    NODELETE bool paintTextFieldDecorationsForVectorBasedControls(const RenderBox&, const PaintInfo&, const FloatRect&);
 
     bool adjustTextAreaStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintTextAreaForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
-    NODELETE bool paintTextAreaDecorationsForVectorBasedControls(const RenderBox&, const PaintInfo&, const FloatRect&);
 
     bool adjustMenuListStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintMenuListForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
-    NODELETE bool paintMenuListDecorationsForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
 
     bool adjustMenuListButtonStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintMenuListButtonForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
-    bool paintMenuListButtonDecorationsForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
+    bool paintMenuListButtonDecorationsForVectorBasedControls(const RenderElement&, NOESCAPE PaintInfoView, FloatRect);
 
     NODELETE bool adjustMeterStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintMeterForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
 
     bool adjustListButtonStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintListButtonForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
 
     NODELETE bool adjustProgressBarStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintProgressBarForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
+    bool paintProgressBarForVectorBasedControls(const RenderElement&, NOESCAPE PaintInfoView, FloatRect);
 
     NODELETE bool adjustSliderTrackStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintSliderTrackForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
-
-    bool adjustSliderThumbSizeForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool adjustSliderThumbStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintSliderThumbForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
+    bool paintSliderTrackForVectorBasedControls(const RenderElement&, NOESCAPE PaintInfoView, FloatRect);
+    void paintSliderTicksForVectorBasedControls(const RenderElement&, PaintInfoView, FloatRect, bool isThumbVisible, Color tickColorOn, Color tickColorOff);
 
     bool adjustSearchFieldStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintSearchFieldForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
-    NODELETE bool paintSearchFieldDecorationsForVectorBasedControls(const RenderBox&, const PaintInfo&, const FloatRect&);
 
     bool adjustSearchFieldCancelButtonStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintSearchFieldCancelButtonForVectorBasedControls(const RenderBox&, const PaintInfo&, const FloatRect&);
 
     bool adjustSearchFieldDecorationPartStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintSearchFieldDecorationPartForVectorBasedControls(const RenderElement&, const PaintInfo&, const FloatRect&);
 
     bool adjustSearchFieldResultsDecorationPartStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintSearchFieldResultsDecorationPartForVectorBasedControls(const RenderBox&, const PaintInfo&, const FloatRect&);
 
     bool adjustSearchFieldResultsButtonStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
-    bool paintSearchFieldResultsButtonForVectorBasedControls(const RenderBox&, const PaintInfo&, const FloatRect&);
 
     bool adjustSwitchStyleForVectorBasedControls(Style::ComputedStyle&, const Element*) const;
 
@@ -282,7 +304,6 @@ protected:
 
     NODELETE bool supportsFocusRingForVectorBasedControls(const RenderElement&, const Style::ComputedStyle&) const;
 
-    NODELETE bool adjustTextControlInnerContainerStyleForVectorBasedControls(Style::ComputedStyle&, const Style::ComputedStyle&, const Element*) const;
     bool adjustTextControlInnerPlaceholderStyleForVectorBasedControls(Style::ComputedStyle&, const Style::ComputedStyle&, const Element*) const;
     bool adjustTextControlInnerTextStyleForVectorBasedControls(Style::ComputedStyle&, const Style::ComputedStyle&, const Element*) const;
 
@@ -302,7 +323,7 @@ private:
     void adjustApplePayButtonStyle(Style::ComputedStyle&, const Element*) const final;
 #endif
 
-    LayoutRect adjustedPaintRect(const RenderBox&, const LayoutRect&) const final;
+    LayoutRect adjustedPaintRect(const RenderBox&, LayoutRect) const final;
 
 #if ENABLE(VIDEO)
     String m_mediaControlsLocalizedStringsScript;
@@ -312,6 +333,14 @@ private:
     String m_youTubeCaptionQuirkScript;
     String m_cnnCaptionQuirkScript;
 #endif // ENABLE(VIDEO)
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderThemeCocoa.swift");
 
 }
+
+// Defined in RenderThemeCocoa.swift: overrides that take a C++ reference to a value. Swift cannot implement such a
+// member without @unsafe, since C++ callers may change the value through another reference during the call.
+bool renderThemeCocoaMayNeedBleedAvoidance(const WebCore::RenderThemeCocoa& self, WebCore::LentConstComputedStyle);
+WebCore::FloatRect renderThemeCocoaAdjustRepaintRect(WebCore::RenderThemeCocoa& self, const WebCore::RenderBox& renderer, WebCore::FloatRect);
+void renderThemeCocoaAdjustSliderThumbSize(const WebCore::RenderThemeCocoa& self, WebCore::LentComputedStyle, const WebCore::Element*);
+void renderThemeCocoaAdjustSliderThumbStyle(const WebCore::RenderThemeCocoa& self, WebCore::LentComputedStyle, const WebCore::Element*);
+WebCore::FloatRect renderThemeCocoaInflateRectForControlRenderer(WebCore::RenderThemeCocoa& self, const WebCore::RenderElement& renderer, WebCore::FloatRect);

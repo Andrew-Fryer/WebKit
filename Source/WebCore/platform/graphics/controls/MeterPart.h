@@ -39,6 +39,8 @@ public:
 
     NODELETE static Ref<MeterPart> create();
     NODELETE WEBCORE_EXPORT static Ref<MeterPart> create(GaugeRegion, double value, double minimum, double maximum);
+    // FIXME: (rdar://N) Swift cannot downcast a foreign reference type.
+    static MeterPart* fromControlPart(ControlPart&);
 
     GaugeRegion gaugeRegion() const { return m_gaugeRegion; }
     void setGaugeRegion(GaugeRegion gaugeRegion) { m_gaugeRegion = gaugeRegion; }
@@ -61,8 +63,16 @@ private:
     double m_value;
     double m_minimum;
     double m_maximum;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+// FIXME: (rdar://N) Swift cannot convert the Ref<MeterPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeMeterPart() { return MeterPart::create(); }
 
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_CONTROL_PART(Meter)
+
+inline WebCore::MeterPart* WebCore::MeterPart::fromControlPart(ControlPart& part)
+{
+    return dynamicDowncast<MeterPart>(part);
+}

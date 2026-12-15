@@ -59,40 +59,9 @@ PlatformControl* ControlPart::platformControl() const
     return m_platformControl.get();
 }
 
-FloatSize ControlPart::sizeForBounds(const FloatRect& bounds, const ControlStyle& style)
-{
-    auto platformControl = this->platformControl();
-    if (!platformControl)
-        return bounds.size();
-
-    platformControl->updateCellStates(bounds, style);
-    return platformControl->sizeForBounds(bounds, style);
-}
-
-FloatRect ControlPart::rectForBounds(const FloatRect& bounds, const ControlStyle& style)
-{
-    auto platformControl = this->platformControl();
-    if (!platformControl)
-        return bounds;
-
-    platformControl->updateCellStates(bounds, style);
-    return platformControl->rectForBounds(bounds, style);
-}
-
 void ControlPart::draw(GraphicsContext& context, const FloatRoundedRect& borderRect, float deviceScaleFactor, const ControlStyle& style) const
 {
-    auto platformControl = this->platformControl();
-    if (!platformControl)
-        return;
-
-    // It's important to get the clip from the context, because it may be significantly
-    // smaller than the layer bounds (e.g. tiled layers)
-    platformControl->setFocusRingClipRect(context.clipBounds());
-
-    platformControl->updateCellStates(borderRect.rect(), style);
-    platformControl->draw(context, borderRect, deviceScaleFactor, style);
-
-    platformControl->setFocusRingClipRect({ });
+    controlPartDraw(*this, LentGraphicsContext(context), borderRect, deviceScaleFactor, style);
 }
 
 } // namespace WebCore

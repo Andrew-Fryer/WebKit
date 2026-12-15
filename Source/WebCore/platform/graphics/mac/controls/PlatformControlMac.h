@@ -39,6 +39,7 @@ struct MacControlState;
 // Every Mac control. Its factory's MacControlPainter (MacControlPainter.swift) keeps the AppKit cells and draws.
 class PlatformControlMac final : public PlatformControl {
     WTF_MAKE_TZONE_ALLOCATED(PlatformControlMac);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(PlatformControlMac);
 public:
     PlatformControlMac(ControlPart&, ControlFactoryMac&);
     ~PlatformControlMac();
@@ -57,5 +58,9 @@ private:
 };
 
 } // namespace WebCore
+
+// Defined in PlatformControlMac.swift: PlatformControlMac::state(), the owning part's values and the control style as
+// MacControlPainter takes them.
+WebCore::MacControlState platformControlMacState(WebCore::ControlPart& owningPart, WebCore::ControlStyle);
 
 #endif // PLATFORM(MAC)

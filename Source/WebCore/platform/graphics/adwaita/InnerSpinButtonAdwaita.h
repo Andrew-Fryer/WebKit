@@ -32,6 +32,8 @@
 namespace WebCore {
 
 class InnerSpinButtonAdwaita final : public ControlAdwaita {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(InnerSpinButtonAdwaita);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(InnerSpinButtonAdwaita);
 public:
     InnerSpinButtonAdwaita(ControlPart&, ControlFactoryAdwaita&);
 

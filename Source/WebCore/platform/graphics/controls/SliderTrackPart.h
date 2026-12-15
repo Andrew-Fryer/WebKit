@@ -34,6 +34,8 @@ class SliderTrackPart : public ControlPart {
 public:
     NODELETE static Ref<SliderTrackPart> create(StyleAppearance);
     NODELETE WEBCORE_EXPORT static Ref<SliderTrackPart> create(StyleAppearance, const IntSize& thumbSize, const IntRect& trackBounds, Vector<double>&& tickRatios, double thumbPosition);
+    // FIXME: (rdar://N) Swift cannot downcast a foreign reference type.
+    static SliderTrackPart* fromControlPart(ControlPart&);
 
     IntSize thumbSize() const { return m_thumbSize; }
     void setThumbSize(IntSize thumbSize) { m_thumbSize = thumbSize; }
@@ -42,12 +44,15 @@ public:
     void setTrackBounds(IntRect trackBounds) { m_trackBounds = trackBounds; }
 
     const Vector<double>& tickRatios() const LIFETIME_BOUND { return m_tickRatios; }
+    // FIXME: (rdar://N) Swift imports a LIFETIME_BOUND reference to a Vector only as a pointer.
+    size_t tickRatioCount() const { return m_tickRatios.size(); }
+    double tickRatio(size_t index) const { return m_tickRatios[index]; }
     void setTickRatios(Vector<double>&& tickRatios) { m_tickRatios = WTF::move(tickRatios); }
 
     double thumbPosition() const { return m_thumbPosition; }
     void setThumbPosition(double thumbPosition) { m_thumbPosition = thumbPosition; }
 
-    void drawTicks(GraphicsContext&, const FloatRect&, const ControlStyle&) const;
+    WEBCORE_EXPORT void drawTicks(GraphicsContext&, const FloatRect&, const ControlStyle&) const;
 
 private:
     SliderTrackPart(StyleAppearance, const IntSize& thumbSize, const IntRect& trackBounds, Vector<double>&& tickRatios, double thumbPosition);
@@ -58,10 +63,21 @@ private:
     IntRect m_trackBounds;
     Vector<double> m_tickRatios;
     double m_thumbPosition;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+// FIXME: (rdar://N) Swift cannot convert the Ref<SliderTrackPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeSliderTrackPart(StyleAppearance appearance) { return SliderTrackPart::create(appearance); }
 
 } // namespace WebCore
+
+// Defined in SliderTrackPart.swift.
+void sliderTrackPartDrawTicks(const WebCore::SliderTrackPart& self, WebCore::LentGraphicsContext, WebCore::FloatRect, WebCore::ControlStyle);
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::SliderTrackPart) \
     static bool isType(const WebCore::ControlPart& part) { return part.type() == WebCore::StyleAppearance::SliderHorizontal || part.type() == WebCore::StyleAppearance::SliderVertical; } \
 SPECIALIZE_TYPE_TRAITS_END()
+
+inline WebCore::SliderTrackPart* WebCore::SliderTrackPart::fromControlPart(ControlPart& part)
+{
+    return dynamicDowncast<SliderTrackPart>(part);
+}

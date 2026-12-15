@@ -42,6 +42,10 @@ class RenderThemeMac final : public RenderThemeCocoa {
 public:
     friend NeverDestroyed<RenderThemeMac>;
 
+    // Out of line and first, so the key function, and with it the vtable, stays in C++: the next virtual member is
+    // Swift's, and a vtable Swift emits references the implicit destructor and RTTI that nothing defines.
+    ~RenderThemeMac();
+
     // A method asking if the control changes its tint when the window has focus or not.
     bool controlSupportsTints(const RenderElement&) const final;
 
@@ -56,7 +60,7 @@ public:
 
     Color platformActiveSelectionBackgroundColor(OptionSet<StyleColorOptions>) const final;
     Color platformActiveSelectionForegroundColor(OptionSet<StyleColorOptions>) const final;
-    Color transformSelectionBackgroundColor(const Color&, OptionSet<StyleColorOptions>) const final;
+    Color transformSelectionBackgroundColor(Color, OptionSet<StyleColorOptions>) const final;
     Color platformInactiveSelectionBackgroundColor(OptionSet<StyleColorOptions>) const final;
     Color platformInactiveSelectionForegroundColor(OptionSet<StyleColorOptions>) const final;
     Color platformActiveListBoxSelectionBackgroundColor(OptionSet<StyleColorOptions>) const final;
@@ -82,7 +86,7 @@ public:
     PopupMenuStyle::Size popupMenuSize(const Style::ComputedStyle&, IntRect&) const final;
 
     std::optional<FontCascadeDescription> controlFont(StyleAppearance, const FontCascade&, float zoomFactor) const final;
-    Style::PaddingBox controlPadding(StyleAppearance, const Style::PaddingBox&, float zoomFactor) const final;
+    Style::PaddingBox controlPadding(StyleAppearance, Style::PaddingBox, float zoomFactor) const final;
     Style::PreferredSizePair controlSize(StyleAppearance, const FontCascade&, const Style::PreferredSizePair&, float zoomFactor) const final;
     Style::MinimumSizePair minimumControlSize(StyleAppearance, const FontCascade&, const Style::MinimumSizePair&, float zoomFactor) const final;
     Style::LineWidthBox controlBorder(StyleAppearance, const FontCascade&, const Style::LineWidthBox&, float zoomFactor, const Element*) const final;
@@ -90,13 +94,13 @@ public:
 
     bool popsMenuByArrowKeys() const final { return true; }
 
-    FloatSize meterSizeForBounds(const RenderMeter&, const FloatRect&) const final;
+    FloatSize meterSizeForBounds(const RenderMeter&, FloatRect) const final;
     NODELETE bool supportsMeter(StyleAppearance) const final;
 
     void createColorWellSwatchSubtree(HTMLElement&) final;
     void setColorWellSwatchBackground(HTMLElement&, Color) final;
 
-    IntRect progressBarRectForBounds(const RenderProgress&, const IntRect&) const final;
+    IntRect progressBarRectForBounds(const RenderProgress&, IntRect) const final;
 
     // Controls color values returned from platformFocusRingColor(). systemColor() will be used when false.
     NODELETE bool usesTestModeFocusRingColor() const;
@@ -106,7 +110,7 @@ public:
     Seconds switchAnimationVisuallyOnDuration() const final { return 300_ms; }
     bool hasSwitchHapticFeedback(SwitchTrigger trigger) const final { return trigger == SwitchTrigger::PointerTracking; }
 
-    bool canPaint(const PaintInfo&, const Settings&, StyleAppearance) const final;
+    bool canPaint(NOESCAPE PaintInfoView, const Settings&, StyleAppearance) const final;
     NODELETE bool canCreateControlPartForRenderer(const RenderElement&) const final;
     NODELETE bool canCreateControlPartForBorderOnly(const RenderElement&) const final;
     NODELETE bool canCreateControlPartForDecorations(const RenderElement&) const final;
@@ -141,7 +145,7 @@ public:
 
 #if ENABLE(ATTACHMENT_ELEMENT)
     LayoutSize attachmentIntrinsicSize(const RenderAttachment&) const final;
-    bool paintAttachment(const RenderElement&, const PaintInfo&, const IntRect&) final;
+    bool paintAttachment(const RenderElement&, NOESCAPE PaintInfoView, IntRect) final;
 #endif
 
     String fileListNameForWidth(const FileList*, const FontCascade&, int width, bool multipleFilesAllowed) const final;
@@ -156,15 +160,13 @@ public:
 private:
     RenderThemeMac();
 
-    NODELETE std::span<const IntSize, 4> menuListSizes() const;
     NODELETE std::span<const IntSize, 4> searchFieldSizes() const;
     NODELETE std::span<const IntSize, 4> cancelButtonSizes() const;
     NODELETE std::span<const IntSize, 4> resultsButtonSizes() const;
     void setSearchFieldSize(Style::ComputedStyle&) const;
 
-
     const RetainPtr<WebCoreRenderThemeNotificationObserver> m_notificationObserver;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderThemeMac.swift");
 
 } // namespace WebCore
 

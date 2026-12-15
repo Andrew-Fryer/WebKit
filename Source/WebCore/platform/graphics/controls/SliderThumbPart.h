@@ -50,6 +50,9 @@ private:
     }
 };
 
+// FIXME: (rdar://N) Swift cannot convert the Ref<SliderThumbPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeSliderThumbPart(StyleAppearance appearance) { return SliderThumbPart::create(appearance); }
+
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::SliderThumbPart) \

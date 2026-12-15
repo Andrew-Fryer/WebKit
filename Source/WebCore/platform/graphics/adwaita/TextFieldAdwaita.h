@@ -32,6 +32,8 @@
 namespace WebCore {
 
 class TextFieldAdwaita final : public ControlAdwaita {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(TextFieldAdwaita);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(TextFieldAdwaita);
 public:
     TextFieldAdwaita(ControlPart&, ControlFactoryAdwaita&);
 

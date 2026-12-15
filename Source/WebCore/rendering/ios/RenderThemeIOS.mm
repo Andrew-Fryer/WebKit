@@ -332,9 +332,9 @@ void RenderThemeIOS::paintTextFieldInnerShadow(const PaintInfo& paintInfo, const
     context.fillPath(innerShadowPath);
 }
 
-void RenderThemeIOS::paintTextFieldDecorations(const RenderBox& box, const PaintInfo& paintInfo, const FloatRect& rect)
+void RenderThemeIOS::paintTextFieldDecorations(const RenderBox& box, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
     GraphicsContextStateSaver stateSaver(context);
 
     auto shouldPaintFillAndInnerShadow = false;
@@ -351,7 +351,7 @@ void RenderThemeIOS::paintTextFieldDecorations(const RenderBox& box, const Paint
         context.setFillColor(Color::black.colorWithAlphaByte(10));
         context.drawPath(path);
         context.clipPath(path);
-        paintTextFieldInnerShadow(paintInfo,  borderShape.deprecatedPixelSnappedRoundedRect(protect(box.document())->deviceScaleFactor()));
+        paintTextFieldInnerShadow(*paintInfo,  borderShape.deprecatedPixelSnappedRoundedRect(protect(box.document())->deviceScaleFactor()));
     }
 }
 
@@ -375,7 +375,7 @@ void RenderThemeIOS::adjustTextAreaStyle(Style::ComputedStyle& style, const Elem
     style.resetBorderExceptRadius();
 }
 
-void RenderThemeIOS::paintTextAreaDecorations(const RenderBox& box, const PaintInfo& paintInfo, const FloatRect& rect)
+void RenderThemeIOS::paintTextAreaDecorations(const RenderBox& box, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
     paintTextFieldDecorations(box, paintInfo, rect);
 }
@@ -590,7 +590,7 @@ void RenderThemeIOS::adjustMenuListButtonStyle(Style::ComputedStyle& style, cons
         adjustInputElementButtonStyle(style, *input);
 }
 
-void RenderThemeIOS::paintMenuListButtonDecorations(const RenderBox& box, const PaintInfo& paintInfo, const FloatRect& rect)
+void RenderThemeIOS::paintMenuListButtonDecorations(const RenderBox& box, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
 #if ENABLE(FORM_CONTROL_REFRESH)
     if (box.settings().formControlRefreshEnabled())
@@ -600,7 +600,7 @@ void RenderThemeIOS::paintMenuListButtonDecorations(const RenderBox& box, const 
     if (is<HTMLInputElement>(box.element()))
         return;
 
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
     GraphicsContextStateSaver stateSaver(context);
 
     CheckedRef style = box.style();
@@ -712,7 +712,7 @@ void RenderThemeIOS::adjustSliderTrackStyle(Style::ComputedStyle& style, const E
 
 constexpr auto nativeControlBorderInlineSize = 1.0f;
 
-bool RenderThemeIOS::paintSliderTrack(const RenderElement& box, const PaintInfo& paintInfo, const FloatRect& rect)
+bool RenderThemeIOS::paintSliderTrack(const RenderElement& box, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
 #if ENABLE(FORM_CONTROL_REFRESH)
     if (box.settings().formControlRefreshEnabled())
@@ -723,7 +723,7 @@ bool RenderThemeIOS::paintSliderTrack(const RenderElement& box, const PaintInfo&
     if (!renderSlider)
         return true;
 
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
     GraphicsContextStateSaver stateSaver(context);
 
     bool isHorizontal = true;
@@ -818,7 +818,7 @@ void RenderThemeIOS::adjustSliderThumbSize(Style::ComputedStyle& style, const El
 constexpr auto reducedMotionProgressAnimationMinOpacity = 0.3f;
 constexpr auto reducedMotionProgressAnimationMaxOpacity = 0.6f;
 
-bool RenderThemeIOS::paintProgressBar(const RenderElement& renderer, const PaintInfo& paintInfo, const FloatRect& rect)
+bool RenderThemeIOS::paintProgressBar(const RenderElement& renderer, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
 #if ENABLE(FORM_CONTROL_REFRESH)
     if (renderer.settings().formControlRefreshEnabled())
@@ -829,7 +829,7 @@ bool RenderThemeIOS::paintProgressBar(const RenderElement& renderer, const Paint
     if (!renderProgress)
         return true;
 
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
     GraphicsContextStateSaver stateSaver(context);
 
     auto styleColorOptions = renderer.styleColorOptions(StyleColorOptionsPurpose::Rendering);
@@ -939,7 +939,7 @@ void RenderThemeIOS::adjustSearchFieldStyle(Style::ComputedStyle& style, const E
     applyCommonNonCapsuleBorderRadiusToStyle(style);
 }
 
-void RenderThemeIOS::paintSearchFieldDecorations(const RenderBox& box, const PaintInfo& paintInfo, const FloatRect& rect)
+void RenderThemeIOS::paintSearchFieldDecorations(const RenderBox& box, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
     paintTextFieldDecorations(box, paintInfo, rect);
 }
@@ -1397,7 +1397,7 @@ static void paintAttachmentBorder(GraphicsContext& context, Path& borderPath)
     context.strokePath(borderPath);
 }
 
-bool RenderThemeIOS::paintAttachment(const RenderElement& renderer, const PaintInfo& paintInfo, const IntRect& paintRect)
+bool RenderThemeIOS::paintAttachment(const RenderElement& renderer, NOESCAPE PaintInfoView paintInfo, IntRect paintRect)
 {
     auto* attachment = dynamicDowncast<RenderAttachment>(renderer);
     if (!attachment)
@@ -1408,7 +1408,7 @@ bool RenderThemeIOS::paintAttachment(const RenderElement& renderer, const PaintI
 
     AttachmentLayout info(*attachment);
 
-    GraphicsContext& context = paintInfo.context();
+    GraphicsContext& context = (*paintInfo).context();
     GraphicsContextStateSaver saver(context);
 
     context.translate(toFloatSize(paintRect.location()));
@@ -1449,14 +1449,14 @@ String RenderThemeIOS::extraDefaultStyleSheet()
 #endif
 
 #if USE(SYSTEM_PREVIEW)
-void RenderThemeIOS::paintSystemPreviewBadge(RefPtr<NativeImage>&& image, const PaintInfo& paintInfo, const FloatRect& rect)
+void RenderThemeIOS::paintSystemPreviewBadge(RefPtr<NativeImage>&& image, PaintInfoView paintInfo, FloatRect rect)
 {
-    paintInfo.context().drawSystemImage(ARKitBadgeSystemImage::create(WTF::move(image)), rect);
+    (*paintInfo).context().drawSystemImage(ARKitBadgeSystemImage::create(WTF::move(image)), rect);
 }
 
-void RenderThemeIOS::paintSystemPreviewBadge(const PaintInfo& paintInfo, const FloatRect& rect)
+void RenderThemeIOS::paintSystemPreviewBadge(PaintInfoView paintInfo, FloatRect rect)
 {
-    paintInfo.context().drawSystemImage(ARKitBadgeSystemImage::createWithoutImage(), rect);
+    (*paintInfo).context().drawSystemImage(ARKitBadgeSystemImage::createWithoutImage(), rect);
 }
 #endif
 
@@ -1568,7 +1568,7 @@ void RenderThemeIOS::paintCheckboxRadioInnerShadow(const PaintInfo& paintInfo, c
     context.fillPath(innerShadowPath);
 }
 
-bool RenderThemeIOS::paintCheckbox(const RenderElement& box, const PaintInfo& paintInfo, const FloatRect& rect)
+bool RenderThemeIOS::paintCheckbox(const RenderElement& box, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
 #if ENABLE(FORM_CONTROL_REFRESH)
     if (box.settings().formControlRefreshEnabled())
@@ -1577,7 +1577,7 @@ bool RenderThemeIOS::paintCheckbox(const RenderElement& box, const PaintInfo& pa
 
     bool isVision = PAL::currentUserInterfaceIdiomIsVision();
 
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
     GraphicsContextStateSaver stateSaver { context };
 
     constexpr auto checkboxHeight = 16.0f;
@@ -1608,7 +1608,7 @@ bool RenderThemeIOS::paintCheckbox(const RenderElement& box, const PaintInfo& pa
         context.drawPath(path);
 
         if (isVision)
-            paintCheckboxRadioInnerShadow(paintInfo, checkboxRect, controlStates);
+            paintCheckboxRadioInnerShadow(*paintInfo, checkboxRect, controlStates);
 
         return false;
     }
@@ -1617,7 +1617,7 @@ bool RenderThemeIOS::paintCheckbox(const RenderElement& box, const PaintInfo& pa
 
     if (isVision) {
         context.clipRoundedRect(checkboxRect);
-        paintCheckboxRadioInnerShadow(paintInfo, checkboxRect, controlStates);
+        paintCheckboxRadioInnerShadow(*paintInfo, checkboxRect, controlStates);
     }
 
     Path path;
@@ -1658,7 +1658,7 @@ bool RenderThemeIOS::paintCheckbox(const RenderElement& box, const PaintInfo& pa
     return false;
 }
 
-bool RenderThemeIOS::paintRadio(const RenderElement& box, const PaintInfo& paintInfo, const FloatRect& rect)
+bool RenderThemeIOS::paintRadio(const RenderElement& box, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
 #if ENABLE(FORM_CONTROL_REFRESH)
     if (box.settings().formControlRefreshEnabled())
@@ -1667,7 +1667,7 @@ bool RenderThemeIOS::paintRadio(const RenderElement& box, const PaintInfo& paint
 
     bool isVision = PAL::currentUserInterfaceIdiomIsVision();
 
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
     GraphicsContextStateSaver stateSaver(context);
 
     auto controlStates = extractControlStyleStatesForRenderer(box);
@@ -1683,7 +1683,7 @@ bool RenderThemeIOS::paintRadio(const RenderElement& box, const PaintInfo& paint
 
         if (isVision) {
             context.clipRoundedRect(radioRect);
-            paintCheckboxRadioInnerShadow(paintInfo, radioRect, controlStates);
+            paintCheckboxRadioInnerShadow(*paintInfo, radioRect, controlStates);
         }
 
         // The inner circle is 6 / 14 the size of the surrounding circle,
@@ -1709,7 +1709,7 @@ bool RenderThemeIOS::paintRadio(const RenderElement& box, const PaintInfo& paint
         context.drawPath(path);
 
         if (isVision)
-            paintCheckboxRadioInnerShadow(paintInfo, radioRect, controlStates);
+            paintCheckboxRadioInnerShadow(*paintInfo, radioRect, controlStates);
     }
 
     return false;
@@ -1720,7 +1720,7 @@ bool RenderThemeIOS::supportsMeter(StyleAppearance appearance) const
     return appearance == StyleAppearance::Meter;
 }
 
-bool RenderThemeIOS::paintMeter(const RenderElement& renderer, const PaintInfo& paintInfo, const FloatRect& rect)
+bool RenderThemeIOS::paintMeter(const RenderElement& renderer, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
 #if ENABLE(FORM_CONTROL_REFRESH)
     if (renderer.settings().formControlRefreshEnabled())
@@ -1733,7 +1733,7 @@ bool RenderThemeIOS::paintMeter(const RenderElement& renderer, const PaintInfo& 
 
     RefPtr element = renderMeter->meterElement();
 
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
     GraphicsContextStateSaver stateSaver(context);
 
     auto styleColorOptions = renderer.styleColorOptions(StyleColorOptionsPurpose::Rendering);
@@ -1777,7 +1777,7 @@ bool RenderThemeIOS::paintMeter(const RenderElement& renderer, const PaintInfo& 
     return false;
 }
 
-bool RenderThemeIOS::paintListButton(const RenderElement& box, const PaintInfo& paintInfo, const FloatRect& rect)
+bool RenderThemeIOS::paintListButton(const RenderElement& box, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
 #if ENABLE(FORM_CONTROL_REFRESH)
     if (box.settings().formControlRefreshEnabled())
@@ -1788,7 +1788,7 @@ bool RenderThemeIOS::paintListButton(const RenderElement& box, const PaintInfo& 
     if (style->content().isData() || style->hasUsedContentNone())
         return false;
 
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
     GraphicsContextStateSaver stateSaver(context);
 
     const auto& zoomFactor = style->usedZoomForLength();
@@ -1830,7 +1830,7 @@ bool RenderThemeIOS::paintListButton(const RenderElement& box, const PaintInfo& 
     return false;
 }
 
-void RenderThemeIOS::paintSliderTicks(const RenderElement& box, const PaintInfo& paintInfo, const FloatRect& rect)
+void RenderThemeIOS::paintSliderTicks(const RenderElement& box, PaintInfoView paintInfo, FloatRect rect)
 {
     RefPtr input = dynamicDowncast<HTMLInputElement>(box.element());
     if (!input || !input->isRangeControl())
@@ -1863,7 +1863,7 @@ void RenderThemeIOS::paintSliderTicks(const RenderElement& box, const PaintInfo&
         tickRect.setX(rect.center().x() - tickRect.width() / 2.0f);
     }
 
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
     GraphicsContextStateSaver stateSaver(context);
 
     auto value = input->valueAsNumber();
@@ -1886,7 +1886,7 @@ void RenderThemeIOS::paintSliderTicks(const RenderElement& box, const PaintInfo&
     }
 }
 
-void RenderThemeIOS::paintColorWellDecorations(const RenderElement& renderer, const PaintInfo& paintInfo, const FloatRect& rect)
+void RenderThemeIOS::paintColorWellDecorations(const RenderElement& renderer, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
 #if ENABLE(FORM_CONTROL_REFRESH)
     if (renderer.settings().formControlRefreshEnabled()) {
@@ -1912,7 +1912,7 @@ void RenderThemeIOS::paintColorWellDecorations(const RenderElement& renderer, co
 
     auto gradient = Gradient::create(Gradient::ConicData { rect.center(), 0 }, { ColorInterpolationMethod::SRGB { }, AlphaPremultiplication::Unpremultiplied }, GradientSpreadMethod::Pad, GradientColorStops { colorStops });
 
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
     GraphicsContextStateSaver stateSaver(context);
 
     FloatRect strokeRect = rect;
@@ -1947,14 +1947,14 @@ void RenderThemeIOS::adjustSearchFieldDecorationPartStyle(Style::ComputedStyle& 
     style.setMarginEnd(searchFieldDecorationMargin);
 }
 
-bool RenderThemeIOS::paintSearchFieldDecorationPart(const RenderElement& box, const PaintInfo& paintInfo, const FloatRect& rect)
+bool RenderThemeIOS::paintSearchFieldDecorationPart(const RenderElement& box, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
 #if ENABLE(FORM_CONTROL_REFRESH)
     if (box.settings().formControlRefreshEnabled())
         return RenderThemeCocoa::paintSearchFieldDecorationPart(box, paintInfo, rect);
 #endif
 
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
     GraphicsContextStateSaver stateSaver(context);
 
     const FloatSize glyphSize(73.0f, 73.0f);
@@ -1996,7 +1996,7 @@ void RenderThemeIOS::adjustSearchFieldResultsDecorationPartStyle(Style::Computed
     adjustSearchFieldDecorationPartStyle(style, element);
 }
 
-bool RenderThemeIOS::paintSearchFieldResultsDecorationPart(const RenderBox& box, const PaintInfo& paintInfo, const FloatRect& rect)
+bool RenderThemeIOS::paintSearchFieldResultsDecorationPart(const RenderBox& box, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
     return paintSearchFieldDecorationPart(box, paintInfo, rect);
 }
@@ -2006,7 +2006,7 @@ void RenderThemeIOS::adjustSearchFieldResultsButtonStyle(Style::ComputedStyle& s
     adjustSearchFieldDecorationPartStyle(style, element);
 }
 
-bool RenderThemeIOS::paintSearchFieldResultsButton(const RenderBox& box, const PaintInfo& paintInfo, const FloatRect& rect)
+bool RenderThemeIOS::paintSearchFieldResultsButton(const RenderBox& box, NOESCAPE PaintInfoView paintInfo, FloatRect rect)
 {
     return paintSearchFieldDecorationPart(box, paintInfo, rect);
 }

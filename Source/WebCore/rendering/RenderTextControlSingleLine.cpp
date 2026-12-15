@@ -69,11 +69,6 @@ RenderTextControlSingleLine::RenderTextControlSingleLine(Type type, HTMLInputEle
 
 RenderTextControlSingleLine::~RenderTextControlSingleLine() = default;
 
-inline HTMLElement* RenderTextControlSingleLine::innerSpinButtonElement() const
-{
-    return protect(inputElement())->innerSpinButtonElement();
-}
-
 static void resetOverriddenHeight(RenderBox* box, const RenderObject* ancestor)
 {
     ASSERT(box != ancestor);
@@ -335,25 +330,6 @@ void RenderTextControlSingleLine::styleDidChange(Style::Difference diff, const S
     setHasNonVisibleOverflow(false);
 }
 
-bool RenderTextControlSingleLine::hasControlClip() const
-{
-    auto shouldClipInnerContent = [&] {
-        // Apply control clip for text fields with decorations.
-        CheckedPtr<RenderBox> innerRenderBox;
-        if (auto* containerElement = protect(inputElement())->containerElement())
-            innerRenderBox = containerElement->renderBox();
-
-        if (!innerRenderBox && protect(inputElement())->placeholderElement())
-            innerRenderBox = protect(inputElement())->placeholderElement()->renderBox();
-
-        if (!innerRenderBox && protect(inputElement())->innerTextElement())
-            innerRenderBox = protect(inputElement())->innerTextElement()->renderBox();
-
-        return !!innerRenderBox;
-    };
-    return shouldClipInnerContent();
-}
-
 LayoutRect RenderTextControlSingleLine::controlClipRect(const LayoutPoint& additionalOffset) const
 {
     ASSERT(hasControlClip());
@@ -362,13 +338,6 @@ LayoutRect RenderTextControlSingleLine::controlClipRect(const LayoutPoint& addit
         clipRect = unionRect(clipRect, containerElementRenderer->borderBoxRectInContainer());
     clipRect.moveBy(additionalOffset);
     return clipRect;
-}
-
-bool RenderTextControlSingleLine::innerTextElementHasNonVisibleOverflow() const
-{
-    if (CheckedPtr innerTextRenderer = this->innerTextRenderer())
-        return innerTextRenderer->hasNonVisibleOverflow();
-    return false;
 }
 
 float RenderTextControlSingleLine::getAverageCharWidth()
@@ -422,11 +391,6 @@ LayoutUnit RenderTextControlSingleLine::preferredContentLogicalWidth(float charW
     return result;
 }
 
-LayoutUnit RenderTextControlSingleLine::computeControlLogicalHeight(LayoutUnit lineHeight, LayoutUnit nonContentHeight) const
-{
-    return lineHeight + nonContentHeight;
-}
-
 void RenderTextControlSingleLine::autoscroll(const IntPoint& position)
 {
     CheckedPtr innerTextRenderer = this->innerTextRenderer();
@@ -434,40 +398,6 @@ void RenderTextControlSingleLine::autoscroll(const IntPoint& position)
         return;
     if (CheckedPtr layer = innerTextRenderer->layer())
         layer->autoscroll(position);
-}
-
-int RenderTextControlSingleLine::scrollWidth() const
-{
-    if (CheckedPtr innerTextRenderer = this->innerTextRenderer()) {
-        // Adjust scrollWidth to inculde input element horizontal paddings and decoration width.
-        auto adjustment = paddingBoxWidth() - innerTextRenderer->paddingBoxWidth();
-        return innerTextRenderer->scrollWidth() + adjustment;
-    }
-    return RenderBlockFlow::scrollWidth();
-}
-
-int RenderTextControlSingleLine::scrollHeight() const
-{
-    if (CheckedPtr innerTextRenderer = this->innerTextRenderer()) {
-        // Adjust scrollHeight to inculde input element vertical paddings and decoration height.
-        auto adjustment = paddingBoxHeight() - innerTextRenderer->paddingBoxHeight();
-        return innerTextRenderer->scrollHeight() + adjustment;
-    }
-    return RenderBlockFlow::scrollHeight();
-}
-
-int RenderTextControlSingleLine::scrollLeft() const
-{
-    if (CheckedPtr innerTextRenderer = this->innerTextRenderer())
-        return innerTextRenderer->scrollLeft();
-    return RenderBlockFlow::scrollLeft();
-}
-
-int RenderTextControlSingleLine::scrollTop() const
-{
-    if (CheckedPtr innerTextRenderer = this->innerTextRenderer())
-        return innerTextRenderer->scrollTop();
-    return RenderBlockFlow::scrollTop();
 }
 
 void RenderTextControlSingleLine::setScrollLeft(int newLeft, const ScrollPositionChangeOptions&)

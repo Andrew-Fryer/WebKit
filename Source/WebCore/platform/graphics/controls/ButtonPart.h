@@ -53,6 +53,9 @@ private:
     }
 };
 
+// FIXME: (rdar://N) Swift cannot convert the Ref<ButtonPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeButtonPart(StyleAppearance appearance) { return ButtonPart::create(appearance); }
+
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::ButtonPart) \

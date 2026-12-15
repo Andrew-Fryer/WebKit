@@ -45,7 +45,7 @@
 
 namespace WTF {
 class TextStream;
-}
+} // namespace WTF
 
 namespace WebCore {
 
@@ -88,7 +88,7 @@ template<typename T> class ExceptionOr;
 namespace Style {
 class ComputedStyle;
 struct PseudoElementIdentifier;
-}
+} // namespace Style
 
 } // namespace WebCore
 

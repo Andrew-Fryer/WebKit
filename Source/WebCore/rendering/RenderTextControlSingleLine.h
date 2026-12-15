@@ -73,9 +73,7 @@ private:
     LayoutUnit computeControlLogicalHeight(LayoutUnit lineHeight, LayoutUnit nonContentHeight) const override;
     
     void styleDidChange(Style::Difference, const Style::ComputedStyle* oldStyle) override;
-
-    HTMLElement* innerSpinButtonElement() const;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderTextControlSingleLine.swift");
 
 inline HTMLElement* RenderTextControlSingleLine::containerElement() const
 {

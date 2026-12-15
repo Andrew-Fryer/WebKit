@@ -53,30 +53,4 @@ HTMLMeterElement* RenderMeter::meterElement() const
     return downcast<HTMLMeterElement>(element()->shadowHost());
 }
 
-void RenderMeter::updateLogicalWidth()
-{
-    RenderBox::updateLogicalWidth();
-
-    auto frameSize = theme().meterSizeForBounds(*this, snappedIntRect(borderBoxRectInContainer()));
-    setLogicalWidth(LayoutUnit(isHorizontalWritingMode() ? frameSize.width() : frameSize.height()));
-}
-
-RenderBox::LogicalExtentComputedValues RenderMeter::computeLogicalHeight(LayoutUnit logicalHeight, LayoutUnit logicalTop) const
-{
-    auto computedValues = RenderBox::computeLogicalHeight(logicalHeight, logicalTop);
-    LayoutRect frame = borderBoxRectInContainer();
-    if (isHorizontalWritingMode())
-        frame.setHeight(computedValues.extent);
-    else
-        frame.setWidth(computedValues.extent);
-    auto frameSize = theme().meterSizeForBounds(*this, snappedIntRect(frame));
-    computedValues.extent = isHorizontalWritingMode() ? frameSize.height() : frameSize.width();
-    return computedValues;
-}
-
-void RenderMeter::updateFromElement()
-{
-    repaint();
-}
-
 } // namespace WebCore

@@ -51,6 +51,9 @@ private:
     }
 };
 
+// FIXME: (rdar://N) Swift cannot convert the Ref<ImageControlsButtonPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeImageControlsButtonPart() { return ImageControlsButtonPart::create(); }
+
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_CONTROL_PART(ImageControlsButton)

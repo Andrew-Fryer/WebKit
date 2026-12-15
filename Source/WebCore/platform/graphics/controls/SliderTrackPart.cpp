@@ -53,53 +53,7 @@ SliderTrackPart::SliderTrackPart(StyleAppearance type, const IntSize& thumbSize,
 
 void SliderTrackPart::drawTicks(GraphicsContext& context, const FloatRect& rect, const ControlStyle& style) const
 {
-    if (m_tickRatios.isEmpty())
-        return;
-
-    static constexpr FloatSize sliderTickSize = { 1, 3 };
-    static constexpr int sliderTickOffsetFromTrackCenter = -9;
-
-    bool isHorizontal = type() == StyleAppearance::SliderHorizontal;
-
-    auto trackBounds = m_trackBounds;
-    trackBounds.moveBy(IntPoint(rect.location()));
-
-    auto tickSize = isHorizontal? sliderTickSize : sliderTickSize.transposedSize();
-    tickSize.scale(style.zoomFactor);
-
-    FloatPoint tickLocation;
-    float tickRegionMargin = 0;
-    float tickRegionWidth = 0;
-    float offsetFromTrackCenter = sliderTickOffsetFromTrackCenter * style.zoomFactor;
-
-    if (isHorizontal) {
-        tickLocation = { 0, rect.center().y() + offsetFromTrackCenter };
-        tickRegionMargin = trackBounds.x() + (m_thumbSize.width() - tickSize.width()) / 2.0;
-        tickRegionWidth = trackBounds.width() - m_thumbSize.width();
-    } else {
-        tickLocation = { rect.center().x() + offsetFromTrackCenter, 0 };
-        tickRegionMargin = trackBounds.y() + (m_thumbSize.height() - tickSize.height()) / 2.0;
-        tickRegionWidth = trackBounds.height() - m_thumbSize.height();
-    }
-
-    auto tickRect = FloatRect { tickLocation, tickSize };
-
-    GraphicsContextStateSaver stateSaver(context);
-    context.setFillColor(style.textColor);
-
-    bool isVerticalWritingMode = style.states.contains(ControlStyle::State::VerticalWritingMode);
-    bool isInlineFlippedWritingMode = style.states.contains(ControlStyle::State::InlineFlippedWritingMode);
-    bool isInlineFlipped = (!isHorizontal && !isVerticalWritingMode) || isInlineFlippedWritingMode;
-
-    for (auto tickRatio : m_tickRatios) {
-        double value = isInlineFlipped ? 1.0 - tickRatio : tickRatio;
-        double tickPosition = round(tickRegionMargin + tickRegionWidth * value);
-        if (isHorizontal)
-            tickRect.setX(tickPosition);
-        else
-            tickRect.setY(tickPosition);
-        context.fillRect(tickRect);
-    }
+    sliderTrackPartDrawTicks(*this, LentGraphicsContext(context), rect, style);
 }
 
 std::unique_ptr<PlatformControl> SliderTrackPart::createPlatformControl()

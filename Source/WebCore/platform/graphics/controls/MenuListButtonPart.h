@@ -49,6 +49,9 @@ private:
     }
 };
 
+// FIXME: (rdar://N) Swift cannot convert the Ref<MenuListButtonPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeMenuListButtonPart() { return MenuListButtonPart::create(); }
+
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebCore::MenuListButtonPart) \

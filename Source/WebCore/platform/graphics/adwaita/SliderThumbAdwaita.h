@@ -32,6 +32,8 @@
 namespace WebCore {
 
 class SliderThumbAdwaita final : public ControlAdwaita {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(SliderThumbAdwaita);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(SliderThumbAdwaita);
 public:
     SliderThumbAdwaita(ControlPart&, ControlFactoryAdwaita&);
 

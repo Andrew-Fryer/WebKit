@@ -34,6 +34,8 @@ class ProgressBarPart : public ControlPart {
 public:
     NODELETE static Ref<ProgressBarPart> create();
     NODELETE WEBCORE_EXPORT static Ref<ProgressBarPart> create(double position, const Seconds& animationStartTime);
+    // FIXME: (rdar://N) Swift cannot downcast a foreign reference type.
+    static ProgressBarPart* fromControlPart(ControlPart&);
 
     double position() const { return m_position; }
     void setPosition(double position) { m_position = position; }
@@ -48,8 +50,16 @@ private:
 
     double m_position;
     Seconds m_animationStartTime;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+// FIXME: (rdar://N) Swift cannot convert the Ref<ProgressBarPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeProgressBarPart() { return ProgressBarPart::create(); }
 
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_CONTROL_PART(ProgressBar)
+
+inline WebCore::ProgressBarPart* WebCore::ProgressBarPart::fromControlPart(ControlPart& part)
+{
+    return dynamicDowncast<ProgressBarPart>(part);
+}

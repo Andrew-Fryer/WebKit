@@ -411,7 +411,6 @@ list(APPEND WebCore_SOURCES
     platform/cocoa/SystemBattery.mm
     platform/cocoa/SystemVersion.mm
     platform/cocoa/TelephoneNumberDetectorCocoa.cpp
-    platform/cocoa/ThemeCocoa.mm
     platform/cocoa/VideoFullscreenCaptions.mm
     platform/cocoa/VideoToolboxSoftLink.cpp
     platform/cocoa/WebAVPlayerLayer.mm
@@ -1144,6 +1143,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/cocoa/StringUtilities.h
     platform/cocoa/SystemBattery.h
     platform/cocoa/SystemVersion.h
+    platform/cocoa/ThemeCocoa.h
     platform/cocoa/VideoFullscreenCaptions.h
     platform/cocoa/VideoPresentationLayerProvider.h
     platform/cocoa/VideoPresentationModel.h
@@ -1528,6 +1528,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/mac/ScrollbarsControllerMacTypes.h
     platform/mac/ScrollbarThemeMac.h
     platform/mac/ScrollTypesMac.h
+    platform/mac/ThemeMac.h
     platform/mac/VideoPresentationInterfaceMac.h
     platform/mac/WebCoreFullScreenWindow.h
     platform/mac/WebCoreNSFontManagerExtras.h
@@ -1558,6 +1559,7 @@ list(APPEND WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/graphics/mac/ScrollbarTrackCornerSystemImageMac.h
 
     platform/graphics/mac/controls/MacControlPainter.h
+    platform/graphics/mac/controls/PlatformControlMac.h
     platform/graphics/mac/controls/WebControlView.h
 
     platform/mac/DataDetectorHighlight.h

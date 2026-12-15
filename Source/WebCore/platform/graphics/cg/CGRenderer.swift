@@ -1156,7 +1156,7 @@ extension WebCore.ShadowBlurSize {
 
 // FloatRoundedRect's members, of the plain values CGRendererRoundedRectOf() gives.
 extension CGRendererRoundedRect {
-    fileprivate var cgRect: CGRect {
+    var cgRect: CGRect {
         CGRect(x: CGFloat(rect.x), y: CGFloat(rect.y), width: CGFloat(rect.width), height: CGFloat(rect.height))
     }
 
@@ -5557,7 +5557,7 @@ extension CGRendererCore {
         _ locale: Swift.String
     ) {
         hasDrawn = true
-        CGRendererDrawApplePayButton(context, rect, CGFloat(largestCornerRadius), buttonType, buttonStyle, locale as CFString)
+        drawApplePayButton(context, rect, CGFloat(largestCornerRadius), buttonType, buttonStyle, locale as CFString)
     }
     #endif
 

@@ -30,65 +30,10 @@
 
 namespace WebCore {
 
+// FIXME: (rdar://N) @cxx @implementation cannot define a C++ operator.
 TextStream& operator<<(TextStream& ts, ControlStyle::State state)
 {
-    switch (state) {
-    case ControlStyle::State::Hovered:
-        ts << "hovered"_s;
-        break;
-    case ControlStyle::State::Pressed:
-        ts << "pressed"_s;
-        break;
-    case ControlStyle::State::Focused:
-        ts << "focused"_s;
-        break;
-    case ControlStyle::State::Enabled:
-        ts << "enabled"_s;
-        break;
-    case ControlStyle::State::Checked:
-        ts << "checked"_s;
-        break;
-    case ControlStyle::State::Default:
-        ts << "default"_s;
-        break;
-    case ControlStyle::State::WindowActive:
-        ts << "window-active"_s;
-        break;
-    case ControlStyle::State::Indeterminate:
-        ts << "indeterminate"_s;
-        break;
-    case ControlStyle::State::SpinUp:
-        ts << "spin-up"_s;
-        break;
-    case ControlStyle::State::Presenting:
-        ts << "presenting"_s;
-        break;
-    case ControlStyle::State::FormSemanticContext:
-        ts << "form-semantic-context"_s;
-        break;
-    case ControlStyle::State::DarkAppearance:
-        ts << "dark-appearance"_s;
-        break;
-    case ControlStyle::State::InlineFlippedWritingMode:
-        ts << "inline-flipped-writing-mode"_s;
-        break;
-    case ControlStyle::State::LargeControls:
-        ts << "large-controls"_s;
-        break;
-    case ControlStyle::State::ReadOnly:
-        ts << "read-only"_s;
-        break;
-    case ControlStyle::State::ListButton:
-        ts << "list-button"_s;
-        break;
-    case ControlStyle::State::ListButtonPressed:
-        ts << "list-button-pressed"_s;
-        break;
-    case ControlStyle::State::VerticalWritingMode:
-        ts << "vertical-writing-mode"_s;
-        break;
-    }
-    return ts;
+    return ts << controlStyleStateDescription(state);
 }
 
 TextStream& operator<<(TextStream& ts, const ControlStyle& style)

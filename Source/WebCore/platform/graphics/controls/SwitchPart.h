@@ -41,6 +41,9 @@ public:
         return adoptRef(*new SwitchPart(isOn, progress));
     }
 
+    // FIXME: (rdar://N) Swift cannot downcast a foreign reference type.
+    static SwitchPart* fromControlPart(ControlPart&);
+
     SwitchPart(bool isOn, float progress)
         : ControlPart(StyleAppearance::Switch)
         , m_isOn(isOn)
@@ -67,8 +70,16 @@ private:
 
     bool m_isOn;
     float m_progress;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+// FIXME: (rdar://N) Swift cannot convert the Ref<SwitchPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeSwitchPart() { return SwitchPart::create(); }
 
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_CONTROL_PART(Switch)
+
+inline WebCore::SwitchPart* WebCore::SwitchPart::fromControlPart(ControlPart& part)
+{
+    return dynamicDowncast<SwitchPart>(part);
+}

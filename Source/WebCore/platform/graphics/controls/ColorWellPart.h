@@ -49,6 +49,9 @@ private:
     }
 };
 
+// FIXME: (rdar://N) Swift cannot convert the Ref<ColorWellPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeColorWellPart() { return ColorWellPart::create(); }
+
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_CONTROL_PART(ColorWell)

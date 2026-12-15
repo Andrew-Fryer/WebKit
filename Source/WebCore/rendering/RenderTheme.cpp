@@ -40,6 +40,7 @@
 #include "FloatRoundedRect.h"
 #include "FocusController.h"
 #include "FontSelector.h"
+#include "FormControlsBoundaryTypesInlines.h"
 #include "FrameSelection.h"
 #include "GraphicsContext.h"
 #include "GraphicsTypes.h"
@@ -96,6 +97,7 @@
 #include <wtf/FileSystem.h>
 #include <wtf/Language.h>
 #include <wtf/NeverDestroyed.h>
+#include <wtf/TZoneMallocInlines.h>
 
 #if PLATFORM(COCOA)
 #include <wtf/cocoa/RuntimeApplicationChecksCocoa.h>
@@ -109,6 +111,18 @@ namespace WebCore {
 
 using namespace CSS::Literals;
 using namespace HTMLNames;
+
+// RenderTheme.swift spells these as literals (static constexpr members do not import).
+static_assert(Color::black == SRGBA<uint8_t> { 0, 0, 0 });
+static_assert(Color::white == SRGBA<uint8_t> { 255, 255, 255 });
+static_assert(Color::darkGray == SRGBA<uint8_t> { 128, 128, 128 });
+static_assert(Color::lightGray == SRGBA<uint8_t> { 192, 192, 192 });
+static_assert(Color::yellow == SRGBA<uint8_t> { 255, 255, 0 });
+static_assert(Color::red == SRGBA<uint8_t> { 255, 0, 0 });
+static_assert(Color::blue == SRGBA<uint8_t> { 0, 0, 255 });
+static_assert(Color::green == SRGBA<uint8_t> { 0, 255, 0 });
+
+WTF_MAKE_TZONE_ALLOCATED_IMPL(RenderTheme);
 
 RenderTheme::RenderTheme() = default;
 RenderTheme::~RenderTheme() = default;
@@ -256,21 +270,6 @@ NODELETE static bool shouldCheckLegacyStylesForNativeAppearance(const Element* e
     UNUSED_PARAM(element);
     return false;
 #endif
-}
-
-bool RenderTheme::hasAppearanceForElementTypeFromUAStyle(const Element& element)
-{
-    // NOTE: This is just a legacy hard-coded list of elements that have some appearance value in html.css
-    // FIXME: Remove when devolvable widgets are universally enabled.
-    // FIXME: Should these be hasTagName() checks to also enforce the namespace?
-    const auto& localName = element.localName();
-    return HTMLNames::inputTag->hasLocalName(localName)
-        || HTMLNames::textareaTag->hasLocalName(localName)
-        || HTMLNames::buttonTag->hasLocalName(localName)
-        || HTMLNames::progressTag->hasLocalName(localName)
-        || HTMLNames::selectTag->hasLocalName(localName)
-        || HTMLNames::meterTag->hasLocalName(localName)
-        || (element.isInUserAgentShadowTree() && element.userAgentPart() == UserAgentParts::webkitListButton());
 }
 
 void RenderTheme::adjustStyle(Style::ComputedStyle& style, const Style::ComputedStyle& parentStyle, const Element* element)
@@ -637,104 +636,6 @@ static void updateSwitchPartForRenderer(SwitchPart& switchPart, const RenderElem
     switchPart.setProgress(input->switchAnimationVisuallyOnProgress());
 }
 
-RefPtr<ControlPart> RenderTheme::createControlPart(const RenderElement& renderer) const
-{
-    auto appearance = renderer.style().usedAppearance();
-
-    switch (appearance) {
-    case StyleAppearance::None:
-    case StyleAppearance::Auto:
-    case StyleAppearance::Base:
-    case StyleAppearance::BaseSelect:
-        break;
-
-    case StyleAppearance::Checkbox:
-    case StyleAppearance::Radio:
-        return ToggleButtonPart::create(appearance);
-
-    case StyleAppearance::PushButton:
-    case StyleAppearance::SquareButton:
-    case StyleAppearance::Button:
-    case StyleAppearance::DefaultButton:
-        return ButtonPart::create(appearance);
-
-    case StyleAppearance::Menulist:
-        return MenuListPart::create();
-
-    case StyleAppearance::MenulistButton:
-        return MenuListButtonPart::create();
-
-    case StyleAppearance::Meter:
-        return MeterPart::create();
-
-    case StyleAppearance::ProgressBar:
-        return ProgressBarPart::create();
-
-    case StyleAppearance::SliderHorizontal:
-    case StyleAppearance::SliderVertical:
-        return SliderTrackPart::create(appearance);
-
-    case StyleAppearance::SearchField:
-        return SearchFieldPart::create();
-
-#if ENABLE(APPLE_PAY)
-    case StyleAppearance::ApplePayButton:
-        return ApplePayButtonPart::create();
-#endif
-#if ENABLE(ATTACHMENT_ELEMENT)
-    case StyleAppearance::Attachment:
-    case StyleAppearance::BorderlessAttachment:
-        break;
-#endif
-
-    case StyleAppearance::Listbox:
-    case StyleAppearance::TextArea:
-        return TextAreaPart::create(appearance);
-
-    case StyleAppearance::TextField:
-        return TextFieldPart::create();
-
-    case StyleAppearance::ColorWellSwatch:
-    case StyleAppearance::ColorWellSwatchOverlay:
-    case StyleAppearance::ColorWellSwatchWrapper:
-        break;
-
-    case StyleAppearance::ColorWell:
-        return ColorWellPart::create();
-
-#if ENABLE(SERVICE_CONTROLS)
-    case StyleAppearance::ImageControlsButton:
-        return ImageControlsButtonPart::create();
-#endif
-
-    case StyleAppearance::InnerSpinButton:
-        return InnerSpinButtonPart::create();
-
-    case StyleAppearance::ListButton:
-        break;
-
-    case StyleAppearance::SearchFieldDecoration:
-        break;
-
-    case StyleAppearance::SearchFieldResultsDecoration:
-    case StyleAppearance::SearchFieldResultsButton:
-        return SearchFieldResultsPart::create(appearance);
-
-    case StyleAppearance::SearchFieldCancelButton:
-        return SearchFieldCancelButtonPart::create();
-
-    case StyleAppearance::SliderThumbHorizontal:
-    case StyleAppearance::SliderThumbVertical:
-        return SliderThumbPart::create(appearance);
-
-    case StyleAppearance::Switch:
-        return SwitchPart::create();
-    }
-
-    ASSERT_NOT_REACHED();
-    return nullptr;
-}
-
 void RenderTheme::updateControlPartForRenderer(ControlPart& part, const RenderElement& renderer) const
 {
     if (auto* meterPart = dynamicDowncast<MeterPart>(part)) {
@@ -866,210 +767,6 @@ ControlStyle RenderTheme::extractControlStyleForRenderer(const RenderElement& re
     };
 }
 
-bool RenderTheme::paint(const RenderBox& box, ControlPart& part, const PaintInfo& paintInfo, const LayoutRect& rect)
-{
-    // If painting is disabled, but we aren't updating control tints, then just bail.
-    // If we are updating control tints, just schedule a repaint if the theme supports tinting
-    // for that control.
-    if (paintInfo.context().invalidatingControlTints()) {
-        if (controlSupportsTints(box))
-            box.repaint();
-        return false;
-    }
-
-    if (paintInfo.context().paintingDisabled())
-        return false;
-
-    updateControlPartForRenderer(part, box);
-
-    float deviceScaleFactor = box.document().deviceScaleFactor();
-    auto zoomedRect = snapRectToDevicePixels(rect, deviceScaleFactor);
-    auto borderShape = BorderShape::shapeForBorderRect(box.usedStyle(), LayoutRect(zoomedRect));
-    auto controlStyle = extractControlStyleForRenderer(box);
-    auto& context = paintInfo.context();
-
-    context.drawControlPart(part, borderShape.deprecatedPixelSnappedRoundedRect(deviceScaleFactor), deviceScaleFactor, controlStyle);
-    return false;
-}
-
-bool RenderTheme::paint(const RenderBox& box, const PaintInfo& paintInfo, const LayoutRect& rect)
-{
-    // If painting is disabled, but we aren't updating control tints, then just bail.
-    // If we are updating control tints, just schedule a repaint if the theme supports tinting
-    // for that control.
-    if (paintInfo.context().invalidatingControlTints()) {
-        if (controlSupportsTints(box))
-            box.repaint();
-        return false;
-    }
-    if (paintInfo.context().paintingDisabled())
-        return false;
-    
-    auto appearance = box.style().usedAppearance();
-
-    if (!canPaint(paintInfo, protect(box.settings()), appearance)) [[unlikely]]
-        return false;
-
-    float deviceScaleFactor = box.document().deviceScaleFactor();
-    FloatRect devicePixelSnappedRect = snapRectToDevicePixels(rect, deviceScaleFactor);
-
-    switch (appearance) {
-    case StyleAppearance::Checkbox:
-        return paintCheckbox(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::Radio:
-        return paintRadio(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::ColorWell:
-        return paintColorWell(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::ColorWellSwatch:
-        return paintColorWellSwatch(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::PushButton:
-    case StyleAppearance::SquareButton:
-    case StyleAppearance::DefaultButton:
-    case StyleAppearance::Button:
-        return paintButton(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::Menulist:
-        return paintMenuList(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::MenulistButton:
-        return paintMenuListButton(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::Meter:
-        return paintMeter(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::ProgressBar:
-        return paintProgressBar(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::SliderHorizontal:
-    case StyleAppearance::SliderVertical:
-        return paintSliderTrack(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::SliderThumbHorizontal:
-    case StyleAppearance::SliderThumbVertical:
-        return paintSliderThumb(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::TextField:
-        return paintTextField(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::TextArea:
-        return paintTextArea(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::Listbox:
-        return true;
-    case StyleAppearance::InnerSpinButton:
-        return paintInnerSpinButton(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::SearchField:
-        return paintSearchField(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::SearchFieldCancelButton:
-        return paintSearchFieldCancelButton(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::SearchFieldDecoration:
-        return paintSearchFieldDecorationPart(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::SearchFieldResultsDecoration:
-        return paintSearchFieldResultsDecorationPart(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::SearchFieldResultsButton:
-        return paintSearchFieldResultsButton(box, paintInfo, devicePixelSnappedRect);
-    case StyleAppearance::Switch:
-        return paintSwitch(box, paintInfo, devicePixelSnappedRect);
-#if ENABLE(SERVICE_CONTROLS)
-    case StyleAppearance::ImageControlsButton:
-        return paintImageControlsButton(box, paintInfo, snappedIntRect(rect));
-#endif
-    case StyleAppearance::ListButton:
-        return paintListButton(box, paintInfo, devicePixelSnappedRect);
-#if ENABLE(ATTACHMENT_ELEMENT)
-    case StyleAppearance::Attachment:
-    case StyleAppearance::BorderlessAttachment:
-        return paintAttachment(box, paintInfo, snappedIntRect(rect));
-#endif
-    default:
-        break;
-    }
-
-    return true; // We don't support the appearance, so let the normal background/border paint.
-}
-
-bool RenderTheme::paintBorderOnly(const RenderBox& box, const PaintInfo& paintInfo)
-{
-    if (paintInfo.context().paintingDisabled())
-        return false;
-
-#if PLATFORM(IOS_FAMILY)
-    return box.style().usedAppearance() != StyleAppearance::None && box.style().usedAppearance() != StyleAppearance::Base;
-#else
-    // Call the appropriate paint method based off the appearance value.
-    switch (box.style().usedAppearance()) {
-    case StyleAppearance::TextField:
-    case StyleAppearance::Listbox:
-    case StyleAppearance::TextArea:
-    case StyleAppearance::MenulistButton:
-    case StyleAppearance::SearchField:
-        return true;
-    case StyleAppearance::Checkbox:
-    case StyleAppearance::Radio:
-    case StyleAppearance::PushButton:
-    case StyleAppearance::SquareButton:
-    case StyleAppearance::ColorWell:
-    case StyleAppearance::DefaultButton:
-    case StyleAppearance::Button:
-    case StyleAppearance::Menulist:
-    case StyleAppearance::Meter:
-    case StyleAppearance::ProgressBar:
-    case StyleAppearance::SliderHorizontal:
-    case StyleAppearance::SliderVertical:
-    case StyleAppearance::SliderThumbHorizontal:
-    case StyleAppearance::SliderThumbVertical:
-    case StyleAppearance::SearchFieldCancelButton:
-    case StyleAppearance::SearchFieldDecoration:
-    case StyleAppearance::SearchFieldResultsDecoration:
-    case StyleAppearance::SearchFieldResultsButton:
-#if ENABLE(SERVICE_CONTROLS)
-    case StyleAppearance::ImageControlsButton:
-#endif
-    default:
-        break;
-    }
-
-    return false;
-#endif
-}
-
-void RenderTheme::paintDecorations(const RenderBox& box, const PaintInfo& paintInfo, const LayoutRect& rect)
-{
-    if (paintInfo.context().paintingDisabled())
-        return;
-
-    FloatRect devicePixelSnappedRect = snapRectToDevicePixels(rect, box.document().deviceScaleFactor());
-
-    // Call the appropriate paint method based off the appearance value.
-    switch (box.style().usedAppearance()) {
-    case StyleAppearance::MenulistButton:
-        paintMenuListButtonDecorations(box, paintInfo, devicePixelSnappedRect);
-        break;
-    case StyleAppearance::TextField:
-        paintTextFieldDecorations(box, paintInfo, devicePixelSnappedRect);
-        break;
-    case StyleAppearance::TextArea:
-        paintTextAreaDecorations(box, paintInfo, devicePixelSnappedRect);
-        break;
-    case StyleAppearance::ColorWell:
-        paintColorWellDecorations(box, paintInfo, devicePixelSnappedRect);
-        break;
-    case StyleAppearance::Menulist:
-        paintMenuListDecorations(box, paintInfo, devicePixelSnappedRect);
-        break;
-    case StyleAppearance::SliderThumbHorizontal:
-    case StyleAppearance::SearchField:
-        paintSearchFieldDecorations(box, paintInfo, devicePixelSnappedRect);
-        break;
-    case StyleAppearance::Meter:
-    case StyleAppearance::ProgressBar:
-    case StyleAppearance::SliderHorizontal:
-    case StyleAppearance::SliderVertical:
-    case StyleAppearance::Listbox:
-    case StyleAppearance::DefaultButton:
-    case StyleAppearance::SearchFieldCancelButton:
-    case StyleAppearance::SearchFieldDecoration:
-    case StyleAppearance::SearchFieldResultsDecoration:
-    case StyleAppearance::SearchFieldResultsButton:
-#if ENABLE(SERVICE_CONTROLS)
-    case StyleAppearance::ImageControlsButton:
-#endif
-    default:
-        break;
-    }
-}
-
 Color RenderTheme::activeSelectionBackgroundColor(OptionSet<StyleColorOptions> options) const
 {
     auto& cache = colorCache(options);
@@ -1084,11 +781,6 @@ Color RenderTheme::inactiveSelectionBackgroundColor(OptionSet<StyleColorOptions>
     if (!cache.inactiveSelectionBackgroundColor.isValid())
         cache.inactiveSelectionBackgroundColor = transformSelectionBackgroundColor(platformInactiveSelectionBackgroundColor(options), options);
     return cache.inactiveSelectionBackgroundColor;
-}
-
-Color RenderTheme::transformSelectionBackgroundColor(const Color& color, OptionSet<StyleColorOptions>) const
-{
-    return blendWithWhite(color);
 }
 
 Color RenderTheme::activeSelectionForegroundColor(OptionSet<StyleColorOptions> options) const
@@ -1139,31 +831,6 @@ Color RenderTheme::inactiveListBoxSelectionForegroundColor(OptionSet<StyleColorO
     return cache.inactiveListBoxSelectionForegroundColor;
 }
 
-Color RenderTheme::platformActiveSelectionBackgroundColor(OptionSet<StyleColorOptions>) const
-{
-    // Use a blue color by default if the platform theme doesn't define anything.
-    return Color::blue;
-}
-
-Color RenderTheme::platformActiveSelectionForegroundColor(OptionSet<StyleColorOptions>) const
-{
-    // Use a white color by default if the platform theme doesn't define anything.
-    return Color::white;
-}
-
-Color RenderTheme::platformInactiveSelectionBackgroundColor(OptionSet<StyleColorOptions>) const
-{
-    // Use a grey color by default if the platform theme doesn't define anything.
-    // This color matches Firefox's inactive color.
-    return SRGBA<uint8_t> { 176, 176, 176 };
-}
-
-Color RenderTheme::platformInactiveSelectionForegroundColor(OptionSet<StyleColorOptions>) const
-{
-    // Use a black color by default.
-    return Color::black;
-}
-
 Color RenderTheme::platformActiveListBoxSelectionBackgroundColor(OptionSet<StyleColorOptions> options) const
 {
     return platformActiveSelectionBackgroundColor(options);
@@ -1184,88 +851,19 @@ Color RenderTheme::platformInactiveListBoxSelectionForegroundColor(OptionSet<Sty
     return platformInactiveSelectionForegroundColor(options);
 }
 
-int RenderTheme::baselinePosition(const RenderBox& box) const
-{
-    return box.isHorizontalWritingMode() ? box.borderBoxHeight() : LayoutUnit(box.borderBoxWidth() / 2.0f);
-}
-
-bool RenderTheme::isControlContainer(StyleAppearance appearance) const
-{
-    // There are more leaves than this, but we'll patch this function as we add support for
-    // more controls.
-    return appearance != StyleAppearance::Checkbox && appearance != StyleAppearance::Radio;
-}
-
 bool RenderTheme::isControlStyled(const Style::ComputedStyle& style) const
 {
-    switch (style.usedAppearance()) {
-    case StyleAppearance::PushButton:
-    case StyleAppearance::SquareButton:
-    case StyleAppearance::ColorWell:
-    case StyleAppearance::DefaultButton:
-    case StyleAppearance::Button:
-    case StyleAppearance::Listbox:
-    case StyleAppearance::Menulist:
-    case StyleAppearance::ProgressBar:
-    case StyleAppearance::Meter:
-    // FIXME: SearchFieldPart should be included here when making search fields style-able.
-    case StyleAppearance::TextField:
-    case StyleAppearance::TextArea:
-        // Test the style to see if the UA border and background match.
-        return style.nativeAppearanceDisabled();
-    default:
-        return false;
-    }
+    return renderThemeIsControlStyled(*this, LentConstComputedStyle(style));
 }
 
-bool RenderTheme::supportsFocusRing(const RenderElement&, const Style::ComputedStyle& style) const
+bool RenderTheme::supportsFocusRing(const RenderElement& renderer, const Style::ComputedStyle& style) const
 {
-    return style.hasUsedAppearance()
-        && style.usedAppearance() != StyleAppearance::TextField
-        && style.usedAppearance() != StyleAppearance::TextArea
-        && style.usedAppearance() != StyleAppearance::MenulistButton
-        && style.usedAppearance() != StyleAppearance::Listbox;
+    return renderThemeSupportsFocusRing(*this, renderer, LentConstComputedStyle(style));
 }
 
 bool RenderTheme::isWindowActive(const RenderElement& renderer) const
 {
     return renderer.page().focusController().isActive();
-}
-
-bool RenderTheme::isChecked(const RenderElement& renderer) const
-{
-    auto* element = dynamicDowncast<HTMLInputElement>(renderer.element());
-    return element && element->matchesCheckedPseudoClass();
-}
-
-bool RenderTheme::isIndeterminate(const RenderElement& renderer) const
-{
-    // This does not currently support multiple elements and therefore radio buttons are excluded.
-    // FIXME: However, what about <progress>?
-    RefPtr input = dynamicDowncast<HTMLInputElement>(renderer.element());
-    return input && input->isCheckbox() && input->matchesIndeterminatePseudoClass();
-}
-
-bool RenderTheme::isEnabled(const RenderElement& renderer) const
-{
-    RefPtr element = renderer.element();
-    return element && !element->isDisabledFormControl();
-}
-
-bool RenderTheme::isFocused(const RenderElement& renderer) const
-{
-    RefPtr element = renderer.element();
-    if (!element)
-        return false;
-
-    // FIXME: This should be part of RenderTheme::extractControlStyleForRenderer().
-    RefPtr delegate = element;
-    if (RefPtr sliderThumb = dynamicDowncast<SliderThumbElement>(element))
-        delegate = sliderThumb->hostInput();
-
-    Ref document = delegate->document();
-    RefPtr frame = document->frame();
-    return delegate == document->focusedElement() && frame && frame->selection().isFocusedAndActive();
 }
 
 bool RenderTheme::isPressed(const RenderElement& renderer) const
@@ -1310,15 +908,6 @@ bool RenderTheme::isPresenting(const RenderElement& renderer) const
     return input && input->isPresentingAttachedView();
 }
 
-bool RenderTheme::isDefault(const RenderElement& renderer) const
-{
-    // A button should only have the default appearance if the page is active
-    if (!isWindowActive(renderer))
-        return false;
-
-    return renderer.style().usedAppearance() == StyleAppearance::DefaultButton;
-}
-
 bool RenderTheme::hasListButton(const RenderElement& renderer) const
 {
     RefPtr input = dynamicDowncast<HTMLInputElement>(renderer.generatingElement());
@@ -1338,19 +927,6 @@ bool RenderTheme::hasListButtonPressed(const RenderElement& renderer) const
 std::optional<FontCascadeDescription> RenderTheme::controlFont(StyleAppearance, const FontCascade&, float) const
 {
     return std::nullopt;
-}
-
-Style::PaddingBox RenderTheme::controlPadding(StyleAppearance appearance, const Style::PaddingBox& padding, float) const
-{
-    switch (appearance) {
-    case StyleAppearance::Menulist:
-    case StyleAppearance::MenulistButton:
-    case StyleAppearance::Checkbox:
-    case StyleAppearance::Radio:
-        return Style::PaddingBox { 0_css_px };
-    default:
-        return padding;
-    }
 }
 
 Style::PreferredSizePair RenderTheme::controlSize(StyleAppearance, const FontCascade&, const Style::PreferredSizePair& zoomedSize, float) const
@@ -1556,10 +1132,9 @@ void RenderTheme::adjustInnerSpinButtonStyle(Style::ComputedStyle& style, const 
     adjustButtonOrCheckboxOrColorWellOrInnerSpinButtonOrRadioStyle(style, element);
 }
 
-void RenderTheme::adjustMenuListStyle(Style::ComputedStyle& style, const Element*) const
+void RenderTheme::adjustMenuListStyle(Style::ComputedStyle& style, const Element* element) const
 {
-    style.setOverflowX(Overflow::Visible);
-    style.setOverflowY(Overflow::Visible);
+    renderThemeAdjustMenuListStyle(*this, LentComputedStyle(style), element);
 }
 
 void RenderTheme::adjustMeterStyle(Style::ComputedStyle& style, const Element*) const
@@ -1567,22 +1142,7 @@ void RenderTheme::adjustMeterStyle(Style::ComputedStyle& style, const Element*) 
     style.setBoxShadow(CSS::Keyword::None { });
 }
 
-FloatSize RenderTheme::meterSizeForBounds(const RenderMeter&, const FloatRect& bounds) const
-{
-    return bounds.size();
-}
-
-#if ENABLE(ATTACHMENT_ELEMENT)
-
-String RenderTheme::attachmentStyleSheet() const
-{
-    ASSERT(DeprecatedGlobalSettings::attachmentElementEnabled());
-    return "attachment { appearance: auto; }"_s;
-}
-
-#endif // ENABLE(ATTACHMENT_ELEMENT)
-
-void RenderTheme::paintSliderTicks(const RenderElement& renderer, const PaintInfo& paintInfo, const FloatRect& rect)
+void RenderTheme::paintSliderTicks(const RenderElement& renderer, PaintInfoView paintInfo, FloatRect rect)
 {
     RefPtr input = dynamicDowncast<HTMLInputElement>(renderer.element());
     if (!input || !input->isRangeControl())
@@ -1646,8 +1206,8 @@ void RenderTheme::paintSliderTicks(const RenderElement& renderer, const PaintInf
         tickRegionSideMargin = trackBounds.y() + (thumbSize.width() - tickSize.width() * zoomFactor) / 2.0;
         tickRegionWidth = trackBounds.height() - thumbSize.width();
     }
-    GraphicsContextStateSaver stateSaver(paintInfo.context());
-    paintInfo.context().setFillColor(style->visitedDependentColorApplyingColorFilter());
+    GraphicsContextStateSaver stateSaver((*paintInfo).context());
+    (*paintInfo).context().setFillColor(style->visitedDependentColorApplyingColorFilter());
     bool isInlineFlipped = (!isHorizontal && renderer.writingMode().isHorizontal()) || renderer.writingMode().isInlineFlipped();
     for (Ref optionElement : dataList->suggestions()) {
         if (auto optionValue = input->listOptionValueAsDouble(optionElement.get())) {
@@ -1658,7 +1218,7 @@ void RenderTheme::paintSliderTicks(const RenderElement& renderer, const PaintInf
                 tickRect.setX(tickPosition);
             else
                 tickRect.setY(tickPosition);
-            paintInfo.context().fillRect(tickRect);
+            (*paintInfo).context().fillRect(tickRect);
         }
     }
 }
@@ -1706,18 +1266,6 @@ void RenderTheme::paintPlatformResizerFrame(const RenderLayerModelObject&, Graph
     context.drawRect(snappedIntRect(largerCorner));
 }
 
-bool RenderTheme::shouldHaveSpinButton(const HTMLInputElement& inputElement) const
-{
-    return inputElement.isSteppable() && !inputElement.isRangeControl();
-}
-
-void RenderTheme::setColorWellSwatchBackground(HTMLElement& swatch, Color color)
-{
-    if (!color.isOpaque())
-        color = blendSourceOver(Color::white, color);
-    swatch.setInlineStyleProperty(CSSPropertyID::BackgroundColor, serializationForHTML(color));
-}
-
 void RenderTheme::adjustSliderThumbStyle(Style::ComputedStyle& style, const Element* element) const
 {
     adjustSliderThumbSize(style, element);
@@ -1735,35 +1283,22 @@ void RenderTheme::adjustSwitchStyle(Style::ComputedStyle& style, const Element*)
 
 Style::PaddingBox RenderTheme::popupInternalPaddingBox(const Style::ComputedStyle& style) const
 {
-    auto padding = platformPopupInternalPaddingBox(style);
-    auto mode = style.writingMode();
-    // Platform returns padding in horizontal-tb LTR.
-    Style::PaddingBox result { 0_css_px };
-    if (mode.isLineInverted()) {
-        result.after(mode) = padding.top();
-        result.before(mode) = padding.bottom();
-    } else {
-        result.before(mode) = padding.top();
-        result.after(mode) = padding.bottom();
-    }
-    result.start(mode) = padding.left();
-    result.end(mode) = padding.right();
-    return result;
+    return renderThemePopupInternalPaddingBoxForWritingMode(platformPopupInternalPaddingBox(style), style.writingMode());
 }
 
-Style::PaddingBox RenderTheme::platformPopupInternalPaddingBox(const Style::ComputedStyle&) const
+Style::PaddingBox RenderTheme::platformPopupInternalPaddingBox(const Style::ComputedStyle& style) const
 {
-    return Style::PaddingBox { 0_css_px };
+    return renderThemePlatformPopupInternalPaddingBox(*this, LentConstComputedStyle(style));
 }
 
 void RenderTheme::purgeCaches()
 {
-    m_colorCacheMap.clear();
+    clearColorCaches();
 }
 
 void RenderTheme::platformColorsDidChange()
 {
-    m_colorCacheMap.clear();
+    clearColorCaches();
 
     Page::updateStyleForAllPagesAfterGlobalChangeInEnvironment();
 }
@@ -1774,269 +1309,8 @@ auto RenderTheme::colorCache(OptionSet<StyleColorOptions> options) const -> Colo
     optionsIgnoringVisitedLink.remove(StyleColorOptions::ForVisitedLink);
 
     return m_colorCacheMap.ensure(optionsIgnoringVisitedLink.toRaw(), [] {
-        return ColorCache();
-    }).iterator->value;
-}
-
-static Color defaultLinkColor(bool useDarkAppearance)
-{
-    return { useDarkAppearance ? SRGBA<uint8_t> { 158, 158, 255 } : SRGBA<uint8_t> { 0, 0, 238 }, Color::Flags::Semantic };
-}
-
-static Color defaultVisitedLinkColor(bool useDarkAppearance)
-{
-    return { useDarkAppearance ? SRGBA<uint8_t> { 208, 173, 240 } : SRGBA<uint8_t> { 85, 26, 139 }, Color::Flags::Semantic };
-}
-
-Color RenderTheme::systemColor(CSSValueID cssValueId, OptionSet<StyleColorOptions> options) const
-{
-    auto useDarkAppearance = options.contains(StyleColorOptions::UseDarkAppearance);
-    auto forVisitedLink = options.contains(StyleColorOptions::ForVisitedLink);
-
-    switch (cssValueId) {
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-canvas
-    // Background of application content or documents.
-    case CSSValueID::Canvas:
-        return Color::white;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-canvastext
-    // Text in application content or documents.
-    case CSSValueID::Canvastext:
-        return Color::black;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-linktext
-    // Text in non-active, non-visited links. For light backgrounds, traditionally blue.
-    case CSSValueID::Linktext:
-        return defaultLinkColor(useDarkAppearance);
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-visitedtext
-    // Text in visited links. For light backgrounds, traditionally purple.
-    case CSSValueID::Visitedtext:
-        return defaultVisitedLinkColor(useDarkAppearance);
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-activetext
-    // Text in active links. For light backgrounds, traditionally red.
-    case CSSValueID::Activetext:
-    case CSSValueID::WebkitActivelink: // Non-standard addition.
-        return { useDarkAppearance ? SRGBA<uint8_t> { 255, 158, 158 } : Color::red, Color::Flags::Semantic };
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-buttonface
-    // The face background color for push buttons.
-    case CSSValueID::Buttonface:
-        return Color::lightGray;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-buttontext
-    // Text on push buttons.
-    case CSSValueID::Buttontext:
-        return Color::black;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-buttonborder
-    // The base border color for push buttons.
-    case CSSValueID::Buttonborder:
-        return Color::white;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-field
-    // Background of input fields.
-    case CSSValueID::Field:
-        return Color::white;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-fieldtext
-    // Text in input fields.
-    case CSSValueID::Fieldtext:
-        return Color::black;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-highlight
-    // Background of selected text, for example from ::selection.
-    case CSSValueID::Highlight:
-        return SRGBA<uint8_t> { 181, 213, 255 };
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-highlighttext
-    // Text of selected text.
-    case CSSValueID::Highlighttext:
-        return Color::black;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-selecteditem
-    // Background of selected items, for example a selected checkbox.
-    case CSSValueID::Selecteditem:
-        return Color::lightGray;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-selecteditemtext
-    // Text of selected items.
-    case CSSValueID::Selecteditemtext:
-        return Color::black;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-mark
-    // Background of text that has been specially marked (such as by the HTML mark element).
-    case CSSValueID::Mark:
-        return Color::yellow;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-marktext
-    // Text that has been specially marked (such as by the HTML mark element).
-    case CSSValueID::Marktext:
-        return Color::black;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-graytext
-    // Disabled text. (Often, but not necessarily, gray.)
-    case CSSValueID::Graytext:
-        return Color::darkGray;
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-accentcolor
-    // Background of accented user interface controls.
-    case CSSValueID::Accentcolor:
-        return SRGBA<uint8_t> { 0, 122, 255 };
-
-    // https://drafts.csswg.org/css-color-4/#valdef-system-color-accentcolortext
-    // Text of accented user interface controls.
-    case CSSValueID::Accentcolortext:
-        return Color::black;
-
-    // Non-standard addition.
-    case CSSValueID::Activebuttontext:
-        return Color::black;
-
-    // Non-standard addition.
-    case CSSValueID::WebkitLink: {
-        if (forVisitedLink)
-            return defaultVisitedLinkColor(useDarkAppearance);
-        return defaultLinkColor(useDarkAppearance);
-    }
-
-    // Deprecated system-colors:
-    // https://drafts.csswg.org/css-color-4/#deprecated-system-colors
-
-    // https://drafts.csswg.org/css-color-4/#activeborder
-    // DEPRECATED: Active window border.
-    case CSSValueID::Activeborder:
-        return systemColor(CSSValueID::Buttonborder, options);
-
-    // https://drafts.csswg.org/css-color-4/#activecaption
-    // DEPRECATED: Active window caption.
-    case CSSValueID::Activecaption:
-#if PLATFORM(COCOA)
-        if (!linkedOnOrAfterSDKWithBehavior(SDKAlignedBehavior::DeprecatedSystemColorsUseCSSColor4Mappings))
-            return systemColor(CSSValueID::Canvastext, options);
-#endif
-        return systemColor(CSSValueID::Canvas, options);
-
-    // https://drafts.csswg.org/css-color-4/#appworkspace
-    // DEPRECATED: Background color of multiple document interface.
-    case CSSValueID::Appworkspace:
-        return systemColor(CSSValueID::Canvas, options);
-
-    // https://drafts.csswg.org/css-color-4/#background
-    // DEPRECATED: Desktop background.
-    case CSSValueID::Background:
-        return systemColor(CSSValueID::Canvas, options);
-
-    // https://drafts.csswg.org/css-color-4/#buttonhighlight
-    // DEPRECATED: The color of the border facing the light source for 3-D elements that
-    // appear 3-D due to one layer of surrounding border.
-    case CSSValueID::Buttonhighlight:
-        return systemColor(CSSValueID::Buttonface, options);
-
-    // https://drafts.csswg.org/css-color-4/#buttonshadow
-    // DEPRECATED: The color of the border away from the light source for 3-D elements that
-    // appear 3-D due to one layer of surrounding border.
-    case CSSValueID::Buttonshadow:
-        return systemColor(CSSValueID::Buttonface, options);
-
-    // https://drafts.csswg.org/css-color-4/#captiontext
-    // DEPRECATED: Text in caption, size box, and scrollbar arrow box.
-    case CSSValueID::Captiontext:
-        return systemColor(CSSValueID::Canvastext, options);
-
-    // https://drafts.csswg.org/css-color-4/#inactiveborder
-    // DEPRECATED: Inactive window border.
-    case CSSValueID::Inactiveborder:
-        return systemColor(CSSValueID::Buttonborder, options);
-
-    // https://drafts.csswg.org/css-color-4/#inactivecaption
-    // DEPRECATED: Inactive window caption.
-    case CSSValueID::Inactivecaption:
-        return systemColor(CSSValueID::Canvas, options);
-
-    // https://drafts.csswg.org/css-color-4/#inactivecaptiontext
-    // DEPRECATED: Color of text in an inactive caption.
-    case CSSValueID::Inactivecaptiontext:
-        return systemColor(CSSValueID::Graytext, options);
-
-    // https://drafts.csswg.org/css-color-4/#infobackground
-    // DEPRECATED: Background color for tooltip controls.
-    case CSSValueID::Infobackground:
-        return systemColor(CSSValueID::Canvas, options);
-
-    // https://drafts.csswg.org/css-color-4/#infotext
-    // DEPRECATED: Text color for tooltip controls.
-    case CSSValueID::Infotext:
-        return systemColor(CSSValueID::Canvastext, options);
-
-    // https://drafts.csswg.org/css-color-4/#menu
-    // DEPRECATED: Menu background.
-    case CSSValueID::Menu:
-        return systemColor(CSSValueID::Canvas, options);
-
-    // https://drafts.csswg.org/css-color-4/#menutext
-    // DEPRECATED: Text in menus.
-    case CSSValueID::Menutext:
-        return systemColor(CSSValueID::Canvastext, options);
-
-    // https://drafts.csswg.org/css-color-4/#scrollbar
-    // DEPRECATED: Scroll bar gray area.
-    case CSSValueID::Scrollbar:
-        return systemColor(CSSValueID::Canvas, options);
-
-    // https://drafts.csswg.org/css-color-4/#threeddarkshadow
-    // DEPRECATED: The color of the darker (generally outer) of the two borders away from
-    // thelight source for 3-D elements that appear 3-D due to two concentric layers of
-    // surrounding border.
-    case CSSValueID::Threeddarkshadow:
-        return systemColor(CSSValueID::Buttonborder, options);
-
-    // https://drafts.csswg.org/css-color-4/#threedface
-    // DEPRECATED: The face background color for 3-D elements that appear 3-D due to two
-    // concentric layers of surrounding border
-    case CSSValueID::Threedface:
-        return systemColor(CSSValueID::Buttonface, options);
-
-    // https://drafts.csswg.org/css-color-4/#threedhighlight
-    // DEPRECATED: The color of the lighter (generally outer) of the two borders facing
-    // the light source for 3-D elements that appear 3-D due to two concentric layers of
-    // surrounding border.
-    case CSSValueID::Threedhighlight:
-        return systemColor(CSSValueID::Buttonborder, options);
-
-    // https://drafts.csswg.org/css-color-4/#threedlightshadow
-    // DEPRECATED: The color of the darker (generally inner) of the two borders facing
-    // the light source for 3-D elements that appear 3-D due to two concentric layers of
-    // surrounding border
-    case CSSValueID::Threedlightshadow:
-        return systemColor(CSSValueID::Buttonborder, options);
-
-    // https://drafts.csswg.org/css-color-4/#threedshadow
-    // DEPRECATED: The color of the lighter (generally inner) of the two borders away
-    // from the light source for 3-D elements that appear 3-D due to two concentric layers
-    // of surrounding border.
-    case CSSValueID::Threedshadow:
-        return systemColor(CSSValueID::Buttonborder, options);
-
-    // https://drafts.csswg.org/css-color-4/#window
-    // DEPRECATED: Window background.
-    case CSSValueID::Window:
-        return systemColor(CSSValueID::Canvas, options);
-
-    // https://drafts.csswg.org/css-color-4/#windowframe
-    // DEPRECATED: Window frame.
-    case CSSValueID::Windowframe:
-        return systemColor(CSSValueID::Buttonborder, options);
-
-    // https://drafts.csswg.org/css-color-4/#windowtext
-    // DEPRECATED: Text in windows.
-    case CSSValueID::Windowtext:
-        return systemColor(CSSValueID::Canvastext, options);
-
-    default:
-        return { };
-    }
+        return RenderThemeColorCache::create();
+    }).iterator->value.get();
 }
 
 Color RenderTheme::textSearchHighlightColor(OptionSet<StyleColorOptions> options) const
@@ -2047,22 +1321,12 @@ Color RenderTheme::textSearchHighlightColor(OptionSet<StyleColorOptions> options
     return cache.textSearchHighlightColor;
 }
 
-Color RenderTheme::platformTextSearchHighlightColor(OptionSet<StyleColorOptions>) const
-{
-    return Color::yellow;
-}
-
 Color RenderTheme::annotationHighlightBackgroundColor(OptionSet<StyleColorOptions> options) const
 {
     auto& cache = colorCache(options);
     if (!cache.annotationHighlightBackgroundColor.isValid())
         cache.annotationHighlightBackgroundColor = transformSelectionBackgroundColor(platformAnnotationHighlightBackgroundColor(options), options);
     return cache.annotationHighlightBackgroundColor;
-}
-
-Color RenderTheme::platformAnnotationHighlightBackgroundColor(OptionSet<StyleColorOptions>) const
-{
-    return Color::yellow;
 }
 
 Color RenderTheme::annotationHighlightForegroundColor(OptionSet<StyleColorOptions> options) const
@@ -2081,11 +1345,6 @@ Color RenderTheme::defaultButtonTextColor(OptionSet<StyleColorOptions> options) 
     return cache.defaultButtonTextColor;
 }
 
-Color RenderTheme::platformDefaultButtonTextColor(OptionSet<StyleColorOptions> options) const
-{
-    return systemColor(CSSValueID::Activebuttontext, options);
-}
-
 #if ENABLE(CSS_TAP_HIGHLIGHT_COLOR)
 
 Color RenderTheme::tapHighlightColor()
@@ -2098,7 +1357,7 @@ Color RenderTheme::tapHighlightColor()
 // Value chosen to return dark gray for both white on black and black on white.
 constexpr float datePlaceholderColorLightnessAdjustmentFactor = 0.66f;
 
-Color RenderTheme::datePlaceholderTextColor(const Color& textColor, const Color& backgroundColor) const
+Color RenderTheme::datePlaceholderTextColor(Color textColor, Color backgroundColor) const
 {
     // FIXME: Consider using LCHA<float> rather than HSLA<float> for better perceptual results and to avoid clamping to sRGB gamut, which is what HSLA does.
     auto hsla = textColor.toColorTypeLossy<HSLA<float>>().resolved();
@@ -2119,22 +1378,12 @@ Color RenderTheme::spellingMarkerColor(OptionSet<StyleColorOptions> options) con
     return cache.spellingMarkerColor;
 }
 
-Color RenderTheme::platformSpellingMarkerColor(OptionSet<StyleColorOptions>) const
-{
-    return Color::red;
-}
-
 Color RenderTheme::dictationAlternativesMarkerColor(OptionSet<StyleColorOptions> options) const
 {
     auto& cache = colorCache(options);
     if (!cache.dictationAlternativesMarkerColor.isValid())
         cache.dictationAlternativesMarkerColor = platformDictationAlternativesMarkerColor(options);
     return cache.dictationAlternativesMarkerColor;
-}
-
-Color RenderTheme::platformDictationAlternativesMarkerColor(OptionSet<StyleColorOptions>) const
-{
-    return Color::green;
 }
 
 Color RenderTheme::autocorrectionReplacementMarkerColor(const RenderText& renderer) const
@@ -2146,22 +1395,12 @@ Color RenderTheme::autocorrectionReplacementMarkerColor(const RenderText& render
     return cache.autocorrectionReplacementMarkerColor;
 }
 
-Color RenderTheme::platformAutocorrectionReplacementMarkerColor(OptionSet<StyleColorOptions>) const
-{
-    return Color::green;
-}
-
 Color RenderTheme::grammarMarkerColor(OptionSet<StyleColorOptions> options) const
 {
     auto& cache = colorCache(options);
     if (!cache.grammarMarkerColor.isValid())
         cache.grammarMarkerColor = platformGrammarMarkerColor(options);
     return cache.grammarMarkerColor;
-}
-
-Color RenderTheme::platformGrammarMarkerColor(OptionSet<StyleColorOptions>) const
-{
-    return Color::green;
 }
 
 Color RenderTheme::documentMarkerLineColor(const RenderText& renderer, DocumentMarkerLineStyleMode mode) const
@@ -2192,13 +1431,6 @@ Color RenderTheme::focusRingColor(OptionSet<StyleColorOptions> options) const
     return cache.systemFocusRingColor;
 }
 
-String RenderTheme::fileListDefaultLabel(bool multipleFilesAllowed) const
-{
-    if (multipleFilesAllowed)
-        return fileButtonNoFilesSelectedLabel();
-    return fileButtonNoFileSelectedLabel();
-}
-
 String RenderTheme::fileListNameForWidth(const FileList* fileList, const FontCascade& font, int width, bool multipleFilesAllowed) const
 {
     if (width <= 0)
@@ -2216,15 +1448,15 @@ String RenderTheme::fileListNameForWidth(const FileList* fileList, const FontCas
 }
 
 #if USE(SYSTEM_PREVIEW)
-void RenderTheme::paintSystemPreviewBadge(RefPtr<NativeImage>&&, const PaintInfo& paintInfo, const FloatRect& rect)
+void RenderTheme::paintSystemPreviewBadge(RefPtr<NativeImage>&&, PaintInfoView paintInfo, FloatRect rect)
 {
     paintSystemPreviewBadge(paintInfo, rect);
 }
 
-void RenderTheme::paintSystemPreviewBadge(const PaintInfo& paintInfo, const FloatRect& rect)
+void RenderTheme::paintSystemPreviewBadge(PaintInfoView paintInfo, FloatRect rect)
 {
     // Default imageless variant: draw the same fallback marker.
-    auto& context = paintInfo.context();
+    auto& context = (*paintInfo).context();
 
     GraphicsContextStateSaver stateSaver { context };
 

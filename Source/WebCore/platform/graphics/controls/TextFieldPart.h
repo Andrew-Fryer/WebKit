@@ -49,6 +49,9 @@ private:
     }
 };
 
+// FIXME: (rdar://N) Swift cannot convert the Ref<TextFieldPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeTextFieldPart() { return TextFieldPart::create(); }
+
 } // namespace WebCore
 
 SPECIALIZE_TYPE_TRAITS_CONTROL_PART(TextField)

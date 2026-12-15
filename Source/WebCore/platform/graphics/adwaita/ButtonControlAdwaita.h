@@ -32,6 +32,8 @@
 namespace WebCore {
 
 class ButtonControlAdwaita final : public ControlAdwaita {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(ButtonControlAdwaita);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ButtonControlAdwaita);
 public:
     ButtonControlAdwaita(ControlPart&, ControlFactoryAdwaita&);
 

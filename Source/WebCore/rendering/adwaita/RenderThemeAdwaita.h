@@ -52,8 +52,8 @@ public:
 #endif
 
 #if ENABLE(VIDEO)
-    RefPtr<FragmentedSharedBuffer> mediaControlsImageDataForIconNameAndType(const String&, const String&) final;
-    String mediaControlsBase64StringForIconNameAndType(const String&, const String&) final;
+    RefPtr<FragmentedSharedBuffer> mediaControlsImageDataForIconNameAndType(String, String) final;
+    String mediaControlsBase64StringForIconNameAndType(String, String) final;
     String mediaControlsFormattedStringForDuration(double) final;
 #endif // ENABLE(VIDEO)
 
@@ -85,7 +85,7 @@ public:
     Style::PaddingBox platformPopupInternalPaddingBox(const Style::ComputedStyle&) const final;
 
     Seconds animationRepeatIntervalForProgressBar(const RenderProgress&) const final;
-    IntRect progressBarRectForBounds(const RenderProgress&, const IntRect&) const final;
+    IntRect progressBarRectForBounds(const RenderProgress&, IntRect) const final;
 
     void adjustSliderThumbSize(Style::ComputedStyle&, const Element*) const final;
 

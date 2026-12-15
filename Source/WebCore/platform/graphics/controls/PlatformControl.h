@@ -27,6 +27,7 @@
 
 #include <WebCore/ControlStyle.h>
 #include <WebCore/FloatRect.h>
+#include <wtf/CheckedPtr.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/ThreadSafeWeakPtr.h>
 
@@ -37,12 +38,11 @@ class GraphicsContext;
 class FloatRect;
 class FloatRoundedRect;
 
-class PlatformControl {
+class PlatformControl : public CanMakeCheckedPtr<PlatformControl> {
     WTF_MAKE_TZONE_ALLOCATED_INLINE(PlatformControl);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(PlatformControl);
 
 public:
-    PlatformControl(ControlPart& owningPart);
-
     virtual ~PlatformControl() = default;
 
     virtual void setFocusRingClipRect(const FloatRect&) { }
@@ -56,7 +56,9 @@ public:
     virtual void draw(GraphicsContext&, const FloatRoundedRect&, float, const ControlStyle&) { }
 
 protected:
+    PlatformControl(ControlPart& owningPart);
+
     ThreadSafeWeakRef<ControlPart> m_owningPart;
-};
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebCore

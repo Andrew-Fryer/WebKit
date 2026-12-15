@@ -51,7 +51,18 @@ public:
     bool canHaveGeneratedChildren() const override { return hasShadowContent(); }
     bool canHaveChildren() const override { return hasShadowContent(); }
 
-    bool paintWideLayoutAttachmentOnly(const PaintInfo&, const LayoutPoint& offset) const;
+    bool paintWideLayoutAttachmentOnly(PaintInfoView, LayoutPoint offset) const;
+    // FIXME: (rdar://N) Swift reaches a PaintInfo only through PaintInfoView and can neither copy nor build one, so
+    // the wide layout's shadow tree is painted here.
+    void paintWideLayoutShadow(RenderElement&, NOESCAPE PaintInfoView, LayoutPoint offset) const;
+
+    // FIXME: (rdar://N) Swift imports a protected member as private.
+    using RenderReplaced::setIntrinsicSize;
+
+    // FIXME: (rdar://N) Swift's super binds the furthest C++ base's member, not the nearest override.
+    void replacedLayoutForSwift() { RenderReplaced::layout(); }
+    // FIXME: (rdar://N) Swift's super binds the furthest C++ base's member, not the nearest override.
+    SWIFT_UNSAFE void replacedSetSelectionStateForSwift(HighlightState state) { RenderReplaced::setSelectionState(state); }
 
 private:
     void element() const = delete;
@@ -72,9 +83,12 @@ private:
     bool m_shouldDrawBorder { true };
     bool m_hasShadowControls { false };
     bool m_isWideLayout;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/RenderAttachment.swift");
 
 } // namespace WebCore
+
+// Defined in RenderAttachment.swift.
+void renderAttachmentPaintReplaced(WebCore::RenderAttachment& self, WebCore::PaintInfoView, WebCore::LayoutPoint offset);
 
 SPECIALIZE_TYPE_TRAITS_RENDER_OBJECT(RenderAttachment, isRenderAttachment())
 

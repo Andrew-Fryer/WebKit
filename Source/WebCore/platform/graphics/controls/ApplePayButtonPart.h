@@ -61,6 +61,8 @@ class ApplePayButtonPart : public ControlPart {
 public:
     NODELETE static Ref<ApplePayButtonPart> create();
     NODELETE WEBCORE_EXPORT static Ref<ApplePayButtonPart> create(ApplePayButtonType, ApplePayButtonStyle, const String& locale);
+    // FIXME: (rdar://N) Swift cannot downcast a foreign reference type.
+    static ApplePayButtonPart* fromControlPart(ControlPart&);
 
     ApplePayButtonType buttonType() const { return m_buttonType; }
     void setButtonType(ApplePayButtonType buttonType) { m_buttonType = buttonType; }
@@ -79,10 +81,23 @@ private:
     ApplePayButtonType m_buttonType;
     ApplePayButtonStyle m_buttonStyle;
     String m_locale;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
+
+// FIXME: (rdar://N) Swift cannot convert the Ref<ApplePayButtonPart> that create() returns to a RefPtr<ControlPart>.
+inline RefPtr<ControlPart> formControlsMakeApplePayButtonPart() { return ApplePayButtonPart::create(); }
 
 } // namespace WebCore
 
+#if PLATFORM(COCOA)
+// Defined in ApplePayButtonCocoa.swift.
+void applePayButtonCocoaDraw(const WebCore::ApplePayButtonPart& owningPart, WebCore::LentGraphicsContext, WebCore::FloatRoundedRect borderRect);
+#endif
+
 SPECIALIZE_TYPE_TRAITS_CONTROL_PART(ApplePayButton)
+
+inline WebCore::ApplePayButtonPart* WebCore::ApplePayButtonPart::fromControlPart(ControlPart& part)
+{
+    return dynamicDowncast<ApplePayButtonPart>(part);
+}
 
 #endif // ENABLE(APPLE_PAY)

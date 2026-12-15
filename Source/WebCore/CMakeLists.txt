@@ -3606,6 +3606,9 @@ set(_webcore_swift_interop_sources_apple
     platform/mac/ScrollAnimatorMac.mm
     platform/mac/ScrollbarsControllerMac.mm
     platform/mac/ScrollingEffectsController.mm
+
+    rendering/mac/RenderThemeMac.mm
+
     loader/HTTPHeaderField.cpp
     loader/LinkHeader.cpp
     loader/PrivateClickMeasurement.cpp
@@ -4351,6 +4354,7 @@ if (APPLE)
         ${WEBCORE_DIR}/page/scrolling/mac/ScrollingTreeScrollingNodeDelegateMac.swift
         ${WEBCORE_DIR}/page/scrolling/mac/ScrollingTreeScrollingNodeMac.swift
         ${WEBCORE_DIR}/platform/KeyboardScrollingAnimator.swift
+        ${WEBCORE_DIR}/platform/LayoutUnit+Comparable.swift
         ${WEBCORE_DIR}/platform/ScrollAnimator.swift
         ${WEBCORE_DIR}/platform/ScrollAnimatorScrollPhysicsClient.swift
         ${WEBCORE_DIR}/platform/ScrollPhysicsAnimations.swift
@@ -4362,16 +4366,40 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/Scrollbar.swift
         ${WEBCORE_DIR}/platform/ScrollbarThemeComposite.swift
         ${WEBCORE_DIR}/platform/ScrollableArea.swift
+        ${WEBCORE_DIR}/platform/StyleAppearance.swift
+        ${WEBCORE_DIR}/platform/Theme.swift
+        ${WEBCORE_DIR}/platform/ThemeTypes.swift
+        ${WEBCORE_DIR}/platform/graphics/controls/ControlPart.swift
+        ${WEBCORE_DIR}/platform/graphics/controls/ControlStyle.swift
+        ${WEBCORE_DIR}/platform/graphics/controls/SliderTrackPart.swift
         ${WEBCORE_DIR}/platform/graphics/transforms/TransformationMatrix.swift
         ${WEBCORE_DIR}/platform/sql/SQLiteFileSystem.swift
         ${WEBCORE_DIR}/platform/sql/SwiftSQLiteDatabase.swift
         ${WEBCORE_DIR}/platform/sql/SwiftSQLiteStatement.swift
         ${WEBCORE_DIR}/platform/sql/SwiftSQLiteTransaction.swift
+        ${WEBCORE_DIR}/rendering/RenderAttachment.swift
+        ${WEBCORE_DIR}/rendering/RenderButton.swift
+        ${WEBCORE_DIR}/rendering/RenderFileUploadControl.swift
+        ${WEBCORE_DIR}/rendering/RenderListBox.swift
+        ${WEBCORE_DIR}/rendering/RenderMenuList.swift
+        ${WEBCORE_DIR}/rendering/RenderMeter.swift
+        ${WEBCORE_DIR}/rendering/RenderSlider.swift
+        ${WEBCORE_DIR}/rendering/RenderTextControlSingleLine.swift
+        ${WEBCORE_DIR}/rendering/RenderTheme+Adjust.swift
+        ${WEBCORE_DIR}/rendering/RenderTheme+Paint.swift
+        ${WEBCORE_DIR}/rendering/RenderTheme+States.swift
+        ${WEBCORE_DIR}/rendering/RenderTheme.swift
         ${WEBCORE_DIR}/style/values/transforms/StyleTransformFunctionSwift.swift
         ${WEBCORE_DIR}/style/values/transforms/StyleTransformListSwift.swift
         ${WEBCORE_DIR}/workers/service/server/SWRegistrationDatabase.swift
         ${WEBCORE_DIR}/platform/mac/ScrollbarsControllerMac.swift
         ${WEBCORE_DIR}/platform/mac/ScrollbarThemeMac.swift
+        ${WEBCORE_DIR}/platform/cocoa/ThemeCocoa.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/controls/ApplePayButtonCocoa.swift
+        ${WEBCORE_DIR}/platform/graphics/mac/controls/PlatformControlMac.swift
+        ${WEBCORE_DIR}/platform/mac/ThemeMac.swift
+        ${WEBCORE_DIR}/rendering/cocoa/RenderThemeCocoa.swift
+        ${WEBCORE_DIR}/rendering/mac/RenderThemeMac.swift
         ${WebCore_DERIVED_SOURCES_DIR}/CSSPropertyParsingSwift.swift
     )
     target_sources(WebCore PRIVATE
@@ -4823,6 +4851,7 @@ else ()
         ${WEBCORE_DIR}/style/values/transforms/StyleTransformListSwift.swift
         ${WEBCORE_DIR}/workers/service/server/SWRegistrationDatabase.swift
         ${WEBCORE_DIR}/platform/KeyboardScrollingAnimator.swift
+        ${WEBCORE_DIR}/platform/LayoutUnit+Comparable.swift
         ${WEBCORE_DIR}/platform/ScrollAnimator.swift
         ${WEBCORE_DIR}/platform/ScrollAnimatorScrollPhysicsClient.swift
         ${WEBCORE_DIR}/platform/ScrollPhysicsAnimations.swift
@@ -4834,6 +4863,24 @@ else ()
         ${WEBCORE_DIR}/platform/Scrollbar.swift
         ${WEBCORE_DIR}/platform/ScrollbarThemeComposite.swift
         ${WEBCORE_DIR}/platform/ScrollableArea.swift
+        ${WEBCORE_DIR}/platform/StyleAppearance.swift
+        ${WEBCORE_DIR}/platform/Theme.swift
+        ${WEBCORE_DIR}/platform/ThemeTypes.swift
+        ${WEBCORE_DIR}/platform/graphics/controls/ControlPart.swift
+        ${WEBCORE_DIR}/platform/graphics/controls/ControlStyle.swift
+        ${WEBCORE_DIR}/platform/graphics/controls/SliderTrackPart.swift
+        ${WEBCORE_DIR}/rendering/RenderAttachment.swift
+        ${WEBCORE_DIR}/rendering/RenderButton.swift
+        ${WEBCORE_DIR}/rendering/RenderFileUploadControl.swift
+        ${WEBCORE_DIR}/rendering/RenderListBox.swift
+        ${WEBCORE_DIR}/rendering/RenderMenuList.swift
+        ${WEBCORE_DIR}/rendering/RenderMeter.swift
+        ${WEBCORE_DIR}/rendering/RenderSlider.swift
+        ${WEBCORE_DIR}/rendering/RenderTextControlSingleLine.swift
+        ${WEBCORE_DIR}/rendering/RenderTheme+Adjust.swift
+        ${WEBCORE_DIR}/rendering/RenderTheme+Paint.swift
+        ${WEBCORE_DIR}/rendering/RenderTheme+States.swift
+        ${WEBCORE_DIR}/rendering/RenderTheme.swift
         # Outside ENABLE_ASYNC_SCROLLING, as ScrollingCoordinator.cpp is.
         ${WEBCORE_DIR}/page/scrolling/ScrollingCoordinator.swift
         ${WEBCORE_DIR}/page/scrolling/ScrollAnchoringController.swift

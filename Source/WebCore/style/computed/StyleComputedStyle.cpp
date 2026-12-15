@@ -27,6 +27,7 @@
 #include "StyleComputedStyle+SettersInlines.h"
 
 #include "ColorBlending.h"
+#include "Document.h"
 #include "FontCascadeInlines.h"
 #include "Pagination.h"
 #include "PlatformRenderTheme.h"
@@ -34,6 +35,7 @@
 #include "RenderTheme.h"
 #include "StyleComputedStyle+ConstructionInlines.h"
 #include "StyleCustomPropertyRegistry.h"
+#include "StyleLengthResolution.h"
 #include "StyleLineHeight.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 #include "StylePrimitiveNumericTypes+EvaluationMinimum.h"
@@ -718,3 +720,195 @@ const BorderValue& ComputedStyle::borderEnd(const WritingMode writingMode) const
 }
 
 } // namespace WebCore::Style
+
+namespace WebCore {
+
+// MARK: - Lent style views
+
+void LentComputedStyle::setUsedAppearance(StyleAppearance appearance) const
+{
+    (**this).setUsedAppearance(appearance);
+}
+
+void LentComputedStyle::setDisplayMaintainingOriginalDisplay(Style::DisplayType display) const
+{
+    (**this).setDisplayMaintainingOriginalDisplay(display);
+}
+
+void LentComputedStyle::setBoxShadowNone() const
+{
+    (**this).setBoxShadow(CSS::Keyword::None { });
+}
+
+void LentComputedStyle::setBorderTopWidth(const Style::LineWidth& width) const
+{
+    (**this).setBorderTopWidth(Style::LineWidth { width });
+}
+
+void LentComputedStyle::setBorderRightWidth(const Style::LineWidth& width) const
+{
+    (**this).setBorderRightWidth(Style::LineWidth { width });
+}
+
+void LentComputedStyle::setBorderBottomWidth(const Style::LineWidth& width) const
+{
+    (**this).setBorderBottomWidth(Style::LineWidth { width });
+}
+
+void LentComputedStyle::setBorderLeftWidth(const Style::LineWidth& width) const
+{
+    (**this).setBorderLeftWidth(Style::LineWidth { width });
+}
+
+void LentComputedStyle::resetBorderTop() const
+{
+    (**this).resetBorderTop();
+}
+
+void LentComputedStyle::resetBorderRight() const
+{
+    (**this).resetBorderRight();
+}
+
+void LentComputedStyle::resetBorderBottom() const
+{
+    (**this).resetBorderBottom();
+}
+
+void LentComputedStyle::resetBorderLeft() const
+{
+    (**this).resetBorderLeft();
+}
+
+void LentComputedStyle::setPaddingBox(const Style::PaddingBox& box) const
+{
+    (**this).setPaddingBox(Style::PaddingBox { box });
+}
+
+void LentComputedStyle::setWhiteSpaceCollapse(WhiteSpaceCollapse value) const
+{
+    (**this).setWhiteSpaceCollapse(value);
+}
+
+void LentComputedStyle::setTextWrapMode(TextWrapMode value) const
+{
+    (**this).setTextWrapMode(value);
+}
+
+void LentComputedStyle::setWidth(const Style::PreferredSize& width) const
+{
+    (**this).setWidth(Style::PreferredSize { width });
+}
+
+void LentComputedStyle::setHeight(const Style::PreferredSize& height) const
+{
+    (**this).setHeight(Style::PreferredSize { height });
+}
+
+void LentComputedStyle::setLogicalWidth(const Style::PreferredSize& width) const
+{
+    (**this).setLogicalWidth(Style::PreferredSize { width });
+}
+
+void LentComputedStyle::setLogicalHeight(const Style::PreferredSize& height) const
+{
+    (**this).setLogicalHeight(Style::PreferredSize { height });
+}
+
+void LentComputedStyle::setMinWidth(const Style::MinimumSize& width) const
+{
+    (**this).setMinWidth(Style::MinimumSize { width });
+}
+
+void LentComputedStyle::setMinHeight(const Style::MinimumSize& height) const
+{
+    (**this).setMinHeight(Style::MinimumSize { height });
+}
+
+void LentComputedStyle::setInitialLineHeight() const
+{
+    (**this).setLineHeight(Style::ComputedStyle::initialLineHeight());
+}
+
+void LentComputedStyle::setInitialTextAutosizingAdjustedLineHeight() const
+{
+    (**this).setTextAutosizingAdjustedLineHeight(Style::ComputedStyle::initialLineHeight());
+}
+
+void LentComputedStyle::setInsideDefaultButton(bool value) const
+{
+    (**this).setInsideDefaultButton(value);
+}
+
+void LentComputedStyle::setOverflowX(Overflow overflow) const
+{
+    (**this).setOverflowX(overflow);
+}
+
+void LentComputedStyle::setOverflowY(Overflow overflow) const
+{
+    (**this).setOverflowY(overflow);
+}
+
+void LentComputedStyle::resetBorder() const
+{
+    (**this).resetBorder();
+}
+
+void LentComputedStyle::setAlignSelfStretch() const
+{
+    (**this).setAlignSelf(CSS::Keyword::Stretch { });
+}
+
+void LentComputedStyle::setColor(const Color& color) const
+{
+    (**this).setColor(Color { color });
+}
+
+void LentComputedStyle::setInsideSubmitButton(bool value) const
+{
+    (**this).setInsideSubmitButton(value);
+}
+
+void LentComputedStyle::setMarginEnd(float value) const
+{
+    (**this).setMarginEnd(Style::MarginEdge::Fixed { value });
+}
+
+FloatBoxExtent LentConstComputedStyle::evaluatedBorderWidths() const
+{
+    return Style::evaluate<FloatBoxExtent>(Style::effectiveBorderWidths(**this).to<Style::LineWidthBox>(), (**this).usedZoomForLength(), (**this).deviceScaleFactor());
+}
+
+std::optional<int> LentConstComputedStyle::truncatedFixedWidthResolvingZoom() const
+{
+    auto fixedWidth = (**this).width().tryFixed();
+    if (!fixedWidth)
+        return std::nullopt;
+    return static_cast<int>(fixedWidth->resolveZoom((**this).usedZoomForLength()));
+}
+
+std::optional<int> LentConstComputedStyle::truncatedFixedHeightResolvingZoom() const
+{
+    auto fixedHeight = (**this).height().tryFixed();
+    if (!fixedHeight)
+        return std::nullopt;
+    return static_cast<int>(fixedHeight->resolveZoom((**this).usedZoomForLength()));
+}
+
+int LentConstComputedStyle::emToPxZoomedInt(double value) const
+{
+    return Style::emToPxZoomed<int>(value, **this);
+}
+
+float LentConstComputedStyle::emToPx(double value, const Document& document) const
+{
+    return Style::emToPx<float>(value, **this, document);
+}
+
+OptionSet<StyleColorOptions> LentConstComputedStyle::styleColorOptions(const Document& document, StyleColorOptionsPurpose purpose) const
+{
+    return document.styleColorOptions(&**this, purpose);
+}
+
+} // namespace WebCore

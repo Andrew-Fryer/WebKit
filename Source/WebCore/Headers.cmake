@@ -1653,6 +1653,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     html/HTMLMediaElementIdentifier.h
     html/HTMLMenuElement.h
     html/HTMLMetaElement.h
+    html/HTMLMeterElement.h
     html/HTMLModElement.h
     html/HTMLOListElement.h
     html/HTMLObjectElement.h
@@ -1665,6 +1666,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     html/HTMLPictureElement.h
     html/HTMLPlugInElement.h
     html/HTMLPreElement.h
+    html/HTMLProgressElement.h
     html/HTMLQuoteElement.h
     html/HTMLScriptElement.h
     html/HTMLSelectElement.h
@@ -3260,7 +3262,9 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     plugins/PluginViewBase.h
 
     rendering/AccessibilityRegionContext.h
+    rendering/AttachmentLayout.h
     rendering/BaselineAlignment.h
+    rendering/BorderShape.h
     rendering/BreakablePositions.h
     rendering/CSSFilterRenderer.h
     rendering/CSSFilterRendererView.h
@@ -3269,6 +3273,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     rendering/ClipRect.h
     rendering/EventRegion.h
     rendering/FloatingObjects.h
+    rendering/FormControlsBoundaryTypesInlines.h
     rendering/GapRects.h
     rendering/GlyphDisplayListCacheRemoval.h
     rendering/HitTestLocation.h
@@ -3297,11 +3302,13 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     rendering/RenderBoxInlines.h
     rendering/RenderBoxModelObject.h
     rendering/RenderBoxModelObjectInlines.h
+    rendering/RenderButton.h
     rendering/RenderCoreSwiftViews.h
     rendering/RenderElement.h
     rendering/RenderElementInlines.h
     rendering/RenderElementStyleInlines.h
     rendering/RenderEmbeddedObject.h
+    rendering/RenderFileUploadControl.h
     rendering/RenderFlexibleBox.h
     rendering/RenderFrame.h
     rendering/RenderFrameBase.h
@@ -3320,10 +3327,13 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     rendering/RenderLayerStyleInlines.h
     rendering/RenderLayerSwiftImports.h
     rendering/RenderLayoutState.h
+    rendering/RenderListBox.h
     rendering/RenderListItem.h
     rendering/RenderMarquee.h
     rendering/RenderMedia.h
     rendering/RenderMediaInlines.h
+    rendering/RenderMenuList.h
+    rendering/RenderMeter.h
     rendering/RenderModel.h
     rendering/RenderObject.h
     rendering/RenderObjectDocument.h
@@ -3332,13 +3342,19 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     rendering/RenderObjectNode.h
     rendering/RenderObjectStyle.h
     rendering/RenderOverflow.h
+    rendering/RenderProgress.h
     rendering/RenderPtr.h
     rendering/RenderReplica.h
     rendering/RenderReplaced.h
+    rendering/RenderSearchField.h
     rendering/RenderSelection.h
     rendering/RenderSelectionGeometry.h
+    rendering/RenderSlider.h
     rendering/RenderText.h
     rendering/RenderTextControl.h
+    rendering/RenderTextControlMultiLine.h
+    rendering/RenderTextControlSingleLine.h
+    rendering/RenderTextFragment.h
     rendering/RenderTheme.h
     rendering/RenderTreeAsText.h
     rendering/RenderTreeOrder.h
