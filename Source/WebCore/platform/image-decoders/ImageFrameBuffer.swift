@@ -309,8 +309,8 @@ enum ImageBackingStorePixels {
             precondition(destination + rectWidth <= pixels.count)
             for j in 0..<rectWidth {
                 // Cannot overflow: source + j < destination + j < destination + rectWidth,
-                // which is checked above. The compiler keeps the checks of `+` here.
-                pixels[destination &+ j] = pixels[source &+ j]
+                // which is checked above.
+                pixels[destination + j] = pixels[source + j]
             }
         }
     }

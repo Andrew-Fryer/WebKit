@@ -1132,7 +1132,7 @@ struct BMPImageReader {
             var x = coordX
             // Cannot overflow: (coordX - startX) * bytesPerPixel < unpaddedNumBytes,
             // and decodedOffset is an offset into the data.
-            var offset = decodedOffset &+ (x &- startX) &* bytesPerPixel
+            var offset = decodedOffset + (x - startX) * bytesPerPixel
             let redMask = bitMasks[0]
             let greenMask = bitMasks[1]
             let blueMask = bitMasks[2]
