@@ -132,7 +132,8 @@ private:
     void removeMediaSessionRestriction(WebCore::PlatformMediaSessionMediaType, WebCore::MediaSessionRestrictions);
     void resetMediaSessionRestrictions();
 
-    int countActiveAudioCaptureSources() final;
+    int countActiveAudioCaptureSources() final { return activeAudioCaptureSourceCount(); }
+    int activeAudioCaptureSourceCount();
 
 #if PLATFORM(COCOA)
     void remoteAudioHardwareDidBecomeActive();
@@ -189,7 +190,7 @@ private:
 #endif
 
     bool m_isInSetCurrentSession { false };
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 #if !RELEASE_LOG_DISABLED
 inline ASCIILiteral RemoteMediaSessionManagerProxy::logClassName() const { return "RemoteMediaSessionManagerProxy"_s; }

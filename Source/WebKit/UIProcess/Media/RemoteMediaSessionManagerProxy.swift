@@ -74,7 +74,7 @@ extension WebKit.RemoteMediaSessionManagerProxy {
             }
         }
 
-        super.addSession(session)
+        addSession(session)
         updateNowPlayingFallbackSession()
     }
 
@@ -173,7 +173,7 @@ extension WebKit.RemoteMediaSessionManagerProxy {
 
     @cxx
     @implementation
-    override func countActiveAudioCaptureSources() -> Int32 {
+    func activeAudioCaptureSourceCount() -> Int32 {
         // Unsigned sum wraps on overflow and narrows to a 32-bit signed integer.
         let total = audioCaptureSourceCounts.withLock { counts in
             counts.values.reduce(UInt64(0)) { partial, count in
@@ -200,7 +200,7 @@ extension WebKit.RemoteMediaSessionManagerProxy {
         _ type: WebCore.PlatformMediaSessionMediaType,
         _ restrictions: WebCore.MediaSessionRestrictions
     ) {
-        super.addRestriction(type, restrictions)
+        addRestriction(type, restrictions)
     }
 
     @cxx
@@ -209,13 +209,13 @@ extension WebKit.RemoteMediaSessionManagerProxy {
         _ type: WebCore.PlatformMediaSessionMediaType,
         _ restrictions: WebCore.MediaSessionRestrictions
     ) {
-        super.removeRestriction(type, restrictions)
+        removeRestriction(type, restrictions)
     }
 
     @cxx
     @implementation
     func resetMediaSessionRestrictions() {
-        super.resetRestrictions()
+        resetRestrictions()
     }
 
     @cxx
@@ -240,7 +240,7 @@ extension WebKit.RemoteMediaSessionManagerProxy {
     ) {
         let processIdentifier = WebKit.WebProcessProxy.fromConnection(connection).get().coreProcessIdentifier()
         if let session = findAndUpdateSessionProxy(processIdentifier, state) {
-            super.enforceConcurrentPlaybackRestriction(session)
+            enforceConcurrentPlaybackRestriction(session)
         }
     }
 }
