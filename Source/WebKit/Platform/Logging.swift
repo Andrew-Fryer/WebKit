@@ -71,6 +71,33 @@ extension WTFLogChannel {
         PortableLogger(channel: self, destination: .releaseLog)
     }
     #endif
+
+    #if RELEASE_LOG_DISABLED
+    typealias ReleaseLogger = NullLogger
+    #elseif canImport(os)
+    typealias ReleaseLogger = os.Logger
+    #else
+    typealias ReleaseLogger = PortableLogger
+    #endif
+
+    /// The Swift spelling of RELEASE_LOG_FAULT_WITH_PAYLOAD.
+    ///
+    /// `error` logs the message with os.Logger, and `payload` is
+    /// the same message as plain text (the fault's payload, cut to 1023 bytes), so the two must match. Without os_log
+    /// it is `releaseLog.fault(payload)`; with RELEASE_LOG compiled out it does nothing.
+    @inline(always)
+    func releaseLogFaultWithPayload(
+        _ payload: @autoclosure () -> String,
+        error: (ReleaseLogger) -> Void
+    ) {
+        #if RELEASE_LOG_DISABLED
+        #elseif canImport(os)
+        error(releaseLog)
+        WTF.releaseLogFaultPayload(WTF.String(payload()))
+        #else
+        releaseLog.fault("\(payload())")
+        #endif
+    }
 }
 
 /// The subset of `os.OSLogPrivacy` available to portable code.

@@ -50,6 +50,18 @@ void logPreformatted([[maybe_unused]] WTFLogChannel& channel, [[maybe_unused]] c
 #endif
 }
 
+#if USE(OS_LOG) && !RELEASE_LOG_DISABLED
+
+void releaseLogFaultPayload(const String& message)
+{
+    auto messageUTF8 = makeUTF8CString(message);
+    std::array<char, 1024> buffer { };
+    SAFE_SPRINTF(std::span { buffer }, "%s", messageUTF8);
+    os_fault_with_payload(OS_REASON_WEBKIT, 0, nullptr, 0, buffer.data(), 0);
+}
+
+#endif // USE(OS_LOG) && !RELEASE_LOG_DISABLED
+
 #if !USE(OS_LOG) && !RELEASE_LOG_DISABLED
 
 static int releaseLogPriority(ReleaseLogType type)

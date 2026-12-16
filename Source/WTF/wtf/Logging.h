@@ -74,6 +74,11 @@ WTF_EXPORT_PRIVATE void logPreformatted(WTFLogChannel&, const String& message);
 #if USE(OS_LOG) && !RELEASE_LOG_DISABLED
 // RELEASE_LOG is os_log on this handle, so Swift can use os.Logger(osLog(channel)) directly.
 inline os_log_t osLog(const WTFLogChannel& channel) { return channel.osLogChannel; }
+
+// The os_fault_with_payload half of RELEASE_LOG_FAULT_WITH_PAYLOAD(channel, "%s", message), whose payload is the
+// message cut to 1023 bytes. Swift cannot expand the macro (it is variadic and takes the format as a literal), so
+// Logging.swift calls this and writes the error log itself.
+WTF_EXPORT_PRIVATE void releaseLogFaultPayload(const String& message);
 #elif !USE(OS_LOG)
 // Also needed where RELEASE_LOG is compiled out, since the Swift logger for LOG takes a type too.
 enum class ReleaseLogType : uint8_t { Default, Info, Debug, Error, Fault };
