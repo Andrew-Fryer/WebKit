@@ -132,6 +132,47 @@ SwiftReplyEncoder* SwiftReplyEncoder::createForMessage(Connection& connection, M
     return &adoptRef(*new SwiftReplyEncoder(connection, makeUniqueRef<Encoder>(name, destinationID), nullptr)).leakRef();
 }
 
+SwiftReplyEncoder* SwiftReplyEncoder::createForAsyncMessage(Connection& connection, MessageName name, uint64_t destinationID, bool replyCanDispatchOutOfOrder)
+{
+    auto encoder = makeUniqueRef<Encoder>(name, destinationID);
+    auto replyID = Connection::AsyncReplyID::generate();
+    encoder.get() << replyID;
+    return &adoptRef(*new SwiftReplyEncoder(connection, WTF::move(encoder), replyID, replyCanDispatchOutOfOrder)).leakRef();
+}
+
+SwiftAsyncReply::SwiftAsyncReply(RefPtr<Lend>&& lend)
+    : m_lend(WTF::move(lend))
+{
+}
+
+SwiftAsyncReply::~SwiftAsyncReply() = default;
+
+bool SwiftReplyEncoder::sendWithAsyncReply(SwiftAsyncReplyHandler&& completionHandler)
+{
+    RELEASE_ASSERT(m_connection && m_asyncMessageReplyID);
+    auto encoder = std::exchange(m_encoder, nullptr);
+    RELEASE_ASSERT(encoder);
+    // A completion handler made in Swift asserts that it is called on its own thread, but the connection calls this one
+    // on any thread (AnyThread), so the handler below calls its function directly.
+    Connection::AsyncReplyHandler handler {
+        { [function = WTF::adopt(completionHandler.leak())](Connection*, Decoder* decoder) mutable {
+            if (!decoder || !decoder->isValid()) {
+                function(SwiftAsyncReply { nullptr });
+                return;
+            }
+            NonEscapableBorrowLender<SwiftDecoder> swiftDecoderLender { *decoder };
+            Ref lend = SwiftAsyncReply::Lend::create(swiftDecoderLender.view());
+            function(SwiftAsyncReply { lend.copyRef() });
+            // The lender crashes at the end of the lend if a view is still alive, so the lend ends first.
+            lend->end();
+        }, CompletionHandlerCallThread::AnyThread },
+        m_asyncMessageReplyID,
+        m_replyCanDispatchOutOfOrder
+    };
+    // As sendWithAsyncReply() does, the connection calls the handler without a decoder when it is not sent.
+    return m_connection->sendMessageWithAsyncReply(makeUniqueRefFromNonNullUniquePtr(WTF::move(encoder)), WTF::move(handler), { }) == Error::NoError;
+}
+
 SwiftReplyEncoder* SwiftReplyEncoder::createForRecordedMessage(MessageName name)
 {
     return &adoptRef(*new SwiftReplyEncoder(makeUniqueRef<Encoder>(name, 0))).leakRef();

@@ -73,6 +73,9 @@ CXX_STREAM_SENDERS_ATTRIBUTE = 'CxxStreamSenders'
 # On a message that only C++ sends, so that a receiver's 'SwiftSends=' makes no Swift sender for it: for a message whose
 # arguments name types that have no Swift forms, which Swift senders would otherwise spell as types in IPCTypes.
 SENT_FROM_CXX_ATTRIBUTE = 'SentFromCxx'
+# On a message with an asynchronous reply, so that a receiver's 'SwiftSends=' makes a Swift sender for it. The reply's
+# types must have [Swift] forms in serialization.in files, which the generator can't see.
+SWIFT_SENDS_WITH_REPLY_ATTRIBUTE = 'SwiftSendsWithReply'
 # On a parameter of a message that takes Swift types, for a type that has no Swift form yet: its C++ ArgumentCoder decodes
 # it into an IPC::CxxDecodedArgument, which the Swift handler passes on to C++.
 CXX_DECODED_ATTRIBUTE = 'CxxDecoded'
@@ -338,6 +341,8 @@ class MessageReceiver(object):
                 if attribute == CXX_ENCODED_REPLY_ATTRIBUTE:
                     raise Exception("ERROR: Message %s has '%s', which is for messages with a reply that take Swift types: asynchronous ones, Synchronous ones to a WorkQueue receiver, or Synchronous ones with 'NotStreamEncodableReply' to a stream receiver" % (description, attribute))
                 raise Exception("ERROR: Message %s has '%s', which is for Synchronous messages with 'NotStreamEncodableReply' to a stream receiver that takes Swift types, or asynchronous ones with '%s' to a main-thread receiver" % (description, attribute, SWIFT_SYNC_HANDLER_ATTRIBUTE))
+        if message.has_attribute(SWIFT_SENDS_WITH_REPLY_ATTRIBUTE) and (message.reply_parameters is None or message.has_attribute(SYNCHRONOUS_ATTRIBUTE)):
+            raise Exception("ERROR: Message %s has '%s', which is for messages with an asynchronous reply" % (description, SWIFT_SENDS_WITH_REPLY_ATTRIBUTE))
         if message.has_attribute(SWIFT_COMPLETION_HANDLER_ATTRIBUTE) and (message.reply_parameters is None or self.takes_swift_types(message) or not self.is_swift_receiver() or self.has_attribute(STREAM_ATTRIBUTE) or self.has_attribute(WORK_QUEUE_ATTRIBUTE)):
             raise Exception("ERROR: Message %s has '%s', which is for messages with a reply, to a main-thread Swift receiver, that take no Swift types" % (description, SWIFT_COMPLETION_HANDLER_ATTRIBUTE))
         if message.has_attribute(SWIFT_SYNC_HANDLER_ATTRIBUTE) and not (self.is_swift_receiver() or self.is_swift_implementation()):

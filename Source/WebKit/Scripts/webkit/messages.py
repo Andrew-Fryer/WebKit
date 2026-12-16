@@ -29,7 +29,7 @@ from webkit.opaque_ipc_types import opaque_ipc_types
 from webkit.untrusted_origins import unwrap_if_untrusted, unwrap_untrusted
 from webkit import parser
 from webkit import swift_types
-from webkit.model import CXX_SENDERS_ATTRIBUTE, DESCRIBE_ARGUMENTS_ON_EVERY_PORT_ATTRIBUTE, NOT_RECORDED_ATTRIBUTE, CXX_DECODED_ATTRIBUTE, CXX_DECODED_TAKERS_ATTRIBUTE, SENT_FROM_CXX_ATTRIBUTE, CXX_ENCODED_REPLY_ATTRIBUTE, SWIFT_REPLY_VALUE_ATTRIBUTE, LENT_ATTRIBUTE, WANTS_CONNECTION_ATTRIBUTE, SWIFT_MAY_DECLINE_ATTRIBUTE, SWIFT_SYNC_HANDLER_ATTRIBUTE, SWIFT_COMPLETION_HANDLER_ATTRIBUTE, BUILTIN_ATTRIBUTE, SYNCHRONOUS_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLY_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLYDURINGUNBOUNDEDIPC_ATTRIBUTE, MAINTHREADCALLBACK_ATTRIBUTE, ANYTHREADCALLBACK_ATTRIBUTE, STREAM_ATTRIBUTE, WORK_QUEUE_ATTRIBUTE, CALL_WITH_REPLY_ID_ATTRIBUTE, NOT_USING_IPC_CONNECTION_ATTRIBUTE, WANTS_DISPATCH_MESSAGE_ATTRIBUTE, WANTS_ASYNC_DISPATCH_MESSAGE_ATTRIBUTE, SWIFT_ACTOR_ATTRIBUTE, SWIFT_DESTINATION_ID_ATTRIBUTE, MessageReceiver, Message, has_cxx_stream_sender
+from webkit.model import CXX_SENDERS_ATTRIBUTE, DESCRIBE_ARGUMENTS_ON_EVERY_PORT_ATTRIBUTE, NOT_RECORDED_ATTRIBUTE, CXX_DECODED_ATTRIBUTE, CXX_DECODED_TAKERS_ATTRIBUTE, SENT_FROM_CXX_ATTRIBUTE, SWIFT_SENDS_WITH_REPLY_ATTRIBUTE, CXX_ENCODED_REPLY_ATTRIBUTE, SWIFT_REPLY_VALUE_ATTRIBUTE, LENT_ATTRIBUTE, WANTS_CONNECTION_ATTRIBUTE, SWIFT_MAY_DECLINE_ATTRIBUTE, SWIFT_SYNC_HANDLER_ATTRIBUTE, SWIFT_COMPLETION_HANDLER_ATTRIBUTE, BUILTIN_ATTRIBUTE, SYNCHRONOUS_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLY_ATTRIBUTE, ALLOWEDWHENWAITINGFORSYNCREPLYDURINGUNBOUNDEDIPC_ATTRIBUTE, MAINTHREADCALLBACK_ATTRIBUTE, ANYTHREADCALLBACK_ATTRIBUTE, STREAM_ATTRIBUTE, WORK_QUEUE_ATTRIBUTE, CALL_WITH_REPLY_ID_ATTRIBUTE, NOT_USING_IPC_CONNECTION_ATTRIBUTE, WANTS_DISPATCH_MESSAGE_ATTRIBUTE, WANTS_ASYNC_DISPATCH_MESSAGE_ATTRIBUTE, SWIFT_ACTOR_ATTRIBUTE, SWIFT_DESTINATION_ID_ATTRIBUTE, MessageReceiver, Message, has_cxx_stream_sender
 
 # The coder generated Swift uses for a [Lent] argument, whose bytes are lent to its handler.
 LENT_BYTES_CODER = 'IPC.LentBytes'
@@ -4224,11 +4224,25 @@ def append_message_forwarder_creation(result, message_forwarder_class, ref_messa
     result.append('}\n')
 
 
-# The messages of a receiver that Swift can send: those without a reply, whose arguments all have Swift forms.
+# The reply parameters of a message with an asynchronous reply that Swift can send, with their Swift types and coders.
+def swift_async_reply_coders(message):
+    if any(parameter.attributes for parameter in message.reply_parameters):
+        raise swift_types.UnmappableSwiftType(message.name)
+    # The reply is passed as an optional, which a ~Copyable value cannot be in a tuple.
+    if any(swift_types.is_owned_type(parameter.type) for parameter in message.reply_parameters):
+        raise swift_types.UnmappableSwiftType(message.name)
+    return [swift_types.swift_type_and_coder(parameter.type) for parameter in message.reply_parameters]
+
+
+# The messages of a receiver that Swift can send, each with its argument coders and its reply coders (None without a
+# reply): those whose arguments all have Swift forms, without a reply, or with an asynchronous one and
+# 'SwiftSendsWithReply', which says that the reply's types have Swift forms too.
 def swift_sendable_messages(destination):
     messages = []
     for message in destination.messages:
-        if message.reply_parameters is not None or message.is_async_reply or message.has_attribute(SYNCHRONOUS_ATTRIBUTE):
+        if message.is_async_reply or message.has_attribute(SYNCHRONOUS_ATTRIBUTE):
+            continue
+        if message.reply_parameters is not None and not message.has_attribute(SWIFT_SENDS_WITH_REPLY_ATTRIBUTE):
             continue
         if message.has_attribute(SENT_FROM_CXX_ATTRIBUTE):
             continue
@@ -4238,8 +4252,46 @@ def swift_sendable_messages(destination):
             coders = [swift_types.swift_type_and_coder(parameter.type) for parameter in message.parameters]
         except swift_types.UnmappableSwiftType:
             continue
-        messages.append((message, coders))
+        reply_coders = None
+        if message.reply_parameters is not None:
+            try:
+                reply_coders = swift_async_reply_coders(message)
+            except swift_types.UnmappableSwiftType:
+                raise Exception("ERROR: Message %s.%s has '%s', but its reply has a parameter with attributes, or a type that a Swift sender can't decode: one without a Swift form, or a non-copyable one" % (destination.name, message.name, SWIFT_SENDS_WITH_REPLY_ATTRIBUTE))
+        messages.append((message, coders, reply_coders))
     return messages
+
+
+# The type the completion handler of a message with an asynchronous reply takes: the reply's values, or nil for a cancelled
+# reply. A message without reply values has a handler without a parameter, which is called for a cancelled reply too, as
+# a C++ completion handler is.
+def swift_async_reply_handler_parameter(message, reply_coders):
+    if not reply_coders:
+        return ''
+    if len(reply_coders) == 1:
+        return '%s?' % reply_coders[0][0]
+    return '(%s)?' % ', '.join('%s: %s' % (parameter.name, swift_type) for parameter, (swift_type, _) in zip(message.reply_parameters, reply_coders))
+
+
+# The statements that send a message with an asynchronous reply, with a closure that decodes its reply for the completion
+# handler (IPC.SwiftReplyEncoder.sendWithAsyncReply(decodingReplyWith:completionHandler:)).
+def swift_async_reply_sending(message, reply_coders):
+    result = []
+    if not reply_coders:
+        result.append('            return ipcEncoder.sendWithAsyncReply(decodingReplyWith: { _ in }, completionHandler: { _ in ipcCompletionHandler() })\n')
+        return result
+    result.append('            return ipcEncoder.sendWithAsyncReply(decodingReplyWith: { ipcDecoder in\n')
+    for parameter, (swift_type, coder) in zip(message.reply_parameters, reply_coders):
+        result.append('                let %s: %s = try %s.decode(from: &ipcDecoder)\n' % (parameter.name, swift_type, coder))
+    values = ', '.join('%s: %s' % (parameter.name, parameter.name) for parameter in message.reply_parameters)
+    result.append('                return %s\n' % (message.reply_parameters[0].name if len(reply_coders) == 1 else '(%s)' % values))
+    result.append('            }, completionHandler: ipcCompletionHandler)\n')
+    return result
+
+
+# The first lines of a Swift sender: a sender with a reply returns whether the message was sent, which a caller may ignore.
+def swift_sender_declaration(message, parameters, has_reply):
+    return '%s        static func %s(%s)%s {\n' % ('        @discardableResult\n' if has_reply else '', handler_function_name(message), ', '.join(parameters), ' -> Bool' if has_reply else '')
 
 
 # For a Swift receiver with 'SwiftSends=', a function for each message of the destination that Swift can send, in a
@@ -4252,25 +4304,37 @@ def generate_swift_message_senders(class_name, destination, on_owner=False):
     result.append('extension %s {\n' % class_name)
     result.append('    // The %s messages that Swift sends.\n' % destination.name)
     result.append('    enum %sMessages {\n' % destination.name)
-    for message, coders in swift_sendable_messages(destination):
+    for message, coders, reply_coders in swift_sendable_messages(destination):
         if message.condition:
             result.append('        #if %s\n' % swift_types.swift_condition(message.condition))
         parameters = ['on ipcConnection: IPC.Connection', 'to ipcDestinationID: UInt64']
         for parameter, (swift_type, _) in zip(message.parameters, coders):
             ownership = 'consuming ' if swift_types.is_owned_type(parameter.type) else ''
             parameters.append('%s: %s%s' % (parameter.name, ownership, swift_type))
-        result.append('        static func %s(%s) {\n' % (handler_function_name(message), ', '.join(parameters)))
-        result.append('            let ipcEncoder = IPC.SwiftReplyEncoder.createForMessage(ipcConnection, .%s_%s, ipcDestinationID)\n' % (destination.name, message.name))
+        has_reply = reply_coders is not None
+        if has_reply:
+            parameters.append('completionHandler ipcCompletionHandler: @escaping @Sendable (%s) -> Void' % swift_async_reply_handler_parameter(message, reply_coders))
+        result.append(swift_sender_declaration(message, parameters, has_reply))
+        if has_reply:
+            can_dispatch_out_of_order = 'true' if message.has_attribute(REPLY_CAN_DISPATCH_OUT_OF_ORDER_ATTRIBUTE) else 'false'
+            result.append('            let ipcEncoder = IPC.SwiftReplyEncoder.createForAsyncMessage(ipcConnection, .%s_%s, ipcDestinationID, %s)\n' % (destination.name, message.name, can_dispatch_out_of_order))
+        else:
+            result.append('            let ipcEncoder = IPC.SwiftReplyEncoder.createForMessage(ipcConnection, .%s_%s, ipcDestinationID)\n' % (destination.name, message.name))
         for parameter, (_, coder) in zip(message.parameters, coders):
             result.append('            %s.encode(%s, to: ipcEncoder)\n' % (coder, parameter.name))
-        result.append('            ipcEncoder.send()\n')
+        if has_reply:
+            result += swift_async_reply_sending(message, reply_coders)
+        else:
+            result.append('            ipcEncoder.send()\n')
         result.append('        }\n')
         if on_owner:
             # The same, on the connection of the receiver's owner (IPC::SwiftReceiverOwner).
             owner_parameters = ['on owner: IPC.SwiftReceiverOwner'] + parameters[1:]
             arguments = ['on: owner.connection()', 'to: ipcDestinationID'] + ['%s: %s' % (parameter.name, parameter.name) for parameter in message.parameters]
-            result.append('        static func %s(%s) {\n' % (handler_function_name(message), ', '.join(owner_parameters)))
-            result.append('            %s(%s)\n' % (handler_function_name(message), ', '.join(arguments)))
+            if has_reply:
+                arguments.append('completionHandler: ipcCompletionHandler')
+            result.append(swift_sender_declaration(message, owner_parameters, has_reply))
+            result.append('            %s%s(%s)\n' % ('return ' if has_reply else '', handler_function_name(message), ', '.join(arguments)))
             result.append('        }\n')
         if message.condition:
             result.append('        #endif\n')

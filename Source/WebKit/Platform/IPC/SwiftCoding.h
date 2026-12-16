@@ -510,6 +510,59 @@ inline bool takeCxxDecodedString(CxxDecodedArgument<String>& argument, String& s
     return true;
 }
 
+// The reply to a message that Swift sent with SwiftReplyEncoder::sendWithAsyncReply(). It lends the reply's decoder for
+// the completion handler's call only: decoder() crashes after the call.
+class SwiftAsyncReply {
+    WTF_MAKE_NONCOPYABLE(SwiftAsyncReply);
+public:
+    SwiftAsyncReply(SwiftAsyncReply&&) = default;
+    // Out of line, as it may free the lend: some Swift compilers don't emit ThreadSafeRefCounted's inline operator delete.
+    ~SwiftAsyncReply();
+
+    // False for a reply that was cancelled or is invalid, or for a message that was not sent.
+    bool hasDecoder() const { return !!m_lend; }
+
+    SwiftDecoder decoder() const LIFETIME_BOUND
+    {
+        RELEASE_ASSERT(m_lend);
+        return m_lend->decoder();
+    }
+
+private:
+    friend class SwiftReplyEncoder;
+
+    // A copy of the lender's view of the decoder, cleared before the lend ends. Read only on the lender's thread, where
+    // the completion handler runs.
+    class Lend final : public ThreadSafeRefCounted<Lend> {
+    public:
+        static Ref<Lend> create(const SwiftDecoder& decoder) { return adoptRef(*new Lend(decoder)); }
+
+        SwiftDecoder decoder() const
+        {
+            RELEASE_ASSERT(m_decoder);
+            return *m_decoder;
+        }
+
+        void end() { m_decoder = std::nullopt; }
+
+    private:
+        explicit Lend(const SwiftDecoder& decoder)
+            : m_decoder(decoder)
+        {
+        }
+
+        std::optional<SwiftDecoder> m_decoder;
+    };
+
+    explicit SwiftAsyncReply(RefPtr<Lend>&&);
+
+    RefPtr<Lend> m_lend;
+} SWIFT_NONSENDABLE;
+
+// The completion handler of a message that Swift sent with a reply, made in Swift from a closure. The connection calls it
+// on any thread, as it calls a C++ sender's.
+using SwiftAsyncReplyHandler = CompletionHandler<void(SwiftAsyncReply&&)>;
+
 // The reply to a message whose Swift receiver takes Swift types, which generated Swift encodes and sends.
 // Cancelling it, or dropping it unsent, sends the default reply that cancelling a C++ handler's
 // completion handler would.
@@ -546,6 +599,16 @@ public:
     // The encoder of a message that a recording keeps, which Swift encodes for a recorder in another process to record
     // again (appendSwiftEncodedRecordedMessage()). It is never sent.
     static SwiftReplyEncoder* WTF_NONNULL createForRecordedMessage(MessageName) SWIFT_RETURNS_RETAINED;
+
+    // The encoder of a message with an asynchronous reply, whose reply ID is encoded first, as Connection::sendWithAsyncReply()
+    // does. sendWithAsyncReply() sends it.
+    static SwiftReplyEncoder* WTF_NONNULL createForAsyncMessage(Connection&, MessageName, uint64_t destinationID, bool replyCanDispatchOutOfOrder) SWIFT_RETURNS_RETAINED;
+
+    // Sends the message of createForAsyncMessage() and returns whether it was sent. The completion handler is called once
+    // either way, with a reply without a decoder if the reply was cancelled or invalid or the message was not sent.
+    // Unsafe for Swift: its handler is made from a closure that need not be Sendable, and is called on another thread
+    // (SwiftCoding.swift's sendWithAsyncReply(decodingReplyWith:completionHandler:) is the safe form).
+    SWIFT_UNSAFE bool sendWithAsyncReply(SwiftAsyncReplyHandler&&);
 
     ~SwiftReplyEncoder()
     {
@@ -721,6 +784,15 @@ private:
     {
     }
 
+    SwiftReplyEncoder(Connection& connection, UniqueRef<Encoder>&& encoder, Connection::AsyncReplyID replyID, bool replyCanDispatchOutOfOrder)
+        : m_connection(&connection)
+        , m_encoder(encoder.moveToUniquePtr())
+        , m_encodeDefaultReply(nullptr)
+        , m_asyncMessageReplyID(replyID)
+        , m_replyCanDispatchOutOfOrder(replyCanDispatchOutOfOrder)
+    {
+    }
+
     SwiftReplyEncoder(Connection& connection, MessageName replyName, uint64_t replyID, DefaultReplyEncoder encodeDefaultReply)
         : m_connection(&connection)
         , m_encodeDefaultReply(encodeDefaultReply)
@@ -828,6 +900,8 @@ private:
         uint64_t destinationID;
     };
     std::optional<AsyncReply> m_asyncReply;
+    Markable<Connection::AsyncReplyID> m_asyncMessageReplyID;
+    bool m_replyCanDispatchOutOfOrder { false };
     bool m_inStream { false };
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 

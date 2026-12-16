@@ -1108,6 +1108,42 @@ extension IPC.SwiftDecoder {
 }
 
 extension IPC.SwiftReplyEncoder {
+    /// Sends the message of `IPC.SwiftReplyEncoder.createForAsyncMessage`, and returns whether it was sent.
+    ///
+    /// `completionHandler` is called exactly once, on any thread, whether or not the message was sent: with the reply
+    /// that `decodeReply` decodes, or with nil if the reply was cancelled, does not decode, or the message was not sent.
+    /// The caller need not tell these apart, since C++ gives its completion handler default values in all of them
+    /// (`Connection::cancelReply()`), which a Swift handler gives itself for nil.
+    @discardableResult
+    func sendWithAsyncReply<Reply>(
+        decodingReplyWith decodeReply: @escaping @Sendable (inout IPC.SwiftDecoder) throws -> Reply,
+        completionHandler: @escaping @Sendable (Reply?) -> Void
+    ) -> Bool {
+        sendWithAsyncReplyFromAnyThread({ (reply: consuming IPC.SwiftAsyncReply) in
+            guard reply.hasDecoder() else {
+                completionHandler(nil)
+                return
+            }
+            var decoder = reply.decoder()
+            let decoded: Reply
+            do {
+                decoded = try decodeReply(&decoder)
+            } catch {
+                completionHandler(nil)
+                return
+            }
+            completionHandler(decoded)
+        })
+    }
+
+    private func sendWithAsyncReplyFromAnyThread(_ body: @escaping @Sendable (consuming IPC.SwiftAsyncReply) -> Void) -> Bool {
+        // Safety: the C++ is unsafe only because the connection calls the handler on another thread than the one that
+        // makes it, and WTF's handler takes a closure that need not be Sendable; body is @Sendable.
+        unsafe sendWithAsyncReply(consuming: .init(isolation: nil, body))
+    }
+}
+
+extension IPC.SwiftReplyEncoder {
     /// Encodes the first count elements of elements, all of them by default, as C++ encodes the elements of a std::span
     /// (Encoder::encodeSpan()).
     func encodeElements<Element: IPCTrivialSpanElement & BitwiseCopyable, Elements: RandomAccessCollection>(_ elements: Elements, count: Int? = nil) where Elements.Element == Element {

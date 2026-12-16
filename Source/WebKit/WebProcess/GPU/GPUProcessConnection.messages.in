@@ -31,7 +31,7 @@ messages -> GPUProcessConnection WantsDispatchMessage {
     DidReceiveRemoteCommand(enum:uint8_t WebCore::PlatformMediaSessionRemoteControlCommandType type, struct WebCore::PlatformMediaSessionRemoteCommandArgument argument, std::optional<WebCore::MediaSessionIdentifier> targetSession) SentFromCxx
 
 #if ENABLE(ROUTING_ARBITRATION)
-    BeginRoutingArbitrationWithCategory(enum:uint8_t WebCore::AudioSessionCategory category) -> (enum:uint8_t WebCore::AudioSessionRoutingArbitrationError error, enum:bool WebCore::AudioSessionRoutingArbitrationClient::DefaultRouteChanged defaultRouteChanged)
+    BeginRoutingArbitrationWithCategory(enum:uint8_t WebCore::AudioSessionCategory category) -> (enum:uint8_t WebCore::AudioSessionRoutingArbitrationError error, enum:bool WebCore::AudioSessionRoutingArbitrationClient::DefaultRouteChanged defaultRouteChanged) SwiftSendsWithReply
     EndRoutingArbitration();
 #endif
 #if ENABLE(MEDIA_STREAM) && PLATFORM(COCOA)

@@ -753,6 +753,25 @@ messages -> TestReceiver %s {
                 parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftReceiver', 'SwiftTypes'], '    Message([CxxDecoded] %s argument)' % argument_type)
         parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftReceiver', 'SwiftTypes'], '    Message([CxxDecoded] WebKit::MutableSpanHolder argument)')
 
+    def test_swift_sends_with_reply_attribute(self):
+        sender = '[ExceptionForDispatchedFrom, ExceptionForDispatchedTo, ExceptionForEnabledBy, SwiftReceiver, SwiftSends=Destination]\nmessages -> Sender WorkQueue {\n    Message(uint32_t value)\n}\n'
+        header = '[ExceptionForDispatchedFrom, ExceptionForDispatchedTo, ExceptionForEnabledBy]\nmessages -> Destination {\n'
+        # Only on messages with an asynchronous reply.
+        for message in ('Notify(uint32_t value) SwiftSendsWithReply', 'Ask(uint32_t value) -> (bool done) Synchronous SwiftSendsWithReply'):
+            with self.assertRaisesRegex(Exception, r"ERROR: Message Destination\.\w+ has 'SwiftSendsWithReply', which is for messages with an asynchronous reply"):
+                parser.parse(io.StringIO(header + '    %s\n}\n' % message))
+        # A reply that a Swift sender can't decode is an error, not a message left to C++.
+        destination = parser.parse(io.StringIO(header + '    Ask(uint32_t value) -> (URL url) SwiftSendsWithReply\n}\n'))
+        receiver = parser.parse(io.StringIO(sender))
+        parser.resolve_swift_sends([receiver, destination])
+        with self.assertRaisesRegex(Exception, r"ERROR: Message Destination\.Ask has 'SwiftSendsWithReply', but its reply has a parameter with attributes, or a type that a Swift sender can't decode"):
+            messages.generate_swift_message_handler(receiver)
+        # The C++ a message generates is the same with the attribute as without it.
+        plain = parser.parse(io.StringIO(header + '    Ask(uint32_t value) -> (bool done)\n}\n'))
+        marked = parser.parse(io.StringIO(header + '    Ask(uint32_t value) -> (bool done) SwiftSendsWithReply\n}\n'))
+        self.assertEqual(messages.generate_messages_header(plain), messages.generate_messages_header(marked))
+        self.assertEqual(messages.generate_message_handler(plain), messages.generate_message_handler(marked))
+
     def test_swift_sends(self):
         sender = parser.parse(io.StringIO("""
 [ExceptionForDispatchedFrom, ExceptionForDispatchedTo, ExceptionForEnabledBy, SwiftReceiver, SwiftSends=Destination]
@@ -767,7 +786,11 @@ messages -> Destination {
 #if PLATFORM(COCOA)
     TakeSemaphore(IPC::Semaphore semaphore)
 #endif
-    WithReply(uint32_t value) -> (bool done)
+    WithReply(uint32_t value) -> (bool done, String text) ReplyCanDispatchOutOfOrder SwiftSendsWithReply
+    WithOneReply(uint32_t value) -> (bool done) SwiftSendsWithReply
+    WithEmptyReply(uint32_t value) -> () SwiftSendsWithReply
+    WithSyncReply(uint32_t value) -> (bool done) Synchronous
+    WithoutOptIn(uint32_t value) -> (bool done)
     Unmappable(URL url)
     WithoutSwiftForm(WebKit::NoSwiftForm value) SentFromCxx
 }
@@ -782,8 +805,29 @@ messages -> Destination {
                       '            IPCCoding.WTFString.encode(text, to: ipcEncoder)\n'
                       '            ipcEncoder.send()\n', senders)
         self.assertIn('        #if WTF_PLATFORM_COCOA\n        static func takeSemaphore(on ipcConnection: IPC.Connection, to ipcDestinationID: UInt64, semaphore: consuming IPCTypes.Semaphore) {\n', senders)
-        # Swift sends only messages without replies, whose arguments have Swift forms.
-        self.assertNotIn('withReply', senders)
+        # Swift sends the messages with asynchronous replies that have 'SwiftSendsWithReply', whose reply is decoded for a
+        # completion handler.
+        self.assertIn('        @discardableResult\n'
+                      '        static func withReply(on ipcConnection: IPC.Connection, to ipcDestinationID: UInt64, value: UInt32, completionHandler ipcCompletionHandler: @escaping @Sendable ((done: Bool, text: String?)?) -> Void) -> Bool {\n'
+                      '            let ipcEncoder = IPC.SwiftReplyEncoder.createForAsyncMessage(ipcConnection, .Destination_WithReply, ipcDestinationID, true)\n'
+                      '            UInt32.encode(value, to: ipcEncoder)\n'
+                      '            return ipcEncoder.sendWithAsyncReply(decodingReplyWith: { ipcDecoder in\n'
+                      '                let done: Bool = try Bool.decode(from: &ipcDecoder)\n'
+                      '                let text: String? = try IPCCoding.WTFString.decode(from: &ipcDecoder)\n'
+                      '                return (done: done, text: text)\n'
+                      '            }, completionHandler: ipcCompletionHandler)\n'
+                      '        }\n', senders)
+        self.assertIn('completionHandler ipcCompletionHandler: @escaping @Sendable (Bool?) -> Void) -> Bool {\n', senders)
+        self.assertIn('                return done\n', senders)
+        self.assertIn('        static func withEmptyReply(on ipcConnection: IPC.Connection, to ipcDestinationID: UInt64, value: UInt32, completionHandler ipcCompletionHandler: @escaping @Sendable () -> Void) -> Bool {\n'
+                      '            let ipcEncoder = IPC.SwiftReplyEncoder.createForAsyncMessage(ipcConnection, .Destination_WithEmptyReply, ipcDestinationID, false)\n'
+                      '            UInt32.encode(value, to: ipcEncoder)\n'
+                      '            return ipcEncoder.sendWithAsyncReply(decodingReplyWith: { _ in }, completionHandler: { _ in ipcCompletionHandler() })\n'
+                      '        }\n', senders)
+        self.assertIn('createForAsyncMessage(ipcConnection, .Destination_WithOneReply, ipcDestinationID, false)', senders)
+        # Not those with synchronous replies, or without 'SwiftSendsWithReply'.
+        self.assertNotIn('withSyncReply', senders)
+        self.assertNotIn('withoutOptIn', senders)
         self.assertNotIn('unmappable', senders)
         self.assertNotIn('withoutSwiftForm', senders)
 
@@ -799,6 +843,7 @@ messages -> Implemented {
         swift = messages.generate_swift_message_handler(implementation)
         senders = swift[swift.index('extension WebKit.Implemented {\n    // The Destination messages'):]
         self.assertIn('        static func notify(on ipcConnection: IPC.Connection, to ipcDestinationID: UInt64, value: UInt32, text: String?) {\n', senders)
+        self.assertIn('completionHandler ipcCompletionHandler: @escaping @Sendable (Bool?) -> Void) -> Bool {\n', senders)
 
         with self.assertRaisesRegex(Exception, r"ERROR: Receiver Sender has 'SwiftSends=', which is for Swift receivers and receivers implemented in Swift"):
             parser.resolve_swift_sends([parser.parse(io.StringIO('[ExceptionForDispatchedFrom, ExceptionForDispatchedTo, ExceptionForEnabledBy, SwiftSends=Destination]\nmessages -> Sender {\n    Message(uint32_t value)\n}\n')), destination])
@@ -814,6 +859,8 @@ messages -> Owned Stream {
 [ExceptionForDispatchedFrom, ExceptionForDispatchedTo, ExceptionForEnabledBy]
 messages -> Destination {
     Notify(uint32_t value)
+    Ask(uint32_t value) -> (bool done) SwiftSendsWithReply
+    AskOutOfOrder(uint32_t value) -> (bool done) ReplyCanDispatchOutOfOrder SwiftSendsWithReply
 }
 """))
         parser.resolve_swift_sends([receiver, destination])
@@ -833,6 +880,13 @@ messages -> Destination {
         self.assertIn('        static func notify(on owner: IPC.SwiftReceiverOwner, to ipcDestinationID: UInt64, value: UInt32) {\n'
                       '            notify(on: owner.connection(), to: ipcDestinationID, value: value)\n'
                       '        }\n', swift)
+        self.assertIn('        @discardableResult\n'
+                      '        static func ask(on owner: IPC.SwiftReceiverOwner, to ipcDestinationID: UInt64, value: UInt32, completionHandler ipcCompletionHandler: @escaping @Sendable (Bool?) -> Void) -> Bool {\n'
+                      '            return ask(on: owner.connection(), to: ipcDestinationID, value: value, completionHandler: ipcCompletionHandler)\n'
+                      '        }\n', swift)
+        # The reply's out-of-order flag is the message's, on the owner's connection too.
+        self.assertIn('createForAsyncMessage(ipcConnection, .Destination_Ask, ipcDestinationID, false)', swift)
+        self.assertIn('createForAsyncMessage(ipcConnection, .Destination_AskOutOfOrder, ipcDestinationID, true)', swift)
 
         provided = parser.parse(io.StringIO('[ExceptionForDispatchedFrom, ExceptionForDispatchedTo, ExceptionForEnabledBy, SwiftReceiver, SwiftTypes, SwiftReceiverOwner=OwnedResources]\nmessages -> Owned Stream {\n    Message(uint32_t value)\n}\n'))
         self.assertTrue(provided.has_swift_receiver_owner())

@@ -326,13 +326,16 @@ header: <WebCore/AudioSession.h>
     Yes,
 };
 
-enum class WebCore::AudioSessionRoutingArbitrationError : uint8_t {
+[Swift] enum class WebCore::AudioSessionRoutingArbitrationError : uint8_t {
     None,
     Failed,
     Cancelled
 };
 
-[Nested] enum class WebCore::AudioSessionRoutingArbitrationClient::DefaultRouteChanged : bool;
+[Nested, Swift] enum class WebCore::AudioSessionRoutingArbitrationClient::DefaultRouteChanged : bool {
+    No,
+    Yes
+};
 #endif
 
 #if ENABLE(ENCRYPTED_MEDIA)
