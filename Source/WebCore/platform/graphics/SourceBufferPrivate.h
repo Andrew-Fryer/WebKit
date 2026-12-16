@@ -37,12 +37,14 @@
 #include <WebCore/MediaDescription.h>
 #include <WebCore/MediaPlayer.h>
 #include <WebCore/MediaSample.h>
+#include <WebCore/MediaSourceSwiftTypes.h>
 #include <WebCore/PlatformTimeRanges.h>
 #include <WebCore/SampleMap.h>
 #include <WebCore/SourceBufferPrivateClient.h>
 #include <WebCore/TimeRanges.h>
 #include <optional>
 #include <wtf/Deque.h>
+#include <wtf/EscapableByteSpan.h>
 #include <wtf/Forward.h>
 #include <wtf/Logger.h>
 #include <wtf/LoggerHelper.h>
@@ -50,6 +52,7 @@
 #include <wtf/Ref.h>
 #include <wtf/RefCountable.h>
 #include <wtf/StdUnorderedMap.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeWeakPtr.h>
 #include <wtf/UniqueRef.h>
 #include <wtf/WeakPtr.h>
@@ -121,7 +124,7 @@ public:
     NODELETE WEBCORE_EXPORT void setAppendWindowEnd(const MediaTime&);
     NODELETE WEBCORE_EXPORT std::pair<MediaTime, MediaTime> appendWindow() const;
 
-    WEBCORE_EXPORT MediaTime computeSeekTime(const SeekTarget&);
+    WEBCORE_EXPORT MediaTime computeSeekTime(SeekTarget);
     void reenqueueMediaForTime(MediaTime);
     WEBCORE_EXPORT virtual void updateTrackIds(Vector<std::pair<TrackID, TrackID>>&& trackIdPairs);
 
@@ -148,7 +151,7 @@ public:
     // ranges include `time`. If `excluded` is set, the track with that ID is
     // skipped (used so an audio TrackBuffer doesn't claim self-coverage when
     // querying the unified gap policy).
-    bool isAudioBufferedAt(const MediaTime&, std::optional<TrackID> excluded) const;
+    bool isAudioBufferedAt(MediaTime, std::optional<TrackID> excluded) const;
 
     // Union of all audio TrackBuffers' buffered ranges in this
     // SourceBuffer. Caller must be on the dispatcher; the result is a
@@ -182,18 +185,29 @@ public:
     virtual bool waitingForKey() const { return false; }
 #endif
 
+    // FIXME: (rdar://N) Swift does not import Logger's log members, which are variadic templates.
+    bool willLogFromSwift(WTFLogLevel) const;
+    void logFromSwift(WTFLogLevel, WTF::SpanUInt8 method NOESCAPE) const;
+    void logFromSwift(WTFLogLevel, WTF::SpanUInt8 method NOESCAPE, WTF::SpanUInt8 message NOESCAPE) const;
+
+    // FIXME: (rdar://N) swiftc crashes in SerializeSILPass on a signature that names a protected nested C++ type, so this is public.
+    enum class NeedsFlush: bool {
+        No = 0,
+        Yes
+    };
+
 protected:
     WEBCORE_EXPORT explicit SourceBufferPrivate(MediaSourcePrivate&, WorkQueue&);
     MediaTime currentTime() const;
     NODELETE MediaTime mediaSourceDuration() const;
 
-    WEBCORE_EXPORT void ensureOnDispatcher(Function<void()>&&) const;
+    WEBCORE_EXPORT void ensureOnDispatcher(VoidFunctionArgument) const;
     WEBCORE_EXPORT void ensureOnDispatcherSync(NOESCAPE Function<void()>&&);
 
     using InitializationSegment = SourceBufferPrivateClient::InitializationSegment;
     WEBCORE_EXPORT void didReceiveInitializationSegment(InitializationSegment&&);
     WEBCORE_EXPORT void didUpdateFormatDescriptionForTrackId(Ref<TrackInfo>&&, uint64_t);
-    WEBCORE_EXPORT void didReceiveSample(Ref<MediaSample>&&);
+    WEBCORE_EXPORT void didReceiveSample(MediaSampleRef);
 
     virtual Ref<MediaPromise> appendInternal(Ref<SharedBuffer>&&) = 0;
     virtual void resetParserStateInternal() = 0;
@@ -205,11 +219,6 @@ protected:
 
     virtual bool canSetMinimumUpcomingPresentationTime(TrackID) const { return false; }
     virtual void setMinimumUpcomingPresentationTime(TrackID, MediaTime) { }
-
-    enum class NeedsFlush: bool {
-        No = 0,
-        Yes
-    };
 
     void reenqueSamples(TrackID, NeedsFlush = NeedsFlush::Yes);
 
@@ -245,26 +254,37 @@ private:
     Ref<MediaPromise> updateBuffered();
     void updateHighestPresentationTimestamp();
     void updateMinimumUpcomingPresentationTime(TrackBuffer&, TrackID);
-    void reenqueueMediaForTime(TrackBuffer&, TrackID, const MediaTime&, NeedsFlush = NeedsFlush::Yes);
+    void reenqueueMediaForTime(TrackBuffer&, TrackID, MediaTime, NeedsFlush = NeedsFlush::Yes);
     bool validateInitializationSegment(const InitializationSegment&);
     void provideMediaData(TrackBuffer&, TrackID);
     void setBufferedDirty(bool);
     void trySignalAllSamplesInTrackEnqueued(TrackBuffer&, TrackID);
-    MediaTime findPreviousSyncSamplePresentationTime(const MediaTime&);
+    void appendPendingSample(Ref<MediaSample>&&);
+    MediaTime findPreviousSyncSamplePresentationTime(MediaTime);
     bool evictCodedFramesInternal(uint64_t newDataSize, MediaTime currentTime);
-    void removeCodedFramesInternal(const MediaTime& start, const MediaTime& end, const MediaTime& currentMediaTime);
-    bool evictFrames(uint64_t newDataSize, const MediaTime& currentTime);
+    void removeCodedFramesInternal(MediaTime start, MediaTime end, MediaTime currentMediaTime);
+    bool evictFrames(uint64_t newDataSize, MediaTime currentTime);
     bool hasTooManySamples() const;
     uint64_t totalTrackBufferSizeInBytes() const;
     void iterateTrackBuffers(NOESCAPE const Function<void(TrackBuffer&)>&);
-    void iterateTrackBuffers(NOESCAPE const Function<void(const TrackBuffer&)>&) const;
+    // FIXME: (rdar://N) Swift cannot subscript a std::unordered_map whose value is move-only, so the Swift walks of m_trackBufferMap go through these.
+    void iterateTrackBuffersWithID(NOESCAPE const Function<bool(TrackID, TrackBuffer&)>&) const;
+    bool withTrackBuffer(TrackID, NOESCAPE const Function<void(TrackBuffer&)>&) const;
+    // FIXME: (rdar://192229417) Thread-safety annotations do not reach Swift, so Swift writes m_evictionData through this.
+    void subtractContentSize(uint64_t removedSize) { Locker locker { m_lock }; ASSERT(m_evictionData.contentSize >= removedSize); m_evictionData.contentSize -= removedSize; }
+    // FIXME: (rdar://N) Swift does not import a std::atomic member.
+    size_t maximumBufferSize() const { return m_maximumBufferSize; }
+    // FIXME: (rdar://N) Swift cannot construct a ThreadSafeWeakPtr from self (its constructor fails to instantiate).
+    ThreadSafeWeakPtr<SourceBufferPrivate> weakSourceBufferPrivateForSwift() { return { *this }; }
     bool isReenqueuePending() const;
+    // FIXME: (rdar://N) Swift copies a C++ class it passes by value even when consumed, so Swift dequeues each sample through this rather than building a MoveOnlyArgument.
+    bool enqueueNextSample(TrackBuffer&, TrackID);
 
     void flushTracksThatNeedReenqueueing();
 
     using OperationPromise = NativePromise<void, PlatformMediaError, WTF::PromiseOption::Default | WTF::PromiseOption::NonExclusive>;
 
-    void ensureWeakOnDispatcher(Function<void(SourceBufferPrivate&)>&&);
+    void ensureWeakOnDispatcher(SourceBufferFunctionArgument);
     NODELETE MediaPromise& currentAppendProcessing() const;
 
     bool m_hasAudio WTF_GUARDED_BY_CAPABILITY(m_dispatcher.get()) { false };
@@ -286,11 +306,16 @@ private:
     void processPendingMediaSamples();
     bool processMediaSample(SourceBufferPrivateClient&, Ref<MediaSample>&&, bool isPresentationTail);
 
+public:
+    // FIXME: (rdar://N) swiftc crashes in SerializeSILPass on a signature that names a private nested C++ type, so this is public.
     enum class ComputeEvictionDataRule {
         Default,
         ForceNotification
     };
+private:
     void computeEvictionData(ComputeEvictionDataRule = ComputeEvictionDataRule::Default);
+    // FIXME: (rdar://192229417) Thread-safety annotations do not reach Swift, so computeEvictionData stores this under m_lock.
+    SourceBufferEvictionData trackBufferEvictionData();
 
     using SamplesVector = Vector<Ref<MediaSample>>;
 
@@ -332,7 +357,7 @@ private:
 #if ASSERT_ENABLED
     const uint32_t m_creationThreadId { 0 };
 #endif
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/SourceBufferPrivate.swift");
 
 } // namespace WebCore
 

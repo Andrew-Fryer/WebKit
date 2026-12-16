@@ -28,6 +28,7 @@
 #include <wtf/Platform.h>
 #if PLATFORM(COCOA)
 
+#include <WebCore/MediaParsersCxxBridging.h>
 #include <wtf/RefPtr.h>
 #include <wtf/Seconds.h>
 #include <wtf/Vector.h>
@@ -62,12 +63,16 @@ struct OpusCookieContents {
 #endif
 };
 
+struct OpusCookieParseResult {
+    OpusCookieContents cookie;
+    bool valid { false };
+};
+
 WEBCORE_EXPORT bool isOpusDecoderAvailable();
 WEBCORE_EXPORT bool registerOpusDecoderIfNeeded();
 static constexpr size_t kOpusHeaderSize = 19;
 static constexpr size_t kOpusMinimumFrameDataSize = 2;
 WEBCORE_EXPORT std::optional<OpusCookieContents> parseOpusPrivateData(std::span<const uint8_t> privateData, std::span<const uint8_t> frameData);
-NODELETE WEBCORE_EXPORT bool parseOpusTOCData(std::span<const uint8_t> frameData, OpusCookieContents&);
 WEBCORE_EXPORT RefPtr<AudioInfo> createOpusAudioInfo(const OpusCookieContents&);
 WEBCORE_EXPORT Vector<uint8_t> createOpusPrivateData(const AudioStreamBasicDescription&, uint16_t preSkip = 0);
 
@@ -77,6 +82,25 @@ NODELETE WEBCORE_EXPORT void setHasOpusDecoder(bool);
 #if ENABLE(VORBIS)
 NODELETE WEBCORE_EXPORT void setHasVorbisDecoder(bool);
 #endif
+
+// FIXME: Move this to Swift when AudioFormatGetProperty has a Swift overlay that takes a magic cookie as a span.
+struct AudioFormatForCookieResult {
+    uint32_t rate { 0 };
+    uint32_t channels { 0 };
+    uint32_t framesPerPacket { 0 };
+    bool valid { false };
+};
+
+// FIXME: Move this to Swift when WebKit soft-links the AudioCodecs registration function in place of a dlsym'd pointer.
+enum class AudioDecoderKind : uint8_t { Opus, Vorbis };
+bool registerAudioDecoderFactory(AudioDecoderKind);
+
+// FIXME: (rdar://N) Swift cannot implement a C++ function that takes a const reference without @unsafe, so createOpusAudioInfo and createOpusPrivateData are C++ shells over cookieFromOpusCookieContentsImpl and createOpusPrivateDataImpl.
+OpusCookieParseResult parseOpusPrivateDataImpl(MediaParserBytes privateData, MediaParserBytes frameData);
+MediaParserByteVector cookieFromOpusCookieContentsImpl(OpusCookieContents);
+MediaParserByteVector createOpusPrivateDataImpl(double sampleRate, uint32_t channelCount, uint16_t preSkip);
+MediaParserByteVector cookieFromVorbisCodecPrivateImpl(MediaParserBytes codecPrivateData);
+AudioFormatForCookieResult audioFormatForCookieImpl(uint32_t formatID, MediaParserBytes magicCookie);
 
 }
 

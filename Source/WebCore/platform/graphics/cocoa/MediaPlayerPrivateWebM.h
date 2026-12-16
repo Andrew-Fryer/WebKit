@@ -28,20 +28,28 @@
 #include <wtf/Platform.h>
 #if ENABLE(COCOA_WEBM_PLAYER)
 
+#include <WebCore/AudioTrackPrivateWebM.h>
 #include <WebCore/AudioVideoRenderer.h>
 #include <WebCore/HTMLMediaElementIdentifier.h>
 #include <WebCore/MediaPlayerPrivate.h>
+#include <WebCore/MediaStrategy.h>
 #include <WebCore/PlatformLayer.h>
+#include <WebCore/PlatformStrategies.h>
+#include <WebCore/SourceBufferParserWebM.h>
 #include <WebCore/TimeRanges.h>
 #include <WebCore/TrackBuffer.h>
+#include <WebCore/VideoFrame.h>
 #include <WebCore/VideoFrameMetadata.h>
-#include <WebCore/SourceBufferParserWebM.h>
+#include <WebCore/VideoTrackPrivateWebM.h>
 #include <WebCore/WebMResourceClient.h>
 #include <wtf/HashFunctions.h>
 #include <wtf/LoggerHelper.h>
+#include <wtf/MachSendRightAnnotated.h>
 #include <wtf/NativePromise.h>
+#include <wtf/RefCountable.h>
 #include <wtf/StdUnorderedMap.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/ThreadSafeWeakPtr.h>
 #include <wtf/UniqueRef.h>
 #include <wtf/Vector.h>
 
@@ -72,6 +80,30 @@ class VideoFrame;
 class VideoFrameCV;
 class VideoTrackPrivateWebM;
 
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; these aliases go when it can.
+using WebMPlayerOptionalVideoFrameMetadata = std::optional<VideoFrameMetadata>;
+using WebMPlayerOptionalVideoPlaybackQualityMetrics = std::optional<VideoPlaybackQualityMetrics>;
+using WebMPlayerRefPtrNativeImage = RefPtr<NativeImage>;
+using WebMPlayerRefPtrVideoFrame = RefPtr<VideoFrame>;
+using WebMPlayerRetainPtrLayer = RetainPtr<PlatformLayer>;
+using WebMPlayerTrackIdentifier = TracksRendererManager::TrackIdentifier;
+using WebMPlayerOptionalTrackIdentifier = std::optional<TracksRendererManager::TrackIdentifier>;
+// FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; these go when it can.
+using WebMPlayerTaskArgument = WTF::MoveOnlyArgument<Function<void()>>;
+using WebMPlayerTimeTaskArgument = WTF::MoveOnlyArgument<Function<void(const MediaTime&)>>;
+using WebMPlayerSampleArgument = WTF::MoveOnlyArgument<Ref<MediaSample>>;
+using WebMPlayerSampleAVFObjCArgument = WTF::MoveOnlyArgument<Ref<MediaSampleAVFObjC>>;
+using WebMPlayerMediaDescriptionArgument = WTF::MoveOnlyArgument<RefPtr<MediaDescription>>;
+using WebMPlayerInitializationSegmentArgument = WTF::MoveOnlyArgument<SourceBufferParserWebM::InitializationSegment>;
+using WebMPlayerMachSendRightArgument = WTF::MoveOnlyArgument<WTF::MachSendRightAnnotated>;
+#if ENABLE(WIRELESS_PLAYBACK_TARGET)
+using WebMPlayerPlaybackTargetArgument = WTF::MoveOnlyArgument<Ref<MediaPlaybackTarget>>;
+#endif
+// FIXME: Move this to Swift when PlatformStrategies is reference counted.
+inline CheckedRef<MediaStrategy> webMPlayerMediaStrategy() { return platformStrategies()->mediaStrategy(); }
+// FIXME: (rdar://N) Swift cannot build a RetainPtr<CVPixelBufferRef> without an OpaquePointer.
+inline RetainPtr<CVPixelBufferRef> webMPlayerRetainedPixelBuffer(const VideoFrame& frame) { return frame.pixelBuffer(); }
+
 class MediaPlayerPrivateWebM
     : public MediaPlayerPrivateInterface
     , public WebMResourceClientParent
@@ -82,15 +114,28 @@ public:
     static Ref<MediaPlayerPrivateWebM> create(MediaPlayer&);
     ~MediaPlayerPrivateWebM();
 
+    // FIXME: (rdar://N) swiftc crashes in SerializeSILPass on a signature that names a private nested C++ type, so this is public.
+    enum class NeedsFlush: bool {
+        No = 0,
+        Yes
+    };
+
     constexpr MediaPlayerType mediaPlayerType() const final { return MediaPlayerType::CocoaWebM; }
 
     static void registerMediaEngine(MediaEngineRegistrar);
 
-    // Accessors for the std::atomic members below. Swift cannot import a std::atomic<T> member (the type has a deleted
-    // copy constructor and is not imported as a usable value), so Swift reaches each through one getter and one setter,
-    // with the atomic's default (sequentially consistent) ordering, as the operators the C++ uses have.
+    WTF_ABSTRACT_THREAD_SAFE_REF_COUNTED_AND_CAN_MAKE_WEAK_PTR_IMPL;
+
+    // FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+    using MediaPlayerPrivateWebMWeakPtr = ThreadSafeWeakPtr<MediaPlayerPrivateWebM>;
+
+private:
+    explicit MediaPlayerPrivateWebM(MediaPlayer&);
+
+    // FIXME: (rdar://N) Swift does not import a std::atomic member.
     MediaPlayer::Preload preloadAtomic() const { return m_preload.load(); }
     void setPreloadAtomic(MediaPlayer::Preload value) { m_preload.store(value); }
+    MediaPlayer::Preload exchangePreloadAtomic(MediaPlayer::Preload value) { return m_preload.exchange(value); }
     MediaPlayer::NetworkState networkStateAtomic() const { return m_networkState.load(); }
     void setNetworkStateAtomic(MediaPlayer::NetworkState value) { m_networkState.store(value); }
     MediaPlayer::ReadyState readyStateAtomic() const { return m_readyState.load(); }
@@ -107,6 +152,7 @@ public:
     void setVideoFrameHasAlphaAtomic(bool value) { m_videoFrameHasAlpha.store(value); }
     bool loadingProgressedAtomic() const { return m_loadingProgressed.load(); }
     void setLoadingProgressedAtomic(bool value) const { m_loadingProgressed.store(value); }
+    bool exchangeLoadingProgressedAtomic(bool value) const { return m_loadingProgressed.exchange(value); }
     bool erroredAtomic() const { return m_errored.load(); }
     void setErroredAtomic(bool value) { m_errored.store(value); }
     bool processingInitializationSegmentAtomic() const { return m_processingInitializationSegment.load(); }
@@ -116,19 +162,19 @@ public:
     bool seekingAtomic() const { return m_seeking.load(); }
     void setSeekingAtomic(bool value) { m_seeking.store(value); }
 
-    WTF_ABSTRACT_THREAD_SAFE_REF_COUNTED_AND_CAN_MAKE_WEAK_PTR_IMPL;
-
-private:
-    explicit MediaPlayerPrivateWebM(MediaPlayer&);
+    // FIXME: (rdar://N) Swift cannot construct a ThreadSafeWeakPtr from a foreign reference (its constructor fails to instantiate).
+    MediaPlayerPrivateWebMWeakPtr weakThisForSwift() { return { *this }; }
 
     void setPreload(MediaPlayer::Preload) final;
     void doPreload();
     void load(const URL&, const LoadOptions&) final;
+    void loadWebM(URL, bool supportsLimitedMatroska, VideoRendererPreferences);
     NODELETE bool needsResourceClient() const;
     bool createResourceClientIfNeeded();
 
 #if ENABLE(MEDIA_SOURCE)
     void load(const URL&, const LoadOptions&, MediaSourcePrivateClient&) final;
+    void loadAsMediaSource();
 #endif
 #if ENABLE(MEDIA_STREAM)
     void load(MediaStreamPrivate&) final;
@@ -141,6 +187,8 @@ private:
     void dataLengthReceived(size_t) final;
     void dataReceived(const SharedBuffer&) final;
     void loadFailed(const ResourceError&) final;
+    // FIXME: (rdar://N) Swift cannot implement a C++ member that takes a const reference without @unsafe, so loadFailed forwards to this.
+    void loadFailedImpl(int errorCode);
     void loadFinished() final;
 
     void cancelLoad() final;
@@ -164,7 +212,7 @@ private:
 
     FloatSize naturalSize() const final;
 
-    bool performTaskAtTime(MoveOnlyArgument<Function<void(const MediaTime&)>>, MediaTime) final;
+    bool performTaskAtTime(WebMPlayerTimeTaskArgument, MediaTime) final;
     void audioOutputDeviceChanged() final;
 
     bool hasVideo() const final { return m_hasVideo.load(std::memory_order_relaxed); }
@@ -217,6 +265,7 @@ private:
     bool hasAvailableVideoFrame() const final;
     void setDuration(MediaTime);
     void durationReachedActionIfNeeded();
+    void disconnectStallRequestIfNeeded();
     void setNetworkState(MediaPlayer::NetworkState);
     void setReadyState(MediaPlayer::ReadyState);
     void characteristicsChanged();
@@ -242,18 +291,16 @@ private:
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
     bool isCurrentPlaybackTargetWireless() const final;
-    void setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>>) final;
+    void setWirelessPlaybackTarget(WebMPlayerPlaybackTargetArgument) final;
     void setShouldPlayToPlaybackTarget(bool) final;
     bool wirelessVideoPlaybackDisabled() const final { return false; }
 #endif
 
     std::optional<VideoPlaybackQualityMetrics> videoPlaybackQualityMetrics() final;
 
-    void enqueueSample(Ref<MediaSample>&&, TrackID);
-    enum class NeedsFlush: bool {
-        No = 0,
-        Yes
-    };
+    void enqueueSample(WebMPlayerSampleArgument, TrackID);
+    // FIXME: (rdar://N) Swift copies a C++ class it passes by value even when consumed, so Swift dequeues each sample through this rather than building a MoveOnlyArgument.
+    bool enqueueNextSample(TrackBuffer&, TrackID);
     void reenqueSamples(TrackID, NeedsFlush = NeedsFlush::Yes);
     void reenqueueMediaForTime(MediaTime);
     void reenqueueMediaForTime(TrackBuffer&, TrackID, MediaTime, NeedsFlush = NeedsFlush::Yes);
@@ -269,14 +316,14 @@ private:
     void trackDidChangeEnabled(AudioTrackPrivate&, bool);
 
     using InitializationSegment = SourceBufferParserWebM::InitializationSegment;
-    void didParseInitializationData(InitializationSegment&&);
-    void didProvideMediaDataForTrackId(Ref<MediaSampleAVFObjC>&&, TrackID);
+    void didParseInitializationData(WebMPlayerInitializationSegmentArgument);
+    void didProvideMediaDataForTrackId(WebMPlayerSampleAVFObjCArgument, TrackID);
     void didUpdateFormatDescriptionForTrackId(Ref<TrackInfo>&&, TrackID);
 
     void flushTrack(TrackID);
     void flushVideoIfNeeded();
 
-    void addTrackBuffer(TrackID, RefPtr<MediaDescription>&&);
+    void addTrackBuffer(TrackID, WebMPlayerMediaDescriptionArgument);
 
     void clearTracks(); // Called from destructor (main thread) or running queue
 
@@ -322,13 +369,11 @@ private:
     NODELETE std::optional<TrackIdentifier> maybeTrackIdentifierFor(TrackID) const;
 
     void setLayerRequiresFlush();
-    NODELETE void setAllTracksForReenqueuing();
-    NODELETE void setTrackForReenqueuing(TrackID);
 
     // Remote layer support
     WebCore::HostingContext hostingContext() const final;
     Ref<HostingContextPromise> requestHostingContext() final;
-    void setVideoLayerSizeFenced(WebCore::FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) final;
+    void setVideoLayerSizeFenced(WebCore::FloatSize, WebMPlayerMachSendRightArgument) final;
     std::optional<MediaPlayerIdentifier> identifier() const final { return m_playerIdentifier; }
 
     const Logger& logger() const final { return m_logger.get(); }
@@ -338,6 +383,8 @@ private:
 
     friend class MediaPlayerFactoryWebM;
     static bool isAvailable();
+    // FIXME: (rdar://N) Swift cannot create the std::unique_ptr<MediaPlayerFactory> the registrar takes, so registerMediaEngine stays C++.
+    static bool shouldRegisterMediaEngine();
     static void getSupportedTypes(HashSet<String>&);
     static MediaPlayer::SupportsType supportsType(MediaEngineSupportParameters);
 
@@ -388,7 +435,6 @@ private:
     double m_rate WTF_GUARDED_BY_CAPABILITY(mainThread) { 1 };
 
     NODELETE bool isEnabledVideoTrackID(TrackID) const;
-    NODELETE bool hasSelectedVideo() const;
     std::optional<TrackID> m_enabledVideoTrackID WTF_GUARDED_BY_CAPABILITY(runningQueue());
     size_t m_contentLength WTF_GUARDED_BY_CAPABILITY(mainThread) { 0 };
     size_t m_contentReceived WTF_GUARDED_BY_CAPABILITY(mainThread) { 0 };
@@ -408,7 +454,7 @@ private:
     std::atomic<bool> m_errored { false };
     std::atomic<bool> m_processingInitializationSegment { false };
 
-    void addSecurityOrigin(const ResourceResponse&);
+    void addSecurityOrigin(URL);
     HashSet<Ref<WebCore::SecurityOrigin>> m_origins;
     bool m_didPassCORSAccessCheck { true };
 
@@ -422,9 +468,36 @@ private:
     void resolveWaitForTimeBufferedPromiseIfPossible();
     bool shouldBePlaying() const;
 
+    // FIXME: Move this to Swift when mimeTypeCache() is declared in a header.
+    static bool mimeTypeInCache(const String&);
+    // FIXME: Move this to Swift when Swift imports PlatformMediaResourceLoader.
+    void createWebMResourceClient(bool addRange);
+    // FIXME: Move this to Swift when MediaSample has a safe accessor for its CMSampleBuffer.
+    static std::optional<uint32_t> sampleMediaType(const Ref<MediaSample>&);
+    // FIXME: (rdar://N) Swift cannot call a SampleMap member through TrackBuffer::samples(), which it imports as an UnsafePointer.
+    static bool hasSampleWithDecodeKey(TrackBuffer&, MediaTime decodeTime, MediaTime presentationTime);
+    // FIXME: (rdar://186106924) Swift imports a std::optional over a move-only type with no members; this goes when it does not.
+    bool hasWaitForTimeBufferedPromise() const { assertIsCurrent(runningQueue()); return !!m_waitForTimeBufferedPromise; }
+    // FIXME: (rdar://N) Swift cannot call count() on a std::unordered_map whose value is move-only without unsafe.
+    bool hasTrackBuffer(TrackID trackId) const { assertIsCurrent(runningQueue()); return m_trackBufferMap.contains(trackId); }
+    // FIXME: (rdar://N) Swift cannot subscript a std::unordered_map whose value is move-only, so these stay C++.
+    TrackBuffer* trackBufferFor(TrackID);
+    void emplaceTrackBuffer(TrackID, RefPtr<MediaDescription>);
+    // FIXME: (rdar://N) Swift cannot downcast a foreign reference type, so this uses unsafeRefPtrDowncast.
+    // These take only tracks that m_parser, this player's SourceBufferParserWebM, made; didParseInitializationData takes only its segment.
+    SWIFT_UNSAFE static RefPtr<VideoTrackPrivateWebM> webMVideoTrack(const RefPtr<VideoTrackPrivate>& track) { return unsafeRefPtrDowncast<VideoTrackPrivateWebM>(track); }
+    SWIFT_UNSAFE static RefPtr<AudioTrackPrivateWebM> webMAudioTrack(const RefPtr<AudioTrackPrivate>& track) { return unsafeRefPtrDowncast<AudioTrackPrivateWebM>(track); }
+    // FIXME: (rdar://N) A Debug build fails to link two Swift files that subscript one std::unordered_map type (SourceBufferPrivateAVFObjC.swift subscripts these), so these stay C++.
+    WebMPlayerOptionalTrackIdentifier findTrackIdentifier(TrackID trackId) const { assertIsCurrent(runningQueue()); auto it = m_trackIdentifiers.find(trackId); return it == m_trackIdentifiers.end() ? std::nullopt : WebMPlayerOptionalTrackIdentifier { it->second }; }
+    void setTrackIdentifier(TrackID trackId, WebMPlayerTrackIdentifier identifier) { assertIsCurrent(runningQueue()); m_trackIdentifiers.emplace(trackId, identifier); }
+    void eraseTrackIdentifier(TrackID trackId) { assertIsCurrent(runningQueue()); m_trackIdentifiers.erase(trackId); }
+    void setReadyForMoreSamples(TrackID trackId, bool value) { assertIsCurrent(runningQueue()); m_readyForMoreSamplesMap[trackId] = value; }
+    void eraseReadyForMoreSamples(TrackID trackId) { assertIsCurrent(runningQueue()); m_readyForMoreSamplesMap.erase(trackId); }
+    void setRequestReadyForMoreSamples(TrackID trackId, bool value) { assertIsCurrent(runningQueue()); m_requestReadyForMoreSamplesSetMap[trackId] = value; }
+
     // WorkQueue on which the player is running.
     WorkQueue& runningQueue() const LIFETIME_BOUND { return m_runningQueue.get(); }
-    void ensureOnRunningQueue(Function<void()>&&);
+    void ensureOnRunningQueue(WebMPlayerTaskArgument);
     NODELETE MediaTime durationOnRunningQueue() const;
 
     Timer m_seekTimer WTF_GUARDED_BY_CAPABILITY(mainThread);
@@ -443,7 +516,7 @@ private:
     const MediaPlayerIdentifier m_playerIdentifier;
     const Ref<AudioVideoRenderer> m_renderer;
     const Ref<WorkQueue> m_runningQueue;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/MediaPlayerPrivateWebM.swift");
 
 } // namespace WebCore
 

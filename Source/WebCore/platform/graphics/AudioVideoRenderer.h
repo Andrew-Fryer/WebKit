@@ -41,6 +41,7 @@
 #include <wtf/NativePromise.h>
 #include <wtf/ObjectIdentifier.h>
 #include <wtf/RefCountable.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -67,7 +68,9 @@ public:
 #if HAVE(AUDIO_OUTPUT_DEVICE_UNIQUE_ID)
     virtual void setOutputDeviceId(const String&) { }
 #endif
-};
+    SWIFT_UNSAFE virtual void ref() const = 0;
+    SWIFT_UNSAFE virtual void deref() const = 0;
+} SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 class VideoInterface {
 public:
@@ -104,7 +107,9 @@ public:
     virtual void notifyVideoLayerSizeChanged(Function<void(const MediaTime&, FloatSize)>&&) { }
     virtual void setVideoLayerSize(const FloatSize&) { }
     virtual void setVideoLayerSizeFenced(FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) { }
-};
+    SWIFT_UNSAFE virtual void ref() const = 0;
+    SWIFT_UNSAFE virtual void deref() const = 0;
+} SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 class VideoFullscreenInterface {
 public:
@@ -117,7 +122,9 @@ public:
 #endif
     virtual void setTextTrackRepresentation(TextTrackRepresentation*) { }
     virtual void syncTextTrackBounds() { }
-};
+    SWIFT_UNSAFE virtual void ref() const = 0;
+    SWIFT_UNSAFE virtual void deref() const = 0;
+} SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 class SynchronizerInterface {
 public:
@@ -135,7 +142,9 @@ public:
 
     // The timebase the renderer keeps up to date as time/rate change. Null if unavailable.
     virtual SharedTimebase* sharedTimebase() = 0;
-};
+    SWIFT_UNSAFE virtual void ref() const = 0;
+    SWIFT_UNSAFE virtual void deref() const = 0;
+} SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 struct SamplesRendererTrackIdentifierType;
 using SamplesRendererTrackIdentifier = AtomicObjectIdentifier<SamplesRendererTrackIdentifierType>;
@@ -192,13 +201,19 @@ public:
     virtual RefPtr<SharedBuffer> initData() const { return nullptr; }
     virtual void setCDMSession(LegacyCDMSession*) { }
 #endif
-};
+    SWIFT_UNSAFE virtual void ref() const = 0;
+    SWIFT_UNSAFE virtual void deref() const = 0;
+} SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 class WEBCORE_EXPORT AudioVideoRenderer : public AudioInterface, public VideoInterface, public VideoFullscreenInterface, public SynchronizerInterface, public TracksRendererManager, public AbstractThreadSafeRefCountedAndCanMakeWeakPtr {
 public:
     virtual ~AudioVideoRenderer() = default;
 
     virtual void shutdown() = 0;
-};
+
+    // FIXME: Remove these when the interfaces AudioVideoRenderer derives from share one ref and deref.
+    SWIFT_UNSAFE void ref() const override = 0;
+    SWIFT_UNSAFE void deref() const override = 0;
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 }

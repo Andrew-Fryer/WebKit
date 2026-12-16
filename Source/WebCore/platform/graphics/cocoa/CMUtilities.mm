@@ -69,6 +69,7 @@ WTF_MAKE_TZONE_ALLOCATED_IMPL(PacketDurationParser);
 constexpr uint32_t kAudioFormatVorbis = 'vorb';
 static_assert(kAudioFormatVorbis == 0x766f7262, "CMUtilitiesBuilders.swift audioFormatVorbis");
 #endif
+static_assert(kAudioFormatOpus == 0x6f707573, "CMUtilitiesParsing.swift opusAudioFormatID");
 
 CAAudioStreamDescription audioStreamDescriptionFromAudioInfo(const AudioInfo& info)
 {
@@ -840,24 +841,29 @@ PacketDurationParser::PacketDurationParser(const AudioInfo& info)
         RELEASE_LOG_ERROR(Media, "createAudioFormatDescription failed with error %d (%.4s)", (int)error, (char*)&error);
         return;
     }
-    m_audioFormatID = asbd.mFormatID;
-    m_sampleRate = info.rate();
-    m_constantFramesPerPacket = asbd.mFramesPerPacket;
+    m_state.audioFormatID = asbd.mFormatID;
+    m_state.sampleRate = info.rate();
+    m_state.constantFramesPerPacket = asbd.mFramesPerPacket;
 #if HAVE(AUDIOFORMATPROPERTY_VARIABLEPACKET_SUPPORTED)
-    switch (m_audioFormatID) {
+    switch (m_state.audioFormatID) {
 #if ENABLE(VORBIS)
     case kAudioFormatVorbis: {
         AudioFormatInfo formatInfo = { asbd, cookieDataSpan.data(), (UInt32)cookieDataSpan.size() };
+        AudioFormatVorbisModeInfo modeInfo { };
         UInt32 propertySize = sizeof(AudioFormatVorbisModeInfo);
-        m_vorbisModeInfo = std::make_unique<AudioFormatVorbisModeInfo>();
-        auto modeMask = PAL::AudioFormatGetProperty(kAudioFormatProperty_VorbisModeInfo, sizeof(formatInfo), &formatInfo, &propertySize, m_vorbisModeInfo.get()) == noErr ? vorbisModeMaskImpl(m_vorbisModeInfo->mModeCount) : VorbisModeMaskResult { };
-        if (modeMask.valid)
-            m_vorbisModeMask = modeMask.modeMask;
-        else {
-            m_vorbisModeInfo.reset();
+        auto modeMask = PAL::AudioFormatGetProperty(kAudioFormatProperty_VorbisModeInfo, sizeof(formatInfo), &formatInfo, &propertySize, &modeInfo) == noErr ? vorbisModeMaskImpl(modeInfo.mModeCount) : VorbisModeMaskResult { };
+        if (!modeMask.valid) {
             // No mode info or invalid mode info.
             return;
         }
+        m_state.hasVorbisMode = true;
+        m_state.vorbisMode = {
+            .shortBlockSize = modeInfo.mShortBlockSize,
+            .longBlockSize = modeInfo.mLongBlockSize,
+            .modeCount = modeInfo.mModeCount,
+            .modeFlags = modeInfo.mModeFlags,
+            .modeMask = modeMask.modeMask,
+        };
         }
         break;
 #endif
@@ -871,54 +877,14 @@ PacketDurationParser::PacketDurationParser(const AudioInfo& info)
 
 size_t PacketDurationParser::framesInPacket(std::span<const uint8_t> packet)
 {
-#if !HAVE(AUDIOFORMATPROPERTY_VARIABLEPACKET_SUPPORTED)
-    UNUSED_PARAM(packet);
-    return m_constantFramesPerPacket;
-#else
-    if (m_constantFramesPerPacket)
-        return m_constantFramesPerPacket;
-
-    if (packet.empty())
-        return 0;
-
-    switch (m_audioFormatID) {
-#if ENABLE(OPUS)
-    case kAudioFormatOpus: {
-        OpusCookieContents cookie;
-        if (!parseOpusTOCData(packet, cookie))
-            return 0;
-        return cookie.framesPerPacket * (cookie.frameDuration.seconds() * m_sampleRate);
-        }
-#endif
-#if ENABLE(VORBIS)
-    case kAudioFormatVorbis: {
-        // Only a valid parser has mode info.
-        if (!m_vorbisModeInfo)
-            return 0;
-        VorbisModeParameters mode {
-            .shortBlockSize = m_vorbisModeInfo->mShortBlockSize,
-            .longBlockSize = m_vorbisModeInfo->mLongBlockSize,
-            .modeCount = m_vorbisModeInfo->mModeCount,
-            .modeFlags = m_vorbisModeInfo->mModeFlags,
-            .modeMask = m_vorbisModeMask,
-        };
-        auto frames = vorbisPacketFramesImpl({ packet }, mode, m_lastVorbisBlockSize);
-        m_lastVorbisBlockSize = frames.lastBlockSize;
-        return frames.frames;
-        }
-#endif
-    default:
-        return m_constantFramesPerPacket;
-    }
-#endif
+    auto frames = packetDurationParserFramesInPacketImpl({ packet }, m_state);
+    m_state.lastVorbisBlockSize = frames.lastBlockSize;
+    return frames.frames;
 }
 
 void PacketDurationParser::reset()
 {
-#if ENABLE(VORBIS)
-    if (m_audioFormatID == kAudioFormatVorbis)
-        m_lastVorbisBlockSize = 0;
-#endif
+    m_state.lastVorbisBlockSize = packetDurationParserResetImpl(m_state);
 }
 
 PacketDurationParser::~PacketDurationParser() = default;
@@ -946,163 +912,6 @@ Vector<AudioStreamPacketDescription> getPacketDescriptions(CMSampleBufferRef sam
         return { };
     }
     return descriptions;
-}
-
-Vector<CMSampleTimingInfo> getSampleTimingInfoArray(CMSampleBufferRef sampleBuffer)
-{
-    CMItemCount entriesNeeded = 0;
-    if (PAL::CMSampleBufferGetSampleTimingInfoArray(sampleBuffer, 0, nullptr, &entriesNeeded) != noErr || !entriesNeeded)
-        return { };
-    Vector<CMSampleTimingInfo> timings(entriesNeeded);
-    if (PAL::CMSampleBufferGetSampleTimingInfoArray(sampleBuffer, entriesNeeded, timings.mutableSpan().data(), nullptr) != noErr)
-        return { };
-    return timings;
-}
-
-static bool sampleBufferHasNoSampleSizes(CMSampleBufferRef sampleBuffer)
-{
-    return PAL::CMSampleBufferGetSampleSizeArray(sampleBuffer, 0, nullptr, nullptr) == kCMSampleBufferError_BufferHasNoSampleSizes;
-}
-
-// Synthesize a single-packet CMSampleBuffer that references a slice of a source
-// block buffer. Used when the source CMSampleBuffer carries per-packet sizes in
-// the audio stream packet description array (kCMSampleBufferError_BufferHasNoSampleSizes
-// shape) and CoreMedia APIs that walk the sample-size array cannot be used.
-static RetainPtr<CMSampleBufferRef> createSinglePacketSampleBuffer(CMBlockBufferRef sourceBlockBuffer, CMFormatDescriptionRef formatDescription, const AudioStreamPacketDescription& desc, const CMSampleTimingInfo& timing)
-{
-    if (desc.mStartOffset < 0)
-        return nullptr;
-
-    CMBlockBufferRef rawSubBlock = nullptr;
-    if (PAL::CMBlockBufferCreateEmpty(kCFAllocatorDefault, 1, 0, &rawSubBlock) != kCMBlockBufferNoErr || !rawSubBlock)
-        return nullptr;
-    RetainPtr subBlock = adoptCF(rawSubBlock);
-    if (PAL::CMBlockBufferAppendBufferReference(subBlock.get(), sourceBlockBuffer, static_cast<size_t>(desc.mStartOffset), desc.mDataByteSize, 0) != kCMBlockBufferNoErr)
-        return nullptr;
-
-    size_t sampleSize = desc.mDataByteSize;
-    CMSampleBufferRef rawSample = nullptr;
-    if (PAL::CMSampleBufferCreateReady(kCFAllocatorDefault, subBlock.get(), formatDescription, 1, 1, &timing, 1, &sampleSize, &rawSample) != noErr || !rawSample)
-        return nullptr;
-    return adoptCF(rawSample);
-}
-
-OSStatus forEachSample(CMSampleBufferRef sampleBuffer, NOESCAPE const Function<OSStatus(CMSampleBufferRef, CMItemCount)>& callback)
-{
-    if (!sampleBufferHasNoSampleSizes(sampleBuffer)) {
-        return PAL::CMSampleBufferCallBlockForEachSample(sampleBuffer, [&](CMSampleBufferRef subSample, CMItemCount index) -> OSStatus {
-            return callback(subSample, index);
-        });
-    }
-
-    auto numSamples = PAL::CMSampleBufferGetNumSamples(sampleBuffer);
-    auto packetDescs = getPacketDescriptions(sampleBuffer);
-    if (packetDescs.size() != static_cast<size_t>(numSamples))
-        return kCMSampleBufferError_CannotSubdivide;
-
-    auto timings = getSampleTimingInfoArray(sampleBuffer);
-    if (timings.isEmpty())
-        return kCMSampleBufferError_CannotSubdivide;
-
-    const bool uniformTiming = timings.size() == 1;
-    const CMSampleTimingInfo& baseTiming = timings[0];
-    CMTime runningPTS = baseTiming.presentationTimeStamp;
-    CMTime runningDTS = baseTiming.decodeTimeStamp;
-
-    RetainPtr formatDescription = PAL::CMSampleBufferGetFormatDescription(sampleBuffer);
-    RetainPtr sourceBlockBuffer = PAL::CMSampleBufferGetDataBuffer(sampleBuffer);
-    if (!formatDescription || !sourceBlockBuffer)
-        return kCMSampleBufferError_CannotSubdivide;
-
-    for (CMItemCount i = 0; i < numSamples; ++i) {
-        CMSampleTimingInfo timing = uniformTiming
-            ? CMSampleTimingInfo { baseTiming.duration, runningPTS, runningDTS }
-            : timings[i];
-        if (uniformTiming && CMTIME_IS_VALID(baseTiming.duration)) {
-            if (CMTIME_IS_VALID(runningPTS))
-                runningPTS = PAL::CMTimeAdd(runningPTS, baseTiming.duration);
-            if (CMTIME_IS_VALID(runningDTS))
-                runningDTS = PAL::CMTimeAdd(runningDTS, baseTiming.duration);
-        }
-
-        RetainPtr subSample = createSinglePacketSampleBuffer(sourceBlockBuffer.get(), formatDescription.get(), packetDescs[i], timing);
-        if (!subSample)
-            return kCMSampleBufferError_CannotSubdivide;
-
-        if (auto status = callback(subSample.get(), i))
-            return status;
-    }
-    return noErr;
-}
-
-RetainPtr<CMSampleBufferRef> copySampleBufferForRange(CMSampleBufferRef sampleBuffer, CFRange range)
-{
-    if (!sampleBufferHasNoSampleSizes(sampleBuffer)) {
-        CMSampleBufferRef rawCopy = nullptr;
-        if (PAL::CMSampleBufferCopySampleBufferForRange(kCFAllocatorDefault, sampleBuffer, range, &rawCopy) != noErr || !rawCopy)
-            return nullptr;
-        return adoptCF(rawCopy);
-    }
-
-    auto numSamples = PAL::CMSampleBufferGetNumSamples(sampleBuffer);
-    if (range.location < 0 || range.length <= 0 || range.location + range.length > numSamples)
-        return nullptr;
-
-    auto packetDescs = getPacketDescriptions(sampleBuffer);
-    if (packetDescs.size() != static_cast<size_t>(numSamples))
-        return nullptr;
-
-    auto timings = getSampleTimingInfoArray(sampleBuffer);
-    if (timings.isEmpty())
-        return nullptr;
-
-    RetainPtr formatDescription = PAL::CMSampleBufferGetFormatDescription(sampleBuffer);
-    RetainPtr sourceBlockBuffer = PAL::CMSampleBufferGetDataBuffer(sampleBuffer);
-    if (!formatDescription || !sourceBlockBuffer)
-        return nullptr;
-
-    CMBlockBufferRef rawSubBlock = nullptr;
-    if (PAL::CMBlockBufferCreateEmpty(kCFAllocatorDefault, range.length, 0, &rawSubBlock) != kCMBlockBufferNoErr || !rawSubBlock)
-        return nullptr;
-    RetainPtr subBlock = adoptCF(rawSubBlock);
-
-    Vector<size_t> sampleSizes(ReserveCapacityTag { }, static_cast<size_t>(range.length));
-    for (CFIndex i = 0; i < range.length; ++i) {
-        const auto& desc = packetDescs[range.location + i];
-        if (desc.mStartOffset < 0)
-            return nullptr;
-        if (PAL::CMBlockBufferAppendBufferReference(subBlock.get(), sourceBlockBuffer.get(), static_cast<size_t>(desc.mStartOffset), desc.mDataByteSize, 0) != kCMBlockBufferNoErr)
-            return nullptr;
-        sampleSizes.append(desc.mDataByteSize);
-    }
-
-    Vector<CMSampleTimingInfo> rangeTimings;
-    CMItemCount timingEntries;
-    const CMSampleTimingInfo* timingArray = nullptr;
-    CMSampleTimingInfo uniformTimingForRange;
-    if (timings.size() == 1) {
-        const CMSampleTimingInfo& baseTiming = timings[0];
-        uniformTimingForRange = baseTiming;
-        if (CMTIME_IS_VALID(baseTiming.duration)) {
-            for (CFIndex i = 0; i < range.location; ++i) {
-                if (CMTIME_IS_VALID(uniformTimingForRange.presentationTimeStamp))
-                    uniformTimingForRange.presentationTimeStamp = PAL::CMTimeAdd(uniformTimingForRange.presentationTimeStamp, baseTiming.duration);
-                if (CMTIME_IS_VALID(uniformTimingForRange.decodeTimeStamp))
-                    uniformTimingForRange.decodeTimeStamp = PAL::CMTimeAdd(uniformTimingForRange.decodeTimeStamp, baseTiming.duration);
-            }
-        }
-        timingArray = &uniformTimingForRange;
-        timingEntries = 1;
-    } else {
-        rangeTimings = timings.subspan(range.location, range.length);
-        timingArray = rangeTimings.span().data();
-        timingEntries = rangeTimings.size();
-    }
-
-    CMSampleBufferRef rawSample = nullptr;
-    if (PAL::CMSampleBufferCreateReady(kCFAllocatorDefault, subBlock.get(), formatDescription.get(), range.length, timingEntries, timingArray, sampleSizes.size(), sampleSizes.span().data(), &rawSample) != noErr || !rawSample)
-        return nullptr;
-    return adoptCF(rawSample);
 }
 
 RetainPtr<CMBlockBufferRef> ensureContiguousBlockBuffer(CMBlockBufferRef rawBlockBuffer)

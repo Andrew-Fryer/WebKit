@@ -26,6 +26,7 @@
 #pragma once
 
 #include <CoreMedia/CoreMedia.h>
+#include <WebCore/CMUtilities.h>
 #include <WebCore/CVUtilities.h>
 #include <WebCore/ISOParseResults.h>
 #include <WebCore/MediaChannelLayout.h>
@@ -35,11 +36,11 @@
 #include <WebCore/PlanarImageConverterCV.h>
 #include <WebCore/VideoCodecParameterTypes.h>
 #include <WebCore/VideoPixelFormat.h>
-#include <WebCore/WebMAudioUtilitiesCocoa.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <wtf/RefCountable.h>
 #include <wtf/SwiftBridging.h>
 
 namespace WebCore {
@@ -76,15 +77,6 @@ struct ExtensionAtomKey {
 struct FourCCResult {
     uint32_t value { 0 };
     bool valid { false };
-};
-
-// An AudioFormatVorbisModeInfo, and the mask that takes the mode number out of a packet's first byte.
-struct VorbisModeParameters {
-    uint32_t shortBlockSize { 0 };
-    uint32_t longBlockSize { 0 };
-    uint32_t modeCount { 0 };
-    uint64_t modeFlags { 0 };
-    uint32_t modeMask { 0 };
 };
 
 struct VorbisModeMaskResult {
@@ -146,9 +138,6 @@ struct FormatDescriptionKeyIDs {
     InlineBytes16 keyID;
 };
 
-// MediaTime's comparison, which Swift doesn't import from its operator<=>.
-inline bool isMediaTimeLessThan(const MediaTime& a, const MediaTime& b) { return a < b; }
-
 // The buffers' CF objects, which Swift can't take out of a RetainPtr.
 CF_RETURNS_RETAINED CMBlockBufferRef createCMBlockBufferForSharedBuffer(const MediaSamplesBlock&, size_t index);
 CF_RETURNS_RETAINED CFDataRef createCFDataForSharedBuffer(const SharedBuffer&);
@@ -187,11 +176,6 @@ bool vpxFrameIsKeyframe(uint32_t codec, CFDataRef frameData);
 CF_RETURNS_RETAINED CVPixelBufferPoolRef createMergedPixelBufferPool(size_t width, size_t height, OSType, CVReturn&);
 CF_RETURNS_RETAINED CVPixelBufferRef createMergedPixelBuffer(CVPixelBufferRef color, CVPixelBufferRef alpha, CVPixelBufferPoolRef);
 WEBCORE_EXPORT bool isCMSampleBufferRandomAccess(CMSampleBufferRef);
-
-// CMUtilities.h's, for Swift, which takes an unannotated CFStringRef as unmanaged.
-WEBCORE_EXPORT CF_RETURNS_NOT_RETAINED CFStringRef convertToCMColorPrimaries(PlatformVideoColorPrimaries);
-WEBCORE_EXPORT CF_RETURNS_NOT_RETAINED CFStringRef convertToCMTransferFunction(PlatformVideoTransferCharacteristics);
-WEBCORE_EXPORT CF_RETURNS_NOT_RETAINED CFStringRef convertToCMYCbCRMatrix(PlatformVideoMatrixCoefficients);
 
 // audioStreamDescriptionFromAudioInfo()'s description.
 AudioStreamBasicDescription audioStreamBasicDescriptionFromAudioInfo(const AudioInfo&);

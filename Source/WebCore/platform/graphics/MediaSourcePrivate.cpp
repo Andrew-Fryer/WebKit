@@ -38,78 +38,6 @@
 
 namespace WebCore {
 
-bool MediaSourcePrivate::hasFutureTime(MediaTime currentTime) const
-{
-    return hasFutureTime(currentTime, futureDataThreshold());
-}
-
-bool MediaSourcePrivate::hasFutureTime() const
-{
-    if (m_readyState.load() == MediaSourceReadyState::Closed)
-        return false;
-    auto threshold = timeIsProgressing() ? MediaTime::zeroTime() : futureDataThreshold();
-    return hasFutureTime(currentTime(), threshold);
-}
-
-bool MediaSourcePrivate::hasFutureTime(MediaTime currentTime, MediaTime threshold) const
-{
-    if (currentTime >= duration())
-        return false;
-
-    auto ranges = buffered();
-    MediaTime nearest = ranges.nearest(currentTime);
-    if (abs(nearest - currentTime) > gapToleranceAtTime(currentTime))
-        return false;
-
-    size_t found = ranges.find(nearest);
-    if (found == notFound)
-        return false;
-
-    MediaTime localEnd = ranges.end(found);
-
-    if (localEnd == duration())
-        return true;
-
-    // https://html.spec.whatwg.org/multipage/media.html#dom-media-have_future_data
-    // "Data for the immediate current playback position is available, as well as enough data
-    // for the user agent to advance the current playback position in the direction of playback
-    // at least a little without immediately reverting to the HAVE_METADATA state."
-    // So we check if currentTime could progress further from its current value by at least one
-    // video frame if paused, or if currentTime could go still progress.
-    return localEnd - currentTime > threshold;
-}
-
-bool MediaSourcePrivate::hasBufferedTime(MediaTime time) const
-{
-    if (m_readyState.load() == MediaSourceReadyState::Closed)
-        return false;
-
-    if (time.isInvalid())
-        return false;
-
-    if (time > duration())
-        return false;
-
-    auto ranges = buffered();
-    if (!ranges.length())
-        return false;
-
-    return abs(ranges.nearest(time) - time) <= gapToleranceAtTime(time);
-}
-
-bool MediaSourcePrivate::hasCurrentTime() const
-{
-    auto time = currentTime();
-    if (hasBufferedTime(time))
-        return true;
-    // Per MSE 2 §presentation-start-time: the user agent may treat a current
-    // playback position at or after time 0 and before the first buffered
-    // range as covered, provided the first range starts within a small
-    // window after presentation start. Affects readyState only;
-    // HTMLMediaElement.buffered reported to JS is unchanged.
-    return m_readyState.load() != MediaSourceReadyState::Closed && isWithinStartGapAllowance(time);
-}
-
 bool MediaSourcePrivate::isBuffered(const PlatformTimeRanges& ranges) const
 {
     if (m_readyState.load() == MediaSourceReadyState::Closed)
@@ -193,19 +121,6 @@ void MediaSourcePrivate::cancelPendingWaitForTarget()
         }
         protectedThis->m_waitForTargetPromise.reset();
     });
-}
-
-bool MediaSourcePrivate::canCompleteWaitForTarget() const
-{
-    assertIsCurrent(m_dispatcher.get());
-    MediaTime targetTime;
-    {
-        Locker locker { m_lock };
-        if (!m_pendingSeekTarget)
-            return false;
-        targetTime = m_pendingSeekTarget->time;
-    }
-    return hasBufferedTime(targetTime);
 }
 
 void MediaSourcePrivate::completeWaitForTarget()
@@ -361,6 +276,26 @@ void MediaSourcePrivate::updateTracksType()
     }
 }
 
+std::optional<MediaTime> MediaSourcePrivate::pendingSeekTargetTime() const
+{
+    Locker locker { m_lock };
+    if (m_pendingSeekTarget)
+        return m_pendingSeekTarget->time;
+    return std::nullopt;
+}
+
+bool MediaSourcePrivate::audioBufferedContains(MediaTime time) const
+{
+    Locker locker { m_lock };
+    return m_audioBuffered.contain(time);
+}
+
+MediaSourcePrivateSeekableState MediaSourcePrivate::seekableState() const
+{
+    Locker locker { m_lock };
+    return { m_duration, m_buffered, m_liveSeekable };
+}
+
 void MediaSourcePrivate::durationChanged(MediaTime duration)
 {
     {
@@ -452,55 +387,6 @@ void MediaSourcePrivate::updateBufferedRanges()
     tryCompleteWaitForTarget();
 }
 
-PlatformTimeRanges MediaSourcePrivate::computeBufferedRanges(Vector<PlatformTimeRanges> activeRanges, bool ended)
-{
-    // 10.2 HTMLMediaElement Extensions - HTMLMediaElement's buffered
-    // https://w3c.github.io/media-source/#htmlmediaelement-extensions-buffered
-
-    // 1. If activeSourceBuffers.length equals 0 then return an empty TimeRanges
-    //    object and abort these steps.
-    if (activeRanges.isEmpty())
-        return { };
-
-    // 2. Let active ranges be the ranges returned by buffered for each
-    //    SourceBuffer object in activeSourceBuffers.
-    // 3. Let highest end time be the largest range end time in the active ranges.
-    MediaTime highestEndTime = MediaTime::zeroTime();
-    for (auto& ranges : activeRanges) {
-        if (auto span = ranges.span(); !span.empty())
-            highestEndTime = std::max(highestEndTime, span.back().end);
-    }
-
-    // Return an empty range if all ranges are empty.
-    if (!highestEndTime)
-        return { };
-
-    // 4. Let intersection ranges equal a TimeRange object containing a single
-    //    range from 0 to highest end time.
-    PlatformTimeRanges buffered { MediaTime::zeroTime(), highestEndTime };
-
-    // 5. For each SourceBuffer object in activeSourceBuffers run the following
-    //    steps:
-    for (auto& sourceRanges : activeRanges) {
-        // 5.1 Let source ranges equal the ranges returned by the buffered
-        //     attribute on the current SourceBuffer.
-        // 5.2 If readyState is "ended", then set the end time on the last
-        //     range in source ranges to highest end time.
-        // 5.3 Let new intersection ranges equal the intersection between
-        //     the intersection ranges and the source ranges.
-        // 5.4 Replace the ranges in intersection ranges with the new
-        //     intersection ranges.
-        if (ended && sourceRanges.length()) {
-            auto adjusted = sourceRanges;
-            adjusted.add(adjusted.maximumBufferedTime(), highestEndTime);
-            buffered.intersectWith(adjusted);
-        } else
-            buffered.intersectWith(sourceRanges);
-    }
-
-    return buffered;
-}
-
 PlatformTimeRanges MediaSourcePrivate::buffered() const
 {
     Locker locker { m_lock };
@@ -556,54 +442,6 @@ void MediaSourcePrivate::markEndOfStream(EndOfStreamStatus status)
     });
 }
 
-PlatformTimeRanges MediaSourcePrivate::seekable() const
-{
-    MediaTime duration;
-    PlatformTimeRanges buffered;
-    PlatformTimeRanges liveSeekable;
-    {
-        Locker locker { m_lock };
-        duration = m_duration;
-        buffered = m_buffered;
-        liveSeekable = m_liveSeekable;
-    }
-
-    // 6. HTMLMediaElement Extensions, seekable
-    // W3C Editor's Draft 16 September 2016
-    // https://rawgit.com/w3c/media-source/45627646344eea0170dd1cbc5a3d508ca751abb8/media-source-respec.html#htmlmediaelement-extensions
-
-    // ↳ If duration equals NaN:
-    // Return an empty TimeRanges object.
-    if (duration.isInvalid())
-        return PlatformTimeRanges::emptyRanges();
-
-    // ↳ If duration equals positive Infinity:
-    if (duration.isPositiveInfinite()) {
-        // If live seekable range is not empty:
-        if (liveSeekable.length()) {
-            // Let union ranges be the union of live seekable range and the HTMLMediaElement.buffered attribute.
-            buffered.unionWith(liveSeekable);
-            // Return a single range with a start time equal to the earliest start time in union ranges
-            // and an end time equal to the highest end time in union ranges and abort these steps.
-            buffered.add(buffered.start(0), buffered.maximumBufferedTime());
-            return buffered;
-        }
-
-        // If the HTMLMediaElement.buffered attribute returns an empty TimeRanges object, then return
-        // an empty TimeRanges object and abort these steps.
-        if (!buffered.length())
-            return PlatformTimeRanges::emptyRanges();
-
-        // Return a single range with a start time of 0 and an end time equal to the highest end time
-        // reported by the HTMLMediaElement.buffered attribute.
-        return PlatformTimeRanges { MediaTime::zeroTime(), buffered.maximumBufferedTime() };
-    }
-
-    // ↳ Otherwise:
-    // Return a single range with a start time of 0 and an end time equal to duration.
-    return PlatformTimeRanges { MediaTime::zeroTime(), duration };
-}
-
 void MediaSourcePrivate::setLiveSeekableRange(const PlatformTimeRanges& ranges)
 {
     {
@@ -631,32 +469,12 @@ const PlatformTimeRanges& MediaSourcePrivate::liveSeekableRange() const
     IGNORE_CLANG_WARNINGS_END
 }
 
-void MediaSourcePrivate::ensureOnDispatcher(Function<void()>&& function) const
-{
-    Ref dispatcher = m_dispatcher;
-    if (dispatcher->isCurrent()) {
-        function();
-        return;
-    }
-    dispatcher->dispatch(WTF::move(function));
-}
-
 void MediaSourcePrivate::ensureOnDispatcherSync(NOESCAPE Function<void()>&& function) const
 {
     if (m_dispatcher->isCurrent())
         function();
     else
         m_dispatcher->dispatchSync(WTF::move(function));
-}
-
-MediaTime MediaSourcePrivate::currentTime() const
-{
-    {
-        Locker locker { m_lock };
-        if (m_pendingSeekTarget)
-            return m_pendingSeekTarget->time;
-    }
-    return platformCurrentTime();
 }
 
 MediaTime MediaSourcePrivate::platformCurrentTime() const
@@ -671,15 +489,6 @@ bool MediaSourcePrivate::timeIsProgressing() const
     if (RefPtr player = this->player())
         return player->timeIsProgressing();
     return false;
-}
-
-void MediaSourcePrivate::shutdown()
-{
-}
-
-MediaTime MediaSourcePrivate::nextStallTime(MediaTime currentTime) const
-{
-    return nextStallTime(currentTime, buffered());
 }
 
 MediaTime MediaSourcePrivate::nextStallTime(MediaTime currentTime, const PlatformTimeRanges& ranges) const
@@ -706,56 +515,6 @@ MediaTime MediaSourcePrivate::nextStallTime(MediaTime currentTime, const Platfor
         break;
     }
     return stallAtTime;
-}
-
-MediaTime MediaSourcePrivate::gapToleranceAtTime(MediaTime time, std::optional<TrackID> excluded) const
-{
-    // Start-of-stream allowance: gap is before the first buffered range and
-    // close to presentation start time.
-    if (isWithinStartGapAllowance(time))
-        return startGapAllowance();
-
-    // Mid-stream: widen to audioCoveredGapTolerance() when an audio track
-    // bridges the gap, otherwise midStreamGapTolerance().
-    //
-    // When called with an `excluded` track the caller is on the dispatcher
-    // (TrackBuffer's IsCoveredByOtherTracks lambda runs from
-    // SourceBufferPrivate methods that assert dispatcher); walk
-    // m_activeSourceBuffers directly.
-    if (excluded) {
-        assertIsCurrent(m_dispatcher.get());
-        for (RefPtr sourceBuffer : m_activeSourceBuffers) {
-            if (sourceBuffer && sourceBuffer->isAudioBufferedAt(time, *excluded))
-                return audioCoveredGapTolerance();
-        }
-        return midStreamGapTolerance();
-    }
-
-    // Other callers read the cached audio union.
-    Locker locker { m_lock };
-    return m_audioBuffered.contain(time) ? audioCoveredGapTolerance() : midStreamGapTolerance();
-}
-
-
-
-bool MediaSourcePrivate::isWithinStartGapAllowance(MediaTime time) const
-{
-    // MSE 2 §presentation-start-time:
-    // "For the purposes of determining if HTMLMediaElement's buffered contains
-    // a TimeRanges that includes the current playback position, implementations
-    // MAY choose to allow a current playback position at or after presentation
-    // start time and before the first TimeRanges to play the first TimeRanges
-    // if that TimeRanges starts within a reasonably short time, like 1 second,
-    // after presentation start time. This allowance accommodates the reality
-    // that muxed streams commonly do not begin all tracks precisely at
-    // presentation start time. Implementations MUST report the actual buffered
-    // range, regardless of this allowance."
-    if (time < MediaTime::zeroTime() || time >= startGapAllowance())
-        return false;
-    auto ranges = buffered();
-    if (!ranges.length())
-        return false;
-    return ranges.start(0) <= startGapAllowance() && time < ranges.start(0);
 }
 
 } // namespace WebCore

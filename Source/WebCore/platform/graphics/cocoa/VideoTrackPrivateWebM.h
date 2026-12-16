@@ -29,17 +29,22 @@
 
 #include <WebCore/VideoTrackPrivate.h>
 #include <webm/dom_types.h>
+#include <wtf/RefCountable.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
 
 class VideoInfo;
 
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; these aliases go when it can.
+using VideoInfoRefArgument = WTF::MoveOnlyArgument<Ref<VideoInfo>>;
+
 class VideoTrackPrivateWebM final : public VideoTrackPrivate {
     WTF_MAKE_TZONE_ALLOCATED(VideoTrackPrivateWebM);
 public:
     static Ref<VideoTrackPrivateWebM> create(webm::TrackEntry&&);
-    virtual ~VideoTrackPrivateWebM() = default;
+    // FIXME: (rdar://192229165) A Swift @cxx @implementation that is a class's key function leaves the vtable's implicit destructor undefined, so this destructor stays out of line in C++.
+    virtual ~VideoTrackPrivateWebM();
 
     TrackID id() const final;
     String label() const final;
@@ -54,6 +59,7 @@ private:
     VideoTrackPrivateWebM(webm::TrackEntry&&);
 
     void setFormatDescription(Ref<VideoInfo>&&);
+    void updateFormatDescription(VideoInfoRefArgument);
 
     String codec() const;
     NODELETE double framerate() const;
@@ -64,7 +70,7 @@ private:
     mutable String m_label;
     mutable String m_language;
     RefPtr<VideoInfo> m_formatDescription;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/VideoTrackPrivateWebM.swift");
 
 }
 

@@ -27,14 +27,13 @@
 
 #if ENABLE(MEDIA_SOURCE)
 
-#include <WebCore/FourCC.h>
 #include <WebCore/ISOBMFFTrackInfoParser.h>
+#include <WebCore/MediaParsersCxxBridging.h>
 #include <WebCore/PlatformMediaError.h>
 #include <WebCore/SourceBufferParser.h>
-#include <optional>
-#include <span>
 #include <wtf/Function.h>
 #include <wtf/Ref.h>
+#include <wtf/RefCountable.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/Vector.h>
 
@@ -42,8 +41,41 @@ namespace WebCore {
 
 class SharedBuffer;
 
+// FIXME: Move this state and the walk back into ISOBMFFPreParser's members when its callbacks take their arguments by value.
+struct ISOBMFFPreParserState {
+    enum class Phase : uint8_t {
+        WaitingForSegment,
+        ParsingInitSegment,
+        ParsingMediaSegment,
+    };
+    Phase phase { Phase::WaitingForSegment };
+    bool firstInitializationSegmentReceived { false };
+    bool capturingMoovBody { false };
+    uint64_t remainingBytesInCurrentBox { 0 };
+    MediaParserByteVector pendingHeaderBytes;
+    MediaParserByteVector moovBuffer;
+};
+
+// FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; this goes when it can.
+using ISOBMFFPreParserStateArgument = WTF::MoveOnlyArgument<ISOBMFFPreParserState>;
+
+struct ISOBMFFAppendEvent {
+    enum class Kind : uint8_t { Forward, TrackInfo };
+    Kind kind { Kind::Forward };
+    uint8_t flags { 0 };
+    uint64_t start { 0 };
+    uint64_t end { 0 };
+    MediaParserByteVector moovBody;
+};
+
+struct ISOBMFFAppendResult {
+    ISOBMFFPreParserState state;
+    Vector<ISOBMFFAppendEvent> events;
+    bool parsingError { false };
+};
+
 // Lightweight ISO-BMFF pre-parser implementing the MSE Segment Parser Loop
-// state machine. Walks box headers (via BitReader) to detect initialization
+// state machine. Walks box headers to detect initialization
 // and media segment boundaries without parsing box contents.
 //
 // We intentionally do not reuse ISOBox::peekBox here because it requires
@@ -62,39 +94,18 @@ public:
     std::expected<void, PlatformMediaError> appendData(Ref<const SharedBuffer>&&, AppendFlags = AppendFlags::None);
 
     // Resets the segment parser loop state. Does NOT clear
-    // m_firstInitializationSegmentReceived per the MSE spec
+    // firstInitializationSegmentReceived per the MSE spec
     // (abort() resets the parser but remembers that init was received).
     void reset();
 
-    void setPendingInitializationSegmentForChangeType();
-
 private:
-    enum class State : uint8_t {
-        WaitingForSegment,
-        ParsingInitSegment,
-        ParsingMediaSegment,
-    };
-
-    struct BoxHeader {
-        FourCC type;
-        uint64_t size;
-        uint8_t headerSize; // 8 or 16
-    };
-
-    NODELETE static std::optional<BoxHeader> parseBoxHeader(std::span<const uint8_t>);
-    NODELETE static bool isInitSegmentStartBox(FourCC);
-    NODELETE static bool isMediaSegmentStartBox(FourCC);
-
     ForwardDataCallback m_forwardDataCallback;
     TrackInfoCallback m_trackInfoCallback;
-    State m_state { State::WaitingForSegment };
-    bool m_firstInitializationSegmentReceived { false };
-    bool m_pendingInitializationSegmentForChangeType { false };
-    bool m_capturingMoovBody { false };
-    Vector<uint8_t, 16> m_pendingHeaderBytes;
-    uint64_t m_remainingBytesInCurrentBox { 0 };
-    Vector<uint8_t> m_moovBuffer;
+    ISOBMFFPreParserState m_parserState;
 };
+
+ISOBMFFPreParserState isoBMFFPreParserResetImpl(ISOBMFFPreParserStateArgument);
+ISOBMFFAppendResult isoBMFFPreParserAppendDataImpl(ISOBMFFPreParserStateArgument, MediaParserBytes pendingBytes, MediaParserBytes segment, uint8_t flags, bool hasTrackInfoCallback);
 
 } // namespace WebCore
 

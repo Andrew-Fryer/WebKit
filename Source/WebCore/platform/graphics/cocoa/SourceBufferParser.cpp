@@ -40,14 +40,6 @@
 
 namespace WebCore {
 
-MediaPlayerEnums::SupportsType SourceBufferParser::isContentTypeSupported(ContentType type)
-{
-    MediaPlayerEnums::SupportsType supports = SourceBufferParserWebM::isContentTypeSupported(type);
-    if (supports == MediaPlayerEnums::SupportsType::IsSupported)
-        return supports;
-    return std::max(supports, SourceBufferParserAVFObjC::isContentTypeSupported(WTF::move(type)));
-}
-
 RefPtr<SourceBufferParser> SourceBufferParser::create(ContentType type, MediaSourceConfiguration configuration)
 {
     if (SourceBufferParserWebM::isContentTypeSupported(type) != MediaPlayerEnums::SupportsType::IsNotSupported)
@@ -64,12 +56,6 @@ static SourceBufferParser::CallOnClientThreadCallback callOnMainThreadCallback()
     return [](Function<void()>&& function) {
         callOnMainThread(WTF::move(function));
     };
-}
-
-void SourceBufferParser::setCallOnClientThreadCallback(CallOnClientThreadCallback&& callback)
-{
-    ASSERT(callback);
-    m_callOnClientThreadCallback = WTF::move(callback);
 }
 
 SourceBufferParser::SourceBufferParser()

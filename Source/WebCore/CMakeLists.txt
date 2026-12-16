@@ -3526,6 +3526,14 @@ set(WebCore_SERVICE_WORKER_SWIFT_SOURCES
     workers/service/server/SWServerToContextConnection.swift
     workers/service/server/SWServerWorker.swift
 )
+# Members of the media source classes that are implemented only in Swift, on every port with media source, as in
+# WebCore.xcodeproj; the sources are added to WebCore below.
+set(WebCore_MEDIA_SOURCE_SWIFT_SOURCES
+    platform/graphics/MediaSourcePrivate.swift
+    platform/graphics/MediaSourceSwiftTypes.swift
+    platform/graphics/SourceBufferPrivate.swift
+    platform/graphics/TrackBuffer.swift
+)
 # The audio DSP is Swift on every port with Web Audio (there is no C++ for it). Its interop .cpp files include
 # WebCoreSwift-Generated.h, so they build in WebCore_SwiftInterop, like the other ports' above; the Swift
 # sources are added to WebCore below.
@@ -4157,7 +4165,12 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/CDMSessionAVFoundationObjC.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/InbandChapterTrackPrivateAVFObjC.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/InbandTextTrackPrivateAVFObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/MediaPlayerPrivateMediaSourceAVFObjC.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/MediaPlayerPrivateMediaStreamAVFObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/MediaSampleAVFObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/MediaSourcePrivateAVFObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/SourceBufferParserAVFObjC.swift
+        ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/SourceBufferPrivateAVFObjC.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/objc/VideoTrackPrivateAVFObjC.swift
         ${WEBCORE_DIR}/platform/SwiftDelegateBox.swift
         ${WEBCORE_DIR}/platform/graphics/TrackPrivateClientSwiftAdapters.swift
@@ -4174,13 +4187,20 @@ if (APPLE)
         ${WEBCORE_DIR}/platform/graphics/avfoundation/WebAVSampleBufferListener.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/WebCoreAVFLoaderDelegate.swift
         ${WEBCORE_DIR}/platform/graphics/avfoundation/WebCoreAVFResourceLoader.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/AudioTrackPrivateWebM.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/CMUtilitiesBuilders.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/CMUtilitiesParsing.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/ISOBMFFPreParser.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/MediaPlayerPrivateWebM.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/SourceBufferParser.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/SourceBufferParserWebM.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/VideoTrackPrivateWebM.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/WebCoreDecompressionSession.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/WebCoreDecompressionSessionDecoderState.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/WebCoreDecompressionSessionQueueState.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/WebCoreDecompressionSessionSampleHandoff.swift
         ${WEBCORE_DIR}/platform/graphics/cocoa/WebCoreDecompressionSessionVideoToolboxSessionOwner.swift
+        ${WEBCORE_DIR}/platform/graphics/cocoa/WebMAudioUtilitiesCocoa.swift
         ${WEBCORE_DIR}/platform/graphics/iso/ISOBoxes.swift
         ${WEBCORE_DIR}/platform/graphics/iso/ISOVTTCue.swift
         ${WEBCORE_DIR}/platform/media-parsers/AnnexB.swift
@@ -6144,6 +6164,11 @@ target_sources(WebCore PRIVATE ${WebCore_SERVICE_WORKER_SWIFT_SOURCES})
 
 list(TRANSFORM WebCore_WEBGPU_DOM_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")
 target_sources(WebCore PRIVATE ${WebCore_WEBGPU_DOM_SWIFT_SOURCES})
+
+if (ENABLE_MEDIA_SOURCE)
+    list(TRANSFORM WebCore_MEDIA_SOURCE_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")
+    target_sources(WebCore PRIVATE ${WebCore_MEDIA_SOURCE_SWIFT_SOURCES})
+endif ()
 
 if (ENABLE_WEB_AUDIO)
     list(TRANSFORM WebCore_AUDIO_DSP_SWIFT_SOURCES PREPEND "${WEBCORE_DIR}/")

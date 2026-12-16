@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Apple Inc. All rights reserved.
+// Copyright (C) 2020-2026 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -387,8 +387,11 @@ extension WTF.MediaTime {
     static var invalid: Self { Self(-1, 1, 0) }
     static var zero: Self { Self(0, 1, UInt8(Valid)) }
     static var positiveInfinite: Self { Self(0, 1, UInt8(PositiveInfinite | Valid)) }
+    // MediaTime::negativeInfiniteTime(), made as MediaTime.cpp makes it.
+    static var negativeInfinite: Self { Self(-1, 1, UInt8(NegativeInfinite | Valid)) }
 
     // PAL::toCMTime().
+    @inline(always)
     var cmTime: CMTime {
         let scale = Int32(truncatingIfNeeded: timeScale())
         var time =
@@ -412,8 +415,31 @@ extension WTF.MediaTime {
     }
 
     fileprivate var isNegative: Bool {
-        WebCore.isMediaTimeLessThan(self, zeroMediaTime)
+        self.isLess(than: zeroMediaTime)
     }
+
+    // A zero as MediaTime::zeroTime() makes it: value 0, time scale 1, the flags Valid alone. It is finite and not
+    // negative.
+    fileprivate var isUnitScaleZero: Bool {
+        timeFlags() == UInt8(Self.Valid) && timeValue() == 0 && timeScale() == 1
+    }
+
+    // Whether MediaTime's + and - with a unit-scale zero return this time as it is: a valid, finite value that is not a
+    // double, whose time scale is at most MaximumTimeScale. The least common multiple of its time scale and 1 is its own,
+    // so neither operand's rescale changes it, and adding or subtracting 0 cannot overflow.
+    fileprivate var isKeptByUnitScaleZero: Bool {
+        timeFlags() & ~UInt8(Self.HasBeenRounded) == UInt8(Self.Valid) && timeScale() >= 1 && timeScale() <= Self.MaximumTimeScale
+    }
+}
+
+// time + addend, without MediaTime's arithmetic when the addend is a zero that leaves time as it is.
+private func sum(_ time: WTF.MediaTime, _ addend: WTF.MediaTime) -> WTF.MediaTime {
+    addend.isUnitScaleZero && time.isKeptByUnitScaleZero ? time : time + addend
+}
+
+// time - subtrahend, without MediaTime's arithmetic when the subtrahend is a zero that leaves time as it is.
+private func difference(_ time: WTF.MediaTime, _ subtrahend: WTF.MediaTime) -> WTF.MediaTime {
+    subtrahend.isUnitScaleZero && time.isKeptByUnitScaleZero ? time : time - subtrahend
 }
 
 private var shouldPropagate: CMAttachmentMode { CMAttachmentMode(kCMAttachmentMode_ShouldPropagate) }
@@ -745,22 +771,28 @@ private func makeSampleBuffer(
         } else {
             completeBlockBuffer = blockBuffer
         }
-        let trimAtStart = block[index].trimInterval.first
-        let trimAtEnd = block[index].trimInterval.second
-        let duration = block[index].duration
-        guard trimAtStart.isFinite(), trimAtEnd.isFinite(), !trimAtStart.isNegative, !trimAtEnd.isNegative, !duration.isNegative else {
+        // One copy of the item, where each read of block[index] copies it and retains its buffers.
+        let item = block[index]
+        let trimAtStart = item.trimInterval.first
+        let trimAtEnd = item.trimInterval.second
+        let duration = item.duration
+        let untrimmed = trimAtStart.isUnitScaleZero && trimAtEnd.isUnitScaleZero
+        guard
+            untrimmed || (trimAtStart.isFinite() && trimAtEnd.isFinite() && !trimAtStart.isNegative && !trimAtEnd.isNegative),
+            !duration.isNegative
+        else {
             throw .invalidTrimInterval
         }
         timings.append(
             CMSampleTimingInfo(
-                duration: (duration + trimAtStart + trimAtEnd).cmTime,
-                presentationTimeStamp: (block[index].presentationTime - trimAtStart).cmTime,
-                decodeTimeStamp: (block[index].decodeTime - trimAtStart).cmTime
+                duration: sum(sum(duration, trimAtStart), trimAtEnd).cmTime,
+                presentationTimeStamp: difference(item.presentationTime, trimAtStart).cmTime,
+                decodeTimeStamp: difference(item.decodeTime, trimAtStart).cmTime
             )
         )
         sizes.append(CMBlockBufferGetDataLength(blockBuffer))
-        cumulativeTrimDurationAtStart = cumulativeTrimDurationAtStart + trimAtStart
-        cumulativeTrimDurationAtEnd = cumulativeTrimDurationAtEnd + trimAtEnd
+        cumulativeTrimDurationAtStart = sum(cumulativeTrimDurationAtStart, trimAtStart)
+        cumulativeTrimDurationAtEnd = sum(cumulativeTrimDurationAtEnd, trimAtEnd)
     }
 
     let (createdSampleBuffer, status) = createReadySampleBuffer(
@@ -813,7 +845,7 @@ private func makeSampleBuffer(
 private let mediaStreamLog = Logger(subsystem: "com.apple.WebKit", category: "MediaStream")
 
 // AudioToolbox doesn't declare a Vorbis format ID; CMUtilities.mm's kAudioFormatVorbis, pinned there by a static_assert.
-private let audioFormatVorbis: AudioFormatID = 0x766f_7262
+let audioFormatVorbis: AudioFormatID = 0x766f_7262
 
 extension NSMutableDictionary {
     // The subscript casts its key to NSCopying at run time; an NSString key needs no cast.

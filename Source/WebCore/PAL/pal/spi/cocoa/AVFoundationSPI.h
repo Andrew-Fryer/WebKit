@@ -604,6 +604,12 @@ NS_ASSUME_NONNULL_END
 
 #endif // USE(APPLE_INTERNAL_SDK) && !PLATFORM(IOS_FAMILY_SIMULATOR)
 
+#if HAVE(AVCONTENTKEYSESSION)
+@interface AVContentKeySpecifier (WebCoreSPI)
+@property (readonly, nullable) NSData *initializationData;
+@end
+#endif
+
 #endif // ENABLE(MEDIA_SOURCE)
 
 #if USE(APPLE_INTERNAL_SDK)

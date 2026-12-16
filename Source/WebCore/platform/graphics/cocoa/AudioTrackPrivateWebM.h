@@ -29,17 +29,23 @@
 
 #include <WebCore/AudioTrackPrivate.h>
 #include <webm/dom_types.h>
+#include <wtf/RefCountable.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
 
 class AudioInfo;
 
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; these aliases go when it can.
+using AudioTrackOptionalMediaTime = std::optional<MediaTime>;
+using AudioInfoRefArgument = WTF::MoveOnlyArgument<Ref<AudioInfo>>;
+
 class AudioTrackPrivateWebM final : public AudioTrackPrivate {
     WTF_MAKE_TZONE_ALLOCATED(AudioTrackPrivateWebM);
 public:
     static Ref<AudioTrackPrivateWebM> create(webm::TrackEntry&&);
-    virtual ~AudioTrackPrivateWebM() = default;
+    // FIXME: (rdar://192229165) A Swift @cxx @implementation that is a class's key function leaves the vtable's implicit destructor undefined, so this destructor stays out of line in C++.
+    virtual ~AudioTrackPrivateWebM();
 
     TrackID id() const final;
     String label() const final;
@@ -57,6 +63,7 @@ private:
     NODELETE uint32_t sampleRate() const;
     NODELETE uint32_t numberOfChannels() const;
     void setFormatDescription(Ref<AudioInfo>&&) final;
+    void updateFormatDescription(AudioInfoRefArgument);
     void updateConfiguration();
 
     webm::TrackEntry m_track;
@@ -64,7 +71,7 @@ private:
     MediaTime m_discardPadding { MediaTime::invalidTime() };
     mutable String m_label;
     mutable String m_language;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/AudioTrackPrivateWebM.swift");
 
 }
 

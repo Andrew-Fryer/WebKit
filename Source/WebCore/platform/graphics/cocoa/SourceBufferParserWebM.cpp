@@ -79,163 +79,6 @@ template<> struct LogArgument<webm::TrackType> {
     }
 };
 
-template<> struct LogArgument<webm::Id> {
-    static ASCIILiteral toString(webm::Id id)
-    {
-        switch (id) {
-        case webm::Id::kEbml: return "Ebml"_s;
-        case webm::Id::kEbmlVersion: return "EbmlVersion"_s;
-        case webm::Id::kEbmlReadVersion: return "EbmlReadVersion"_s;
-        case webm::Id::kEbmlMaxIdLength: return "EbmlMaxIdLength"_s;
-        case webm::Id::kEbmlMaxSizeLength: return "EbmlMaxSizeLength"_s;
-        case webm::Id::kDocType: return "DocType"_s;
-        case webm::Id::kDocTypeVersion: return "DocTypeVersion"_s;
-        case webm::Id::kDocTypeReadVersion: return "DocTypeReadVersion"_s;
-        case webm::Id::kVoid: return "Void"_s;
-        case webm::Id::kSegment: return "Segment"_s;
-        case webm::Id::kSeekHead: return "SeekHead"_s;
-        case webm::Id::kSeek: return "Seek"_s;
-        case webm::Id::kSeekId: return "SeekId"_s;
-        case webm::Id::kSeekPosition: return "SeekPosition"_s;
-        case webm::Id::kInfo: return "Info"_s;
-        case webm::Id::kTimecodeScale: return "TimecodeScale"_s;
-        case webm::Id::kDuration: return "Duration"_s;
-        case webm::Id::kDateUtc: return "DateUtc"_s;
-        case webm::Id::kTitle: return "Title"_s;
-        case webm::Id::kMuxingApp: return "MuxingApp"_s;
-        case webm::Id::kWritingApp: return "WritingApp"_s;
-        case webm::Id::kCluster: return "Cluster"_s;
-        case webm::Id::kTimecode: return "Timecode"_s;
-        case webm::Id::kPrevSize: return "PrevSize"_s;
-        case webm::Id::kSimpleBlock: return "SimpleBlock"_s;
-        case webm::Id::kBlockGroup: return "BlockGroup"_s;
-        case webm::Id::kBlock: return "Block"_s;
-        case webm::Id::kBlockVirtual: return "BlockVirtual"_s;
-        case webm::Id::kBlockAdditions: return "BlockAdditions"_s;
-        case webm::Id::kBlockMore: return "BlockMore"_s;
-        case webm::Id::kBlockAddId: return "BlockAddId"_s;
-        case webm::Id::kBlockAdditional: return "BlockAdditional"_s;
-        case webm::Id::kBlockDuration: return "BlockDuration"_s;
-        case webm::Id::kReferenceBlock: return "ReferenceBlock"_s;
-        case webm::Id::kDiscardPadding: return "DiscardPadding"_s;
-        case webm::Id::kSlices: return "Slices"_s;
-        case webm::Id::kTimeSlice: return "TimeSlice"_s;
-        case webm::Id::kLaceNumber: return "LaceNumber"_s;
-        case webm::Id::kTracks: return "Tracks"_s;
-        case webm::Id::kTrackEntry: return "TrackEntry"_s;
-        case webm::Id::kTrackNumber: return "TrackNumber"_s;
-        case webm::Id::kTrackUid: return "TrackUid"_s;
-        case webm::Id::kTrackType: return "TrackType"_s;
-        case webm::Id::kFlagEnabled: return "FlagEnabled"_s;
-        case webm::Id::kFlagDefault: return "FlagDefault"_s;
-        case webm::Id::kFlagForced: return "FlagForced"_s;
-        case webm::Id::kFlagLacing: return "FlagLacing"_s;
-        case webm::Id::kDefaultDuration: return "DefaultDuration"_s;
-        case webm::Id::kName: return "Name"_s;
-        case webm::Id::kLanguage: return "Language"_s;
-        case webm::Id::kCodecId: return "CodecId"_s;
-        case webm::Id::kCodecPrivate: return "CodecPrivate"_s;
-        case webm::Id::kCodecName: return "CodecName"_s;
-        case webm::Id::kCodecDelay: return "CodecDelay"_s;
-        case webm::Id::kSeekPreRoll: return "SeekPreRoll"_s;
-        case webm::Id::kVideo: return "Video"_s;
-        case webm::Id::kFlagInterlaced: return "FlagInterlaced"_s;
-        case webm::Id::kStereoMode: return "StereoMode"_s;
-        case webm::Id::kAlphaMode: return "AlphaMode"_s;
-        case webm::Id::kPixelWidth: return "PixelWidth"_s;
-        case webm::Id::kPixelHeight: return "PixelHeight"_s;
-        case webm::Id::kPixelCropBottom: return "PixelCropBottom"_s;
-        case webm::Id::kPixelCropTop: return "PixelCropTop"_s;
-        case webm::Id::kPixelCropLeft: return "PixelCropLeft"_s;
-        case webm::Id::kPixelCropRight: return "PixelCropRight"_s;
-        case webm::Id::kDisplayWidth: return "DisplayWidth"_s;
-        case webm::Id::kDisplayHeight: return "DisplayHeight"_s;
-        case webm::Id::kDisplayUnit: return "DisplayUnit"_s;
-        case webm::Id::kAspectRatioType: return "AspectRatioType"_s;
-        case webm::Id::kFrameRate: return "FrameRate"_s;
-        case webm::Id::kColour: return "Colour"_s;
-        case webm::Id::kMatrixCoefficients: return "MatrixCoefficients"_s;
-        case webm::Id::kBitsPerChannel: return "BitsPerChannel"_s;
-        case webm::Id::kChromaSubsamplingHorz: return "ChromaSubsamplingHorz"_s;
-        case webm::Id::kChromaSubsamplingVert: return "ChromaSubsamplingVert"_s;
-        case webm::Id::kCbSubsamplingHorz: return "CbSubsamplingHorz"_s;
-        case webm::Id::kCbSubsamplingVert: return "CbSubsamplingVert"_s;
-        case webm::Id::kChromaSitingHorz: return "ChromaSitingHorz"_s;
-        case webm::Id::kChromaSitingVert: return "ChromaSitingVert"_s;
-        case webm::Id::kRange: return "Range"_s;
-        case webm::Id::kTransferCharacteristics: return "TransferCharacteristics"_s;
-        case webm::Id::kPrimaries: return "Primaries"_s;
-        case webm::Id::kMaxCll: return "MaxCll"_s;
-        case webm::Id::kMaxFall: return "MaxFall"_s;
-        case webm::Id::kMasteringMetadata: return "MasteringMetadata"_s;
-        case webm::Id::kPrimaryRChromaticityX: return "PrimaryRChromaticityX"_s;
-        case webm::Id::kPrimaryRChromaticityY: return "PrimaryRChromaticityY"_s;
-        case webm::Id::kPrimaryGChromaticityX: return "PrimaryGChromaticityX"_s;
-        case webm::Id::kPrimaryGChromaticityY: return "PrimaryGChromaticityY"_s;
-        case webm::Id::kPrimaryBChromaticityX: return "PrimaryBChromaticityX"_s;
-        case webm::Id::kPrimaryBChromaticityY: return "PrimaryBChromaticityY"_s;
-        case webm::Id::kWhitePointChromaticityX: return "WhitePointChromaticityX"_s;
-        case webm::Id::kWhitePointChromaticityY: return "WhitePointChromaticityY"_s;
-        case webm::Id::kLuminanceMax: return "LuminanceMax"_s;
-        case webm::Id::kLuminanceMin: return "LuminanceMin"_s;
-        case webm::Id::kProjection: return "Projection"_s;
-        case webm::Id::kProjectionType: return "ProjectionType"_s;
-        case webm::Id::kProjectionPrivate: return "ProjectionPrivate"_s;
-        case webm::Id::kProjectionPoseYaw: return "ProjectionPoseYaw"_s;
-        case webm::Id::kProjectionPosePitch: return "ProjectionPosePitch"_s;
-        case webm::Id::kProjectionPoseRoll: return "ProjectionPoseRoll"_s;
-        case webm::Id::kAudio: return "Audio"_s;
-        case webm::Id::kSamplingFrequency: return "SamplingFrequency"_s;
-        case webm::Id::kOutputSamplingFrequency: return "OutputSamplingFrequency"_s;
-        case webm::Id::kChannels: return "Channels"_s;
-        case webm::Id::kBitDepth: return "BitDepth"_s;
-        case webm::Id::kContentEncodings: return "ContentEncodings"_s;
-        case webm::Id::kContentEncoding: return "ContentEncoding"_s;
-        case webm::Id::kContentEncodingOrder: return "ContentEncodingOrder"_s;
-        case webm::Id::kContentEncodingScope: return "ContentEncodingScope"_s;
-        case webm::Id::kContentEncodingType: return "ContentEncodingType"_s;
-        case webm::Id::kContentEncryption: return "ContentEncryption"_s;
-        case webm::Id::kContentEncAlgo: return "ContentEncAlgo"_s;
-        case webm::Id::kContentEncKeyId: return "ContentEncKeyId"_s;
-        case webm::Id::kContentEncAesSettings: return "ContentEncAesSettings"_s;
-        case webm::Id::kAesSettingsCipherMode: return "AesSettingsCipherMode"_s;
-        case webm::Id::kCues: return "Cues"_s;
-        case webm::Id::kCuePoint: return "CuePoint"_s;
-        case webm::Id::kCueTime: return "CueTime"_s;
-        case webm::Id::kCueTrackPositions: return "CueTrackPositions"_s;
-        case webm::Id::kCueTrack: return "CueTrack"_s;
-        case webm::Id::kCueClusterPosition: return "CueClusterPosition"_s;
-        case webm::Id::kCueRelativePosition: return "CueRelativePosition"_s;
-        case webm::Id::kCueDuration: return "CueDuration"_s;
-        case webm::Id::kCueBlockNumber: return "CueBlockNumber"_s;
-        case webm::Id::kChapters: return "Chapters"_s;
-        case webm::Id::kEditionEntry: return "EditionEntry"_s;
-        case webm::Id::kChapterAtom: return "ChapterAtom"_s;
-        case webm::Id::kChapterUid: return "ChapterUid"_s;
-        case webm::Id::kChapterStringUid: return "ChapterStringUid"_s;
-        case webm::Id::kChapterTimeStart: return "ChapterTimeStart"_s;
-        case webm::Id::kChapterTimeEnd: return "ChapterTimeEnd"_s;
-        case webm::Id::kChapterDisplay: return "ChapterDisplay"_s;
-        case webm::Id::kChapString: return "ChapString"_s;
-        case webm::Id::kChapLanguage: return "ChapLanguage"_s;
-        case webm::Id::kChapCountry: return "ChapCountry"_s;
-        case webm::Id::kTags: return "Tags"_s;
-        case webm::Id::kTag: return "Tag"_s;
-        case webm::Id::kTargets: return "Targets"_s;
-        case webm::Id::kTargetTypeValue: return "TargetTypeValue"_s;
-        case webm::Id::kTargetType: return "TargetType"_s;
-        case webm::Id::kTagTrackUid: return "TagTrackUid"_s;
-        case webm::Id::kSimpleTag: return "SimpleTag"_s;
-        case webm::Id::kTagName: return "TagName"_s;
-        case webm::Id::kTagLanguage: return "TagLanguage"_s;
-        case webm::Id::kTagDefault: return "TagDefault"_s;
-        case webm::Id::kTagString: return "TagString"_s;
-        case webm::Id::kTagBinary: return "TagBinary"_s;
-        }
-        return "Unknown"_s;
-    }
-};
-
 } // namespace WTF
 
 namespace WebCore {
@@ -502,91 +345,48 @@ WebMParser::~WebMParser()
     ALWAYS_LOG_IF_POSSIBLE(LOGIDENTIFIER);
 }
 
-void WebMParser::resetState()
-{
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER);
-    if (m_parser)
-        m_parser->DidSeek();
-    m_reader->reset();
-    m_state = m_initializationSegmentProcessed ? State::ReadingSegment : State::None;
-    m_initializationSegment = nullptr;
-    m_initializationSegmentEncountered = false;
-    m_currentBlock.reset();
-    for (auto& track : m_tracks)
-        track->reset();
-}
-
-void WebMParser::reset()
-{
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER);
-    m_reader->reset();
-    m_parser->DidSeek();
-}
-
 ExceptionOr<int> WebMParser::parse(Ref<const SharedBuffer>&& segment)
 {
     if (!m_parser)
         return Exception { ExceptionCode::InvalidStateError };
 
     m_reader->appendSegment(WTF::move(segment));
-
-    while (true) {
-        m_status = m_parser->Feed(this, &m_reader);
-        if (m_status.ok() || m_status.code == Status::kEndOfFile || m_status.code == Status::kWouldBlock) {
-            m_reader->reclaimSegments();
-
-            // We always keep one sample queued in order to calculate the video sample's time, return it now.
-            flushPendingVideoSamples();
-            return 0;
-        }
-
-        if (m_status.code != static_cast<int32_t>(ErrorCode::ReceivedEbmlInsideSegment))
-            break;
-
-        // The WebM Byte Stream Format <https://w3c.github.io/media-source/webm-byte-stream-format.html>
-        // states that an "Initialization Segment" starts with an Ebml Element followed by a Segment Element,
-        // and that a "Media Segment" is a single Cluster Element. However, since Cluster Elements are contained
-        // within a Segment Element, this means that a new Ebml Element can be appended at any time while the
-        // parser is still parsing children of a Segment Element. In this scenario, "rewind" the reader to the
-        // position of the incoming Ebml Element, and reset the parser, which will cause the Ebml element to be
-        // parsed as a top-level element, rather than as a child of the Segment.
-        if (!m_reader->rewindTo(*m_rewindToPosition)) {
-            ERROR_LOG_IF_POSSIBLE(LOGIDENTIFIER, "failed to rewind reader");
-            break;
-        }
-
-        ALWAYS_LOG_IF_POSSIBLE(LOGIDENTIFIER, "received Ebml element while parsing Segment element. Rewound reader and reset parser, retrying");
-        m_rewindToPosition = std::nullopt;
-        m_parser->DidSeek();
-        m_state = State::None;
-        continue;
-    }
-
-    // The append is rejected: drop the samples queued by the partially parsed media segment.
-    discardPendingVideoSamples();
-
-    return m_status.code;
+    return parseSegment();
 }
 
-void WebMParser::setLogger(const Logger& newLogger, uint64_t newLogIdentifier)
+bool WebMParser::rewindReader(uint64_t position)
 {
-    m_logger = newLogger;
-    m_logIdentifier = newLogIdentifier;
-    ALWAYS_LOG(LOGIDENTIFIER);
+    return m_reader->rewindTo(position);
+}
+
+void WebMParser::reclaimSegments()
+{
+    m_reader->reclaimSegments();
+}
+
+void WebMParser::dropParser()
+{
+    m_parser = nullptr;
+}
+
+Status WebMParser::feedReader()
+{
+    return m_parser->Feed(this, &m_reader);
+}
+
+void WebMParser::resetSegmentReader()
+{
+    m_reader->reset();
+}
+
+void WebMParser::parserDidSeek()
+{
+    m_parser->DidSeek();
 }
 
 WTFLogChannel& WebMParser::logChannel() const
 {
     return JOIN_LOG_CHANNEL_WITH_PREFIX(LOG_CHANNEL_PREFIX, Media);
-}
-
-void WebMParser::invalidate()
-{
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER);
-    m_parser = nullptr;
-    m_tracks.clear();
-    m_initializationSegment = nullptr;
-    m_currentBlock.reset();
 }
 
 auto WebMParser::trackDataForTrackNumber(uint64_t trackNumber) -> TrackData*
@@ -598,101 +398,25 @@ auto WebMParser::trackDataForTrackNumber(uint64_t trackNumber) -> TrackData*
     return nullptr;
 }
 
-Status WebMParser::OnElementBegin(const ElementMetadata& metadata, Action* action)
+// FIXME: (rdar://N) Swift cannot implement a C++ member that takes a const reference without @unsafe, so these forward to members that take none.
+template<typename... Parameters> static Status callWithAction(Action* action, WebMParser& parser, WebMCallbackResult (WebMParser::*member)(Parameters...), const Parameters&... arguments)
 {
     ASSERT(action);
     if (!action)
         return Status(Status::kNotEnoughMemory);
+    auto result = (parser.*member)(arguments...);
+    *action = result.action;
+    return result.status;
+}
 
-    if (m_state == State::ReadingSegment && metadata.id == Id::kEbml) {
-        m_rewindToPosition = metadata.position;
-        return Status(Status::Code(ErrorCode::ReceivedEbmlInsideSegment));
-    }
-
-    if ((m_state == State::None && metadata.id != Id::kEbml && metadata.id != Id::kSegment)
-        || (m_state == State::ReadingSegment && metadata.id != Id::kInfo && metadata.id != Id::kTracks && metadata.id != Id::kCluster)) {
-        *action = Action::kSkip;
-        return Status(Status::kOkCompleted);
-    }
-
-    if (metadata.id == Id::kEbml)
-        m_state = State::ReadingEbml;
-    else if (metadata.id == Id::kSegment)
-        m_state = State::ReadingSegment;
-    else if (metadata.id == Id::kInfo)
-        m_state = State::ReadingInfo;
-    else if (metadata.id == Id::kTracks)
-        m_state = State::ReadingTracks;
-    else if (metadata.id == Id::kTrackEntry)
-        m_state = State::ReadingTrack;
-    else if (metadata.id == Id::kCluster)
-        m_state = State::ReadingCluster;
-
-    // Apply some sanity check; libwebm::StringParser will read the content into a std::string and ByteParser into a std::vector
-    std::optional<size_t> maxElementSizeAllowed;
-    switch (metadata.id) {
-    case Id::kChapterStringUid:
-    case Id::kChapString:
-    case Id::kChapLanguage:
-    case Id::kChapCountry:
-    case Id::kDocType:
-    case Id::kTitle:
-    case Id::kMuxingApp:
-    case Id::kWritingApp:
-    case Id::kTagName:
-    case Id::kTagLanguage:
-    case Id::kTagString:
-    case Id::kTargetType:
-    case Id::kName:
-    case Id::kLanguage:
-    case Id::kCodecId:
-    case Id::kCodecName:
-        maxElementSizeAllowed = 1 * 1024 * 1024; // 1MiB
-        break;
-    case Id::kBlockAdditional:
-    case Id::kContentEncKeyId:
-    case Id::kProjectionPrivate:
-    case Id::kTagBinary:
-        maxElementSizeAllowed = 16 * 1024 * 1024; // 16MiB
-        break;
-    default:
-        break;
-    }
-    if (maxElementSizeAllowed && metadata.size >= *maxElementSizeAllowed)
-        return Status(Status::kNotEnoughMemory);
-
-    return Status(Status::kOkCompleted);
+Status WebMParser::OnElementBegin(const ElementMetadata& metadata, Action* action)
+{
+    return callWithAction(action, *this, &WebMParser::elementBegin, metadata);
 }
 
 Status WebMParser::OnElementEnd(const ElementMetadata& metadata)
 {
-    if (metadata.id == Id::kEbml || metadata.id == Id::kSegment)
-        m_state = State::None;
-    else if (metadata.id == Id::kInfo || metadata.id == Id::kTracks || metadata.id == Id::kCluster)
-        m_state = State::ReadingSegment;
-    else if (metadata.id == Id::kTrackEntry)
-        m_state = State::ReadingTracks;
-
-    if (metadata.id == Id::kTracks) {
-        if (!m_keyIds.isEmpty() && !m_callback.canDecrypt()) {
-            ERROR_LOG_IF_POSSIBLE(LOGIDENTIFIER, "Encountered encrypted content without an key request callback");
-            return Status(Status::Code(ErrorCode::ContentEncrypted));
-        }
-
-        if (m_initializationSegmentEncountered)
-            m_callback.parsedInitializationData(WTF::move(*m_initializationSegment));
-        m_initializationSegmentEncountered = false;
-        m_initializationSegment = nullptr;
-        m_initializationSegmentProcessed = true;
-
-        if (!m_keyIds.isEmpty()) {
-            for (auto& keyIdPair : m_keyIds)
-                m_callback.contentKeyRequestInitializationDataForTrackID(WTF::move(keyIdPair.second), keyIdPair.first);
-        }
-        m_keyIds.clear();
-    }
-
-    return Status(Status::kOkCompleted);
+    return elementEnd(metadata);
 }
 
 Status WebMParser::OnEbml(const ElementMetadata&, const Ebml& ebml)
@@ -716,19 +440,9 @@ Status WebMParser::OnEbml(const ElementMetadata&, const Ebml& ebml)
     return Status(Status::kOkCompleted);
 }
 
-Status WebMParser::OnSegmentBegin(const ElementMetadata&, Action* action)
+Status WebMParser::OnSegmentBegin(const ElementMetadata& metadata, Action* action)
 {
-    if (!m_initializationSegmentEncountered) {
-        ERROR_LOG_IF_POSSIBLE(LOGIDENTIFIER, "Encountered Segment before Embl");
-        return Status(Status::Code(ErrorCode::InvalidInitSegment));
-    }
-
-    ASSERT(action);
-    if (!action)
-        return Status(Status::kNotEnoughMemory);
-    *action = Action::kRead;
-
-    return Status(Status::kOkCompleted);
+    return callWithAction(action, *this, &WebMParser::segmentBegin, metadata);
 }
 
 Status WebMParser::OnInfo(const ElementMetadata&, const Info& info)
@@ -868,62 +582,29 @@ Status WebMParser::OnTrackEntry(const ElementMetadata&, const TrackEntry& trackE
     return Status(Status::kOkCompleted);
 }
 
-webm::Status WebMParser::OnBlockBegin(const ElementMetadata&, const Block& block, Action* action)
+Status WebMParser::OnBlockBegin(const ElementMetadata& metadata, const Block& block, Action* action)
 {
-    ASSERT(action);
-    if (!action)
-        return Status(Status::kNotEnoughMemory);
-
-    *action = Action::kRead;
-
-    m_currentBlock = std::make_optional<BlockVariant>(Block(block));
-    m_currentDuration = MediaTime::zeroTime();
-
-    return Status(Status::kOkCompleted);
+    return callWithAction(action, *this, &WebMParser::blockBegin, metadata, block);
 }
 
-webm::Status WebMParser::OnBlockEnd(const ElementMetadata&, const Block&)
+Status WebMParser::OnBlockEnd(const ElementMetadata& metadata, const Block& block)
 {
-    m_currentBlock = std::nullopt;
-    m_currentDuration = MediaTime::zeroTime();
-
-    return Status(Status::kOkCompleted);
+    return blockEnd(metadata, block);
 }
 
-webm::Status WebMParser::OnSimpleBlockBegin(const ElementMetadata&, const SimpleBlock& block, Action* action)
+Status WebMParser::OnSimpleBlockBegin(const ElementMetadata& metadata, const SimpleBlock& block, Action* action)
 {
-    ASSERT(action);
-    if (!action)
-        return Status(Status::kNotEnoughMemory);
-
-    *action = Action::kRead;
-
-    m_currentBlock = std::make_optional<BlockVariant>(SimpleBlock(block));
-    m_currentDuration = MediaTime::zeroTime();
-
-    return Status(Status::kOkCompleted);
+    return callWithAction(action, *this, &WebMParser::simpleBlockBegin, metadata, block);
 }
 
-webm::Status WebMParser::OnSimpleBlockEnd(const ElementMetadata&, const SimpleBlock&)
+Status WebMParser::OnSimpleBlockEnd(const ElementMetadata& metadata, const SimpleBlock& block)
 {
-    m_currentBlock = std::nullopt;
-    m_currentDuration = MediaTime::zeroTime();
-
-    return Status(Status::kOkCompleted);
+    return simpleBlockEnd(metadata, block);
 }
 
-webm::Status WebMParser::OnBlockGroupBegin(const webm::ElementMetadata&, webm::Action* action)
+Status WebMParser::OnBlockGroupBegin(const ElementMetadata& metadata, Action* action)
 {
-    ASSERT(action);
-    if (!action)
-        return Status(Status::kNotEnoughMemory);
-
-    // Flush any pending samples, so that the only pending samples after BlockGroup ends
-    // are those from this block group.
-    flushPendingVideoSamples();
-
-    *action = Action::kRead;
-    return Status(Status::kOkCompleted);
+    return callWithAction(action, *this, &WebMParser::blockGroupBegin, metadata);
 }
 
 webm::Status WebMParser::OnBlockGroupEnd(const webm::ElementMetadata&, const webm::BlockGroup& blockGroup)
@@ -1260,33 +941,6 @@ void WebMParser::VideoTrackData::processPendingMediaSamples(MediaTime presentati
     drainPendingSamples();
 }
 
-void WebMParser::VideoTrackData::flushPendingSamples()
-{
-    // We haven't been able to calculate the duration of the last sample as none will follow.
-    // We set its duration to the track's default duration, or if not known the time of the last sample processed.
-    if (!m_pendingMediaSamples.size())
-        return;
-    auto track = this->track();
-
-    MediaTime presentationTime = m_lastPresentationTime ? *m_lastPresentationTime : m_pendingMediaSamples.first().presentationTime;
-    MediaTime duration;
-    if (track.default_duration.is_present())
-        duration = MediaTime(track.default_duration.value() * presentationTime.timeScale() / k_us_in_seconds, presentationTime.timeScale());
-    else if (m_lastDuration)
-        duration = *m_lastDuration;
-    processPendingMediaSamples(presentationTime + duration);
-    m_lastPresentationTime.reset();
-}
-
-void WebMParser::VideoTrackData::discardPendingSamples()
-{
-    // The media segment those samples belong to was rejected; they must not be emitted, and the
-    // duration of the next segment's first sample must not be derived from them.
-    m_pendingMediaSamples.clear();
-    m_lastDuration.reset();
-    m_lastPresentationTime.reset();
-}
-
 WebMParser::AudioTrackData::AudioTrackData(CodecType codecType, const webm::TrackEntry& trackEntry, WebMParser& parser)
     : TrackData { codecType, trackEntry, TrackInfo::TrackType::Audio, parser }
 {
@@ -1311,6 +965,7 @@ void WebMParser::AudioTrackData::resetCompletedFramesState()
     TrackData::resetCompletedFramesState();
 }
 
+// FIXME: (rdar://N) Swift cannot take an abstract C++ class (webm::Reader) as a parameter.
 WebMParser::ConsumeFrameDataResult WebMParser::AudioTrackData::consumeFrameData(webm::Reader& reader, const FrameMetadata& metadata, uint64_t* bytesRemaining, const MediaTime& presentationTime, std::optional<bool>)
 {
     auto status = readFrameData(reader, metadata, bytesRemaining);
@@ -1463,20 +1118,9 @@ WebMParser::ConsumeFrameDataResult WebMParser::AudioTrackData::consumeFrameData(
 }
 
 
-bool WebMParser::isSupportedVideoCodec(StringView name)
-{
-    return name == "V_VP8"_s
-        || name == "V_VP9"_s
-#if ENABLE(AV1)
-        || name == "V_AV1"_s
+#if ENABLE(VP9)
+bool SourceBufferParserWebM::isVPCodecSupported(const String& codec) { return parseVPCodecParameters(codec).transform(isVPCodecConfigurationRecordSupported).value_or(false); }
 #endif
-        || (name == "V_MPEG4/ISO/AVC"_s && m_allowLimitedMatroska);
-}
-
-bool WebMParser::isSupportedAudioCodec(StringView name)
-{
-    return name == "A_VORBIS"_s || name == "A_OPUS"_s || (name == "A_PCM/FLOAT/IEEE"_s && m_allowLimitedMatroska);
-}
 
 SourceBufferParserWebM::SourceBufferParserWebM()
     : m_parser(WebMParser::create(*this))
@@ -1486,102 +1130,6 @@ SourceBufferParserWebM::SourceBufferParserWebM()
 SourceBufferParserWebM::~SourceBufferParserWebM()
 {
     ALWAYS_LOG_IF_POSSIBLE(LOGIDENTIFIER);
-}
-
-MediaPlayerEnums::SupportsType SourceBufferParserWebM::isContentTypeSupported(ContentType type, bool supportsLimitedMatroska)
-{
-#if ENABLE(VP9) || ENABLE(VORBIS) || ENABLE(OPUS)
-    if (!isWebmParserAvailable())
-        return MediaPlayerEnums::SupportsType::IsNotSupported;
-
-    auto containerType = type.containerType();
-    bool isAudioContainerType = equalLettersIgnoringASCIICase(containerType, "audio/webm"_s);
-    bool isVideoContainerType = equalLettersIgnoringASCIICase(containerType, "video/webm"_s);
-    if (!isAudioContainerType && !isVideoContainerType)
-        return MediaPlayerEnums::SupportsType::IsNotSupported;
-
-    bool isAnyAudioCodecAvailable = false;
-#if ENABLE(VORBIS)
-    isAnyAudioCodecAvailable |= isVorbisDecoderAvailable();
-#endif
-#if ENABLE(OPUS)
-    isAnyAudioCodecAvailable |= isOpusDecoderAvailable();
-#endif
-
-    if (isAudioContainerType && !isAnyAudioCodecAvailable)
-        return MediaPlayerEnums::SupportsType::IsNotSupported;
-
-    bool isAnyCodecAvailable = isAnyAudioCodecAvailable;
-#if ENABLE(VP9)
-    isAnyCodecAvailable |= isVP9DecoderAvailable();
-    isAnyCodecAvailable |= isVP8DecoderAvailable();
-#endif
-
-    if (!isAnyCodecAvailable)
-        return MediaPlayerEnums::SupportsType::IsNotSupported;
-
-    auto codecs = type.codecs();
-    if (codecs.isEmpty())
-        return MediaPlayerEnums::SupportsType::MayBeSupported;
-
-    for (auto& codec : codecs) {
-#if ENABLE(VP9)
-        bool isVP9 = codec.startsWith("vp09"_s) || equal(codec, "vp9"_s) || equal(codec, "vp9.0"_s);
-        bool isVP8 = codec.startsWith("vp08"_s) || equal(codec, "vp8"_s) || equal(codec, "vp8.0"_s);
-        if (isVP9 || isVP8) {
-
-            if (isVP9 && !isVP9DecoderAvailable())
-                return MediaPlayerEnums::SupportsType::IsNotSupported;
-            if (isVP8 && !isVP8DecoderAvailable())
-                return MediaPlayerEnums::SupportsType::IsNotSupported;
-
-            auto codecParameters = parseVPCodecParameters(codec);
-            if (!codecParameters)
-                return MediaPlayerEnums::SupportsType::IsNotSupported;
-
-            if (!isVPCodecConfigurationRecordSupported(*codecParameters))
-                return MediaPlayerEnums::SupportsType::IsNotSupported;
-
-            continue;
-        }
-#endif // ENABLE(VP9)
-
-#if ENABLE(VORBIS)
-        if (codec == "vorbis"_s) {
-            if (!isVorbisDecoderAvailable())
-                return MediaPlayerEnums::SupportsType::IsNotSupported;
-
-            continue;
-        }
-#endif // ENABLE(VORBIS)
-
-#if ENABLE(OPUS)
-        if (codec == "opus"_s) {
-            if (!isOpusDecoderAvailable())
-                return MediaPlayerEnums::SupportsType::IsNotSupported;
-
-            continue;
-        }
-#endif // ENABLE(OPUS)
-
-#if ENABLE(AV1)
-        if (codec.startsWith("av01."_s) && av1HardwareDecoderAvailable())
-            continue;
-#endif
-
-        if (supportsLimitedMatroska && (codec.startsWith("avc1."_s) || codec == "pcm"_s))
-            continue;
-
-        return MediaPlayerEnums::SupportsType::IsNotSupported;
-    }
-
-    return MediaPlayerEnums::SupportsType::IsSupported;
-
-#else
-    UNUSED_PARAM(type);
-
-    return MediaPlayerEnums::SupportsType::IsNotSupported;
-#endif // ENABLE(VP9) || ENABLE(VORBIS) || ENABLE(OPUS)
 }
 
 bool SourceBufferParserWebM::isAvailable()
@@ -1597,20 +1145,6 @@ RefPtr<SourceBufferParserWebM> SourceBufferParserWebM::create()
 void WebMParser::provideMediaData(MediaSamplesBlock&& samples)
 {
     m_callback.parsedMediaData(WTF::move(samples));
-}
-
-void WebMParser::formatDescriptionChangedForTrackData(TrackData& trackData)
-{
-    if (auto formatDescription = trackData.formatDescription())
-        m_callback.formatDescriptionChangedForTrackID(*formatDescription, trackData.track().track_uid.value());
-}
-
-void SourceBufferParserWebM::parsedInitializationData(InitializationSegment&& initializationSegment)
-{
-    m_callOnClientThreadCallback([this, protectedThis = Ref { *this }, initializationSegment = WTF::move(initializationSegment)]() mutable {
-        if (m_didParseInitializationDataCallback)
-            m_didParseInitializationDataCallback(WTF::move(initializationSegment));
-    });
 }
 
 void SourceBufferParserWebM::parsedMediaData(MediaSamplesBlock&& samplesBlock)
@@ -1680,30 +1214,6 @@ void SourceBufferParserWebM::returnSamples(MediaSamplesBlock&& block, CMFormatDe
     });
 }
 
-void SourceBufferParserWebM::parsedTrimmingData(uint64_t trackID, MediaTime padding)
-{
-    m_callOnClientThreadCallback([protectedThis = Ref { *this }, trackID, padding] () {
-        if (protectedThis->m_didParseTrimmingDataCallback)
-            protectedThis->m_didParseTrimmingDataCallback(trackID, padding);
-    });
-}
-
-void SourceBufferParserWebM::contentKeyRequestInitializationDataForTrackID(Ref<SharedBuffer>&& keyID, uint64_t trackID)
-{
-    m_callOnClientThreadCallback([protectedThis = Ref { *this }, keyID = WTF::move(keyID), trackID]() mutable {
-        if (protectedThis->m_didProvideContentKeyRequestInitializationDataForTrackIDCallback)
-            protectedThis->m_didProvideContentKeyRequestInitializationDataForTrackIDCallback(WTF::move(keyID), trackID);
-    });
-}
-
-void SourceBufferParserWebM::formatDescriptionChangedForTrackID(Ref<TrackInfo>&& formatDescription, uint64_t trackID)
-{
-    m_callOnClientThreadCallback([protectedThis = Ref { *this }, formatDescription = WTF::move(formatDescription), trackID]() mutable {
-        if (protectedThis->m_didUpdateFormatDescriptionForTrackIDCallback)
-            protectedThis->m_didUpdateFormatDescriptionForTrackIDCallback(WTF::move(formatDescription), trackID);
-    });
-}
-
 void SourceBufferParserWebM::flushPendingAudioSamples()
 {
     if (!m_audioFormatDescription)
@@ -1737,34 +1247,9 @@ std::expected<void, PlatformMediaError> SourceBufferParserWebM::appendData(Ref<c
     return { };
 }
 
-void SourceBufferParserWebM::flushPendingMediaData()
-{
-}
-
-void SourceBufferParserWebM::invalidate()
-{
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER);
-    m_parser->invalidate();
-}
-
-void SourceBufferParserWebM::setLogger(const Logger& newLogger, uint64_t newLogIdentifier)
-{
-    m_logger = newLogger;
-    m_logIdentifier = newLogIdentifier;
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    m_parser->setLogger(newLogger, newLogIdentifier);
-}
-
 WTFLogChannel& SourceBufferParserWebM::logChannel() const
 {
     return JOIN_LOG_CHANNEL_WITH_PREFIX(LOG_CHANNEL_PREFIX, Media);
-}
-
-void SourceBufferParserWebM::setMinimumAudioSampleDuration(float duration)
-{
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER, duration);
-    m_minimumAudioSampleDuration = MediaTime::createWithFloat(duration);
 }
 
 }

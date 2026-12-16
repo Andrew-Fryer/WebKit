@@ -2618,6 +2618,7 @@ platform/graphics/MediaPlayerPrivateWirelessPlayback.cpp
 platform/graphics/MediaResourceSniffer.cpp
 platform/graphics/MediaSampleConverter.cpp
 platform/graphics/MediaSourcePrivate.cpp
+platform/graphics/MediaSourceSwiftTypes.cpp
 platform/graphics/MeshGradient.cpp
 platform/graphics/MeshGradientRenderer.cpp
 platform/graphics/MeshGradientRendererCPU.cpp

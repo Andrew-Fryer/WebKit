@@ -29,58 +29,22 @@
 #if ENABLE(MEDIA_SOURCE) && USE(AVFOUNDATION)
 
 #import "AVAssetMIMETypeCache.h"
-#import "AVAssetTrackUtilities.h"
-#import "AVStreamDataParserMIMETypeCache.h"
-#import "AudioMediaStreamTrackRenderer.h"
-#import "AudioVideoRendererAVFObjC.h"
-#import "CDMInstance.h"
 #import "CDMSessionAVContentKeySession.h"
-#import "ContentTypeUtilities.h"
 #import "GraphicsContext.h"
-#import "IOSurface.h"
 #import "Logging.h"
 #import "MediaPlayerIdentifier.h"
-#import "MediaSessionManagerCocoa.h"
-#import "MediaSourcePrivate.h"
 #import "MediaSourcePrivateAVFObjC.h"
 #import "MediaSourcePrivateClient.h"
 #import "MediaStrategy.h"
-#import "MessageClientForTesting.h"
-#import "MessageForTesting.h"
-#import "PixelBufferConformerCV.h"
-#import "PlatformDynamicRangeLimitCocoa.h"
-#import "PlatformScreen.h"
 #import "PlatformStrategies.h"
-#import "SourceBufferPrivateAVFObjC.h"
-#import "SpatialAudioExperienceHelper.h"
 #import "TextTrackRepresentation.h"
-#import "VideoFrameCV.h"
-#import "VideoLayerManagerObjC.h"
-#import "WebSampleBufferVideoRendering.h"
 #import <AVFoundation/AVFoundation.h>
-#import <CoreMedia/CMTime.h>
 #import <QuartzCore/CALayer.h>
-#import <objc_runtime.h>
-#import <pal/avfoundation/MediaTimeAVFoundation.h>
-#import <pal/spi/cf/CFNotificationCenterSPI.h>
-#import <pal/spi/cocoa/AVFoundationSPI.h>
-#import <pal/spi/cocoa/QuartzCoreSPI.h>
-#import <wtf/BlockObjCExceptions.h>
-#import <wtf/Deque.h>
-#import <wtf/FileSystem.h>
-#import <wtf/MachSendRightAnnotated.h>
 #import <wtf/MainThread.h>
 #import <wtf/NativePromise.h>
 #import <wtf/NeverDestroyed.h>
 #import <wtf/TZoneMallocInlines.h>
 #import <wtf/WeakPtr.h>
-#import <wtf/darwin/DispatchExtras.h>
-#import <wtf/spi/cocoa/NSObjCRuntimeSPI.h>
-
-#import "CoreVideoSoftLink.h"
-#import <pal/cf/CoreMediaSoftLink.h>
-#import <pal/cocoa/AVFoundationSoftLink.h>
-#import <pal/cocoa/MediaToolboxSoftLink.h>
 
 @interface AVSampleBufferDisplayLayer (Staging_100128644)
 @property (assign, nonatomic) BOOL preventsAutomaticBackgroundingDuringVideoPlayback;
@@ -91,6 +55,7 @@ namespace WebCore {
 #pragma mark -
 #pragma mark MediaPlayerPrivateMediaSourceAVFObjC
 
+// FIXME: (rdar://N) Swift cannot take an abstract C++ class (LoggerHelper) as a parameter.
 Ref<AudioVideoRenderer> MediaPlayerPrivateMediaSourceAVFObjC::createRenderer(LoggerHelper& loggerHelper, HTMLMediaElementIdentifier mediaElementIdentifier, MediaPlayerIdentifier playerIdentifier)
 {
     RELEASE_ASSERT(hasPlatformStrategies());
@@ -188,373 +153,36 @@ void MediaPlayerPrivateMediaSourceAVFObjC::registerMediaEngine(MediaEngineRegist
     registrar(makeUnique<MediaPlayerFactoryMediaSourceAVFObjC>());
 }
 
-bool MediaPlayerPrivateMediaSourceAVFObjC::isAvailable()
-{
-    return PAL::isAVFoundationFrameworkAvailable()
-        && PAL::isCoreMediaFrameworkAvailable()
-        && PAL::getAVStreamDataParserClassSingleton()
-        && PAL::getAVSampleBufferAudioRendererClassSingleton()
-        && PAL::getAVSampleBufferRenderSynchronizerClassSingleton()
-        && class_getInstanceMethod(PAL::getAVSampleBufferAudioRendererClassSingleton(), @selector(setMuted:));
-}
-
 void MediaPlayerPrivateMediaSourceAVFObjC::getSupportedTypes(HashSet<String>& types)
 {
     types.clear();
 }
 
-MediaPlayer::SupportsType MediaPlayerPrivateMediaSourceAVFObjC::supportsTypeAndCodecs(MediaEngineSupportParameters parameters)
-{
-    // This engine does not support non-media-source sources.
-    if (parameters.platformType != PlatformMediaDecodingType::MediaSource)
-        return MediaPlayer::SupportsType::IsNotSupported;
-
-#if ENABLE(WIRELESS_PLAYBACK_TARGET)
-    // This engine does not support wireless playback.
-    if (parameters.playbackTargetType != MediaPlaybackTargetType::None)
-        return MediaPlayer::SupportsType::IsNotSupported;
-#endif
-
-    if (!contentTypeMeetsContainerAndCodecTypeRequirements(parameters.type, parameters.allowedMediaContainerTypes, parameters.allowedMediaCodecTypes))
-        return MediaPlayer::SupportsType::IsNotSupported;
-
-    auto supported = SourceBufferParser::isContentTypeSupported(parameters.type);
-
-    if (supported != MediaPlayer::SupportsType::IsSupported)
-        return supported;
-
-    if (!contentTypeMeetsHardwareDecodeRequirements(parameters.type, parameters.contentTypesRequiringHardwareSupport))
-        return MediaPlayer::SupportsType::IsNotSupported;
-
-    return MediaPlayer::SupportsType::IsSupported;
-}
-
 #pragma mark -
 #pragma mark MediaPlayerPrivateInterface Overrides
-
-void MediaPlayerPrivateMediaSourceAVFObjC::load(const String&)
-{
-    assertIsMainThread();
-    // This media engine only supports MediaSource URLs.
-    m_networkState = MediaPlayer::NetworkState::FormatError;
-    if (RefPtr player = m_player.get())
-        player->networkStateChanged();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::load(const URL&, const LoadOptions& options, MediaSourcePrivateClient& client)
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    m_renderer->notifyWhenErrorOccurs([weakThis = WeakPtr { *this }](PlatformMediaError) {
-        ensureOnMainThread([weakThis] {
-            if (RefPtr protectedThis = weakThis.get()) {
-                protectedThis->setNetworkState(MediaPlayer::NetworkState::DecodeError);
-                protectedThis->setReadyState(MediaPlayer::ReadyState::HaveNothing);
-            }
-        });
-    });
-
-    m_renderer->notifyFirstFrameAvailable([weakThis = WeakPtr { *this }] {
-        ensureOnMainThread([weakThis] {
-            if (RefPtr protectedThis = weakThis.get(); protectedThis && !protectedThis->seeking())
-                protectedThis->setHasAvailableVideoFrame(true);
-        });
-    });
-
-    m_renderer->notifyWhenRequiresFlushToResume([weakThis = WeakPtr { *this }] {
-        ensureOnMainThread([weakThis] {
-            if (RefPtr protectedThis = weakThis.get())
-                protectedThis->setLayerRequiresFlush();
-        });
-    });
-
-    m_renderer->notifyRenderingModeChanged([weakThis = WeakPtr { *this }] {
-        ensureOnMainThread([weakThis] {
-            if (RefPtr protectedThis = weakThis.get()) {
-                if (RefPtr player = protectedThis->m_player.get())
-                    player->renderingModeChanged();
-            }
-        });
-    });
-
-    m_renderer->notifySizeChanged([weakThis = WeakPtr { *this }](const MediaTime&, FloatSize size) {
-        ensureOnMainThread([weakThis, size] {
-            if (RefPtr protectedThis = weakThis.get())
-                protectedThis->setNaturalSize(size);
-        });
-    });
-
-    m_renderer->notifyEffectiveRateChanged([weakThis = WeakPtr { *this }](double) {
-        ensureOnMainThread([weakThis] {
-            if (RefPtr protectedThis = weakThis.get())
-                protectedThis->effectiveRateChanged();
-        });
-    });
-
-    m_renderer->notifyVideoLayerSizeChanged([weakThis = WeakPtr { *this }](const MediaTime&, FloatSize size) {
-        ensureOnMainThread([weakThis, size] {
-            if (RefPtr protectedThis = weakThis.get()) {
-                if (RefPtr player = protectedThis->m_player.get())
-                    player->videoLayerSizeDidChange(size);
-            }
-        });
-    });
-
-    m_loadOptions = options;
-    m_renderer->setPreferences(options.videoRendererPreferences);
-    if (RefPtr player = m_player.get()) {
-        m_renderer->setPresentationSize(player->presentationSize());
-        m_renderer->setVideoLayerSize(player->videoLayerSize());
-        m_renderer->renderingCanBeAcceleratedChanged(player->renderingCanBeAccelerated());
-        m_renderer->setVolume(player->volume());
-        m_renderer->setMuted(player->muted());
-        m_renderer->setPreservesPitchAndCorrectionAlgorithm(player->preservesPitch(), player->pitchCorrectionAlgorithm());
-#if HAVE(AUDIO_OUTPUT_DEVICE_UNIQUE_ID)
-        m_renderer->setOutputDeviceId(player->audioOutputDeviceIdOverride());
-#endif
-#if ENABLE(LINEAR_MEDIA_PLAYER)
-        if (RetainPtr videoTarget = player->videoTarget())
-            m_renderer->setVideoTarget(videoTarget.get());
-#endif
-    }
-
-    if (RefPtr mediaSourcePrivate = downcast<MediaSourcePrivateAVFObjC>(client.mediaSourcePrivate())) {
-        mediaSourcePrivate->setPlayer(this);
-        m_mediaSourcePrivate = WTF::move(mediaSourcePrivate);
-        client.reOpen();
-    } else
-        m_mediaSourcePrivate = MediaSourcePrivateAVFObjC::create(*this, client);
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setResourceOwner(ProcessIdentity resourceOwner)
-{
-    m_renderer->setResourceOwner(resourceOwner);
-}
-
-#if ENABLE(MEDIA_STREAM)
-void MediaPlayerPrivateMediaSourceAVFObjC::load(MediaStreamPrivate&)
-{
-    setNetworkState(MediaPlayer::NetworkState::FormatError);
-}
-#endif
-
-void MediaPlayerPrivateMediaSourceAVFObjC::cancelLoad()
-{
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::prepareToPlay()
-{
-}
 
 PlatformLayer* MediaPlayerPrivateMediaSourceAVFObjC::platformLayer()
 {
     return m_renderer->platformVideoLayer();
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::play()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    playInternal();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::playInternal(std::optional<MonotonicTime>&& hostTime)
-{
-    assertIsMainThread();
-    RefPtr mediaSourcePrivate = m_mediaSourcePrivate;
-    if (!mediaSourcePrivate)
-        return;
-
-    if (currentTime() >= mediaSourcePrivate->duration()) {
-        ALWAYS_LOG(LOGIDENTIFIER, "bailing, current time: ", currentTime(), " greater than duration ", mediaSourcePrivate->duration());
-        return;
-    }
-
-    ALWAYS_LOG(LOGIDENTIFIER);
-    flushVideoIfNeeded();
-
-    dispatchToRendererQueue([hostTime](auto& renderer) {
-        renderer.play(hostTime);
-    });
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::pause()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    pauseInternal();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::pauseInternal(std::optional<MonotonicTime>&& hostTime)
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    dispatchToRendererQueue([hostTime](auto& renderer) {
-        renderer.pause(hostTime);
-    });
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::paused() const
-{
-    return m_renderer->paused();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setVolume(float volume)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, volume);
-    m_renderer->setVolume(volume);
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::supportsScanning() const
-{
-    return true;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setMuted(bool muted)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, muted);
-    m_renderer->setMuted(muted);
-}
-
-FloatSize MediaPlayerPrivateMediaSourceAVFObjC::naturalSize() const
-{
-    return m_naturalSize;
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::hasVideo() const
-{
-    auto* mediaSourcePrivate = m_mediaSourcePrivate.get();
-    return mediaSourcePrivate && mediaSourcePrivate->hasVideo();
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::hasAudio() const
-{
-    auto* mediaSourcePrivate = m_mediaSourcePrivate.get();
-    return mediaSourcePrivate && mediaSourcePrivate->hasAudio();
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::shouldTeardownOnVisibilityChange() const
-{
-    assertIsMainThread();
-    // Some clients continue to display the video layer they host after hiding their web view.
-    // For those, neither the page's visibility nor the element's position in the viewport
-    // indicate whether the video is on screen, and tearing the layer down would leave the
-    // client displaying a black frame.
-    return !m_loadOptions.disableTeardownOnVisibilityChange;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setPageIsVisible(bool visible)
-{
-    assertIsMainThread();
-    if (m_pageIsVisible == visible)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, visible);
-    m_pageIsVisible = visible;
-    updateRendererVisibility();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setViewportVisibility(ViewportVisibility visibility)
-{
-    assertIsMainThread();
-    if (m_viewportVisibility == visibility)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, visibility);
-    m_viewportVisibility = visibility;
-    updateRendererVisibility();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::updateRendererVisibility()
-{
-    assertIsMainThread();
-    bool visible = m_pageIsVisible && m_viewportVisibility != ViewportVisibility::NotVisible;
-    m_renderer->setIsVisible(visible);
-    // 311380@main started letting the page's and the element's visibility release the video
-    // renderer. Some clients keep displaying the video layer they host after hiding their web
-    // view, so for those restore the previous behaviour where visibility had no such effect.
-    if (shouldTeardownOnVisibilityChange())
-        acceleratedRenderingStateChanged();
-}
-
-MediaTime MediaPlayerPrivateMediaSourceAVFObjC::duration() const
-{
-    assertIsMainThread();
-    RefPtr mediaSourcePrivate = m_mediaSourcePrivate;
-    return mediaSourcePrivate ? mediaSourcePrivate->duration() : MediaTime::zeroTime();
-}
-
-MediaTime MediaPlayerPrivateMediaSourceAVFObjC::currentTime() const
-{
-    return m_renderer->currentTime();
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::timeIsProgressing() const
-{
-    return m_renderer->timeIsProgressing();
-}
-
-MediaTime MediaPlayerPrivateMediaSourceAVFObjC::clampTimeToSensicalValue(MediaTime time) const
-{
-    assertIsMainThread();
-    if (m_lastSeekTime.isFinite() && time < m_lastSeekTime)
-        return m_lastSeekTime;
-
-    if (time < MediaTime::zeroTime())
-        return MediaTime::zeroTime();
-    if (time > duration())
-        return duration();
-    return time;
-}
-
+// FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; this goes when it can.
 bool MediaPlayerPrivateMediaSourceAVFObjC::setCurrentTimeDidChangeCallback(MediaPlayer::CurrentTimeDidChangeCallback&& callback)
 {
-    assertIsMainThread();
-    m_renderer->setTimeObserver(100_ms, [weakThis = WeakPtr { *this }, callback = WTF::move(callback)](const MediaTime& currentTime) mutable {
-        // This method is only used with the RemoteMediaPlayerProxy and RemoteAudioVideoRendererProxyManager where m_renderer is an AudioVideoRendererAVFObjC that runs on the main thread only (for now).
-        assertIsMainThread();
-        if (RefPtr protectedThis = weakThis.get())
-            callback(protectedThis->clampTimeToSensicalValue(currentTime));
-    });
-
-    return true;
+    return setCurrentTimeDidChangeCallbackImpl(WTF::move(callback));
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::timeChanged()
+// FIXME: (rdar://N) Swift cannot implement a C++ member that takes a const reference without @unsafe, so these forward to members that take none.
+void MediaPlayerPrivateMediaSourceAVFObjC::load(const String&)
+{
+    loadUnsupported();
+}
+
+void MediaPlayerPrivateMediaSourceAVFObjC::load(const URL&, const LoadOptions& options, MediaSourcePrivateClient& client)
 {
     assertIsMainThread();
-    if (RefPtr player = m_player.get())
-        player->timeChanged();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::stall()
-{
-    assertIsMainThread();
-    dispatchToRendererQueue([](auto& renderer) {
-        renderer.stall();
-    });
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::playAtHostTime(MonotonicTime time)
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    playInternal(time);
-    return true;
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::pauseAtHostTime(MonotonicTime time)
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    pauseInternal(time);
-    return true;
-}
-
-MediaTime MediaPlayerPrivateMediaSourceAVFObjC::startTime() const
-{
-    return MediaTime::zeroTime();
-}
-
-MediaTime MediaPlayerPrivateMediaSourceAVFObjC::initialTime() const
-{
-    return MediaTime::zeroTime();
+    m_loadOptions = options;
+    loadMediaSource(options.videoRendererPreferences, client);
 }
 
 Ref<MediaTimePromise> MediaPlayerPrivateMediaSourceAVFObjC::seekToTarget(const SeekTarget& target)
@@ -668,18 +296,6 @@ void MediaPlayerPrivateMediaSourceAVFObjC::reenqueueMediaForTimeAndFinishSeek(co
     })->track(m_rendererFinishSeekRequest);
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::cancelPendingSeek()
-{
-    assertIsMainThread();
-
-    if (m_waitForTargetRequest->hasCallback())
-        m_waitForTargetRequest->disconnect();
-    if (m_rendererPrepareSeekRequest->hasCallback())
-        m_rendererPrepareSeekRequest->disconnect();
-    if (m_rendererFinishSeekRequest->hasCallback())
-        m_rendererFinishSeekRequest->disconnect();
-}
-
 void MediaPlayerPrivateMediaSourceAVFObjC::completeSeek(const MediaTime& seekedTime)
 {
     assertIsMainThread();
@@ -700,87 +316,9 @@ void MediaPlayerPrivateMediaSourceAVFObjC::completeSeek(const MediaTime& seekedT
         promise->resolve(m_lastSeekTime);
 }
 
-bool MediaPlayerPrivateMediaSourceAVFObjC::seeking() const
-{
-    assertIsMainThread();
-    return m_pendingSeek || m_seeking;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setLoadingProgresssed(bool flag)
-{
-    assertIsMainThread();
-    m_loadingProgressed = flag;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setRateDouble(double rate)
-{
-    assertIsMainThread();
-    // AVSampleBufferRenderSynchronizer does not support negative rate yet.
-    m_rate = std::max<double>(rate, 0);
-    dispatchToRendererQueue([rate = m_rate](auto& renderer) {
-        renderer.setRate(rate);
-    });
-}
-
-double MediaPlayerPrivateMediaSourceAVFObjC::rate() const
-{
-    assertIsMainThread();
-    return m_rate;
-}
-
-double MediaPlayerPrivateMediaSourceAVFObjC::effectiveRate() const
-{
-    assertIsMainThread();
-    return m_renderer->effectiveRate();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setPreservesPitch(bool preservesPitch)
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER, preservesPitch);
-    if (RefPtr player = m_player.get())
-        m_renderer->setPreservesPitchAndCorrectionAlgorithm(preservesPitch, player->pitchCorrectionAlgorithm());
-}
-
-MediaPlayer::NetworkState MediaPlayerPrivateMediaSourceAVFObjC::networkState() const
-{
-    assertIsMainThread();
-    return m_networkState;
-}
-
-MediaPlayer::ReadyState MediaPlayerPrivateMediaSourceAVFObjC::readyState() const
-{
-    if (RefPtr mediaSourcePrivate = m_mediaSourcePrivate)
-        return mediaSourcePrivate->mediaPlayerReadyState();
-    assertIsMainThread();
-    return m_readyState;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::readyStateFromMediaSourceChanged()
-{
-    assertIsMainThread();
-    updateStateFromReadyState();
-}
-
-MediaTime MediaPlayerPrivateMediaSourceAVFObjC::maxTimeSeekable() const
-{
-    return duration();
-}
-
-MediaTime MediaPlayerPrivateMediaSourceAVFObjC::minTimeSeekable() const
-{
-    return startTime();
-}
-
 const PlatformTimeRanges& MediaPlayerPrivateMediaSourceAVFObjC::buffered() const
 {
     return PlatformTimeRanges::emptyRanges();
-}
-
-
-void MediaPlayerPrivateMediaSourceAVFObjC::bufferedChanged()
-{
-    resetStallForTime(currentTime());
 }
 
 void MediaPlayerPrivateMediaSourceAVFObjC::resetStallForTime(const MediaTime& time)
@@ -835,89 +373,6 @@ void MediaPlayerPrivateMediaSourceAVFObjC::resetStallForTime(const MediaTime& ti
     m_renderer->notifyTimeReachedAndStall(stallAtTime)->whenSettled(RunLoop::mainSingleton(), WTF::move(onStallReached))->track(protect(m_stallRequest));
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::setLayerRequiresFlush()
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-    m_layerRequiresFlush = true;
-#if PLATFORM(IOS_FAMILY)
-    if (m_applicationIsActive || m_isInFullscreenOrPictureInPicture)
-        flushVideoIfNeeded();
-#else
-    flushVideoIfNeeded();
-#endif
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::flushVideoIfNeeded()
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER, "layerRequiresFlush: ", m_layerRequiresFlush);
-    if (!m_layerRequiresFlush)
-        return;
-
-    m_layerRequiresFlush = false;
-
-    // Rendering may have been interrupted while the page was in a non-visible
-    // state, which would require a flush to resume decoding.
-    if (RefPtr mediaSourcePrivate = m_mediaSourcePrivate) {
-        setHasAvailableVideoFrame(false);
-        mediaSourcePrivate->flushAndReenqueueActiveVideoSourceBuffers();
-    }
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::didLoadingProgress() const
-{
-    assertIsMainThread();
-    bool loadingProgressed = m_loadingProgressed;
-    m_loadingProgressed = false;
-    return loadingProgressed;
-}
-
-RefPtr<NativeImage> MediaPlayerPrivateMediaSourceAVFObjC::nativeImageForCurrentTime()
-{
-    assertIsMainThread();
-    updateLastImage();
-    return m_lastImage;
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::updateLastVideoFrame()
-{
-    assertIsMainThread();
-    RefPtr videoFrame = m_renderer->currentVideoFrame();
-    if (!videoFrame)
-        return false;
-
-    INFO_LOG(LOGIDENTIFIER, "displayed pixelbuffer copied for time ", videoFrame->presentationTime());
-    m_lastVideoFrame = WTF::move(videoFrame);
-    return true;
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::updateLastImage()
-{
-    assertIsMainThread();
-    if (m_isGatheringVideoFrameMetadata) {
-        if (!m_videoFrameMetadata)
-            return false;
-        if (m_videoFrameMetadata->presentedFrames == m_lastConvertedSampleCount)
-            return false;
-        m_lastConvertedSampleCount = m_videoFrameMetadata->presentedFrames;
-    }
-
-    m_lastImage = m_renderer->currentNativeImage();
-    return !!m_lastImage;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::maybePurgeLastImage()
-{
-    assertIsMainThread();
-    // If we are in the middle of a rVFC operation, do not purge anything:
-    if (m_isGatheringVideoFrameMetadata)
-        return;
-
-    m_lastImage = nullptr;
-    m_lastVideoFrame = nullptr;
-}
-
 Ref<MediaPlayer::BitmapImagePromise> MediaPlayerPrivateMediaSourceAVFObjC::bitmapImageForCurrentTime()
 {
     return m_renderer->currentBitmapImage();
@@ -933,79 +388,10 @@ void MediaPlayerPrivateMediaSourceAVFObjC::paintCurrentFrameInContext(GraphicsCo
     m_renderer->paintCurrentVideoFrameInContext(context, outputRect);
 }
 
-RefPtr<VideoFrame> MediaPlayerPrivateMediaSourceAVFObjC::videoFrameForCurrentTime()
-{
-    assertIsMainThread();
-    if (!m_isGatheringVideoFrameMetadata)
-        updateLastVideoFrame();
-    return m_lastVideoFrame;
-}
-
-ColorSpace MediaPlayerPrivateMediaSourceAVFObjC::colorSpace()
-{
-    assertIsMainThread();
-    updateLastImage();
-    RefPtr lastImage = m_lastImage;
-    return lastImage ? lastImage->colorSpace() : ColorSpace::SRGB();
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::hasAvailableVideoFrame() const
-{
-    assertIsMainThread();
-    return m_hasAvailableVideoFrame;
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::supportsAcceleratedRendering() const
-{
-    return true;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setPresentationSize(IntSize newSize)
-{
-    m_renderer->setPresentationSize(newSize);
-}
-
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this goes when it can.
 Ref<AudioVideoRenderer> MediaPlayerPrivateMediaSourceAVFObjC::audioVideoRenderer() const
 {
     return m_renderer;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::dispatchToRendererQueue(Function<void(AudioVideoRenderer&)>&& task)
-{
-    Ref queue = MediaSourcePrivateAVFObjC::queueSingleton();
-    if (queue->isCurrent()) {
-        task(m_renderer);
-        return;
-    }
-    queue->dispatch([renderer = m_renderer, task = WTF::move(task)] {
-        task(renderer);
-    });
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::acceleratedRenderingStateChanged()
-{
-    assertIsMainThread();
-
-    RefPtr player = m_player.get();
-
-    bool canBeAccelerated = player && player->renderingCanBeAccelerated();
-
-    // Don't create a layer if the player is not visible:
-    if (shouldTeardownOnVisibilityChange())
-        canBeAccelerated = canBeAccelerated && m_pageIsVisible && m_viewportVisibility != ViewportVisibility::NotVisible;
-    m_renderer->renderingCanBeAcceleratedChanged(canBeAccelerated);
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::notifyActiveSourceBuffersChanged()
-{
-    assertIsMainThread();
-    if (RefPtr player = m_player.get())
-        player->activeSourceBuffersChanged();
-}
-
-MediaPlayer::MovieLoadType MediaPlayerPrivateMediaSourceAVFObjC::movieLoadType() const
-{
-    return MediaPlayer::MovieLoadType::StoredStream;
 }
 
 String MediaPlayerPrivateMediaSourceAVFObjC::engineDescription() const
@@ -1014,121 +400,18 @@ String MediaPlayerPrivateMediaSourceAVFObjC::engineDescription() const
     return description;
 }
 
-String MediaPlayerPrivateMediaSourceAVFObjC::languageOfPrimaryAudioTrack() const
-{
-    // FIXME(125158): implement languageOfPrimaryAudioTrack()
-    return emptyString();
-}
-
-size_t MediaPlayerPrivateMediaSourceAVFObjC::extraMemoryCost() const
-{
-    return 0;
-}
-
-std::optional<VideoPlaybackQualityMetrics> MediaPlayerPrivateMediaSourceAVFObjC::videoPlaybackQualityMetrics()
-{
-    return m_renderer->videoPlaybackQualityMetrics();
-}
-
 #pragma mark -
 #pragma mark Utility Methods
 
-bool MediaPlayerPrivateMediaSourceAVFObjC::shouldBePlaying() const
-{
-    assertIsMainThread();
-    return !m_renderer->paused() && !seeking() && readyState() >= MediaPlayer::ReadyState::HaveFutureData;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setHasAvailableVideoFrame(bool flag)
-{
-    assertIsMainThread();
-    if (m_hasAvailableVideoFrame == flag)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, flag);
-    m_hasAvailableVideoFrame = flag;
-
-    if (!m_hasAvailableVideoFrame)
-        return;
-
-    RefPtr player = m_player.get();
-    if (player)
-        player->firstVideoFrameAvailable();
-
-    if (m_readyStateIsWaitingForAvailableFrame) {
-        m_readyStateIsWaitingForAvailableFrame = false;
-        if (player)
-            player->readyStateChanged();
-    }
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::durationChanged()
-{
-    assertIsMainThread();
-    RefPtr mediaSourcePrivate = m_mediaSourcePrivate;
-    if (!mediaSourcePrivate)
-        return;
-
-    MediaTime duration = mediaSourcePrivate->duration();
-    // Avoid emiting durationchanged in the case where the previous duration was unknown as that case is already handled
-    // by the HTMLMediaElement.
-    if (m_duration != duration && m_duration.isValid()) {
-        if (RefPtr player = m_player.get())
-            player->durationChanged();
-    }
-    m_duration = duration;
-    resetStallForTime(currentTime());
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::effectiveRateChanged()
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER, effectiveRate());
-    if (RefPtr player = m_player.get())
-        player->rateChanged();
-    notifyEndOfMediaIfNeeded();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::notifyEndOfMediaIfNeeded()
-{
-    assertIsMainThread();
-    // Observed: in some runs, playback drains at end of media (the renderer
-    // stops producing frames) without the boundary observer programmed in
-    // resetStallForTime() firing. The effective rate still transitions to 0
-    // in that case, which gives us a reliable signal: if MediaSource has
-    // transitioned to 'ended' and there is no future data past the current
-    // time, route a timeChanged() through so HTMLMediaElement's
-    // mediaPlayerTimeChanged schedules the 'ended' event.
-    if (effectiveRate())
-        return;
-    RefPtr mediaSourcePrivate = m_mediaSourcePrivate;
-    if (!mediaSourcePrivate || !mediaSourcePrivate->isEnded())
-        return;
-    if (mediaSourcePrivate->hasFutureTime(currentTime()))
-        return;
-    timeChanged();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setNaturalSize(FloatSize size)
-{
-    assertIsMainThread();
-    if (size == m_naturalSize)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, size);
-
-    m_naturalSize = size;
-    if (RefPtr player = m_player.get())
-        player->sizeChanged();
-}
-
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
+// FIXME: Move this to Swift when Swift imports CDMSessionAVContentKeySession.
 RefPtr<CDMSessionAVContentKeySession> MediaPlayerPrivateMediaSourceAVFObjC::cdmSession() const
 {
     assertIsMainThread();
     return m_session.get();
 }
 
+// FIXME: (rdar://N) Swift cannot take an abstract C++ class (LegacyCDMSession) as a parameter.
 void MediaPlayerPrivateMediaSourceAVFObjC::setCDMSession(LegacyCDMSession* session)
 {
     ALWAYS_LOG(LOGIDENTIFIER);
@@ -1136,180 +419,11 @@ void MediaPlayerPrivateMediaSourceAVFObjC::setCDMSession(LegacyCDMSession* sessi
     m_renderer->setCDMSession(session);
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::keyAdded()
-{
-    m_renderer->attemptToDecrypt();
-}
-
 #endif // ENABLE(LEGACY_ENCRYPTED_MEDIA)
-
-#if ENABLE(LEGACY_ENCRYPTED_MEDIA) || ENABLE(ENCRYPTED_MEDIA)
-void MediaPlayerPrivateMediaSourceAVFObjC::keyNeeded(const SharedBuffer& initData)
-{
-    if (RefPtr player = m_player.get())
-        player->keyNeeded(initData);
-}
-#endif
-
-#if ENABLE(ENCRYPTED_MEDIA)
-void MediaPlayerPrivateMediaSourceAVFObjC::cdmInstanceAttached(CDMInstance& instance)
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    m_renderer->setCDMInstance(&instance);
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::cdmInstanceDetached(CDMInstance&)
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    m_renderer->setCDMInstance(nullptr);
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::attemptToDecryptWithInstance(CDMInstance&)
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    m_renderer->attemptToDecrypt();
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::waitingForKey() const
-{
-    RefPtr mediaSourcePrivate = m_mediaSourcePrivate;
-    return mediaSourcePrivate && mediaSourcePrivate->waitingForKey();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::waitingForKeyChanged()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    if (RefPtr player = m_player.get())
-        player->waitingForKeyChanged();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::initializationDataEncountered(const String& initDataType, RefPtr<ArrayBuffer>&& initData)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, initDataType);
-    if (RefPtr player = m_player.get())
-        player->initializationDataEncountered(initDataType, WTF::move(initData));
-}
-#endif
 
 const Vector<ContentType>& MediaPlayerPrivateMediaSourceAVFObjC::mediaContentTypesRequiringHardwareSupport() const
 {
     return m_player.get()->mediaContentTypesRequiringHardwareSupport();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::needsVideoLayerChanged()
-{
-    if (RefPtr mediaSourcePrivate = m_mediaSourcePrivate)
-        m_renderer->setHasProtectedVideoContent(mediaSourcePrivate->needsVideoLayer());
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setReadyState(MediaPlayer::ReadyState readyState)
-{
-    assertIsMainThread();
-    if (m_readyState == readyState)
-        return;
-
-    if (m_readyState > MediaPlayer::ReadyState::HaveCurrentData && readyState == MediaPlayer::ReadyState::HaveCurrentData)
-        ALWAYS_LOG(LOGIDENTIFIER, "stall detected currentTime:", currentTime());
-
-    m_readyState = readyState;
-    updateStateFromReadyState();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::updateStateFromReadyState()
-{
-    assertIsMainThread();
-    // Seek owns the renderer rate from prepareToSeek through completeSeek.
-    if (!seeking()) {
-        if (shouldBePlaying()) {
-            dispatchToRendererQueue([](auto& renderer) {
-                renderer.play();
-            });
-        } else
-            stall();
-    }
-
-    if (readyState() >= MediaPlayer::ReadyState::HaveCurrentData && hasVideo() && !m_hasAvailableVideoFrame) {
-        m_readyStateIsWaitingForAvailableFrame = true;
-        return;
-    }
-
-    if (RefPtr player = m_player.get())
-        player->readyStateChanged();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setNetworkState(MediaPlayer::NetworkState networkState)
-{
-    assertIsMainThread();
-    if (m_networkState == networkState)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, networkState);
-    m_networkState = networkState;
-    if (RefPtr player = m_player.get())
-        player->networkStateChanged();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::mediaSourceHasRetrievedAllData()
-{
-    assertIsMainThread();
-    setNetworkState(MediaPlayer::NetworkState::Loaded);
-    notifyEndOfMediaIfNeeded();
-}
-
-ALLOW_NEW_API_WITHOUT_GUARDS_BEGIN
-void MediaPlayerPrivateMediaSourceAVFObjC::addAudioTrack(TrackIdentifier audioTrack)
-ALLOW_NEW_API_WITHOUT_GUARDS_END
-{
-    assertIsMainThread();
-    if (!m_audioTracksMap.add(audioTrack, AudioTrackProperties()).isNewEntry)
-        return;
-
-    if (RefPtr player = m_player.get())
-        player->characteristicChanged();
-}
-
-ALLOW_NEW_API_WITHOUT_GUARDS_BEGIN
-void MediaPlayerPrivateMediaSourceAVFObjC::removeAudioTrack(TrackIdentifier audioTrack)
-ALLOW_NEW_API_WITHOUT_GUARDS_END
-{
-    assertIsMainThread();
-    if (auto iter = m_audioTracksMap.find(audioTrack); iter != m_audioTracksMap.end())
-        m_audioTracksMap.remove(iter);
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::removeAudioTrack(AudioTrackPrivate& track)
-{
-    assertIsMainThread();
-    if (RefPtr player = m_player.get())
-        player->removeAudioTrack(track);
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::removeVideoTrack(VideoTrackPrivate& track)
-{
-    assertIsMainThread();
-    if (RefPtr player = m_player.get())
-        player->removeVideoTrack(track);
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::removeTextTrack(InbandTextTrackPrivate& track)
-{
-    assertIsMainThread();
-    if (RefPtr player = m_player.get())
-        player->removeTextTrack(track);
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::characteristicsFromMediaSourceChanged()
-{
-    assertIsMainThread();
-    if (RefPtr player = m_player.get())
-        player->characteristicChanged();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::seekableRangesFromMediaSourceChanged()
-{
-    assertIsMainThread();
-    if (RefPtr player = m_player.get())
-        player->seekableTimeRangesChanged();
 }
 
 RetainPtr<PlatformLayer> MediaPlayerPrivateMediaSourceAVFObjC::createVideoFullscreenLayer()
@@ -1322,159 +436,14 @@ void MediaPlayerPrivateMediaSourceAVFObjC::setVideoFullscreenLayer(PlatformLayer
     m_renderer->setVideoFullscreenLayer(videoFullscreenLayer, WTF::move(completionHandler));
 }
 
-void MediaPlayerPrivateMediaSourceAVFObjC::setVideoFullscreenFrame(FloatRect frame)
-{
-    m_renderer->setVideoFullscreenFrame(frame);
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::syncTextTrackBounds()
-{
-    m_renderer->syncTextTrackBounds();
-}
-
 void MediaPlayerPrivateMediaSourceAVFObjC::setTextTrackRepresentation(TextTrackRepresentation* representation)
 {
     m_renderer->setTextTrackRepresentation(representation);
 }
 
-#if ENABLE(WIRELESS_PLAYBACK_TARGET)
-void MediaPlayerPrivateMediaSourceAVFObjC::setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>> target)
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-    m_playbackTarget = target.take();
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setShouldPlayToPlaybackTarget(bool shouldPlayToTarget)
-{
-    assertIsMainThread();
-    if (shouldPlayToTarget == m_shouldPlayToTarget)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, shouldPlayToTarget);
-    m_shouldPlayToTarget = shouldPlayToTarget;
-
-    if (RefPtr player = m_player.get())
-        player->currentPlaybackTargetIsWirelessChanged(isCurrentPlaybackTargetWireless());
-}
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::isCurrentPlaybackTargetWireless() const
-{
-    assertIsMainThread();
-    RefPtr playbackTarget = m_playbackTarget;
-    if (!playbackTarget)
-        return false;
-
-    auto hasTarget = m_shouldPlayToTarget && playbackTarget->hasActiveRoute();
-    INFO_LOG(LOGIDENTIFIER, hasTarget);
-    return hasTarget;
-}
-#endif
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::performTaskAtTime(MoveOnlyArgument<WTF::Function<void(const MediaTime&)>> task, MediaTime time)
-{
-    m_renderer->performTaskAtTime(time, [task = task.take()](const MediaTime& time) mutable {
-        ensureOnMainThread([time, task = WTF::move(task)] {
-            task(time);
-        });
-    });
-    return true;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::audioOutputDeviceChanged()
-{
-#if HAVE(AUDIO_OUTPUT_DEVICE_UNIQUE_ID)
-    RefPtr player = m_player.get();
-    if (!player)
-        return;
-    auto deviceId = player->audioOutputDeviceId();
-    m_renderer->setOutputDeviceId(deviceId);
-#endif
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::startVideoFrameMetadataGathering()
-{
-    assertIsMainThread();
-    if (m_isGatheringVideoFrameMetadata)
-        return;
-
-    m_isGatheringVideoFrameMetadata = true;
-    m_renderer->notifyWhenHasAvailableVideoFrame([weakThis = WeakPtr { *this }](const MediaTime& presentationTime, double displayTime) {
-        ensureOnMainThread([weakThis, presentationTime, displayTime] {
-            if (RefPtr protectedThis = weakThis.get())
-                protectedThis->checkNewVideoFrameMetadata(presentationTime, displayTime);
-        });
-    });
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::checkNewVideoFrameMetadata(MediaTime presentationTime, double displayTime)
-{
-    assertIsMainThread();
-    RefPtr player = m_player.get();
-    if (!player)
-        return;
-
-    if (!updateLastVideoFrame())
-        return;
-
-    RefPtr lastVideoFrame = m_lastVideoFrame;
-#ifndef NDEBUG
-    if (m_lastVideoFrame->presentationTime() != presentationTime)
-        ALWAYS_LOG(LOGIDENTIFIER, "notification of new frame delayed retrieved:", lastVideoFrame->presentationTime(), " expected:", presentationTime);
-#else
-    UNUSED_PARAM(presentationTime);
-#endif
-    VideoFrameMetadata metadata;
-    metadata.width = m_naturalSize.width();
-    metadata.height = m_naturalSize.height();
-    auto metrics = m_renderer->videoPlaybackQualityMetrics();
-    ASSERT(metrics);
-    metadata.presentedFrames = metrics ? metrics->displayCompositedVideoFrames : 0;
-    metadata.presentationTime = displayTime;
-    metadata.expectedDisplayTime = displayTime;
-    metadata.mediaTime = lastVideoFrame->presentationTime().toDouble();
-
-    m_videoFrameMetadata = metadata;
-    player->onNewVideoFrameMetadata(WTF::move(metadata), lastVideoFrame->pixelBuffer());
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::stopVideoFrameMetadataGathering()
-{
-    assertIsMainThread();
-    m_isGatheringVideoFrameMetadata = false;
-    m_videoFrameMetadata = { };
-    m_renderer->notifyWhenHasAvailableVideoFrame(nullptr);
-}
-
-std::optional<VideoFrameMetadata> MediaPlayerPrivateMediaSourceAVFObjC::videoFrameMetadata()
-{
-    assertIsMainThread();
-    return std::exchange(m_videoFrameMetadata, { });
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setShouldDisableHDR(bool shouldDisable)
-{
-    m_renderer->setShouldDisableHDR(shouldDisable);
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setPlatformDynamicRangeLimit(PlatformDynamicRangeLimit platformDynamicRangeLimit)
-{
-    m_renderer->setPlatformDynamicRangeLimit(platformDynamicRangeLimit);
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::playerContentBoxRectChanged(LayoutRect newRect)
-{
-    m_renderer->contentBoxRectChanged(newRect);
-}
-
 WTFLogChannel& MediaPlayerPrivateMediaSourceAVFObjC::logChannel() const
 {
     return LogMediaSource;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setShouldMaintainAspectRatio(bool shouldMaintainAspectRatio)
-{
-    m_renderer->setShouldMaintainAspectRatio(shouldMaintainAspectRatio);
 }
 
 #if HAVE(SPATIAL_TRACKING_LABEL)
@@ -1553,49 +522,11 @@ void MediaPlayerPrivateMediaSourceAVFObjC::applicationDidBecomeActive()
 }
 #endif
 
-bool MediaPlayerPrivateMediaSourceAVFObjC::supportsLimitedMatroska() const
-{
-    assertIsMainThread();
-    return m_loadOptions.supportsLimitedMatroska;
-}
-
-void MediaPlayerPrivateMediaSourceAVFObjC::isInFullscreenOrPictureInPictureChanged(bool isInFullscreenOrPictureInPicture)
-{
-    assertIsMainThread();
-    m_isInFullscreenOrPictureInPicture = isInFullscreenOrPictureInPicture;
-    m_renderer->isInFullscreenOrPictureInPictureChanged(isInFullscreenOrPictureInPicture);
-}
-
-WebCore::HostingContext MediaPlayerPrivateMediaSourceAVFObjC::hostingContext() const
-{
-    assertIsMainThread();
-    return m_renderer->hostingContext();
-}
-
 Ref<MediaPlayer::HostingContextPromise> MediaPlayerPrivateMediaSourceAVFObjC::requestHostingContext()
 {
     assertIsMainThread();
     return m_renderer->requestHostingContext();
 }
-
-void MediaPlayerPrivateMediaSourceAVFObjC::setVideoLayerSizeFenced(WebCore::FloatSize size, MoveOnlyArgument<WTF::MachSendRightAnnotated> sendRightAnnotated)
-{
-    m_renderer->setVideoLayerSizeFenced(size, WTF::move(sendRightAnnotated));
-}
-
-#if PLATFORM(MAC)
-void MediaPlayerPrivateMediaSourceAVFObjC::screenReservedChanged(bool reserved)
-{
-    m_renderer->setScreenReserved(reserved);
-}
-#endif
-
-bool MediaPlayerPrivateMediaSourceAVFObjC::supportsProgressMonitoring() const
-{
-    assertIsMainThread();
-    return m_loadOptions.supportsProgressMonitoringOverride.value_or(false);
-}
-
 
 } // namespace WebCore
 

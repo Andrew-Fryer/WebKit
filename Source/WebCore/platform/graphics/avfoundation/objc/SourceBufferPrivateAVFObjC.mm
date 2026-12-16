@@ -140,217 +140,22 @@ SourceBufferPrivateAVFObjC::~SourceBufferPrivateAVFObjC()
     abort();
 }
 
-void SourceBufferPrivateAVFObjC::setTrackChangeCallbacks(const InitializationSegment& segment, bool initialized)
-{
-    for (auto& videoTrackInfo : segment.videoTracks) {
-        Ref { *videoTrackInfo.track }->setSelectedChangedCallback([weakThis = ThreadSafeWeakPtr { *this }, initialized] (VideoTrackPrivate& track, bool selected) mutable {
-            RefPtr protectedThis = weakThis.get();
-            if (!protectedThis)
-                return;
-            protectedThis->ensureWeakOnDispatcher([trackId = track.id(), initialized, selected](auto& buffer) {
-                assertIsCurrent(buffer.m_dispatcher.get());
-
-                if (initialized) {
-                    buffer.videoTrackDidChangeSelected(trackId, selected);
-                    return;
-                }
-                buffer.m_pendingTrackChangeTasks.append([weakThis = ThreadSafeWeakPtr { buffer }, trackId, selected] {
-                    if (RefPtr protectedThis = weakThis.get())
-                        protectedThis->videoTrackDidChangeSelected(trackId, selected);
-                });
-            });
-        });
-    }
-
-    for (auto& audioTrackInfo : segment.audioTracks) {
-        Ref { *audioTrackInfo.track }->setEnabledChangedCallback([weakThis = ThreadSafeWeakPtr { *this }, initialized] (AudioTrackPrivate& track, bool enabled) mutable {
-            RefPtr protectedThis = weakThis.get();
-            if (!protectedThis)
-                return;
-            protectedThis->ensureWeakOnDispatcher([trackId = track.id(), initialized, enabled](auto& buffer) {
-                if (initialized) {
-                    buffer.audioTrackDidChangeEnabled(trackId, enabled);
-                    return;
-                }
-
-                assertIsCurrent(buffer.m_dispatcher.get());
-
-                buffer.m_pendingTrackChangeTasks.append([weakThis = ThreadSafeWeakPtr { buffer }, trackId, enabled] {
-                    if (RefPtr protectedThis = weakThis.get())
-                        protectedThis->audioTrackDidChangeEnabled(trackId, enabled);
-                });
-            });
-        });
-    }
-
-    // When a text track mode changes we should continue to parse and add cues to HTMLMediaElement, it will ensure
-    // that only the correct cues are made visible.
-}
-
-void SourceBufferPrivateAVFObjC::setAudioVideoRenderer(AudioVideoRenderer& renderer)
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    assertIsCurrent(m_dispatcher.get());
-
-    ASSERT(m_isDetached);
-    m_renderer = &renderer;
-}
-
-void SourceBufferPrivateAVFObjC::detach()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    ensureOnDispatcher([protectedThis = Ref { *this }] {
-        assertIsCurrent(protectedThis->m_dispatcher.get());
-        protectedThis->flush();
-        protectedThis->destroyRendererTracks();
-        protectedThis->m_renderer = nullptr;
-        protectedThis->m_isDetached = true;
-    });
-}
-
-bool SourceBufferPrivateAVFObjC::precheckInitializationSegment(InitializationSegment segment)
-{
-    assertIsCurrent(m_dispatcher.get());
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    Vector<WebCore::ContentType> mediaContentTypesRequiringHardwareSupport;
-    // FIXME: shouldCheckHardwareSupport to be called on main thread. Make precheckInitialisationSegment async?
-    callOnMainThreadAndWait([&] {
-        RefPtr player = this->player();
-        if (!player || !player->shouldCheckHardwareSupport())
-            return;
-        mediaContentTypesRequiringHardwareSupport = player->mediaContentTypesRequiringHardwareSupport();
-    });
-
-    if (!mediaContentTypesRequiringHardwareSupport.isEmpty()) {
-        for (auto& info : segment.videoTracks) {
-            auto codec = FourCC::fromString(info.description->codec());
-            if (!codec)
-                continue;
-            if (!codecsMeetHardwareDecodeRequirements({ { *codec } }, mediaContentTypesRequiringHardwareSupport))
-                return false;
-        }
-    }
-
-    for (auto& videoTrackInfo : segment.videoTracks)
-        m_videoTracks.try_emplace(protect(videoTrackInfo.track)->id(), videoTrackInfo.track);
-
-    for (auto& audioTrackInfo : segment.audioTracks)
-        m_audioTracks.try_emplace(protect(audioTrackInfo.track)->id(), audioTrackInfo.track);
-
-    for (auto& textTrackInfo : segment.textTracks)
-        m_textTracks.try_emplace(protect(textTrackInfo.track)->id(), textTrackInfo.track);
-
-    setTrackChangeCallbacks(segment, false);
-
-    return true;
-}
-
+// FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; this goes when it can.
 void SourceBufferPrivateAVFObjC::processInitializationSegment(std::optional<InitializationSegment>&& segment)
 {
-    assertIsCurrent(m_dispatcher.get());
-    ALWAYS_LOG(LOGIDENTIFIER, "isDetached: ", m_isDetached);
-
-    if (!segment) {
-        ERROR_LOG(LOGIDENTIFIER, "failed to process initialization segment");
-        m_pendingTrackChangeTasks.clear();
-        return;
-    }
-
-    if (m_isDetached) {
-        ASSERT(m_pendingTrackChangeTasks.isEmpty());
-        for (auto& videoTrackInfo : segment->videoTracks) {
-            auto trackId = protect(videoTrackInfo.track)->id();
-            if (m_enabledVideoTrackID == trackId) {
-                m_enabledVideoTrackID.reset();
-                videoTrackDidChangeSelected(trackId, true);
-            }
-        }
-
-        for (auto& audioTrackInfo : segment->audioTracks) {
-            if (auto it = m_trackSelectedValues.find(protect(audioTrackInfo.track)->id()); it != m_trackSelectedValues.end() && it->second)
-                audioTrackDidChangeEnabled(protect(audioTrackInfo.track)->id(), it->second);
-        }
-
-        m_isDetached = false;
-    } else {
-        for (auto& task : std::exchange(m_pendingTrackChangeTasks, { }))
-            task();
-
-        setTrackChangeCallbacks(*segment, true);
-    }
-
-    ALWAYS_LOG(LOGIDENTIFIER, "initialization segment was processed");
+    processInitializationSegmentImpl(WTF::move(segment));
 }
 
-void SourceBufferPrivateAVFObjC::didProvideMediaDataForTrackId(Ref<MediaSampleAVFObjC>&& mediaSample, TrackID, const String&)
-{
-    didReceiveSample(WTF::move(mediaSample));
-}
-
-bool SourceBufferPrivateAVFObjC::isMediaSampleAllowed(const MediaSample& sample) const
-{
-    assertIsCurrent(m_dispatcher.get());
-    auto trackID = sample.trackID();
-    if (isTextTrack(trackID)) {
-        auto result = m_textTracks.find(trackID);
-        if (result == m_textTracks.end())
-            return false;
-
-        if (RefPtr textTrack = downcast<InbandTextTrackPrivateAVF>(result->second)) {
-            PlatformSample platformSample = sample.platformSample();
-            textTrack->processVTTSample(protect(platformSample.cmSampleBuffer()), sample.presentationTime());
-        }
-
-        return false;
-    }
-
-    return trackIdentifierFor(trackID).has_value();
-}
-
+// FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; this goes when it can.
 void SourceBufferPrivateAVFObjC::updateTrackIds(Vector<std::pair<TrackID, TrackID>>&& trackIdPairs)
 {
-    // Called from SourceBuffer's thread.
-    ensureWeakOnDispatcher([trackIdPairs = WTF::move(trackIdPairs)](auto& buffer) mutable {
-        assertIsCurrent(buffer.m_dispatcher.get());
-        for (auto& trackIdPair : trackIdPairs) {
-            auto oldId = trackIdPair.first;
-            auto newId = trackIdPair.second;
-            ASSERT(oldId != newId);
-            if (buffer.m_enabledVideoTrackID && *buffer.m_enabledVideoTrackID == oldId)
-                buffer.m_enabledVideoTrackID = newId;
-            if (buffer.m_protectedTrackID && *buffer.m_protectedTrackID == oldId)
-                buffer.m_protectedTrackID = newId;
-            auto it = buffer.m_trackIdentifiers.find(oldId);
-            if (it == buffer.m_trackIdentifiers.end())
-                continue;
-            auto trackIdentifierNode = buffer.m_trackIdentifiers.extract(oldId);
-            ASSERT(trackIdentifierNode);
-            trackIdentifierNode.key() = newId;
-            buffer.m_trackIdentifiers.insert(WTF::move(trackIdentifierNode));
-        }
-        buffer.maybeUpdateNeedsVideoLayer();
-        buffer.SourceBufferPrivate::updateTrackIds(WTF::move(trackIdPairs));
-    });
+    updateTrackIdsImpl(WTF::move(trackIdPairs));
 }
 
+// FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; this goes when it can.
 void SourceBufferPrivateAVFObjC::processFormatDescriptionForTrackId(Ref<TrackInfo>&& formatDescription, TrackID trackId)
 {
-    assertIsCurrent(m_dispatcher.get());
-    if (RefPtr videoDescription = dynamicDowncast<VideoInfo>(formatDescription)) {
-        auto result = m_videoTracks.find(trackId);
-        if (result != m_videoTracks.end())
-            protect(result->second)->setFormatDescription(videoDescription.releaseNonNull());
-        return;
-    }
-
-    if (RefPtr audioDescription = dynamicDowncast<AudioInfo>(formatDescription)) {
-        auto result = m_audioTracks.find(trackId);
-        if (result != m_audioTracks.end())
-            protect(result->second)->setFormatDescription(audioDescription.releaseNonNull());
-    }
+    processFormatDescriptionForTrackIdImpl(WTF::move(formatDescription), trackId);
 }
 
 void SourceBufferPrivateAVFObjC::didProvideContentKeyRequestInitializationDataForTrackID(Ref<SharedBuffer>&& initData, TrackID trackID)
@@ -407,38 +212,6 @@ void SourceBufferPrivateAVFObjC::didProvideContentKeyRequestInitializationDataFo
     UNUSED_PARAM(trackID);
 }
 
-#if (ENABLE(ENCRYPTED_MEDIA) && HAVE(AVCONTENTKEYSESSION)) || ENABLE(LEGACY_ENCRYPTED_MEDIA)
-void SourceBufferPrivateAVFObjC::setWaitingForKey(bool waitingForKey)
-{
-    if (m_waitingForKey.exchange(waitingForKey) == waitingForKey)
-        return;
-
-    callOnMainThreadWithPlayer([](auto& player) {
-        player.waitingForKeyChanged();
-    });
-}
-#endif
-
-bool SourceBufferPrivateAVFObjC::needsVideoLayer() const
-{
-    // When video content is protected and keys are assigned through
-    // the renderers, decoding content through decompression sessions
-    // will fail. In this scenario, ask the player to create a layer
-    // instead.
-    return m_needsVideoLayer;
-}
-
-void SourceBufferPrivateAVFObjC::maybeUpdateNeedsVideoLayer()
-{
-    assertIsCurrent(m_dispatcher.get());
-    bool needsVideoLayer = m_protectedTrackID && isEnabledVideoTrackID(*m_protectedTrackID);
-    if (m_needsVideoLayer.exchange(needsVideoLayer) != needsVideoLayer) {
-        callOnMainThreadWithPlayer([](auto& player) {
-            player.needsVideoLayerChanged();
-        });
-    }
-}
-
 Ref<MediaPromise> SourceBufferPrivateAVFObjC::appendInternal(Ref<SharedBuffer>&& data)
 {
     ALWAYS_LOG(LOGIDENTIFIER, "data length = ", data->size());
@@ -459,125 +232,7 @@ Ref<MediaPromise> SourceBufferPrivateAVFObjC::appendInternal(Ref<SharedBuffer>&&
     });
 }
 
-void SourceBufferPrivateAVFObjC::appendCompleted(bool success)
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    if (!success)
-        return;
-    callOnMainThreadWithPlayer([](auto& player) {
-        player.setLoadingProgresssed(true);
-    });
-}
-
-void SourceBufferPrivateAVFObjC::resetParserStateInternal()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    ensureWeakOnDispatcher([](auto& buffer) {
-        assertIsCurrent(buffer.m_dispatcher.get());
-        buffer.m_appendQueue->dispatch([parser = buffer.m_parser] {
-            parser->resetParserState();
-        });
-    });
-}
-
-void SourceBufferPrivateAVFObjC::destroyRendererTracks()
-{
-    assertIsCurrent(m_dispatcher.get());
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    for (auto& pair : m_trackIdentifiers) {
-        protect(renderer())->removeTrack(pair.second);
-    }
-    m_trackIdentifiers.clear();
-}
-
-void SourceBufferPrivateAVFObjC::removedFromMediaSource()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    ensureOnDispatcher([protectedThis = Ref { *this }, this] {
-        destroyRendererTracks();
-        SourceBufferPrivate::removedFromMediaSource();
-    });
-}
-
-bool SourceBufferPrivateAVFObjC::hasSelectedVideo() const
-{
-    assertIsCurrent(m_dispatcher.get());
-    return !!m_enabledVideoTrackID;
-}
-
-void SourceBufferPrivateAVFObjC::videoTrackDidChangeSelected(TrackID trackId, bool selected)
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    ALWAYS_LOG(LOGIDENTIFIER, "video trackID: ", trackId, ", selected: ", selected);
-
-    if (selected) {
-        if (m_enabledVideoTrackID == trackId)
-            return;
-        auto trackIdentifier = protect(renderer())->addTrack(TrackInfo::TrackType::Video);
-        if (!trackIdentifier) {
-            ERROR_LOG(LOGIDENTIFIER, "failed to add video track");
-            if (RefPtr mediaSource = downcast<MediaSourcePrivateAVFObjC>(m_mediaSource.get()))
-                mediaSource->failedToCreateRenderer(MediaSourcePrivateClient::RendererType::Video);
-            return;
-        }
-        if (m_enabledVideoTrackID)
-            removeTrackID(*m_enabledVideoTrackID);
-        m_enabledVideoTrackID = trackId;
-        m_trackIdentifiers.emplace(trackId, *trackIdentifier);
-    }
-
-    if (!selected && isEnabledVideoTrackID(trackId)) {
-        removeTrackID(*m_enabledVideoTrackID);
-        m_enabledVideoTrackID.reset();
-    }
-
-    maybeUpdateNeedsVideoLayer();
-    if (RefPtr mediaSource = downcast<MediaSourcePrivateAVFObjC>(m_mediaSource.get()))
-        mediaSource->hasSelectedVideoChanged(*this);
-}
-
-void SourceBufferPrivateAVFObjC::audioTrackDidChangeEnabled(TrackID trackId, bool enabled)
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    m_trackSelectedValues[trackId] = enabled;
-
-    ALWAYS_LOG(LOGIDENTIFIER, "audio trackID: ", trackId, ", enabled: ", enabled);
-
-    if (!enabled) {
-        removeTrackID(trackId);
-        return;
-    }
-
-    if (auto existingTrackIdentifier = trackIdentifierFor(trackId))
-        return;
-    auto trackIdentifier = protect(renderer())->addTrack(TrackInfo::TrackType::Audio);
-    if (!trackIdentifier) {
-        ERROR_LOG(LOGIDENTIFIER, "failed to add audio track");
-        if (RefPtr mediaSource = downcast<MediaSourcePrivateAVFObjC>(m_mediaSource.get()))
-            mediaSource->failedToCreateRenderer(MediaSourcePrivateClient::RendererType::Audio);
-        return;
-    }
-    m_trackIdentifiers.emplace(trackId, *trackIdentifier);
-    protect(renderer())->notifyTrackNeedsReenqueuing(*trackIdentifier, [weakThis = ThreadSafeWeakPtr { *this }, trackId](TrackIdentifier, const MediaTime&) {
-        RefPtr protectedThis = weakThis.get();
-        if (!protectedThis)
-            return;
-        protectedThis->ensureWeakOnDispatcher([trackId](auto& buffer) {
-            buffer.reenqueSamples(trackId);
-        });
-    });
-
-    callOnMainThreadWithPlayer([trackIdentifier = *trackIdentifier](auto& player) {
-        player.addAudioTrack(trackIdentifier);
-    });
-}
-
+// FIXME: (rdar://192728798) A Swift @implementation member returning a 16-byte std::optional does not set its engaged flag; this goes when it does.
 std::optional<AudioVideoRenderer::TrackIdentifier> SourceBufferPrivateAVFObjC::trackIdentifierFor(TrackID trackId) const
 {
     assertIsCurrent(m_dispatcher.get());
@@ -587,46 +242,7 @@ std::optional<AudioVideoRenderer::TrackIdentifier> SourceBufferPrivateAVFObjC::t
     return std::nullopt;
 }
 
-void SourceBufferPrivateAVFObjC::setVideoRenderer(bool videoEnabled)
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    if (std::exchange(m_isSelectedForVideo, videoEnabled) == videoEnabled)
-        return;
-
-    if (videoEnabled && m_enabledVideoTrackID) {
-        reenqueSamples(*m_enabledVideoTrackID);
-        return;
-    }
-}
-
-void SourceBufferPrivateAVFObjC::flush()
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    for (auto pair : m_trackIdentifiers)
-        protect(renderer())->flushTrack(pair.second);
-}
-
-void SourceBufferPrivateAVFObjC::flush(TrackID trackId)
-{
-    assertIsCurrent(m_dispatcher.get());
-    DEBUG_LOG(LOGIDENTIFIER, trackId);
-
-    if (auto trackIdentifier = trackIdentifierFor(trackId))
-        protect(renderer())->flushTrack(*trackIdentifier);
-}
-
-void SourceBufferPrivateAVFObjC::flushAndReenqueueVideo()
-{
-    assertIsCurrent(m_dispatcher.get());
-    DEBUG_LOG(LOGIDENTIFIER);
-
-    if (!m_isSelectedForVideo || !m_enabledVideoTrackID)
-        return;
-    reenqueSamples(*m_enabledVideoTrackID, NeedsFlush::Yes);
-}
-
+// FIXME: (rdar://N) Swift copies a stored C++ field to call a const member function on it; these two stay in C++ so that a sample does not copy the track maps.
 bool SourceBufferPrivateAVFObjC::isTextTrack(TrackID trackID) const
 {
     assertIsCurrent(m_dispatcher.get());
@@ -639,82 +255,6 @@ bool SourceBufferPrivateAVFObjC::hasTrackIdentifierFor(TrackID trackID) const
     return m_trackIdentifiers.contains(trackID);
 }
 
-void SourceBufferPrivateAVFObjC::removeTrackID(TrackID trackID)
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    if (auto trackIdentifier = trackIdentifierFor(trackID)) {
-        protect(renderer())->removeTrack(*trackIdentifier);
-        m_trackIdentifiers.erase(trackID);
-
-        if (!m_audioTracks.contains(trackID))
-            return;
-        callOnMainThreadWithPlayer([trackIdentifier](auto& player) {
-            player.removeAudioTrack(*trackIdentifier);
-        });
-    }
-}
-
-bool SourceBufferPrivateAVFObjC::canEnqueueSample(TrackID trackID, const MediaSampleAVFObjC&)
-{
-    assertIsCurrent(m_dispatcher.get());
-    if (isEnabledVideoTrackID(trackID) && !m_isSelectedForVideo)
-        return false;
-
-    return true;
-}
-
-void SourceBufferPrivateAVFObjC::enqueueSample(MoveOnlyArgument<Ref<MediaSample>> sampleArgument, TrackID trackId)
-{
-    Ref sample = sampleArgument.take();
-    auto trackIdentifier = trackIdentifierFor(trackId);
-    if (!trackIdentifier)
-        return;
-
-    ASSERT(is<MediaSampleAVFObjC>(sample));
-    enqueueSample(downcast<MediaSampleAVFObjC>(WTF::move(sample)), trackId);
-}
-
-void SourceBufferPrivateAVFObjC::enqueueSample(Ref<MediaSampleAVFObjC>&& sample, TrackID trackId)
-{
-    auto logSiteIdentifier = LOGIDENTIFIER;
-    DEBUG_LOG(logSiteIdentifier, "track ID = ", trackId, ", sample = ", sample.get());
-
-    PlatformSample platformSample = sample->platformSample();
-
-    RetainPtr formatDescription = PAL::CMSampleBufferGetFormatDescription(protect(platformSample.cmSampleBuffer()));
-    ASSERT(formatDescription);
-    if (!formatDescription) {
-        ERROR_LOG(logSiteIdentifier, "Received sample with a null formatDescription. Bailing.");
-        return;
-    }
-    auto mediaType = PAL::CMFormatDescriptionGetMediaType(formatDescription);
-
-    if (auto trackIdentifier = trackIdentifierFor(trackId))
-        protect(renderer())->enqueueSample(*trackIdentifier, sample, mediaType == kCMMediaType_Video ? minimumUpcomingPresentationTimeForTrackID(trackId) : std::optional<MediaTime> { });
-}
-
-bool SourceBufferPrivateAVFObjC::isReadyForMoreSamples(TrackID trackId)
-{
-    if (auto trackIdentifier = trackIdentifierFor(trackId))
-        return protect(renderer())->isReadyForMoreSamples(*trackIdentifier);
-
-    return false;
-}
-
-FloatSize SourceBufferPrivateAVFObjC::naturalSize()
-{
-    assertIsCurrent(m_dispatcher.get());
-    return valueOrDefault(m_cachedSize);
-}
-
-void SourceBufferPrivateAVFObjC::didBecomeReadyForMoreSamples(TrackID trackId)
-{
-    INFO_LOG(LOGIDENTIFIER, trackId);
-
-    provideMediaData(trackId);
-}
-
 void SourceBufferPrivateAVFObjC::notifyClientWhenReadyForMoreSamples(TrackID trackId)
 {
     if (auto trackIdentifier = trackIdentifierFor(trackId)) {
@@ -725,100 +265,14 @@ void SourceBufferPrivateAVFObjC::notifyClientWhenReadyForMoreSamples(TrackID tra
     }
 }
 
-bool SourceBufferPrivateAVFObjC::canSetMinimumUpcomingPresentationTime(TrackID trackId) const
-{
-    return isEnabledVideoTrackID(trackId);
-}
-
-void SourceBufferPrivateAVFObjC::setMinimumUpcomingPresentationTime(TrackID trackId, MediaTime presentationTime)
-{
-    ASSERT_UNUSED(canSetMinimumUpcomingPresentationTime(trackId), trackId);
-    if (auto trackIdentifier = trackIdentifierFor(trackId))
-        protect(renderer())->expectMinimumUpcomingPresentationTime(presentationTime);
-}
-
+// FIXME: (rdar://N) Swift cannot use the C++ base class's protected members from an extension of this class, so this assertion stays in C++.
 bool SourceBufferPrivateAVFObjC::canSwitchToType(ContentType contentType)
 {
     ASSERT(isOnCreationThread());
-    ALWAYS_LOG(LOGIDENTIFIER, contentType);
-
-    MediaEngineSupportParameters parameters {
-        .platformType = PlatformMediaDecodingType::MediaSource,
-        .type = contentType
-    };
-    if (MediaPlayerPrivateMediaSourceAVFObjC::supportsTypeAndCodecs(WTF::move(parameters)) == MediaPlayer::SupportsType::IsNotSupported)
-        return false;
-    RefPtr parser = SourceBufferParser::create(WTF::move(contentType), m_configuration);
-    if (!parser)
-        return false;
-    ensureWeakOnDispatcher([parser = parser.releaseNonNull()](auto& buffer) mutable {
-        assertIsCurrent(buffer.m_dispatcher.get());
-        buffer.configureParser(parser);
-        buffer.m_parser = WTF::move(parser);
-    });
-    return true;
+    return canSwitchToTypeImpl(WTF::move(contentType));
 }
 
-void SourceBufferPrivateAVFObjC::configureParser(SourceBufferParser& parser)
-{
-    parser.setCallOnClientThreadCallback([dispatcher = m_dispatcher](auto&& function) {
-        dispatcher->dispatch(WTF::move(function));
-    });
-
-    parser.setDidParseInitializationDataCallback([weakThis = ThreadSafeWeakPtr { *this }, dispatcher = m_dispatcher] (InitializationSegment&& segment) {
-        assertIsCurrent(dispatcher);
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->didReceiveInitializationSegment(WTF::move(segment));
-    });
-
-    parser.setDidProvideMediaDataCallback([weakThis = ThreadSafeWeakPtr { *this }, dispatcher = m_dispatcher] (Ref<MediaSampleAVFObjC>&& sample, TrackID trackId, const String& mediaType) {
-        assertIsCurrent(dispatcher);
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->didProvideMediaDataForTrackId(WTF::move(sample), trackId, mediaType);
-    });
-
-    parser.setDidUpdateFormatDescriptionForTrackIDCallback([weakThis = ThreadSafeWeakPtr { *this }, dispatcher = m_dispatcher] (Ref<TrackInfo>&& formatDescription, TrackID trackId) {
-        assertIsCurrent(dispatcher);
-        if (RefPtr protectedThis = weakThis.get(); protectedThis)
-            protectedThis->didUpdateFormatDescriptionForTrackId(WTF::move(formatDescription), trackId);
-    });
-
-    parser.setDidProvideContentKeyRequestInitializationDataForTrackIDCallback([weakThis = ThreadSafeWeakPtr { *this }, dispatcher = m_dispatcher](Ref<SharedBuffer>&& initData, TrackID trackID) {
-        assertIsCurrent(dispatcher);
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->didProvideContentKeyRequestInitializationDataForTrackID(WTF::move(initData), trackID);
-    });
-
-    parser.setDidProvideContentKeyRequestIdentifierForTrackIDCallback([weakThis = ThreadSafeWeakPtr { *this }, dispatcher = m_dispatcher] (Ref<SharedBuffer>&& initData, TrackID trackID) {
-        assertIsCurrent(dispatcher);
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->didProvideContentKeyRequestInitializationDataForTrackID(WTF::move(initData), trackID);
-    });
-
-#if ENABLE(MEDIA_RECORDER_WEBM)
-    if (auto* webmParser = dynamicDowncast<SourceBufferParserWebM>(parser); webmParser && m_configuration.supportsLimitedMatroska)
-        webmParser->allowLimitedMatroska();
-#endif
-
-#if !RELEASE_LOG_DISABLED
-    parser.setLogger(m_logger.get(), m_logIdentifier);
-#endif
-}
-
-RefPtr<MediaPlayerPrivateMediaSourceAVFObjC> SourceBufferPrivateAVFObjC::player() const
-{
-    assertIsMainThread();
-    if (RefPtr mediaSource = m_mediaSource.get())
-        return downcast<MediaPlayerPrivateMediaSourceAVFObjC>(mediaSource->player());
-    return nullptr;
-}
-
-bool SourceBufferPrivateAVFObjC::isEnabledVideoTrackID(TrackID trackID) const
-{
-    assertIsCurrent(m_dispatcher.get());
-    return m_enabledVideoTrackID && *m_enabledVideoTrackID == trackID;
-}
-
+// FIXME: (rdar://N) Swift cannot implement a C++ member that returns a foreign reference type without SWIFT_RETURNS_RETAINED.
 AudioVideoRenderer& SourceBufferPrivateAVFObjC::renderer() const
 {
     assertIsCurrent(m_dispatcher.get());
@@ -832,24 +286,120 @@ WTFLogChannel& SourceBufferPrivateAVFObjC::logChannel() const
 }
 #endif
 
-void SourceBufferPrivateAVFObjC::ensureWeakOnDispatcher(Function<void(SourceBufferPrivateAVFObjC&)>&& function)
+void SourceBufferPrivateAVFObjC::enqueueSampleForSwift(TrackIdentifier trackIdentifier, Ref<MediaSampleAVFObjC> sample, std::optional<MediaTime> minimumUpcomingTime)
 {
-    auto weakWrapper = [function = WTF::move(function), weakThis = ThreadSafeWeakPtr(*this)] mutable {
-        if (RefPtr protectedThis = weakThis.get())
-            function(*protectedThis);
-    };
-    ensureOnDispatcher(WTF::move(weakWrapper));
+    protect(renderer())->enqueueSample(trackIdentifier, WTF::move(sample), minimumUpcomingTime);
 }
 
-void SourceBufferPrivateAVFObjC::callOnMainThreadWithPlayer(Function<void(MediaPlayerPrivateMediaSourceAVFObjC&)>&& callback)
+RefPtr<MediaSourcePrivateAVFObjC> SourceBufferPrivateAVFObjC::avfMediaSourceForSwift() const
 {
-    ensureOnMainThread([callback = WTF::move(callback), weakThis = ThreadSafeWeakPtr { *this }] {
-        RefPtr protectedThis = weakThis.get();
-        if (!protectedThis)
+    RefPtr mediaSource = m_mediaSource;
+    return downcast<MediaSourcePrivateAVFObjC>(mediaSource);
+}
+
+RefPtr<MediaPlayerPrivateMediaSourceAVFObjC> SourceBufferPrivateAVFObjC::player() const
+{
+    assertIsMainThread();
+    if (RefPtr mediaSource = m_mediaSource.get())
+        return downcast<MediaPlayerPrivateMediaSourceAVFObjC>(mediaSource->player());
+    return nullptr;
+}
+
+bool SourceBufferPrivateAVFObjC::precheckHardwareSupportForSwift(SourceBufferPrivateClient::InitializationSegment segment)
+{
+    Vector<WebCore::ContentType> mediaContentTypesRequiringHardwareSupport;
+    // FIXME: shouldCheckHardwareSupport to be called on main thread. Make precheckInitialisationSegment async?
+    callOnMainThreadAndWait([&] {
+        RefPtr player = this->player();
+        if (!player || !player->shouldCheckHardwareSupport())
             return;
-        if (RefPtr player = protectedThis->player())
-            callback(*player);
+        mediaContentTypesRequiringHardwareSupport = player->mediaContentTypesRequiringHardwareSupport();
     });
+
+    if (!mediaContentTypesRequiringHardwareSupport.isEmpty()) {
+        for (auto& info : segment.videoTracks) {
+            auto codec = FourCC::fromString(info.description->codec());
+            if (!codec)
+                continue;
+            if (!codecsMeetHardwareDecodeRequirements({ { *codec } }, mediaContentTypesRequiringHardwareSupport))
+                return false;
+        }
+    }
+    return true;
+}
+
+void SourceBufferPrivateAVFObjC::configureParserDetailsForSwift(SourceBufferParser& parser)
+{
+#if ENABLE(MEDIA_RECORDER_WEBM)
+    if (auto* webmParser = dynamicDowncast<SourceBufferParserWebM>(parser); webmParser && m_configuration.supportsLimitedMatroska)
+        webmParser->allowLimitedMatroska();
+#endif
+
+#if !RELEASE_LOG_DISABLED
+    parser.setLogger(m_logger.get(), m_logIdentifier);
+#endif
+}
+
+SourceBufferParser::CallOnClientThreadCallback SourceBufferPrivateAVFObjC::callOnClientThreadCallbackForSwift() const
+{
+    return [dispatcher = m_dispatcher](auto&& function) {
+        dispatcher->dispatch(WTF::move(function));
+    };
+}
+
+void SourceBufferPrivateAVFObjC::setContentKeyRequestCallbacksForSwift(SourceBufferParser& parser)
+{
+    parser.setDidProvideContentKeyRequestInitializationDataForTrackIDCallback([weakThis = ThreadSafeWeakPtr { *this }, dispatcher = m_dispatcher](Ref<SharedBuffer>&& initData, TrackID trackID) {
+        assertIsCurrent(dispatcher);
+        if (auto protectedThis = weakThis.get())
+            protectedThis->didProvideContentKeyRequestInitializationDataForTrackID(WTF::move(initData), trackID);
+    });
+
+    parser.setDidProvideContentKeyRequestIdentifierForTrackIDCallback([weakThis = ThreadSafeWeakPtr { *this }, dispatcher = m_dispatcher](Ref<SharedBuffer>&& initData, TrackID trackID) {
+        assertIsCurrent(dispatcher);
+        if (auto protectedThis = weakThis.get())
+            protectedThis->didProvideContentKeyRequestInitializationDataForTrackID(WTF::move(initData), trackID);
+    });
+}
+
+void SourceBufferPrivateAVFObjC::didReceiveSampleForSwift(Ref<MediaSampleAVFObjC> sample)
+{
+    didReceiveSample(WTF::move(sample));
+}
+
+void SourceBufferPrivateAVFObjC::processTextSampleForSwift(const MediaSample& sample)
+{
+    assertIsCurrent(m_dispatcher.get());
+    auto result = m_textTracks.find(sample.trackID());
+    if (result == m_textTracks.end())
+        return;
+    if (RefPtr textTrack = downcast<InbandTextTrackPrivateAVF>(result->second)) {
+        PlatformSample platformSample = sample.platformSample();
+        textTrack->processVTTSample(protect(platformSample.cmSampleBuffer()), sample.presentationTime());
+    }
+}
+
+void SourceBufferPrivateAVFObjC::setFormatDescriptionForSwift(Ref<TrackInfo> formatDescription, TrackID trackId)
+{
+    assertIsCurrent(m_dispatcher.get());
+    if (RefPtr videoDescription = dynamicDowncast<VideoInfo>(formatDescription)) {
+        auto result = m_videoTracks.find(trackId);
+        if (result != m_videoTracks.end())
+            protect(result->second)->setFormatDescription(videoDescription.releaseNonNull());
+        return;
+    }
+
+    if (RefPtr audioDescription = dynamicDowncast<AudioInfo>(formatDescription)) {
+        auto result = m_audioTracks.find(trackId);
+        if (result != m_audioTracks.end())
+            protect(result->second)->setFormatDescription(audioDescription.releaseNonNull());
+    }
+}
+
+Ref<MediaSampleAVFObjC> SourceBufferPrivateAVFObjC::downcastSampleForSwift(Ref<MediaSample> sample)
+{
+    ASSERT(is<MediaSampleAVFObjC>(sample));
+    return downcast<MediaSampleAVFObjC>(WTF::move(sample));
 }
 
 } // namespace WebCore

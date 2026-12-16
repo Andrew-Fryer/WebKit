@@ -31,7 +31,9 @@
 #include <WebCore/HTMLMediaElementIdentifier.h>
 #include <WebCore/MediaPlayerIdentifier.h>
 #include <WebCore/MediaPlayerPrivate.h>
+#include <WebCore/MediaSourcePrivateAVFObjC.h>
 #include <WebCore/SourceBufferPrivateClient.h>
+#include <WebCore/VideoFrame.h>
 #include <WebCore/VideoFrameMetadata.h>
 #include <CoreMedia/CMTime.h>
 #include <wtf/Deque.h>
@@ -41,6 +43,8 @@
 #include <wtf/MediaTime.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/NativePromise.h>
+#include <wtf/RefCountable.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeRefCounted.h>
 #include <wtf/ThreadSafeWeakPtr.h>
 #include <wtf/WeakPtr.h>
@@ -66,6 +70,23 @@ class VideoFrameCV;
 class VideoLayerManagerObjC;
 class VideoTrackPrivate;
 
+// FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; these go when it can.
+using MediaSourcePlayerRendererTaskArgument = WTF::MoveOnlyArgument<Function<void(AudioVideoRenderer&)>>;
+using MediaSourcePlayerArrayBufferArgument = WTF::MoveOnlyArgument<RefPtr<ArrayBuffer>>;
+using MediaSourcePlayerOptionalMonotonicTimeArgument = WTF::MoveOnlyArgument<std::optional<MonotonicTime>>;
+using MediaSourcePlayerTimeTaskArgument = WTF::MoveOnlyArgument<Function<void(const MediaTime&)>>;
+#if ENABLE(WIRELESS_PLAYBACK_TARGET)
+using MediaSourcePlayerPlaybackTargetArgument = WTF::MoveOnlyArgument<Ref<MediaPlaybackTarget>>;
+#endif
+using MediaSourcePlayerCurrentTimeCallbackArgument = WTF::MoveOnlyArgument<MediaPlayer::CurrentTimeDidChangeCallback>;
+using MediaSourcePlayerMachSendRightArgument = WTF::MoveOnlyArgument<WTF::MachSendRightAnnotated>;
+
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; these aliases go when it can.
+using MediaSourcePlayerRefPtrResultNativeImage = RefPtr<NativeImage>;
+using MediaSourcePlayerRefPtrResultVideoFrame = RefPtr<VideoFrame>;
+using MediaSourcePlayerOptionalVideoFrameMetadata = std::optional<VideoFrameMetadata>;
+using MediaSourcePlayerOptionalVideoPlaybackQualityMetrics = std::optional<VideoPlaybackQualityMetrics>;
+
 class MediaPlayerPrivateMediaSourceAVFObjC
     : public MediaPlayerPrivateInterface
     , public ThreadSafeRefCounted<MediaPlayerPrivateMediaSourceAVFObjC, WTF::DestructionThread::Main>
@@ -75,6 +96,9 @@ class MediaPlayerPrivateMediaSourceAVFObjC
 public:
     void ref() const final { ThreadSafeRefCounted::ref(); }
     void deref() const final { ThreadSafeRefCounted::deref(); }
+
+    // FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+    using MediaPlayerPrivateMediaSourceAVFObjCWeakPtr = WeakPtr<MediaPlayerPrivateMediaSourceAVFObjC>;
 
     explicit MediaPlayerPrivateMediaSourceAVFObjC(MediaPlayer&);
     virtual ~MediaPlayerPrivateMediaSourceAVFObjC();
@@ -145,7 +169,7 @@ public:
 #endif
 
 #if ENABLE(ENCRYPTED_MEDIA)
-    void initializationDataEncountered(const String&, RefPtr<ArrayBuffer>&&);
+    void initializationDataEncountered(String, MediaSourcePlayerArrayBufferArgument);
 #endif
 
     const Vector<ContentType>& mediaContentTypesRequiringHardwareSupport() const;
@@ -165,7 +189,7 @@ public:
 
 #if !RELEASE_LOG_DISABLED
     const Logger& logger() const final { return m_logger.get(); }
-    ASCIILiteral logClassName() const override { return "MediaPlayerPrivateMediaSourceAVFObjC"_s; }
+    ASCIILiteral logClassName() const final { return "MediaPlayerPrivateMediaSourceAVFObjC"_s; }
     uint64_t logIdentifier() const final { return m_logIdentifier; }
     WTFLogChannel& logChannel() const final;
 
@@ -176,9 +200,18 @@ public:
     NODELETE bool supportsLimitedMatroska() const;
 
 private:
+    // FIXME: (rdar://N) Swift cannot downcast a foreign reference type.
+    static RefPtr<MediaSourcePrivateAVFObjC> mediaSourcePrivateAVFObjCForSwift(MediaSourcePrivateClient& client) { return downcast<MediaSourcePrivateAVFObjC>(client.mediaSourcePrivate()); }
+    // FIXME: (rdar://N) Swift cannot build a RetainPtr<CVPixelBufferRef> without an OpaquePointer.
+    RetainPtr<CVPixelBufferRef> retainedPixelBufferForSwift(const VideoFrame& frame) { return frame.pixelBuffer(); }
+    // FIXME: Move this to Swift when MediaPlayerPrivateInterface is a foreign reference type.
+    void setAsPlayerForSwift(MediaSourcePrivateAVFObjC& source) { source.setPlayer(this); }
+
     // MediaPlayerPrivateInterface
     void load(const String& url) override;
     void load(const URL&, const LoadOptions&, MediaSourcePrivateClient&) override;
+    void loadUnsupported();
+    void loadMediaSource(VideoRendererPreferences, MediaSourcePrivateClient&);
 #if ENABLE(MEDIA_STREAM)
     void load(MediaStreamPrivate&) override;
 #endif
@@ -191,10 +224,10 @@ private:
     bool supportsFullscreen() const override { return true; }
 
     void play() override;
-    void playInternal(std::optional<MonotonicTime>&& = std::nullopt);
+    void playInternal(MediaSourcePlayerOptionalMonotonicTimeArgument = std::nullopt);
 
     void pause() override;
-    void pauseInternal(std::optional<MonotonicTime>&& = std::nullopt);
+    void pauseInternal(MediaSourcePlayerOptionalMonotonicTimeArgument = std::nullopt);
 
     bool paused() const override;
 
@@ -268,16 +301,17 @@ private:
 
 #if ENABLE(WIRELESS_PLAYBACK_TARGET)
     bool isCurrentPlaybackTargetWireless() const override;
-    void setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>>) override;
+    void setWirelessPlaybackTarget(MediaSourcePlayerPlaybackTargetArgument) override;
     void setShouldPlayToPlaybackTarget(bool) override;
     bool wirelessVideoPlaybackDisabled() const override { return false; }
 #endif
 
-    bool performTaskAtTime(MoveOnlyArgument<Function<void(const MediaTime&)>>, MediaTime) final;
+    bool performTaskAtTime(MediaSourcePlayerTimeTaskArgument, MediaTime) final;
     void audioOutputDeviceChanged() final;
 
     bool shouldBePlaying() const;
     bool setCurrentTimeDidChangeCallback(MediaPlayer::CurrentTimeDidChangeCallback&&) final;
+    bool setCurrentTimeDidChangeCallbackImpl(MediaSourcePlayerCurrentTimeCallbackArgument);
 
     bool supportsPlayAtHostTime() const final { return true; }
     bool supportsPauseAtHostTime() const final { return true; }
@@ -339,12 +373,12 @@ private:
     // Remote layer support
     WebCore::HostingContext hostingContext() const final;
     Ref<HostingContextPromise> requestHostingContext() final;
-    void setVideoLayerSizeFenced(WebCore::FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) final;
+    void setVideoLayerSizeFenced(WebCore::FloatSize, MediaSourcePlayerMachSendRightArgument) final;
     std::optional<MediaPlayerIdentifier> identifier() const final { return m_playerIdentifier; }
 
     static Ref<AudioVideoRenderer> createRenderer(LoggerHelper&, HTMLMediaElementIdentifier, MediaPlayerIdentifier);
 
-    void dispatchToRendererQueue(Function<void(AudioVideoRenderer&)>&&);
+    void dispatchToRendererQueue(MediaSourcePlayerRendererTaskArgument);
 
     const ThreadSafeWeakPtr<MediaPlayer> m_player;
     RefPtr<MediaSourcePrivateAVFObjC> m_mediaSourcePrivate; // set on load, immutable after.
@@ -404,7 +438,7 @@ private:
 
     const MediaPlayerIdentifier m_playerIdentifier;
     const Ref<AudioVideoRenderer> m_renderer;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/MediaPlayerPrivateMediaSourceAVFObjC.swift");
 
 }
 

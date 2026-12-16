@@ -102,7 +102,7 @@ private:
 #if ENABLE(WIRELESS_PLAYBACK_MEDIA_PLAYER)
     bool m_wirelessPlaybackMediaPlayerEnabled { false };
 #endif
-};
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 #if ENABLE(VIDEO)
 inline void MediaStrategy::nativeImageFromVideoFrame(const VideoFrame&, CompletionHandler<void(std::optional<RefPtr<NativeImage>>&&)>&& completionHandler)

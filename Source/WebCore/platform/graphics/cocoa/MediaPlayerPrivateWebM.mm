@@ -83,6 +83,7 @@ WTF_MAKE_TZONE_ALLOCATED_IMPL(MediaPlayerPrivateWebM);
 
 static const MediaTime discontinuityTolerance = MediaTime(1, 1);
 
+// FIXME: (rdar://N) Swift cannot take an abstract C++ class (LoggerHelper) as a parameter.
 Ref<AudioVideoRenderer> MediaPlayerPrivateWebM::createRenderer(LoggerHelper& loggerHelper, HTMLMediaElementIdentifier mediaElementIdentifier, MediaPlayerIdentifier playerIdentifier)
 {
     RELEASE_ASSERT(hasPlatformStrategies());
@@ -170,256 +171,91 @@ static HashSet<String>& mimeTypeCache()
     return cache;
 }
 
+// FIXME: (rdar://N) Swift cannot implement a C++ member that takes a reference without @unsafe, so this stays C++.
 void MediaPlayerPrivateWebM::getSupportedTypes(HashSet<String>& types)
 {
     types = mimeTypeCache();
 }
 
-MediaPlayer::SupportsType MediaPlayerPrivateWebM::supportsType(MediaEngineSupportParameters parameters)
+bool MediaPlayerPrivateWebM::mimeTypeInCache(const String& mimeType)
 {
-    if (parameters.platformType != PlatformMediaDecodingType::FileOrHLS || parameters.requiresRemotePlayback)
-        return MediaPlayer::SupportsType::IsNotSupported;
-
-#if ENABLE(WIRELESS_PLAYBACK_TARGET)
-    // This engine does not support wireless playback.
-    if (parameters.playbackTargetType != MediaPlaybackTargetType::None)
-        return MediaPlayer::SupportsType::IsNotSupported;
-#endif
-
-    if (!contentTypeMeetsContainerAndCodecTypeRequirements(parameters.type, parameters.allowedMediaContainerTypes, parameters.allowedMediaCodecTypes))
-        return MediaPlayer::SupportsType::IsNotSupported;
-
-    return SourceBufferParserWebM::isContentTypeSupported(WTF::move(parameters.type), parameters.supportsLimitedMatroska);
+    return mimeTypeCache().contains(mimeType);
 }
 
-void MediaPlayerPrivateWebM::setPreload(MediaPlayer::Preload preload)
+void MediaPlayerPrivateWebM::createWebMResourceClient(bool addRange)
 {
     assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER, " - ", static_cast<int>(preload));
-    if (preload == m_preload.exchange(preload))
-        return;
-    doPreload();
-}
-
-void MediaPlayerPrivateWebM::doPreload()
-{
-    assertIsMainThread();
-    if (m_assetURL.isEmpty() || m_networkState >= MediaPlayerNetworkState::FormatError) {
-        INFO_LOG(LOGIDENTIFIER, " - hasURL = ", static_cast<int>(m_assetURL.isEmpty()), " networkState = ", static_cast<int>(m_networkState.load()));
-        return;
-    }
-
-    RefPtr player = m_player.get();
+    RefPtr player { m_player };
     if (!player)
         return;
-
-    auto mimeType = player->contentMIMEType();
-    if (mimeType.isEmpty() || !mimeTypeCache().contains(mimeType)) {
-        ERROR_LOG(LOGIDENTIFIER, "mime type = ", mimeType, " not supported");
-        setNetworkState(MediaPlayer::NetworkState::FormatError);
-        return;
-    }
-
-    if (m_preload >= MediaPlayer::Preload::MetaData && needsResourceClient()) {
-        if (!createResourceClientIfNeeded()) {
-            ERROR_LOG(LOGIDENTIFIER, "could not create resource client");
-            setNetworkState(MediaPlayer::NetworkState::NetworkError);
-            setReadyState(MediaPlayer::ReadyState::HaveNothing);
-        } else
-            setNetworkState(MediaPlayer::NetworkState::Loading);
-    }
-
-    if (m_preload > MediaPlayer::Preload::MetaData) {
-        ensureOnRunningQueue([weakThis = ThreadSafeWeakPtr { *this }] {
-            if (RefPtr protectedThis = weakThis.get()) {
-                assertIsCurrent(protectedThis->runningQueue());
-                for (auto& [trackId, ignored] : protectedThis->m_readyForMoreSamplesMap)
-                    protectedThis->notifyClientWhenReadyForMoreSamples(trackId);
-            }
-        });
-    }
-}
-
-void MediaPlayerPrivateWebM::load(const URL& url, const LoadOptions& options)
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    setReadyState(MediaPlayer::ReadyState::HaveNothing);
-
-    RefPtr player = m_player.get();
-    if (!player)
-        return;
-
-    auto allowedMediaContainerTypes = player->allowedMediaContainerTypes();
-    constexpr auto isWebMContainerType = [](auto& containerType) {
-        return equalLettersIgnoringASCIICase(containerType, "video/webm"_s) || equalLettersIgnoringASCIICase(containerType, "audio/webm"_s);
-    };
-    if (allowedMediaContainerTypes && !allowedMediaContainerTypes->containsIf(isWebMContainerType)) {
-        ERROR_LOG(LOGIDENTIFIER, "WebM is not an allowed container type");
-        setNetworkState(MediaPlayer::NetworkState::FormatError);
-        return;
-    }
-
-    m_assetURL = url;
-    if (options.supportsLimitedMatroska)
-        m_parser->allowLimitedMatroska();
-
-    m_renderer->setPreferences(options.videoRendererPreferences | VideoRendererPreference::PrefersDecompressionSession);
-
-    m_renderer->notifyWhenErrorOccurs([weakThis = ThreadSafeWeakPtr { *this }](PlatformMediaError error) {
-        ensureOnMainThread([weakThis, error] {
-            if (RefPtr protectedThis = weakThis.get()) {
-                if (RefPtr player = protectedThis->m_player.get(); player && error == PlatformMediaError::IPCError) {
-                    protectedThis->m_errored = true;
-                    player->reloadAndResumePlaybackIfNeeded();
-                    return;
-                }
-                protectedThis->errorOccurred();
-            }
-        });
-    });
-
-    m_renderer->notifyFirstFrameAvailable([weakThis = ThreadSafeWeakPtr { *this }] {
-        ensureOnMainThread([weakThis] {
-            if (RefPtr protectedThis = weakThis.get())
-                protectedThis->setHasAvailableVideoFrame(true);
-        });
-    });
-
-    m_renderer->notifyWhenRequiresFlushToResume([weakThis = ThreadSafeWeakPtr { *this }] {
-        if (RefPtr protectedThis = weakThis.get()) {
-            protectedThis->ensureOnRunningQueue([weakThis] {
-                if (RefPtr protectedThis = weakThis.get())
-                    protectedThis->setLayerRequiresFlush();
-            });
-        }
-    });
-
-    m_renderer->notifyRenderingModeChanged([weakThis = ThreadSafeWeakPtr { *this }] {
-        ensureOnMainThread([weakThis] {
-            if (RefPtr protectedThis = weakThis.get()) {
-                if (RefPtr player = protectedThis->m_player.get())
-                    player->renderingModeChanged();
-            }
-        });
-    });
-
-    m_renderer->notifySizeChanged([weakThis = ThreadSafeWeakPtr { *this }](const MediaTime&, FloatSize size) {
-        ensureOnMainThread([weakThis, size] {
-            if (RefPtr protectedThis = weakThis.get())
-                protectedThis->setNaturalSize(size);
-        });
-    });
-
-    m_renderer->notifyEffectiveRateChanged([weakThis = ThreadSafeWeakPtr { *this }](double) {
-        ensureOnMainThread([weakThis] {
-            if (RefPtr protectedThis = weakThis.get())
-                protectedThis->effectiveRateChanged();
-        });
-    });
-
-    m_renderer->setPreferences(VideoRendererPreference::PrefersDecompressionSession);
-
-    m_renderer->notifyVideoLayerSizeChanged([weakThis = ThreadSafeWeakPtr { *this }](const MediaTime&, FloatSize size) {
-        ensureOnMainThread([weakThis, size] {
-            if (RefPtr protectedThis = weakThis.get()) {
-                if (RefPtr player = protectedThis->m_player.get())
-                    player->videoLayerSizeDidChange(size);
-            }
-        });
-    });
-
-    if (RefPtr player = m_player.get()) {
-        m_renderer->setVolume(player->volume());
-        m_renderer->setMuted(player->muted());
-        m_renderer->setPreservesPitchAndCorrectionAlgorithm(player->preservesPitch(), player->pitchCorrectionAlgorithm());
-#if HAVE(AUDIO_OUTPUT_DEVICE_UNIQUE_ID)
-        m_renderer->setOutputDeviceId(player->audioOutputDeviceIdOverride());
-#endif
-#if ENABLE(LINEAR_MEDIA_PLAYER)
-        m_renderer->setVideoTarget(player->videoTarget());
-#endif
-        m_renderer->setPresentationSize(player->presentationSize());
-        m_renderer->renderingCanBeAcceleratedChanged(player->renderingCanBeAccelerated());
-    }
-
-    doPreload();
-}
-
-bool MediaPlayerPrivateWebM::needsResourceClient() const
-{
-    assertIsMainThread();
-    return !m_resourceClient && m_needsResourceClient;
-}
-
-bool MediaPlayerPrivateWebM::createResourceClientIfNeeded()
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    ASSERT(needsResourceClient());
-
-    RefPtr player = m_player.get();
-    if (!player)
-        return false;
 
     ResourceRequest request(URL { m_assetURL });
     request.setAllowCookies(true);
-    if (m_contentReceived) {
-        if (!m_contentLength)
-            return false;
-        if (m_contentLength <= m_contentReceived) {
-            m_needsResourceClient = false;
-            return true;
-        }
+    if (addRange)
         request.addHTTPHeaderField(HTTPHeaderName::Range, makeString("bytes="_s, m_contentReceived, '-', m_contentLength));
-    }
 
     m_resourceClient = WebMResourceClient::create(*this, player->mediaResourceLoader(), WTF::move(request));
+}
 
-    return !!m_resourceClient;
+void MediaPlayerPrivateWebM::emplaceTrackBuffer(TrackID trackId, RefPtr<MediaDescription> description)
+{
+    assertIsCurrent(runningQueue());
+    auto trackBuffer = TrackBuffer::create(WTF::move(description), [](const MediaTime& fromTime, const MediaTime& toTime) {
+        return (toTime - fromTime) <= discontinuityTolerance;
+    });
+    trackBuffer->setLogger(protect(logger()), logIdentifier());
+    m_trackBufferMap.try_emplace(trackId, WTF::move(trackBuffer));
+}
+
+bool MediaPlayerPrivateWebM::hasSampleWithDecodeKey(TrackBuffer& trackBuffer, MediaTime decodeTime, MediaTime presentationTime)
+{
+    return trackBuffer.samples().decodeOrder().findSampleWithDecodeKey({ decodeTime, presentationTime }) != trackBuffer.samples().decodeOrder().end();
+}
+
+TrackBuffer* MediaPlayerPrivateWebM::trackBufferFor(TrackID trackId)
+{
+    assertIsCurrent(runningQueue());
+    auto it = m_trackBufferMap.find(trackId);
+    return it == m_trackBufferMap.end() ? nullptr : &it->second.get();
+}
+
+std::optional<uint32_t> MediaPlayerPrivateWebM::sampleMediaType(const Ref<MediaSample>& sample)
+{
+    RetainPtr formatDescription = PAL::CMSampleBufferGetFormatDescription(protect(sample->platformSample().cmSampleBuffer()));
+    return formatDescription ? std::optional { PAL::CMFormatDescriptionGetMediaType(formatDescription.get()) } : std::nullopt;
+}
+
+// FIXME: (rdar://N) Swift cannot implement a C++ member that takes a const reference without @unsafe, so these forward to members that take none.
+void MediaPlayerPrivateWebM::load(const URL& url, const LoadOptions& options)
+{
+    assertIsMainThread();
+    loadWebM(URL { url }, options.supportsLimitedMatroska, options.videoRendererPreferences);
 }
 
 #if ENABLE(MEDIA_SOURCE)
 void MediaPlayerPrivateWebM::load(const URL&, const LoadOptions&, MediaSourcePrivateClient&)
 {
     assertIsMainThread();
-    ERROR_LOG(LOGIDENTIFIER, "tried to load as mediasource");
-
-    setNetworkState(MediaPlayer::NetworkState::FormatError);
-}
-#endif
-
-#if ENABLE(MEDIA_STREAM)
-void MediaPlayerPrivateWebM::load(MediaStreamPrivate&)
-{
-    assertIsMainThread();
-    ERROR_LOG(LOGIDENTIFIER, "tried to load as mediastream");
-
-    setNetworkState(MediaPlayer::NetworkState::FormatError);
+    loadAsMediaSource();
 }
 #endif
 
 void MediaPlayerPrivateWebM::responseReceived(PlatformMediaResource& resource, const ResourceResponse& response)
 {
     ALWAYS_LOG(LOGIDENTIFIER);
-    addSecurityOrigin(response);
+    addSecurityOrigin(URL { response.url() });
     m_didPassCORSAccessCheck &= resource.didPassAccessControlCheck();
 }
 
 void MediaPlayerPrivateWebM::redirectReceived(PlatformMediaResource&, const ResourceResponse& response)
 {
     ALWAYS_LOG(LOGIDENTIFIER);
-    addSecurityOrigin(response);
+    addSecurityOrigin(URL { response.url() });
 }
 
-void MediaPlayerPrivateWebM::dataLengthReceived(size_t length)
+void MediaPlayerPrivateWebM::loadFailed(const ResourceError& error)
 {
-    ensureOnMainThread([protectedThis = Ref { *this }, length] {
-        assertIsMainThread();
-        protectedThis->m_contentLength = length;
-    });
+    loadFailedImpl(error.errorCode());
 }
 
 void MediaPlayerPrivateWebM::dataReceived(const SharedBuffer& buffer)
@@ -445,187 +281,10 @@ void MediaPlayerPrivateWebM::dataReceived(const SharedBuffer& buffer)
     });
 }
 
-void MediaPlayerPrivateWebM::loadFailed(const ResourceError& error)
-{
-    ERROR_LOG(LOGIDENTIFIER, "resource failed to load with code ", error.errorCode());
-    ensureOnMainThread([protectedThis = Ref { *this }] {
-        protectedThis->setNetworkState(MediaPlayer::NetworkState::NetworkError);
-    });
-}
-
-void MediaPlayerPrivateWebM::loadFinished()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-    ensureOnRunningQueue([protectedThis = Ref { *this }] {
-        assertIsCurrent(protectedThis->runningQueue());
-        protectedThis->m_loadFinished = true;
-        protectedThis->maybeFinishLoading();
-    });
-}
-
-void MediaPlayerPrivateWebM::cancelLoad()
-{
-    assertIsMainThread();
-    if (RefPtr resourceClient = m_resourceClient) {
-        resourceClient->stop();
-        m_resourceClient = nullptr;
-    }
-}
-
+// FIXME: (rdar://N) A Swift @cxx member cannot return a CALayer ("cannot be represented in C++").
 PlatformLayer* MediaPlayerPrivateWebM::platformLayer()
 {
     return m_renderer->platformVideoLayer();
-}
-
-void MediaPlayerPrivateWebM::prepareToPlay()
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-    setPreload(MediaPlayer::Preload::Auto);
-}
-
-void MediaPlayerPrivateWebM::play()
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-    playInternal();
-}
-
-void MediaPlayerPrivateWebM::pause()
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-    m_renderer->pause();
-}
-
-bool MediaPlayerPrivateWebM::paused() const
-{
-    return m_renderer->paused();
-}
-
-bool MediaPlayerPrivateWebM::playAtHostTime(MonotonicTime hostTime)
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-    playInternal(hostTime);
-    return true;
-}
-
-bool MediaPlayerPrivateWebM::pauseAtHostTime(MonotonicTime hostTime)
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-    m_renderer->pause(hostTime);
-    return true;
-}
-
-void MediaPlayerPrivateWebM::playInternal(std::optional<MonotonicTime> hostTime)
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-    ensureOnRunningQueue([weakThis = ThreadSafeWeakPtr { *this }, hostTime] {
-        RefPtr protectedThis = weakThis.get();
-        if (!protectedThis)
-            return;
-        protectedThis->flushVideoIfNeeded();
-        protectedThis->m_renderer->play(hostTime);
-        if (!protectedThis->shouldBePlaying())
-            return;
-        if (protectedThis->currentTime() >= protectedThis->durationOnRunningQueue()) {
-            ensureOnMainThread([weakThis] {
-                if (RefPtr protectedThis = weakThis.get())
-                    protectedThis->seekToTarget(SeekTarget::zero());
-            });
-        }
-    });
-}
-
-bool MediaPlayerPrivateWebM::performTaskAtTime(MoveOnlyArgument<Function<void(const MediaTime&)>> task, MediaTime time)
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER, time);
-
-    m_renderer->performTaskAtTime(time, [task = task.take()](const MediaTime& time) mutable {
-        ensureOnMainThread([time, task = WTF::move(task)] {
-            task(time);
-        });
-    });
-    return true;
-}
-
-void MediaPlayerPrivateWebM::audioOutputDeviceChanged()
-{
-    assertIsMainThread();
-#if HAVE(AUDIO_OUTPUT_DEVICE_UNIQUE_ID)
-    if (RefPtr player = m_player.get())
-        m_renderer->setOutputDeviceId(player->audioOutputDeviceId());
-#endif
-}
-
-bool MediaPlayerPrivateWebM::timeIsProgressing() const
-{
-    return m_renderer->timeIsProgressing();
-}
-
-void MediaPlayerPrivateWebM::setPageIsVisible(bool visible)
-{
-    assertIsMainThread();
-    if (m_visible == visible)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, visible);
-    m_visible = visible;
-    m_renderer->setIsVisible(visible);
-
-#if HAVE(SPATIAL_TRACKING_LABEL)
-    updateSpatialTrackingLabel();
-#endif
-}
-
-MediaTime MediaPlayerPrivateWebM::currentTime() const
-{
-    return m_renderer->currentTime();
-}
-
-MediaTime MediaPlayerPrivateWebM::duration() const
-{
-    assertIsMainThread();
-    return m_durationMainThread;
-}
-
-MediaTime MediaPlayerPrivateWebM::durationOnRunningQueue() const
-{
-    assertIsCurrent(runningQueue());
-    return m_duration;
-}
-
-FloatSize MediaPlayerPrivateWebM::naturalSize() const
-{
-    assertIsMainThread();
-    return m_naturalSize;
-}
-
-double MediaPlayerPrivateWebM::rate() const
-{
-    assertIsMainThread();
-    return m_rate;
-}
-
-bool MediaPlayerPrivateWebM::hasAvailableVideoFrame() const
-{
-    assertIsMainThread();
-    return m_hasAvailableVideoFrame;
-}
-
-std::optional<VideoFrameMetadata> MediaPlayerPrivateWebM::videoFrameMetadata()
-{
-    assertIsMainThread();
-    return std::exchange(m_videoFrameMetadata, { });
-}
-
-void MediaPlayerPrivateWebM::addSecurityOrigin(const ResourceResponse& response)
-{
-    m_origins.add(SecurityOrigin::create(response.url()));
 }
 
 Ref<MediaTimePromise> MediaPlayerPrivateWebM::seekToTarget(const SeekTarget& target)
@@ -754,269 +413,30 @@ void MediaPlayerPrivateWebM::resolveWaitForTimeBufferedPromiseIfPossible()
     m_waitForTimeBufferedPromise.reset();
 }
 
-bool MediaPlayerPrivateWebM::seeking() const
-{
-    return m_hasPendingSeek || m_seeking;
-}
-
-bool MediaPlayerPrivateWebM::shouldBePlaying() const
-{
-    return !m_renderer->paused() && !seeking();
-}
-
-void MediaPlayerPrivateWebM::setRateDouble(double rate)
-{
-    assertIsMainThread();
-    if (rate == m_rate)
-        return;
-
-    m_rate = std::max<double>(rate, 0);
-
-    m_renderer->setRate(m_rate);
-
-    if (RefPtr player = m_player.get())
-        player->rateChanged();
-}
-
-double MediaPlayerPrivateWebM::effectiveRate() const
-{
-    return m_renderer->effectiveRate();
-}
-
-void MediaPlayerPrivateWebM::setVolume(float volume)
-{
-    assertIsMainThread();
-    m_renderer->setVolume(volume);
-}
-
-void MediaPlayerPrivateWebM::setMuted(bool muted)
-{
-    assertIsMainThread();
-    m_renderer->setMuted(muted);
-}
-
 const PlatformTimeRanges& MediaPlayerPrivateWebM::buffered() const WTF_IGNORES_THREAD_SAFETY_ANALYSIS
 {
     assertIsMainThread();
     return m_bufferedMainThread;
 }
 
-void MediaPlayerPrivateWebM::setBufferedRanges(PlatformTimeRanges timeRanges)
-{
-    assertIsCurrent(runningQueue());
-    if (m_buffered == timeRanges)
-        return;
-    m_buffered = WTF::move(timeRanges);
-    ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, bufferedCopy = m_buffered] mutable {
-        assertIsMainThread();
-        if (RefPtr protectedThis = weakThis.get()) {
-            protectedThis->m_bufferedMainThread = WTF::move(bufferedCopy);
-            if (RefPtr player = protectedThis->m_player.get()) {
-                player->bufferedTimeRangesChanged();
-                player->seekableTimeRangesChanged();
-            }
-        }
-    });
-
-    monitorReadyState();
-}
-
-void MediaPlayerPrivateWebM::updateBufferedFromTrackBuffers(bool ended)
-{
-    assertIsCurrent(runningQueue());
-    MediaTime highestEndTime = MediaTime::negativeInfiniteTime();
-    for (auto& pair : m_trackBufferMap) {
-        auto& trackBuffer = pair.second;
-        if (!trackBuffer->buffered().length())
-            continue;
-        highestEndTime = std::max(highestEndTime, trackBuffer->maximumBufferedTime());
-    }
-
-    // NOTE: Short circuit the following if none of the TrackBuffers have buffered ranges to avoid generating
-    // a single range of {0, 0}.
-    if (highestEndTime.isNegativeInfinite()) {
-        setBufferedRanges(PlatformTimeRanges());
-        return;
-    }
-
-    PlatformTimeRanges intersectionRanges { MediaTime::zeroTime(), highestEndTime };
-
-    for (auto& pair : m_trackBufferMap) {
-        auto& trackBuffer = pair.second;
-        if (!trackBuffer->buffered().length())
-            continue;
-
-        PlatformTimeRanges trackRanges = trackBuffer->buffered();
-
-        if (ended)
-            trackRanges.add(trackRanges.maximumBufferedTime(), highestEndTime);
-
-        intersectionRanges.intersectWith(trackRanges);
-    }
-
-    setBufferedRanges(WTF::move(intersectionRanges));
-}
-
-void MediaPlayerPrivateWebM::updateDurationFromTrackBuffers()
-{
-    assertIsCurrent(runningQueue());
-    ASSERT(m_loadFinished);
-    MediaTime highestEndTime = MediaTime::zeroTime();
-    for (auto& pair : m_trackBufferMap) {
-        auto& trackBuffer = pair.second;
-        if (!trackBuffer->highestPresentationTimestamp())
-            continue;
-        highestEndTime = std::max(highestEndTime, trackBuffer->highestPresentationTimestamp());
-    }
-
-    setDuration(WTF::move(highestEndTime));
-}
-
-void MediaPlayerPrivateWebM::setLoadingProgresssed(bool loadingProgressed)
-{
-    INFO_LOG(LOGIDENTIFIER, loadingProgressed);
-    m_loadingProgressed = loadingProgressed;
-}
-
-bool MediaPlayerPrivateWebM::didLoadingProgress() const
-{
-    assertIsMainThread();
-    return m_loadingProgressed.exchange(false);
-}
-
-RefPtr<NativeImage> MediaPlayerPrivateWebM::nativeImageForCurrentTime()
-{
-    assertIsMainThread();
-    updateLastImage();
-    return m_lastImage;
-}
-
-bool MediaPlayerPrivateWebM::updateLastVideoFrame()
-{
-    assertIsMainThread();
-    RefPtr videoFrame = m_renderer->currentVideoFrame();
-    if (!videoFrame)
-        return false;
-
-    INFO_LOG(LOGIDENTIFIER, "displayed pixelbuffer copied for time ", videoFrame->presentationTime());
-    m_lastVideoFrame = WTF::move(videoFrame);
-    return true;
-}
-
-bool MediaPlayerPrivateWebM::updateLastImage()
-{
-    assertIsMainThread();
-    if (m_isGatheringVideoFrameMetadata) {
-        auto metrics = m_renderer->videoPlaybackQualityMetrics();
-        auto sampleCount = metrics ? metrics->displayCompositedVideoFrames : 0;
-        if (sampleCount == m_lastConvertedSampleCount)
-            return false;
-        m_lastConvertedSampleCount = sampleCount;
-    }
-    m_lastImage = m_renderer->currentNativeImage();
-    return !!m_lastImage;
-}
-
+// FIXME: Move this to Swift when Swift imports GraphicsContext (it is not a member of the WebCore module in Swift).
 void MediaPlayerPrivateWebM::paint(GraphicsContext& context, FloatRect rect)
 {
     assertIsMainThread();
     paintCurrentFrameInContext(context, rect);
 }
 
+// FIXME: Move this to Swift when Swift imports GraphicsContext (it is not a member of the WebCore module in Swift).
 void MediaPlayerPrivateWebM::paintCurrentFrameInContext(GraphicsContext& context, FloatRect outputRect)
 {
     assertIsMainThread();
     m_renderer->paintCurrentVideoFrameInContext(context, outputRect);
 }
 
-RefPtr<VideoFrame> MediaPlayerPrivateWebM::videoFrameForCurrentTime()
-{
-    assertIsMainThread();
-    if (!m_isGatheringVideoFrameMetadata)
-        updateLastVideoFrame();
-    return m_lastVideoFrame;
-}
-
-ColorSpace MediaPlayerPrivateWebM::colorSpace()
-{
-    assertIsMainThread();
-    updateLastImage();
-    RefPtr lastImage = m_lastImage;
-    return lastImage ? lastImage->colorSpace() : ColorSpace::SRGB();
-}
-
 Ref<MediaPlayer::BitmapImagePromise> MediaPlayerPrivateWebM::bitmapImageForCurrentTime()
 {
     assertIsMainThread();
     return m_renderer->currentBitmapImage();
-}
-
-void MediaPlayerPrivateWebM::setNaturalSize(FloatSize size)
-{
-    assertIsMainThread();
-    auto oldSize = m_naturalSize;
-    m_naturalSize = size;
-    if (oldSize != m_naturalSize) {
-        INFO_LOG(LOGIDENTIFIER, "was ", oldSize, ", is ", size);
-        if (RefPtr player = m_player.get())
-            player->sizeChanged();
-    }
-}
-
-void MediaPlayerPrivateWebM::effectiveRateChanged()
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER, effectiveRate());
-    if (RefPtr player = m_player.get())
-        player->rateChanged();
-}
-
-void MediaPlayerPrivateWebM::setHasAudio(bool hasAudio)
-{
-    assertIsCurrent(runningQueue());
-    if (hasAudio == m_hasAudio)
-        return;
-
-    m_hasAudio = hasAudio;
-    characteristicsChanged();
-}
-
-void MediaPlayerPrivateWebM::setHasVideo(bool hasVideo)
-{
-    assertIsCurrent(runningQueue());
-    if (hasVideo == m_hasVideo)
-        return;
-
-    m_hasVideo = hasVideo;
-    characteristicsChanged();
-}
-
-void MediaPlayerPrivateWebM::setHasAvailableVideoFrame(bool hasAvailableVideoFrame)
-{
-    assertIsMainThread();
-    if (m_hasAvailableVideoFrame == hasAvailableVideoFrame)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, hasAvailableVideoFrame);
-    m_hasAvailableVideoFrame = hasAvailableVideoFrame;
-
-    if (!m_hasAvailableVideoFrame)
-        return;
-
-    if (RefPtr player = m_player.get())
-        player->firstVideoFrameAvailable();
-
-    if (m_readyState <= MediaPlayer::ReadyState::HaveMetadata) {
-        setReadyState(MediaPlayer::ReadyState::HaveCurrentData);
-        return;
-    }
-
-    if (!m_readyStateIsWaitingForAvailableFrame)
-        return;
-
-    m_readyStateIsWaitingForAvailableFrame = false;
-    if (RefPtr player = m_player.get())
-        player->readyStateChanged();
 }
 
 void MediaPlayerPrivateWebM::durationReachedActionIfNeeded()
@@ -1047,274 +467,41 @@ void MediaPlayerPrivateWebM::durationReachedActionIfNeeded()
     })->track(protect(m_stallRequest));
 }
 
-void MediaPlayerPrivateWebM::setDuration(MediaTime duration)
+void MediaPlayerPrivateWebM::disconnectStallRequestIfNeeded()
 {
     assertIsCurrent(runningQueue());
-    if (duration == m_duration)
-        return;
-
     if (m_stallRequest->hasCallback())
         protect(m_stallRequest)->disconnect();
-
-    m_duration = WTF::move(duration);
-    durationReachedActionIfNeeded();
-
-    ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, durationCopy = m_duration] {
-        assertIsMainThread();
-        if (RefPtr protectedThis = weakThis.get()) {
-            protectedThis->m_durationMainThread = durationCopy;
-            if (RefPtr player = protectedThis->m_player.get())
-                player->durationChanged();
-        }
-    });
-
-    if (m_readyState < MediaPlayerReadyState::HaveMetadata)
-        return;
-
-    monitorReadyState();
 }
 
-void MediaPlayerPrivateWebM::setNetworkState(MediaPlayer::NetworkState state)
-{
-    if (state == m_networkState)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, state);
-    m_networkState = state;
-    ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }] {
-        if (RefPtr protectedThis = weakThis.get()) {
-            if (RefPtr player = protectedThis->m_player.get())
-                player->networkStateChanged();
-        }
-    });
-}
-
-void MediaPlayerPrivateWebM::setReadyState(MediaPlayer::ReadyState state)
-{
-    assertIsMainThread();
-    if (state == m_readyState)
-        return;
-
-    m_readyState = state;
-    bool waitingOnAvailableFrame = m_readyState >= MediaPlayer::ReadyState::HaveCurrentData && hasVideo() && !m_hasAvailableVideoFrame;
-    ALWAYS_LOG(LOGIDENTIFIER, state, " waitingOnAvailableVideoFrame: ", waitingOnAvailableFrame);
-
-    m_readyStateIsWaitingForAvailableFrame = waitingOnAvailableFrame;
-    if (waitingOnAvailableFrame)
-        return;
-
-    if (RefPtr player = m_player.get())
-        player->readyStateChanged();
-}
-
-void MediaPlayerPrivateWebM::characteristicsChanged()
-{
-    ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }] {
-        if (RefPtr protectedThis = weakThis.get()) {
-            if (RefPtr player = protectedThis->m_player.get())
-                player->characteristicChanged();
-        }
-    });
-}
-
-void MediaPlayerPrivateWebM::errorOccurred()
-{
-    m_errored = true;
-    setNetworkState(MediaPlayer::NetworkState::DecodeError);
-    ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }] {
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->setReadyState(MediaPlayer::ReadyState::HaveNothing);
-    });
-}
-
-void MediaPlayerPrivateWebM::setPreservesPitch(bool preservesPitch)
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER, preservesPitch);
-    if (RefPtr player = m_player.get())
-        m_renderer->setPreservesPitchAndCorrectionAlgorithm(preservesPitch, player->pitchCorrectionAlgorithm());
-}
-
-void MediaPlayerPrivateWebM::setPresentationSize(IntSize newSize)
-{
-    assertIsMainThread();
-    m_renderer->setPresentationSize(newSize);
-}
-
-void MediaPlayerPrivateWebM::acceleratedRenderingStateChanged()
-{
-    assertIsMainThread();
-    RefPtr player = m_player.get();
-    m_renderer->renderingCanBeAcceleratedChanged(player ? player->renderingCanBeAccelerated() : false);
-}
-
-RetainPtr<PlatformLayer> MediaPlayerPrivateWebM::createVideoFullscreenLayer()
-{
-    assertIsMainThread();
-    return adoptNS([[CALayer alloc] init]);
-}
-
+// FIXME: (rdar://N) A Swift @cxx member cannot take a CALayer ("cannot be represented in C++").
 void MediaPlayerPrivateWebM::setVideoFullscreenLayer(PlatformLayer *videoFullscreenLayer, WTF::Function<void()>&& completionHandler)
 {
     assertIsMainThread();
     m_renderer->setVideoFullscreenLayer(videoFullscreenLayer, WTF::move(completionHandler));
 }
 
-void MediaPlayerPrivateWebM::setVideoFullscreenFrame(FloatRect frame)
-{
-    assertIsMainThread();
-    m_renderer->setVideoFullscreenFrame(frame);
-}
-
-void MediaPlayerPrivateWebM::syncTextTrackBounds()
-{
-    assertIsMainThread();
-    m_renderer->syncTextTrackBounds();
-}
-
+// FIXME: (rdar://N) Swift cannot take an abstract C++ class (TextTrackRepresentation) as a parameter.
 void MediaPlayerPrivateWebM::setTextTrackRepresentation(TextTrackRepresentation* representation)
 {
     assertIsMainThread();
     m_renderer->setTextTrackRepresentation(representation);
 }
 
+// FIXME: Move this to Swift when WTF has a Swift spelling of MAKE_STATIC_STRING_IMPL.
 String MediaPlayerPrivateWebM::engineDescription() const
 {
     static NeverDestroyed<String> description(MAKE_STATIC_STRING_IMPL("Cocoa WebM Engine"));
     return description;
 }
 
-std::optional<bool> MediaPlayerPrivateWebM::isCrossOrigin(const SecurityOrigin& origin) const
+bool MediaPlayerPrivateWebM::enqueueNextSample(TrackBuffer& trackBuffer, TrackID trackId)
 {
-    if (m_origins.isEmpty())
-        return std::nullopt;
-
-    if (m_didPassCORSAccessCheck)
+    RefPtr sample = trackBuffer.nextSample();
+    if (!sample)
         return false;
-
-    for (auto& responseOrigin : m_origins) {
-        if (!origin.isSameOriginAs(responseOrigin))
-            return true;
-    }
-
-    return false;
-}
-
-#if ENABLE(WIRELESS_PLAYBACK_TARGET)
-void MediaPlayerPrivateWebM::setWirelessPlaybackTarget(MoveOnlyArgument<Ref<MediaPlaybackTarget>> target)
-{
-    assertIsMainThread();
-    ALWAYS_LOG(LOGIDENTIFIER);
-    m_playbackTarget = target.take();
-}
-
-void MediaPlayerPrivateWebM::setShouldPlayToPlaybackTarget(bool shouldPlayToTarget)
-{
-    assertIsMainThread();
-    if (shouldPlayToTarget == m_shouldPlayToTarget)
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, shouldPlayToTarget);
-    m_shouldPlayToTarget = shouldPlayToTarget;
-
-    if (RefPtr player = m_player.get())
-        player->currentPlaybackTargetIsWirelessChanged(isCurrentPlaybackTargetWireless());
-}
-
-bool MediaPlayerPrivateWebM::isCurrentPlaybackTargetWireless() const
-{
-    assertIsMainThread();
-    RefPtr playbackTarget = m_playbackTarget;
-    if (!playbackTarget)
-        return false;
-
-    auto hasTarget = m_shouldPlayToTarget && playbackTarget->hasActiveRoute();
-    INFO_LOG(LOGIDENTIFIER, hasTarget);
-    return hasTarget;
-}
-#endif
-
-void MediaPlayerPrivateWebM::enqueueSample(Ref<MediaSample>&& sample, TrackID trackId)
-{
-    assertIsCurrent(runningQueue());
-    auto logSiteIdentifier = LOGIDENTIFIER;
-    DEBUG_LOG(logSiteIdentifier, "track ID = ", trackId, ", sample = ", sample.get());
-
-    PlatformSample platformSample = sample->platformSample();
-
-    RetainPtr formatDescription = PAL::CMSampleBufferGetFormatDescription(protect(platformSample.cmSampleBuffer()));
-    ASSERT(formatDescription);
-    if (!formatDescription) {
-        ERROR_LOG(logSiteIdentifier, "Received sample with a null formatDescription. Bailing.");
-        return;
-    }
-    auto mediaType = PAL::CMFormatDescriptionGetMediaType(formatDescription);
-
-    if (isEnabledVideoTrackID(trackId)) {
-        // AVSampleBufferDisplayLayer will throw an un-documented exception if passed a sample
-        // whose media type is not kCMMediaType_Video. This condition is exceptional; we should
-        // never enqueue a non-video sample in a AVSampleBufferDisplayLayer.
-        ASSERT(mediaType == kCMMediaType_Video);
-        if (mediaType != kCMMediaType_Video) {
-            ERROR_LOG(logSiteIdentifier, "Expected sample of type '", FourCC(kCMMediaType_Video), "', got '", FourCC(mediaType), "'. Bailing.");
-            return;
-        }
-        m_renderer->enqueueSample(trackIdentifierFor(trackId), WTF::move(sample));
-        return;
-    }
-    // AVSampleBufferAudioRenderer will throw an un-documented exception if passed a sample
-    // whose media type is not kCMMediaType_Audio. This condition is exceptional; we should
-    // never enqueue a non-video sample in a AVSampleBufferAudioRenderer.
-    ASSERT(mediaType == kCMMediaType_Audio);
-    if (mediaType != kCMMediaType_Audio) {
-        ERROR_LOG(logSiteIdentifier, "Expected sample of type '", FourCC(kCMMediaType_Audio), "', got '", FourCC(mediaType), "'. Bailing.");
-        return;
-    }
-
-    if (m_readyState < MediaPlayer::ReadyState::HaveEnoughData && !m_enabledVideoTrackID) {
-        ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }] {
-            if (RefPtr protectedThis = weakThis.get())
-                protectedThis->setReadyState(MediaPlayer::ReadyState::HaveEnoughData);
-        });
-    }
-
-    m_renderer->enqueueSample(trackIdentifierFor(trackId), WTF::move(sample));
-}
-
-void MediaPlayerPrivateWebM::reenqueSamples(TrackID trackId, NeedsFlush needsFlush)
-{
-    assertIsCurrent(runningQueue());
-    auto it = m_trackBufferMap.find(trackId);
-    if (it == m_trackBufferMap.end())
-        return;
-    TrackBuffer& trackBuffer = it->second;
-    trackBuffer.setNeedsReenqueueing(true);
-    reenqueueMediaForTime(trackBuffer, trackId, currentTime(), needsFlush);
-}
-
-void MediaPlayerPrivateWebM::reenqueueMediaForTime(MediaTime time)
-{
-    assertIsCurrent(runningQueue());
-    for (auto& trackBufferPair : m_trackBufferMap) {
-        TrackBuffer& trackBuffer = trackBufferPair.second;
-        auto trackId = trackBufferPair.first;
-        reenqueueMediaForTime(trackBuffer, trackId, time);
-    }
-}
-
-void MediaPlayerPrivateWebM::reenqueueMediaForTime(TrackBuffer& trackBuffer, TrackID trackId, MediaTime time, NeedsFlush needsFlush)
-{
-    assertIsCurrent(runningQueue());
-
-    auto trackIdentifier = maybeTrackIdentifierFor(trackId);
-    if (!trackIdentifier)
-        return; // Track not selected.
-
-    if (needsFlush == NeedsFlush::Yes)
-        m_renderer->flushTrack(*trackIdentifier);
-
-    if (trackBuffer.reenqueueMediaForTime(time, m_loadFinished))
-        provideMediaData(trackBuffer, trackId);
+    enqueueSample(sample.releaseNonNull(), trackId);
+    return true;
 }
 
 void MediaPlayerPrivateWebM::notifyClientWhenReadyForMoreSamples(TrackID trackId)
@@ -1331,445 +518,6 @@ void MediaPlayerPrivateWebM::notifyClientWhenReadyForMoreSamples(TrackID trackId
         if (RefPtr protectedThis = weakThis.get(); protectedThis && result)
             protectedThis->didBecomeReadyForMoreSamples(trackId);
     });
-}
-
-bool MediaPlayerPrivateWebM::isReadyForMoreSamples(TrackID trackId)
-{
-    assertIsCurrent(runningQueue());
-    auto trackIdentifier = maybeTrackIdentifierFor(trackId);
-    return trackIdentifier && m_renderer->isReadyForMoreSamples(*trackIdentifier);
-}
-
-void MediaPlayerPrivateWebM::didBecomeReadyForMoreSamples(TrackID trackId)
-{
-    assertIsCurrent(runningQueue());
-    INFO_LOG(LOGIDENTIFIER, trackId);
-
-    m_requestReadyForMoreSamplesSetMap[trackId] = false;
-
-    provideMediaData(trackId);
-}
-
-void MediaPlayerPrivateWebM::appendCompleted(bool success)
-{
-    assertIsCurrent(runningQueue());
-
-    ASSERT(m_pendingAppends > 0);
-    m_pendingAppends--;
-    INFO_LOG(LOGIDENTIFIER, "pending appends = ", m_pendingAppends, " success = ", success);
-    setLoadingProgresssed(true);
-    m_errored = m_errored || !success;
-    if (!m_errored)
-        updateBufferedFromTrackBuffers(m_loadFinished && !m_pendingAppends);
-    resolveWaitForTimeBufferedPromiseIfPossible();
-    maybeFinishLoading();
-}
-
-void MediaPlayerPrivateWebM::maybeFinishLoading()
-{
-    assertIsCurrent(runningQueue());
-    if (m_loadFinished && !m_pendingAppends) {
-        if (!m_hasVideo && !m_hasAudio) {
-            ERROR_LOG(LOGIDENTIFIER, "could not load audio or video tracks");
-            setNetworkState(MediaPlayer::NetworkState::FormatError);
-            ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }] {
-                if (RefPtr protectedThis = weakThis.get())
-                    protectedThis->setReadyState(MediaPlayer::ReadyState::HaveNothing);
-            });
-            return;
-        }
-        if (m_errored) {
-            ERROR_LOG(LOGIDENTIFIER, "parsing error");
-            setNetworkState(m_readyState >= MediaPlayer::ReadyState::HaveMetadata ? MediaPlayer::NetworkState::DecodeError : MediaPlayer::NetworkState::FormatError);
-            return;
-        }
-        setNetworkState(MediaPlayer::NetworkState::Idle);
-
-        updateDurationFromTrackBuffers();
-    }
-}
-
-void MediaPlayerPrivateWebM::provideMediaData(TrackID trackId)
-{
-    assertIsCurrent(runningQueue());
-    if (auto it = m_trackBufferMap.find(trackId); it != m_trackBufferMap.end())
-        provideMediaData(it->second, trackId);
-}
-
-void MediaPlayerPrivateWebM::provideMediaData(TrackBuffer& trackBuffer, TrackID trackId)
-{
-    assertIsCurrent(runningQueue());
-    if (m_errored)
-        return;
-
-    if (trackBuffer.needsReenqueueing())
-        return;
-    if (isEnabledVideoTrackID(trackId) && m_layerRequiresFlush)
-        return;
-
-    unsigned enqueuedSamples = 0;
-
-    while (true) {
-        if (!isReadyForMoreSamples(trackId)) {
-            DEBUG_LOG(LOGIDENTIFIER, "bailing early, track id ", trackId, " is not ready for more data");
-            notifyClientWhenReadyForMoreSamples(trackId);
-            break;
-        }
-
-        RefPtr sample = trackBuffer.nextSample();
-        if (!sample)
-            break;
-        enqueueSample(sample.releaseNonNull(), trackId);
-        ++enqueuedSamples;
-    }
-
-    DEBUG_LOG(LOGIDENTIFIER, "enqueued ", enqueuedSamples, " samples, ", trackBuffer.remainingSamples(), " remaining");
-}
-
-void MediaPlayerPrivateWebM::trackDidChangeSelected(VideoTrackPrivate& track, bool selected)
-{
-    assertIsCurrent(runningQueue());
-    auto trackId = track.id();
-
-    if (!m_trackBufferMap.contains(trackId))
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, "video trackID = ", trackId, ", selected = ", selected);
-
-    if (selected) {
-        auto trackIdentifier = m_renderer->addTrack(TrackType::Video);
-        if (!trackIdentifier) {
-            ERROR_LOG(LOGIDENTIFIER, "failed to add video track");
-            errorOccurred();
-            return;
-        }
-        m_enabledVideoTrackID = trackId;
-        m_readyForMoreSamplesMap[trackId] = true;
-        m_trackIdentifiers.emplace(trackId, *trackIdentifier);
-        return;
-    }
-
-    if (!isEnabledVideoTrackID(trackId))
-        return;
-
-    m_enabledVideoTrackID.reset();
-    m_renderer->removeTrack(trackIdentifierFor(trackId));
-    m_trackIdentifiers.erase(trackId);
-    m_readyForMoreSamplesMap.erase(trackId);
-}
-
-void MediaPlayerPrivateWebM::trackDidChangeEnabled(AudioTrackPrivate& track, bool enabled)
-{
-    assertIsCurrent(runningQueue());
-    auto trackId = track.id();
-
-    if (!m_trackBufferMap.contains(trackId))
-        return;
-
-    ALWAYS_LOG(LOGIDENTIFIER, "audio trackID = ", trackId, ", enabled = ", enabled);
-
-    if (enabled) {
-        auto trackIdentifier = m_renderer->addTrack(TrackType::Audio);
-        if (!trackIdentifier) {
-            ERROR_LOG(LOGIDENTIFIER, "failed to add audio track");
-            errorOccurred();
-            return;
-        }
-        m_trackIdentifiers.emplace(trackId, *trackIdentifier);
-        if (!m_errored) {
-            m_readyForMoreSamplesMap[trackId] = true;
-            characteristicsChanged();
-        }
-        m_renderer->notifyTrackNeedsReenqueuing(*trackIdentifier, [weakThis = ThreadSafeWeakPtr { *this }, trackId](TrackIdentifier, const MediaTime&) {
-            if (RefPtr protectedThis = weakThis.get()) {
-                protectedThis->ensureOnRunningQueue([weakThis, trackId] {
-                    if (RefPtr protectedThis = weakThis.get())
-                        protectedThis->reenqueSamples(trackId, NeedsFlush::No);
-                });
-            }
-        });
-        return;
-    }
-
-    auto trackIdentifier = maybeTrackIdentifierFor(trackId);
-    if (!trackIdentifier)
-        return;
-
-    m_renderer->removeTrack(*trackIdentifier);
-    m_trackIdentifiers.erase(trackId);
-    m_readyForMoreSamplesMap.erase(trackId);
-}
-
-void MediaPlayerPrivateWebM::didParseInitializationData(InitializationSegment&& segment)
-{
-    assertIsCurrent(runningQueue());
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    if (m_preload == MediaPlayer::Preload::MetaData && !m_loadFinished) {
-        ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }] {
-            if (RefPtr protectedThis = weakThis.get())
-                protectedThis->cancelLoad();
-        });
-    }
-
-    clearTracks();
-
-    for (auto videoTrackInfo : segment.videoTracks) {
-        if (videoTrackInfo.track) {
-            // FIXME: Use downcast instead.
-            auto track = unsafeRefPtrDowncast<VideoTrackPrivateWebM>(videoTrackInfo.track);
-#if PLATFORM(IOS_FAMILY)
-            if (shouldCheckHardwareSupport() && (videoTrackInfo.description->codec() == "vp8"_s || (videoTrackInfo.description->codec() == "vp9"_s && !vp9HardwareDecoderAvailable()))) {
-                m_errored = true;
-                return;
-            }
-#endif
-            addTrackBuffer(track->id(), WTF::move(videoTrackInfo.description));
-
-            track->setSelectedChangedCallback([weakThis = ThreadSafeWeakPtr { *this }] (VideoTrackPrivate& track, bool selected) {
-                RefPtr protectedThis = weakThis.get();
-                if (!protectedThis)
-                    return;
-
-                if (!protectedThis->m_processingInitializationSegment) {
-                    protectedThis->ensureOnRunningQueue([weakThis, trackRef = Ref { track }, selected] {
-                        if (RefPtr protectedThis = weakThis.get())
-                            protectedThis->trackDidChangeSelected(trackRef, selected);
-                    });
-                    return;
-                }
-            });
-
-            if (m_videoTracks.isEmpty()) {
-                FloatSize size { float(track->width()), float(track->height()) };
-                ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, size] {
-                    if (RefPtr protectedThis = weakThis.get())
-                        protectedThis->setNaturalSize(size);
-                });
-                track->setSelected(true);
-                m_videoFrameHasAlpha.store(track->hasAlpha(), std::memory_order_relaxed);
-            }
-
-            m_videoTracks.append(track);
-            ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, trackRef = Ref { *track }] {
-                if (RefPtr protectedThis = weakThis.get()) {
-                    if (RefPtr player = protectedThis->m_player.get())
-                        player->addVideoTrack(trackRef.get());
-                }
-            });
-        }
-    }
-
-    for (auto audioTrackInfo : segment.audioTracks) {
-        if (audioTrackInfo.track) {
-            // FIXME: Use downcast instead.
-            auto track = unsafeRefPtrDowncast<AudioTrackPrivateWebM>(audioTrackInfo.track);
-            addTrackBuffer(track->id(), WTF::move(audioTrackInfo.description));
-
-            track->setEnabledChangedCallback([weakThis = ThreadSafeWeakPtr { *this }] (AudioTrackPrivate& track, bool enabled) {
-                RefPtr protectedThis = weakThis.get();
-                if (!protectedThis)
-                    return;
-
-                if (!protectedThis->m_processingInitializationSegment) {
-                    protectedThis->ensureOnRunningQueue([weakThis, trackRef = Ref { track }, enabled] {
-                        if (RefPtr protectedThis = weakThis.get())
-                            protectedThis->trackDidChangeEnabled(trackRef, enabled);
-                    });
-                    return;
-                }
-            });
-
-            if (m_audioTracks.isEmpty())
-                track->setEnabled(true);
-
-            m_audioTracks.append(track);
-            ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, trackRef = Ref { *track }] {
-                if (RefPtr protectedThis = weakThis.get()) {
-                    if (RefPtr player = protectedThis->m_player.get())
-                        player->addAudioTrack(trackRef.get());
-                }
-            });
-        }
-    }
-
-    if (segment.duration.isValid())
-        setDuration(WTF::move(segment.duration));
-
-    ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }] {
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->setReadyState(MediaPlayer::ReadyState::HaveMetadata);
-    });
-}
-
-void MediaPlayerPrivateWebM::didProvideMediaDataForTrackId(Ref<MediaSampleAVFObjC>&& sample, TrackID trackId)
-{
-    assertIsCurrent(runningQueue());
-
-    auto it = m_trackBufferMap.find(trackId);
-    if (it == m_trackBufferMap.end())
-        return;
-    TrackBuffer& trackBuffer = it->second;
-
-    // WebM MediaRecorder may generate consecutive audio packets with identical (DTS, PTS).
-    // We disambiguate with 1 micro second bumps.
-    DecodeOrderSampleMap::KeyType incomingKey { sample->decodeTime(), sample->presentationTime() };
-    while (trackBuffer.samples().decodeOrder().findSampleWithDecodeKey(incomingKey) != trackBuffer.samples().decodeOrder().end()) {
-        MediaTime bumpedPTS = sample->presentationTime() + MediaTime(1, 1000000);
-        MediaTime bumpedDTS = sample->decodeTime() + MediaTime(1, 1000000);
-        sample->setTimestamps(bumpedPTS, bumpedDTS);
-        incomingKey = { bumpedDTS, bumpedPTS };
-    }
-
-    trackBuffer.addSample(sample);
-
-    // appendCompleted() fires only once per network buffer, so if the file is delivered in large
-    // chunks (or a single chunk), the seek promise would not be checked until all samples in that
-    // chunk are demuxed. Instead, check eagerly here: if this track's buffered range now covers
-    // the seek time, recompute the full intersection and potentially resolve the promise early.
-    if (m_waitForTimeBufferedPromise && trackBuffer.buffered().containWithEpsilon(m_lastSeekTime, timeFudgeFactor())) {
-        updateBufferedFromTrackBuffers(false);
-        resolveWaitForTimeBufferedPromiseIfPossible();
-    }
-
-    if (m_preload <= MediaPlayer::Preload::MetaData) {
-        m_readyForMoreSamplesMap[trackId] = true;
-        return;
-    }
-    if (seeking() || m_layerRequiresFlush)
-        return;
-    notifyClientWhenReadyForMoreSamples(trackId);
-}
-
-void MediaPlayerPrivateWebM::setAllTracksForReenqueuing()
-{
-    assertIsCurrent(runningQueue());
-    for (auto& trackBufferPair : m_trackBufferMap) {
-        TrackBuffer& trackBuffer = trackBufferPair.second;
-        trackBuffer.setNeedsReenqueueing(true);
-    }
-}
-
-void MediaPlayerPrivateWebM::setTrackForReenqueuing(TrackID trackId)
-{
-    assertIsCurrent(runningQueue());
-    if (auto it = m_trackBufferMap.find(trackId); it != m_trackBufferMap.end()) {
-        TrackBuffer& trackBuffer = it->second;
-        trackBuffer.setNeedsReenqueueing(true);
-    }
-}
-
-void MediaPlayerPrivateWebM::flushVideoIfNeeded()
-{
-    assertIsCurrent(runningQueue());
-    ALWAYS_LOG(LOGIDENTIFIER, "layerRequiresFlush: ", m_layerRequiresFlush);
-    if (!m_layerRequiresFlush)
-        return;
-
-    m_layerRequiresFlush = false;
-
-    if (m_enabledVideoTrackID)
-        reenqueSamples(*m_enabledVideoTrackID, NeedsFlush::Yes);
-}
-
-void MediaPlayerPrivateWebM::addTrackBuffer(TrackID trackId, RefPtr<MediaDescription>&& description)
-{
-    assertIsCurrent(runningQueue());
-    ASSERT(!m_trackBufferMap.contains(trackId));
-
-    setHasAudio(m_hasAudio || description->isAudio());
-    setHasVideo(m_hasVideo || description->isVideo());
-
-    auto trackBuffer = TrackBuffer::create(WTF::move(description),
-        [](const MediaTime& fromTime, const MediaTime& toTime) {
-            return (toTime - fromTime) <= discontinuityTolerance;
-        });
-    trackBuffer->setLogger(protect(logger()), logIdentifier());
-    m_trackBufferMap.try_emplace(trackId, WTF::move(trackBuffer));
-    m_requestReadyForMoreSamplesSetMap[trackId] = false;
-}
-
-void MediaPlayerPrivateWebM::clearTracks() WTF_IGNORES_THREAD_SAFETY_ANALYSIS
-{
-    for (auto& track : m_videoTracks) {
-        track->setSelectedChangedCallback(nullptr);
-        ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, trackRef = Ref { *track }] {
-            if (RefPtr protectedThis = weakThis.get()) {
-                if (RefPtr player = protectedThis->m_player.get())
-                    player->removeVideoTrack(trackRef.get());
-            }
-        });
-    }
-    m_videoTracks.clear();
-    m_videoFrameHasAlpha.store(false, std::memory_order_relaxed);
-
-    for (auto& track : m_audioTracks) {
-        track->setEnabledChangedCallback(nullptr);
-        ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, trackRef = Ref { *track }] {
-            if (RefPtr protectedThis = weakThis.get()) {
-                if (RefPtr player = protectedThis->m_player.get())
-                    player->removeAudioTrack(trackRef.get());
-            }
-        });
-    }
-    m_audioTracks.clear();
-}
-
-void MediaPlayerPrivateWebM::startVideoFrameMetadataGathering()
-{
-    assertIsMainThread();
-    m_isGatheringVideoFrameMetadata = true;
-    m_renderer->notifyWhenHasAvailableVideoFrame([weakThis = ThreadSafeWeakPtr { *this }](const MediaTime& presentationTime, double displayTime) {
-        ensureOnMainThread([weakThis, presentationTime, displayTime] {
-            if (RefPtr protectedThis = weakThis.get())
-                protectedThis->checkNewVideoFrameMetadata(presentationTime, displayTime);
-        });
-    });
-}
-
-void MediaPlayerPrivateWebM::stopVideoFrameMetadataGathering()
-{
-    assertIsMainThread();
-    m_isGatheringVideoFrameMetadata = false;
-    m_videoFrameMetadata = { };
-    m_renderer->notifyWhenHasAvailableVideoFrame(nullptr);
-}
-
-void MediaPlayerPrivateWebM::checkNewVideoFrameMetadata(MediaTime presentationTime, double displayTime)
-{
-    assertIsMainThread();
-    RefPtr player = m_player.get();
-    if (!player)
-        return;
-
-    if (!updateLastVideoFrame())
-        return;
-
-    Ref lastVideoFrame = *m_lastVideoFrame;
-
-#ifndef NDEBUG
-    if (lastVideoFrame->presentationTime() != presentationTime)
-        ALWAYS_LOG(LOGIDENTIFIER, "notification of new frame delayed retrieved:", m_lastVideoFrame->presentationTime(), " expected:", presentationTime);
-#else
-    UNUSED_PARAM(presentationTime);
-#endif
-    VideoFrameMetadata metadata;
-    metadata.width = m_naturalSize.width();
-    metadata.height = m_naturalSize.height();
-    auto metrics = m_renderer->videoPlaybackQualityMetrics();
-    metadata.presentedFrames = metrics ? metrics->displayCompositedVideoFrames : 0;
-    metadata.presentationTime = displayTime;
-    metadata.expectedDisplayTime = displayTime;
-    metadata.mediaTime = lastVideoFrame->presentationTime().toDouble();
-
-    m_videoFrameMetadata = metadata;
-    player->onNewVideoFrameMetadata(WTF::move(metadata), lastVideoFrame->pixelBuffer());
-}
-
-void MediaPlayerPrivateWebM::setResourceOwner(ProcessIdentity resourceOwner)
-{
-    assertIsMainThread();
-    m_renderer->setResourceOwner(resourceOwner);
 }
 
 WTFLogChannel& MediaPlayerPrivateWebM::logChannel() const
@@ -1806,61 +554,11 @@ private:
 
 void MediaPlayerPrivateWebM::registerMediaEngine(MediaEngineRegistrar registrar)
 {
-    if (hasPlatformStrategies() && !platformStrategies()->mediaStrategy()->enableWebMMediaPlayer())
-        return;
-
-    if (!isAvailable())
-        return;
-
-    registrar(makeUnique<MediaPlayerFactoryWebM>());
+    if (shouldRegisterMediaEngine())
+        registrar(makeUnique<MediaPlayerFactoryWebM>());
 }
 
-bool MediaPlayerPrivateWebM::isAvailable()
-{
-    return SourceBufferParserWebM::isAvailable()
-        && PAL::isAVFoundationFrameworkAvailable()
-        && PAL::isCoreMediaFrameworkAvailable()
-        && PAL::getAVSampleBufferAudioRendererClassSingleton()
-        && PAL::getAVSampleBufferRenderSynchronizerClassSingleton()
-        && class_getInstanceMethod(PAL::getAVSampleBufferAudioRendererClassSingleton(), @selector(setMuted:));
-}
-
-bool MediaPlayerPrivateWebM::isEnabledVideoTrackID(TrackID trackID) const
-{
-    assertIsCurrent(runningQueue());
-    return m_enabledVideoTrackID && *m_enabledVideoTrackID == trackID;
-}
-
-bool MediaPlayerPrivateWebM::hasSelectedVideo() const
-{
-    assertIsCurrent(runningQueue());
-    return !!m_enabledVideoTrackID;
-}
-
-void MediaPlayerPrivateWebM::setShouldDisableHDR(bool shouldDisable)
-{
-    assertIsMainThread();
-    m_renderer->setShouldDisableHDR(shouldDisable);
-}
-
-void MediaPlayerPrivateWebM::setPlatformDynamicRangeLimit(PlatformDynamicRangeLimit platformDynamicRangeLimit)
-{
-    assertIsMainThread();
-    m_renderer->setPlatformDynamicRangeLimit(platformDynamicRangeLimit);
-}
-
-void MediaPlayerPrivateWebM::playerContentBoxRectChanged(LayoutRect newRect)
-{
-    assertIsMainThread();
-    m_renderer->contentBoxRectChanged(newRect);
-}
-
-void MediaPlayerPrivateWebM::setShouldMaintainAspectRatio(bool shouldMaintainAspectRatio)
-{
-    assertIsMainThread();
-    m_renderer->setShouldMaintainAspectRatio(shouldMaintainAspectRatio);
-}
-
+// FIXME: Move these to Swift when WebKit builds this Swift for visionOS.
 #if HAVE(SPATIAL_TRACKING_LABEL)
 String MediaPlayerPrivateWebM::defaultSpatialTrackingLabel() const
 {
@@ -1904,6 +602,7 @@ void MediaPlayerPrivateWebM::updateSpatialTrackingLabel()
 }
 #endif
 
+// FIXME: Move this to Swift when WebKit builds this Swift for visionOS.
 #if ENABLE(LINEAR_MEDIA_PLAYER)
 void MediaPlayerPrivateWebM::setVideoTarget(const PlatformVideoTarget& videoTarget)
 {
@@ -1913,6 +612,7 @@ void MediaPlayerPrivateWebM::setVideoTarget(const PlatformVideoTarget& videoTarg
 }
 #endif
 
+// FIXME: Move these to Swift when WebKit builds this Swift for iOS.
 #if PLATFORM(IOS_FAMILY)
 void MediaPlayerPrivateWebM::sceneIdentifierDidChange()
 {
@@ -1942,87 +642,10 @@ void MediaPlayerPrivateWebM::applicationDidBecomeActive()
 }
 #endif
 
-void MediaPlayerPrivateWebM::isInFullscreenOrPictureInPictureChanged(bool isInFullscreenOrPictureInPicture)
-{
-    assertIsMainThread();
-    m_renderer->isInFullscreenOrPictureInPictureChanged(isInFullscreenOrPictureInPicture);
-}
-
-AudioVideoRenderer::TrackIdentifier MediaPlayerPrivateWebM::trackIdentifierFor(TrackID trackID) const
-{
-    assertIsCurrent(runningQueue());
-    auto it = m_trackIdentifiers.find(trackID);
-    RELEASE_ASSERT(it != m_trackIdentifiers.end());
-    return it->second;
-}
-
-std::optional<AudioVideoRenderer::TrackIdentifier> MediaPlayerPrivateWebM::maybeTrackIdentifierFor(TrackID trackID) const
-{
-    assertIsCurrent(runningQueue());
-    if (auto it = m_trackIdentifiers.find(trackID); it != m_trackIdentifiers.end())
-        return it->second;
-    return { };
-}
-
-void MediaPlayerPrivateWebM::setLayerRequiresFlush()
-{
-    assertIsCurrent(runningQueue());
-    ALWAYS_LOG(LOGIDENTIFIER);
-    m_layerRequiresFlush = true;
-#if PLATFORM(IOS_FAMILY)
-    if (!m_applicationIsActive)
-        return;
-#endif
-    flushVideoIfNeeded();
-}
-
-std::optional<VideoPlaybackQualityMetrics> MediaPlayerPrivateWebM::videoPlaybackQualityMetrics()
-{
-    assertIsMainThread();
-    return m_renderer->videoPlaybackQualityMetrics();
-}
-
-WebCore::HostingContext MediaPlayerPrivateWebM::hostingContext() const
-{
-    assertIsMainThread();
-    return m_renderer->hostingContext();
-}
-
 Ref<MediaPlayer::HostingContextPromise> MediaPlayerPrivateWebM::requestHostingContext()
 {
     assertIsMainThread();
     return m_renderer->requestHostingContext();
-}
-
-void MediaPlayerPrivateWebM::setVideoLayerSizeFenced(WebCore::FloatSize size, MoveOnlyArgument<WTF::MachSendRightAnnotated> sendRightAnnotated)
-{
-    assertIsMainThread();
-    m_renderer->setVideoLayerSizeFenced(size, WTF::move(sendRightAnnotated));
-}
-
-void MediaPlayerPrivateWebM::monitorReadyState()
-{
-    assertIsCurrent(runningQueue());
-    if (!m_buffered.length())
-        return;
-    // If we have data up to 3s ahead, we can assume that we can play without interruption.
-    constexpr double kHaveEnoughDataThreshold = 3;
-    auto currentTime = this->currentTime();
-    MediaTime aheadTime = std::min(durationOnRunningQueue(), currentTime + MediaTime::createWithDouble(kHaveEnoughDataThreshold));
-    PlatformTimeRanges neededBufferedRange { currentTime, std::max(currentTime, aheadTime) };
-    auto newState = m_buffered.containWithEpsilon(neededBufferedRange, timeFudgeFactor()) ? MediaPlayer::ReadyState::HaveEnoughData : MediaPlayer::ReadyState::HaveFutureData;
-    ensureOnMainThread([weakThis = ThreadSafeWeakPtr { *this }, newState] {
-        if (RefPtr protectedThis = weakThis.get())
-            protectedThis->setReadyState(newState);
-    });
-}
-
-void MediaPlayerPrivateWebM::ensureOnRunningQueue(Function<void()>&& function)
-{
-    if (runningQueue().isCurrent())
-        function();
-    else
-        runningQueue().dispatch(WTF::move(function));
 }
 
 } // namespace WebCore

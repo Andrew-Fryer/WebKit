@@ -39,7 +39,6 @@
 #include <wtf/SystemFree.h>
 #include <wtf/TZoneMalloc.h>
 
-typedef struct AudioFormatVorbisModeInfo AudioFormatVorbisModeInfo;
 typedef const struct opaqueCMFormatDescription* CMFormatDescriptionRef;
 typedef struct opaqueCMSampleBuffer* CMSampleBufferRef;
 typedef struct __CVBuffer* CVBufferRef;
@@ -94,9 +93,9 @@ RetainPtr<CMSampleBufferRef> createSampleBufferWithPixelBuffer(CVPixelBufferRef,
 
 WEBCORE_EXPORT void attachColorSpaceToPixelBuffer(const PlatformVideoColorSpace&, CVPixelBufferRef);
 
-WEBCORE_EXPORT CFStringRef convertToCMColorPrimaries(PlatformVideoColorPrimaries);
-WEBCORE_EXPORT CFStringRef convertToCMTransferFunction(PlatformVideoTransferCharacteristics);
-WEBCORE_EXPORT CFStringRef convertToCMYCbCRMatrix(PlatformVideoMatrixCoefficients);
+WEBCORE_EXPORT CF_RETURNS_NOT_RETAINED CFStringRef convertToCMColorPrimaries(PlatformVideoColorPrimaries);
+WEBCORE_EXPORT CF_RETURNS_NOT_RETAINED CFStringRef convertToCMTransferFunction(PlatformVideoTransferCharacteristics);
+WEBCORE_EXPORT CF_RETURNS_NOT_RETAINED CFStringRef convertToCMYCbCRMatrix(PlatformVideoMatrixCoefficients);
 
 WEBCORE_EXPORT PlatformVideoColorSpace computeVideoFrameColorSpace(CVPixelBufferRef);
 // The same, and attachColorSpaceToPixelBuffer(), with plain values.
@@ -124,6 +123,24 @@ WEBCORE_EXPORT std::optional<MediaChannelLayout> mediaChannelLayoutFromChannelLa
 // Retrieve channel layout name string for debugging.
 WEBCORE_EXPORT String channelLayoutDescription(UInt32);
 
+// An AudioFormatVorbisModeInfo, and the mask that takes the mode number out of a packet's first byte.
+struct VorbisModeParameters {
+    uint32_t shortBlockSize { 0 };
+    uint32_t longBlockSize { 0 };
+    uint32_t modeCount { 0 };
+    uint64_t modeFlags { 0 };
+    uint32_t modeMask { 0 };
+};
+
+struct PacketDurationParserState {
+    uint32_t audioFormatID { 0 };
+    uint32_t constantFramesPerPacket { 0 };
+    uint32_t sampleRate { 0 };
+    bool hasVorbisMode { false };
+    VorbisModeParameters vorbisMode;
+    uint32_t lastVorbisBlockSize { 0 };
+};
+
 class WEBCORE_EXPORT PacketDurationParser final {
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(PacketDurationParser, WEBCORE_EXPORT);
 public:
@@ -135,45 +152,12 @@ public:
     NODELETE void reset();
 
 private:
-    uint32_t m_audioFormatID { 0 };
-    uint32_t m_constantFramesPerPacket { 0 };
-    std::optional<Seconds> m_frameDuration;
-    uint32_t m_sampleRate { 0 };
-#if ENABLE(VORBIS)
-#if HAVE(AUDIOFORMATPROPERTY_VARIABLEPACKET_SUPPORTED)
-    std::unique_ptr<AudioFormatVorbisModeInfo> m_vorbisModeInfo;
-    uint32_t m_vorbisModeMask { 0 };
-#endif
-    uint32_t m_lastVorbisBlockSize { 0 };
-#endif
+    // FIXME: (rdar://192181049) Swift assumes self of a C++ value type's @implementation member is unchanged across C++ calls, so framesInPacket() and reset() stay C++ and pass this state to Swift by value.
+    PacketDurationParserState m_state;
     bool m_isValid { false };
 };
 
 Vector<AudioStreamPacketDescription> getPacketDescriptions(CMSampleBufferRef);
-
-// Read the sample timing info array out of a CMSampleBufferRef. Returns an
-// empty Vector on failure or if the buffer carries no timing entries.
-Vector<CMSampleTimingInfo> getSampleTimingInfoArray(CMSampleBufferRef);
-
-// Iterate over each sub-sample contained in a CMSampleBufferRef.
-// Transparently handles the kCMSampleBufferError_BufferHasNoSampleSizes shape
-// (e.g. compressed audio that carries per-packet sizes in the audio stream
-// packet description array, such as ADTS framing) by walking the packet
-// description array and synthesizing per-packet sub-CMSampleBuffers that
-// reference the source block buffer (zero-copy). For the normal shape this
-// delegates to PAL::CMSampleBufferCallBlockForEachSample.
-//
-// The callback is invoked once per sub-sample with the synthesized
-// CMSampleBufferRef and its zero-based index. Returning a non-noErr status
-// from the callback stops iteration; that status is returned to the caller.
-// Returns noErr after a complete walk.
-OSStatus forEachSample(CMSampleBufferRef, NOESCAPE const Function<OSStatus(CMSampleBufferRef, CMItemCount)>&);
-
-// Copy a contiguous range of sub-samples out of a CMSampleBufferRef into a new
-// CMSampleBufferRef. Transparently handles the BufferHasNoSampleSizes shape by
-// slicing the packet description array; otherwise delegates to
-// PAL::CMSampleBufferCopySampleBufferForRange. Returns nullptr on failure.
-RetainPtr<CMSampleBufferRef> copySampleBufferForRange(CMSampleBufferRef, CFRange);
 
 WEBCORE_EXPORT bool isCMSampleBufferRandomAccess(CMSampleBufferRef);
 

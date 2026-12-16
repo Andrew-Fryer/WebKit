@@ -65,44 +65,6 @@ extension WebCore.MediaPlayerPreload: OrderedByRawValue {}
 extension WebCore.MediaPlayerPrivateAVFoundation.AssetStatus: OrderedByRawValue {}
 extension WebCore.MediaPlayerPrivateAVFoundation.ItemStatus: OrderedByRawValue {}
 
-// FIXME: Use WebCore::convertEnumerationToString instead of these name(of:) helpers when Swift can import its overload
-// set, whose import instantiates UniqueRef<TrackBuffer> through SourceBufferPrivate.h, where TrackBuffer is incomplete
-// (no radar: not yet filed).
-private func name(of state: WebCore.MediaPlayerNetworkState) -> Swift.String {
-    switch state {
-    case .Empty: "Empty"
-    case .Idle: "Idle"
-    case .Loading: "Loading"
-    case .Loaded: "Loaded"
-    case .FormatError: "FormatError"
-    case .NetworkError: "NetworkError"
-    case .DecodeError: "DecodeError"
-    @unknown default: "\(state.rawValue)"
-    }
-}
-
-private func name(of state: WebCore.MediaPlayerReadyState) -> Swift.String {
-    switch state {
-    case .HaveNothing: "HaveNothing"
-    case .HaveMetadata: "HaveMetadata"
-    case .HaveCurrentData: "HaveCurrentData"
-    case .HaveFutureData: "HaveFutureData"
-    case .HaveEnoughData: "HaveEnoughData"
-    @unknown default: "\(state.rawValue)"
-    }
-}
-
-private func name(of visibility: WebCore.MediaPlayerViewportVisibility) -> Swift.String {
-    switch visibility {
-    case .NotVisible: "NotVisible"
-    case .IntersectingViewport: "IntersectingViewport"
-    case .VisibleInViewport: "VisibleInViewport"
-    case .VisibleInFullscreen: "VisibleInFullscreen"
-    case .VisibleInPictureInPicture: "VisibleInPictureInPicture"
-    @unknown default: "\(visibility.rawValue)"
-    }
-}
-
 private func makeWTFString(_ string: NSString?) -> WTF.String {
     string.map { WTF.String($0 as CFString) } ?? WTF.String()
 }
@@ -215,7 +177,8 @@ extension WebCore.MediaPlayerPrivateAVFoundation {
             return
         }
 
-        log(.Always, "MediaPlayerPrivateAVFoundation::setViewportVisibility \(name(of: visibility))")
+        let name = makeSwiftString(WebCore.convertEnumerationToString(visibility))
+        log(.Always, "MediaPlayerPrivateAVFoundation::setViewportVisibility \(name)")
         m_viewportVisibility = visibility
         platformViewportVisibilityChanged(visibility)
     }
@@ -555,18 +518,14 @@ extension WebCore.MediaPlayerPrivateAVFoundation {
         }
 
         if m_networkState != newNetworkState {
-            log(
-                .Always,
-                "MediaPlayerPrivateAVFoundation::updateStates entered with networkState \(name(of: m_networkState)), "
-                    + "exiting with \(name(of: newNetworkState))"
-            )
+            let entered = makeSwiftString(WebCore.convertEnumerationToString(m_networkState))
+            let exiting = makeSwiftString(WebCore.convertEnumerationToString(newNetworkState))
+            log(.Always, "MediaPlayerPrivateAVFoundation::updateStates entered with networkState \(entered), exiting with \(exiting)")
         }
         if m_readyState != newReadyState {
-            log(
-                .Always,
-                "MediaPlayerPrivateAVFoundation::updateStates entered with readyState \(name(of: m_readyState)), "
-                    + "exiting with \(name(of: newReadyState))"
-            )
+            let entered = makeSwiftString(WebCore.convertEnumerationToString(m_readyState))
+            let exiting = makeSwiftString(WebCore.convertEnumerationToString(newReadyState))
+            log(.Always, "MediaPlayerPrivateAVFoundation::updateStates entered with readyState \(entered), exiting with \(exiting)")
         }
 
         setNetworkState(newNetworkState)
@@ -1795,9 +1754,26 @@ extension WebCore.MediaPlayerPrivateAVFoundationObjC {
 // MARK: Chapters, cues and metadata
 
 // FIXME: Remove toMediaTime and call PAL::toMediaTime when WebKit makes PAL's MediaTimeAVFoundation.h importable from Swift.
-private func toMediaTime(_ time: CMTime) -> WTF.MediaTime {
-    let rendererTime = AudioVideoRendererTime(time)
-    return WTF.MediaTime(rendererTime.value, rendererTime.scale, rendererTime.flags)
+// Built from the fields as PAL::toMediaTime() does: MediaTime's constructor makes a valid time without a scale infinite.
+@inline(always)
+func toMediaTime(_ time: CMTime) -> WTF.MediaTime {
+    var flags: UInt8 = 0
+    if time.flags.contains(.valid) {
+        flags = UInt8(WTF.MediaTime.Valid)
+        if time.flags.contains(.hasBeenRounded) {
+            flags |= UInt8(WTF.MediaTime.HasBeenRounded)
+        }
+        if time.flags.contains(.positiveInfinity) {
+            flags |= UInt8(WTF.MediaTime.PositiveInfinite)
+        }
+        if time.flags.contains(.negativeInfinity) {
+            flags |= UInt8(WTF.MediaTime.NegativeInfinite)
+        }
+        if time.flags.contains(.indefinite) {
+            flags |= UInt8(WTF.MediaTime.Indefinite)
+        }
+    }
+    return WTF.MediaTime(time.value, UInt32(bitPattern: time.timescale), flags)
 }
 
 private func atLeastZero(_ time: WTF.MediaTime) -> WTF.MediaTime {

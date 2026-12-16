@@ -31,7 +31,9 @@
 #include <WebCore/MediaPlayerEnums.h>
 #include <WebCore/SourceBufferPrivateClient.h>
 #include <pal/spi/cocoa/MediaToolboxSPI.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeWeakPtr.h>
 
 namespace WTF {
@@ -44,7 +46,11 @@ class ContentType;
 class MediaSampleAVFObjC;
 class SharedBuffer;
 struct MediaSourceConfiguration;
+class SourceBufferParser;
 class TrackInfo;
+
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+using SourceBufferParserRefPtr = RefPtr<SourceBufferParser>;
 
 class WEBCORE_EXPORT SourceBufferParser : public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<SourceBufferParser, WTF::DestructionThread::Main> {
 public:
@@ -65,7 +71,9 @@ public:
 
     // All callbacks will be called via this function if set.
     using CallOnClientThreadCallback = Function<void(Function<void()>&&)>;
-    void setCallOnClientThreadCallback(CallOnClientThreadCallback&&);
+    // FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; this goes when it can.
+    using CallOnClientThreadArgument = MoveOnlyArgument<CallOnClientThreadCallback>;
+    void setCallOnClientThreadCallback(CallOnClientThreadArgument);
 
     // appendData will be called on the SourceBufferPrivateAVFObjC data parser queue.
     // Other methods will be called on the main thread, but only once appendData has returned.
@@ -125,7 +133,7 @@ protected:
     DidProvideContentKeyRequestInitializationDataForTrackIDCallback m_didProvideContentKeyRequestInitializationDataForTrackIDCallback;
     DidProvideContentKeyRequestIdentifierForTrackIDCallback m_didProvideContentKeyRequestIdentifierForTrackIDCallback;
     DidUpdateFormatDescriptionForTrackIDCallback m_didUpdateFormatDescriptionForTrackIDCallback;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParser.swift");
 
 }
 

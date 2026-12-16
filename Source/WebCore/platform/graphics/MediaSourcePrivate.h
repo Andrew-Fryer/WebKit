@@ -34,10 +34,12 @@
 
 #include <WebCore/MediaPlayer.h>
 #include <WebCore/MediaPromiseTypes.h>
+#include <WebCore/MediaSourceSwiftTypes.h>
 #include <WebCore/PlatformTimeRanges.h>
 #include <WebCore/TrackInfo.h>
 #include <wtf/Forward.h>
 #include <wtf/NativePromise.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/ThreadSafeWeakPtr.h>
 #include <wtf/Vector.h>
 
@@ -69,6 +71,13 @@ enum class MediaSourcePrivateEndOfStreamStatus : uint8_t {
     NoError,
     NetworkError,
     DecodeError
+};
+
+// FIXME: (rdar://192229417) Thread-safety annotations do not reach Swift, so Swift reads the m_lock-guarded state as this.
+struct MediaSourcePrivateSeekableState {
+    MediaTime duration;
+    PlatformTimeRanges buffered;
+    PlatformTimeRanges liveSeekable;
 };
 
 class WEBCORE_EXPORT MediaSourcePrivate
@@ -192,7 +201,7 @@ public:
 
 protected:
     MediaSourcePrivate(MediaSourcePrivateClient&, WorkQueue&);
-    void ensureOnDispatcher(Function<void()>&&) const;
+    void ensureOnDispatcher(VoidFunctionArgument) const;
     void ensureOnDispatcherSync(NOESCAPE Function<void()>&&) const;
 
     // Implementation override must be thread-safe. For the base implementation to be thread-safe, player() must be a ThreadSafeRefCounted object.
@@ -217,6 +226,11 @@ private:
     void tryCompleteWaitForTarget() WTF_REQUIRES_CAPABILITY(m_dispatcher.get());
     bool hasBufferedTime(MediaTime) const;
 
+    // FIXME: (rdar://192229417) Thread-safety annotations do not reach Swift, so its m_lock users go through these.
+    std::optional<MediaTime> pendingSeekTargetTime() const;
+    bool audioBufferedContains(MediaTime) const;
+    MediaSourcePrivateSeekableState seekableState() const;
+
     MediaTime m_duration WTF_GUARDED_BY_LOCK(m_lock) { MediaTime::invalidTime() };
     PlatformTimeRanges m_buffered WTF_GUARDED_BY_LOCK(m_lock);
     PlatformTimeRanges m_audioBuffered WTF_GUARDED_BY_LOCK(m_lock);
@@ -230,7 +244,7 @@ private:
     std::atomic<TracksType> m_tracksCombinedTypes;
     const ThreadSafeWeakPtr<MediaSourcePrivateClient> m_client;
     std::atomic<bool> m_reenqueuePending { false };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/MediaSourcePrivate.swift");
 
 String convertEnumerationToString(MediaSourcePrivate::AddStatus);
 String convertEnumerationToString(MediaSourcePrivate::EndOfStreamStatus);

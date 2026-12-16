@@ -30,6 +30,7 @@
 #include <WebCore/AudioVideoRenderer.h>
 #include <WebCore/MediaSourceConfiguration.h>
 #include <WebCore/ProcessIdentity.h>
+#include <WebCore/SharedBuffer.h>
 #include <WebCore/SourceBufferParser.h>
 #include <WebCore/SourceBufferPrivate.h>
 #include <WebCore/TrackBuffer.h>
@@ -40,6 +41,7 @@
 #include <wtf/MediaTime.h>
 #include <wtf/OSObjectPtr.h>
 #include <wtf/Observer.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RefPtr.h>
 #include <wtf/RetainPtr.h>
 #include <wtf/SwiftBridging.h>
@@ -74,9 +76,16 @@ class AudioTrackPrivate;
 class VideoTrackPrivate;
 class AudioTrackPrivateMediaSourceAVFObjC;
 class VideoTrackPrivateMediaSourceAVFObjC;
-class SharedBuffer;
 
 class TrackInfo;
+
+class SourceBufferPrivateAVFObjC;
+// FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; these go when it can.
+using SourceBufferPrivateSampleArgument = WTF::MoveOnlyArgument<Ref<MediaSample>>;
+using SourceBufferPrivateInitializationSegmentArgument = WTF::MoveOnlyArgument<std::optional<SourceBufferPrivateClient::InitializationSegment>>;
+using SourceBufferPrivateTrackInfoArgument = WTF::MoveOnlyArgument<Ref<TrackInfo>>;
+using SourceBufferPrivateTrackIdPairsArgument = WTF::MoveOnlyArgument<Vector<std::pair<TrackID, TrackID>>>;
+using SourceBufferPrivateBufferTaskArgument = WTF::MoveOnlyArgument<Function<void(SourceBufferPrivateAVFObjC&)>>;
 
 class SWIFT_PRIVATE_FILEID("WebCore/SourceBufferPrivateAVFObjC.swift") SourceBufferPrivateAVFObjC final
     : public SourceBufferPrivate
@@ -127,10 +136,13 @@ public:
     // Used by detachable MediaSource.
     void setAudioVideoRenderer(AudioVideoRenderer&);
 
+    // FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+    using SourceBufferPrivateAVFObjCWeakPtr = ThreadSafeWeakPtr<SourceBufferPrivateAVFObjC>;
+    SourceBufferPrivateAVFObjCWeakPtr weakThisForSwift() { return { *this }; }
+
 private:
     SourceBufferPrivateAVFObjC(MediaSourcePrivateAVFObjC&, const MediaSourceConfiguration&, Ref<SourceBufferParser>&&, Ref<AudioVideoRenderer>&&);
 
-    void didProvideMediaDataForTrackId(Ref<MediaSampleAVFObjC>&&, TrackID, const String& mediaType);
     bool isMediaSampleAllowed(const MediaSample&) const final;
 
     // SourceBufferPrivate overrides
@@ -138,20 +150,24 @@ private:
     void resetParserStateInternal() final;
     void removedFromMediaSource() final;
     void flush(TrackID) final;
-    void enqueueSample(MoveOnlyArgument<Ref<MediaSample>>, TrackID) final;
+    void enqueueSample(SourceBufferPrivateSampleArgument, TrackID) final;
     bool isReadyForMoreSamples(TrackID) final;
     void notifyClientWhenReadyForMoreSamples(TrackID) final;
     bool canSetMinimumUpcomingPresentationTime(TrackID) const override;
     void setMinimumUpcomingPresentationTime(TrackID, MediaTime) override;
     bool canSwitchToType(ContentType) final;
 
+    bool canSwitchToTypeImpl(ContentType);
+
     void configureParser(SourceBufferParser&);
     bool precheckInitializationSegment(InitializationSegment) final;
     void processInitializationSegment(std::optional<InitializationSegment>&&) final;
+    void processInitializationSegmentImpl(SourceBufferPrivateInitializationSegmentArgument);
     void processFormatDescriptionForTrackId(Ref<TrackInfo>&&, TrackID) final;
+    void processFormatDescriptionForTrackIdImpl(SourceBufferPrivateTrackInfoArgument, TrackID);
     void updateTrackIds(Vector<std::pair<TrackID, TrackID>>&&) final;
+    void updateTrackIdsImpl(SourceBufferPrivateTrackIdPairsArgument);
 
-    void enqueueSample(Ref<MediaSampleAVFObjC>&&, TrackID);
     void attachContentKeyToSampleIfNeeded(const MediaSampleAVFObjC&);
     void didBecomeReadyForMoreSamples(TrackID);
     void appendCompleted(bool);
@@ -171,16 +187,44 @@ private:
     void tryToEnqueueBlockedSamples();
 #endif
 
-    void setTrackChangeCallbacks(const InitializationSegment&, bool initialized);
-
     void maybeUpdateNeedsVideoLayer();
 
 #if (ENABLE(ENCRYPTED_MEDIA) && HAVE(AVCONTENTKEYSESSION)) || ENABLE(LEGACY_ENCRYPTED_MEDIA)
     void setWaitingForKey(bool);
 #endif
 
-    void ensureWeakOnDispatcher(Function<void(SourceBufferPrivateAVFObjC&)>&&);
-    void callOnMainThreadWithPlayer(Function<void(MediaPlayerPrivateMediaSourceAVFObjC&)>&&);
+    // FIXME: (rdar://N) Swift cannot use the C++ base class's protected members from an extension of this class.
+    WorkQueue& dispatcherForSwift() const { return m_dispatcher.get(); }
+    void ensureOnDispatcherForSwift(VoidFunctionArgument function) const { ensureOnDispatcher(WTF::move(function)); }
+    void reenqueSamplesForSwift(TrackID trackId) { reenqueSamples(trackId); }
+    void provideMediaDataForSwift(TrackID trackId) { provideMediaData(trackId); }
+    void didReceiveSampleForSwift(Ref<MediaSampleAVFObjC>);
+    void didReceiveInitializationSegmentForSwift(SourceBufferPrivateClient::InitializationSegment segment) { didReceiveInitializationSegment(WTF::move(segment)); }
+    void didUpdateFormatDescriptionForTrackIdForSwift(Ref<TrackInfo> info, TrackID trackId) { didUpdateFormatDescriptionForTrackId(WTF::move(info), trackId); }
+    void updateTrackIdsInBase(Vector<std::pair<TrackID, TrackID>> pairs) { SourceBufferPrivate::updateTrackIds(WTF::move(pairs)); }
+    // FIXME: (rdar://N) Swift does not import a std::atomic member.
+    bool needsVideoLayerForSwift() const { return m_needsVideoLayer; }
+    bool exchangeNeedsVideoLayerForSwift(bool value) { return m_needsVideoLayer.exchange(value); }
+    bool exchangeWaitingForKeyForSwift(bool value) { return m_waitingForKey.exchange(value); }
+    // FIXME: (rdar://N) Swift cannot downcast a foreign reference type.
+    RefPtr<MediaSourcePrivateAVFObjC> avfMediaSourceForSwift() const;
+    void configureParserDetailsForSwift(SourceBufferParser&);
+    // FIXME: (rdar://N) Swift cannot take ownership of the `Function&&` argument a closure converted to a block receives.
+    SourceBufferParser::CallOnClientThreadCallback callOnClientThreadCallbackForSwift() const;
+    void processTextSampleForSwift(const MediaSample&);
+    void setFormatDescriptionForSwift(Ref<TrackInfo>, TrackID);
+    static Ref<MediaSampleAVFObjC> downcastSampleForSwift(Ref<MediaSample>);
+    // FIXME: (rdar://N) Swift cannot assign a foreign reference to a Ref member.
+    void setParserForSwift(SourceBufferParser& parser) { assertIsCurrent(m_dispatcher.get()); m_parser = parser; }
+    // FIXME: (rdar://N) Swift cannot pass a Ref<MediaSampleAVFObjC> where a Ref<MediaSample> is expected.
+    void enqueueSampleForSwift(TrackIdentifier, Ref<MediaSampleAVFObjC>, std::optional<MediaTime>);
+    // FIXME: Move this to Swift when shouldCheckHardwareSupport can be called off the main thread.
+    bool precheckHardwareSupportForSwift(SourceBufferPrivateClient::InitializationSegment);
+    // FIXME: Move this to Swift when didProvideContentKeyRequestInitializationDataForTrackID takes its buffer by value.
+    void setContentKeyRequestCallbacksForSwift(SourceBufferParser&);
+
+    void ensureWeakOnDispatcher(SourceBufferPrivateBufferTaskArgument);
+    void callOnMainThreadWithPlayer(MediaSourcePlayerTaskArgument);
     NODELETE AudioVideoRenderer& renderer() const;
 
     StdUnorderedMap<TrackID, RefPtr<VideoTrackPrivate>> m_videoTracks WTF_GUARDED_BY_CAPABILITY(m_dispatcher.get());
@@ -211,7 +255,7 @@ private:
     const uint64_t m_logIdentifier;
 #endif
     ProcessIdentity m_resourceOwner;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebCore
 

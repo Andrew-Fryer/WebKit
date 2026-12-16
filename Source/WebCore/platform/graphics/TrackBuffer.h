@@ -97,7 +97,8 @@ public:
 
     const MediaTime& highestEnqueuedPresentationTime() const LIFETIME_BOUND { return m_highestEnqueuedPresentationTime; }
     void setHighestEnqueuedPresentationTime(MediaTime timestamp) { m_highestEnqueuedPresentationTime = WTF::move(timestamp); }
-    const MediaTime& minimumEnqueuedPresentationTime() const LIFETIME_BOUND { return m_minimumEnqueuedPresentationTime; }
+    // FIXME: (rdar://193738426) Swift imports a lifetimebound reference to a member only as an unsafe pointer, so this returns a copy.
+    MediaTime minimumEnqueuedPresentationTime() const { return m_minimumEnqueuedPresentationTime; }
 
     // Raises the tracked reorder depth. Call once per init segment with the
     // codec-declared max_num_reorder_frames / sps_max_num_reorder_pics when
@@ -126,8 +127,19 @@ public:
     const SampleMap& samples() const LIFETIME_BOUND { return m_samples; }
     SampleMap& samples() LIFETIME_BOUND { return m_samples; }
     const RefPtr<MediaDescription>& description() const LIFETIME_BOUND { return m_description; }
+    // FIXME: Move this to Swift when MediaDescription is a shared reference.
+    bool isAudio() const { return m_description && m_description->isAudio(); }
     const PlatformTimeRanges& buffered() const LIFETIME_BOUND { return m_buffered; }
     PlatformTimeRanges& buffered() LIFETIME_BOUND { return m_buffered; }
+    // FIXME: (rdar://N) Swift copies a stored C++ field to call a const member function on it, so Swift reads the samples and buffered ranges through these.
+    size_t sampleCount() const { return m_samples.size(); }
+    size_t sampleSizeInBytes() const { return m_samples.sizeInBytes(); }
+    unsigned bufferedLength() const { return m_buffered.length(); }
+    MediaTime bufferedEnd() const { return m_buffered.maximumBufferedTime(); }
+    MediaTime minimumBufferedTime() const { return m_buffered.minimumBufferedTime(); }
+    bool bufferedContains(const MediaTime& time) const { return m_buffered.contain(time); }
+    void intersectWithBuffered(PlatformTimeRanges& ranges) const { ranges.intersectWith(m_buffered); }
+    void unionWithBuffered(PlatformTimeRanges& ranges) const { ranges.unionWith(m_buffered); }
 
 #if !RELEASE_LOG_DISABLED
     void setLogger(const Logger&, uint64_t);
@@ -153,6 +165,17 @@ private:
     DecodeOrderSampleMap::MapType& decodeQueue() LIFETIME_BOUND { return m_decodeQueue; }
     void updateMinimumUpcomingPresentationTime();
     void clearDecodeQueue();
+    PlatformTimeRanges clipErasedRanges(PlatformTimeRanges);
+
+    // FIXME: (rdar://N) Swift imports SampleMap's iterators only as unsafe pointers.
+    RefPtr<MediaSample> sampleContainingPresentationTime(const MediaTime& time) { auto iterator = m_samples.presentationOrder().findSampleContainingPresentationTime(time); return iterator == m_samples.presentationOrder().end() ? nullptr : iterator->second.ptr(); }
+    RefPtr<MediaSample> sampleStartingOnOrAfterPresentationTime(const MediaTime& time) { auto iterator = m_samples.presentationOrder().findSampleStartingOnOrAfterPresentationTime(time); return iterator == m_samples.presentationOrder().end() ? nullptr : iterator->second.ptr(); }
+    RefPtr<MediaSample> sampleStartingAfterPresentationTime(const MediaTime& time) { auto iterator = m_samples.presentationOrder().findSampleStartingAfterPresentationTime(time); return iterator == m_samples.presentationOrder().end() ? nullptr : iterator->second.ptr(); }
+    RefPtr<MediaSample> sampleBeforePresentationTime(const MediaTime& time) { auto iterator = m_samples.presentationOrder().reverseFindSampleBeforePresentationTime(time); return iterator == m_samples.presentationOrder().rend() ? nullptr : iterator->second.ptr(); }
+    RefPtr<MediaSample> syncSamplePriorToPresentationTime(const MediaTime& time) { auto iterator = m_samples.decodeOrder().findSyncSamplePriorToPresentationTime(time); return iterator == m_samples.decodeOrder().rend() ? nullptr : iterator->second.ptr(); }
+    RefPtr<MediaSample> lastSampleInPresentationOrder() { return m_samples.empty() ? nullptr : m_samples.presentationOrder().rbegin()->second.ptr(); }
+    // FIXME: (rdar://N) Swift imports SampleMap's iterators only as unsafe pointers, so filling the decode queue stays C++.
+    bool fillDecodeQueueFromSyncSamplePriorTo(MediaSample& currentSample, MediaTime);
 
     // Result of attempting to split the sample whose presentation range contains a given time.
     struct DivideResult {
@@ -167,6 +190,7 @@ private:
     };
     enum class ApplyDivide : bool { No, Yes };
     DivideResult tryDivideSampleAtTime(const MediaTime&, ApplyDivide);
+    static MediaTime roundTowardsTimeScaleWithRoundingMargin(const MediaTime&, uint32_t timeScale, const MediaTime& roundingMargin);
 
     SampleMap m_samples;
     DecodeOrderSampleMap::MapType m_decodeQueue;
@@ -209,7 +233,7 @@ private:
     bool m_enabled { false };
     bool m_needsReenqueueing { false };
     bool m_hasOutOfOrderFrames { false };
-};
+} SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/TrackBuffer.swift");
 
 } // namespace WebCore
 

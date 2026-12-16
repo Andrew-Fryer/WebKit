@@ -40,7 +40,7 @@ WTF_MAKE_TZONE_ALLOCATED_IMPL(TrackBuffer);
 // The maximum queue depth possible for out of order frames with either H264 or HEVC is 16, limit looking ahead of 16 frames.
 static constexpr size_t MaximumSlidingWindowLength = 16;
 
-static inline MediaTime roundTowardsTimeScaleWithRoundingMargin(const MediaTime& time, uint32_t timeScale, const MediaTime& roundingMargin)
+MediaTime TrackBuffer::roundTowardsTimeScaleWithRoundingMargin(const MediaTime& time, uint32_t timeScale, const MediaTime& roundingMargin)
 {
     ASSERT(timeScale);
     if (!timeScale)
@@ -65,25 +65,6 @@ TrackBuffer::TrackBuffer(RefPtr<MediaDescription>&& description, IsAcceptableEnq
     , m_enqueueDiscontinuityBoundary(PlatformTimeRanges::timeFudgeFactor())
     , m_isAcceptableEnqueueGap(WTF::move(isAcceptableEnqueueGap))
 {
-}
-
-bool TrackBuffer::isAcceptableEnqueueGap(MediaTime fromTime, MediaTime toTime) const
-{
-    if (toTime - fromTime <= PlatformTimeRanges::timeFudgeFactor())
-        return true;
-    return m_isAcceptableEnqueueGap && m_isAcceptableEnqueueGap(fromTime, toTime);
-}
-
-MediaTime TrackBuffer::maximumBufferedTime() const
-{
-    if (!m_buffered.length())
-        return MediaTime::zeroTime();
-    return m_buffered.maximumBufferedTime();
-}
-
-void TrackBuffer::addBufferedRange(MediaTime start, MediaTime end, AddTimeRangeOption addTimeRangeOption)
-{
-    m_buffered.add(start, end, addTimeRangeOption);
 }
 
 void TrackBuffer::adjustSampleStartTime(MediaSample& original, const MediaTime& offset)
@@ -267,41 +248,10 @@ void TrackBuffer::updateMinimumUpcomingPresentationTime()
         m_minimumEnqueuedPresentationTime = MediaTime::invalidTime();
 }
 
-bool TrackBuffer::reenqueueMediaForTime(MediaTime time, bool isEnded)
+bool TrackBuffer::fillDecodeQueueFromSyncSamplePriorTo(MediaSample& currentSample, MediaTime time)
 {
-    clearDecodeQueue();
-    m_lastEnqueueDecodeEnd = time;
-    m_enqueueDiscontinuityBoundary = time + PlatformTimeRanges::timeFudgeFactor();
-
-    m_needsReenqueueing = false;
-
-    if (m_samples.empty())
-        return false;
-
-    // Find the sample which contains the current presentation time.
-    auto currentSamplePTSIterator = m_samples.presentationOrder().findSampleContainingPresentationTime(time);
-
-    // Find the next sample, so long as its presentation start time is within
-    // the gap-skipping policy from the seek target.
-    if (currentSamplePTSIterator == m_samples.presentationOrder().end()) {
-        auto nextSampleIterator = m_samples.presentationOrder().findSampleStartingOnOrAfterPresentationTime(time);
-        if (nextSampleIterator != m_samples.presentationOrder().end() && isAcceptableEnqueueGap(time, nextSampleIterator->first))
-            currentSamplePTSIterator = nextSampleIterator;
-    }
-
-    // Find the last sample, so long as the track is ended, and the presentation time is after the last sample.
-    if (currentSamplePTSIterator == m_samples.presentationOrder().end() && isEnded) {
-        auto lastSampleIterator = std::prev(currentSamplePTSIterator);
-        if (time >= Ref { lastSampleIterator->second }->presentationEndTime())
-            currentSamplePTSIterator = lastSampleIterator;
-    }
-
-    if (currentSamplePTSIterator == m_samples.presentationOrder().end())
-        return false;
-
     // Search backward for the previous sync sample.
-    Ref sample = currentSamplePTSIterator->second;
-    DecodeOrderSampleMap::KeyType decodeKey(sample->decodeTime(), sample->presentationTime());
+    DecodeOrderSampleMap::KeyType decodeKey(currentSample.decodeTime(), currentSample.presentationTime());
     auto currentSampleDTSIterator = m_samples.decodeOrder().findSampleWithDecodeKey(decodeKey);
     RELEASE_ASSERT(currentSampleDTSIterator != m_samples.decodeOrder().end());
 
@@ -423,54 +373,7 @@ PlatformTimeRanges TrackBuffer::removeSamples(const DecodeOrderSampleMap::MapTyp
     bytesRemoved += startBufferSize - m_samples.sizeInBytes();
 #endif
 
-    // Walk each disjoint erased range and consult its retained neighbour on
-    // each side. The neighbour can be in one of four states, handled
-    // symmetrically at both boundaries:
-    //   - no neighbour: extend erasedRanges out to 0 or +inf so the
-    //     surrounding unbuffered area is erased too.
-    //   - gap (neighbour doesn't reach the erased range): pad the gap so
-    //     artificial padding added during append() is removed here as well.
-    //   - contiguous: nothing to do.
-    //   - overlap (neighbour's range reaches inside the erased range):
-    //     clip the erased range so m_buffered isn't stripped of coverage
-    //     that a retained sample still holds (e.g. WebM sub-ms overlaps
-    //     allowed by contiguousFrameTolerance).
-    PlatformTimeRanges clippedErasedRanges;
-    PlatformTimeRanges additionalErasedRanges;
-    for (auto& range : erasedRanges.span()) {
-        auto erasedStart = range.start;
-        auto erasedEnd = range.end;
-
-        auto startIterator = m_samples.presentationOrder().reverseFindSampleBeforePresentationTime(erasedStart);
-        if (startIterator == m_samples.presentationOrder().rend())
-            additionalErasedRanges.add(MediaTime::zeroTime(), erasedStart);
-        else {
-            Ref previousSample = startIterator->second.get();
-            auto previousEnd = previousSample->presentationTime() + previousSample->duration();
-            if (previousEnd < erasedStart)
-                additionalErasedRanges.add(previousEnd, erasedStart);
-            else if (previousEnd > erasedStart)
-                erasedStart = std::min(previousEnd, erasedEnd);
-        }
-
-        auto endIterator = m_samples.presentationOrder().findSampleStartingAfterPresentationTime(erasedStart);
-        if (endIterator == m_samples.presentationOrder().end())
-            additionalErasedRanges.add(erasedEnd, MediaTime::positiveInfiniteTime());
-        else {
-            Ref nextSample = endIterator->second.get();
-            auto nextStart = nextSample->presentationTime();
-            if (nextStart > erasedEnd)
-                additionalErasedRanges.add(erasedEnd, nextStart);
-            else if (nextStart < erasedEnd)
-                erasedEnd = std::max(nextStart, erasedStart);
-        }
-
-        if (erasedStart < erasedEnd)
-            clippedErasedRanges.add(erasedStart, erasedEnd, AddTimeRangeOption::EliminateSmallGaps);
-    }
-    erasedRanges = WTF::move(clippedErasedRanges);
-    if (additionalErasedRanges.length())
-        erasedRanges.unionWith(additionalErasedRanges);
+    erasedRanges = clipErasedRanges(WTF::move(erasedRanges));
 
 #if !RELEASE_LOG_DISABLED
     if (bytesRemoved)
@@ -646,47 +549,6 @@ TrackBuffer::DivideResult TrackBuffer::tryDivideSampleAtTime(const MediaTime& ti
         m_samples.addSample(replacementSamples.second.releaseNonNull());
     }
     return result;
-}
-
-void TrackBuffer::resetTimestampOffset()
-{
-    m_lastFrameTimescale = 0;
-    m_roundedTimestampOffset = MediaTime::invalidTime();
-}
-
-void TrackBuffer::reset()
-{
-    m_lastDecodeTimestamp = MediaTime::invalidTime();
-    m_greatestFrameDuration = MediaTime::invalidTime();
-    m_lastFrameDuration = MediaTime::invalidTime();
-    m_highestPresentationTimestamp = MediaTime::invalidTime();
-    m_needRandomAccessFlag = true;
-}
-
-void TrackBuffer::clearSamples()
-{
-    m_samples.clear();
-    clearDecodeQueue();
-    m_buffered = PlatformTimeRanges();
-}
-
-void TrackBuffer::clearDecodeQueue()
-{
-    m_decodeQueue.clear();
-    m_hasOutOfOrderFrames = false;
-    m_minimumEnqueuedPresentationTime = MediaTime::invalidTime();
-    m_highestEnqueuedPresentationTime = MediaTime::invalidTime();
-    m_lastEnqueuedDecodeKey = { MediaTime::invalidTime(), MediaTime::invalidTime() };
-    // Reset the running reorder observation but keep m_maxObservedReorderDepth —
-    // the codec-declared / previously-seen reorder depth remains valid across a
-    // decode-queue flush (same stream, same codec config).
-    m_maxPresentationTimeSeenInDecodeOrder = MediaTime::invalidTime();
-    m_samplesSinceMaxPresentationTime = 0;
-}
-
-void TrackBuffer::setRoundedTimestampOffset(MediaTime time, uint32_t timeScale, MediaTime roundingMargin)
-{
-    m_roundedTimestampOffset = roundTowardsTimeScaleWithRoundingMargin(time, timeScale, roundingMargin);
 }
 
 #if !RELEASE_LOG_DISABLED

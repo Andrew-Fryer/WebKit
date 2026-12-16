@@ -917,6 +917,7 @@
 				WebCore/cocoa/ISOBMFFTrackInfoParserTests.cpp,
 				WebCore/cocoa/MediaPlayerPrivateAVFoundationObjCTests.mm,
 				WebCore/cocoa/MediaRecorderPrivateWriterTests.cpp,
+				WebCore/cocoa/MediaSampleAVFObjCTests.mm,
 				WebCore/cocoa/MediaSamplesDecoderTests.mm,
 				WebCore/cocoa/PaymentSummaryItemsCocoa.mm,
 				WebCore/cocoa/PlanarImageConverterCVTests.mm,

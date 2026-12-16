@@ -39,8 +39,10 @@
 #include <webm/status.h>
 #include <wtf/CheckedPtr.h>
 #include <wtf/Deque.h>
+#include <wtf/EscapableByteSpan.h>
 #include <wtf/LoggerHelper.h>
 #include <wtf/MediaTime.h>
+#include <wtf/RefCountable.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/UniqueRef.h>
@@ -56,9 +58,26 @@ namespace WebCore {
 
 class PacketDurationParser;
 class TrackInfo;
+
+// FIXME: (rdar://N) Swift cannot read webm::Element<T>::value(), a template's const reference result, without unsafe, so these copy it out.
+inline uint64_t webMElementValue(const webm::Element<uint64_t>& element) { return element.value(); }
+inline bool webMElementValue(const webm::Element<bool>& element) { return element.value(); }
+inline double webMElementValue(const webm::Element<double>& element) { return element.value(); }
+inline std::string webMElementValue(const webm::Element<std::string>& element) { return element.value(); }
+inline webm::Audio webMElementValue(const webm::Element<webm::Audio>& element) { return element.value(); }
+inline webm::Video webMElementValue(const webm::Element<webm::Video>& element) { return element.value(); }
+// FIXME: Move these to Swift when WTF's String::fromUTF8 and String::fromLatin1 import with safe span parameters.
+inline String webMStringFromUTF8(const std::string& string) { return String::fromUTF8(string); }
+inline String webMStringFromFourCC(FourCC codecName) { return String::fromLatin1(codecName.string().data()); }
+
+// FIXME: (rdar://N) Swift cannot implement a C++ member that takes a webm::Action& without @unsafe, so the callbacks return their action in this.
+struct WebMCallbackResult {
+    webm::Status status;
+    webm::Action action;
+};
 template<typename> class ExceptionOr;
 
-class SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT WebMParser
+class SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParserWebM.swift") WebMParser
     : public CanMakeThreadSafeCheckedPtr<WebMParser>
     , private webm::Callback
     , private LoggerHelper {
@@ -83,6 +102,8 @@ public:
 
     WEBCORE_EXPORT void createByteRangeSamples();
     WEBCORE_EXPORT ExceptionOr<int> parse(Ref<const SharedBuffer>&&);
+    // FIXME: (rdar://N) Swift cannot take an abstract C++ class (webm::Reader) as a parameter, so parse() stays C++ around this.
+    int32_t parseSegment();
     WEBCORE_EXPORT void resetState();
     WEBCORE_EXPORT void reset();
     WEBCORE_EXPORT void invalidate();
@@ -133,7 +154,7 @@ public:
 
     using ConsumeFrameDataResult = Variant<MediaTime, webm::Status>;
 
-    class SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT TrackData : public CanMakeThreadSafeCheckedPtr<TrackData> {
+    class SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParserWebM.swift") TrackData : public CanMakeThreadSafeCheckedPtr<TrackData> {
         WTF_MAKE_TZONE_ALLOCATED(TrackData);
         WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(TrackData);
     public:
@@ -178,6 +199,9 @@ public:
         }
 
         void resetLastAbsoluteTimecode() { m_lastAbsoluteTimecode.reset(); }
+
+        // FIXME: (rdar://N) Swift cannot read a member of the track entry, which returns a reference, without unsafe.
+        uint64_t trackUID() const { return m_track.track_uid.value(); }
 
         virtual void resetCompletedFramesState()
         {
@@ -257,6 +281,8 @@ public:
         void consumeAdditionalBlockData(const webm::BlockAdditions&) final;
         void resetCompletedFramesState() final;
         void processPendingMediaSamples(MediaTime);
+        // FIXME: (rdar://N) Swift copies a stored C++ field to call a const member function on it, so Swift reads the first pending sample through this.
+        std::optional<MediaTime> firstPendingPresentationTime() const { return m_pendingMediaSamples.isEmpty() ? std::nullopt : std::optional { m_pendingMediaSamples.first().presentationTime }; }
         WTF::Deque<MediaSamplesBlock::MediaSampleItem> m_pendingMediaSamples;
         std::optional<MediaTime> m_lastDuration;
         std::optional<MediaTime> m_lastPresentationTime;
@@ -264,7 +290,7 @@ public:
 #if ENABLE(VP9)
         vp9_parser::Vp9HeaderParser m_headerParser;
 #endif
-    } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
+    } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParserWebM.swift");
 
     class AudioTrackData : public TrackData {
         WTF_MAKE_TZONE_ALLOCATED(AudioTrackData);
@@ -294,20 +320,64 @@ public:
         MediaTime m_lastPresentationEndTime { MediaTime::invalidTime() };
         MediaTime m_remainingTrimDuration;
         MediaTime m_presentationTimeShift;
-    } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount);
+    } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount) SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParserWebM.swift");
 
     void formatDescriptionChangedForTrackData(TrackData&);
 
     void allowLimitedMatroska() { m_allowLimitedMatroska = true; }
+
 private:
     template<typename T, class... Args> friend WTF::UniqueRef<T> WTF::makeUniqueRefWithoutFastMallocCheck(Args&&...);
     WEBCORE_EXPORT WebMParser(Callback&);
 
     NODELETE TrackData* trackDataForTrackNumber(uint64_t);
-    bool isSupportedVideoCodec(StringView);
-    bool isSupportedAudioCodec(StringView);
     void flushPendingVideoSamples();
     void discardPendingVideoSamples();
+
+    // FIXME: Move these to Swift when this header defines the types it only declares.
+    bool hasParser() const { return !!m_parser; }
+    void dropParser();
+    void deliverInitializationSegment()
+    {
+        if (!m_initializationSegment)
+            return;
+        m_callback.parsedInitializationData(WTF::move(*m_initializationSegment));
+    }
+    void dropInitializationSegment() { m_initializationSegment = nullptr; }
+    bool canDecryptContent() const { return m_callback.canDecrypt(); }
+    size_t keyIDCount() const { return m_keyIds.size(); }
+    void clearKeyIDs() { m_keyIds.clear(); }
+    void deliverKeyID(size_t index) { m_callback.contentKeyRequestInitializationDataForTrackID(WTF::move(m_keyIds[index].second), m_keyIds[index].first); }
+    void setCurrentBlock(const webm::Block& block) { m_currentBlock = std::make_optional<BlockVariant>(webm::Block(block)); }
+    void setCurrentBlock(const webm::SimpleBlock& block) { m_currentBlock = std::make_optional<BlockVariant>(webm::SimpleBlock(block)); }
+    void clearCurrentBlock() { m_currentBlock.reset(); }
+    // FIXME: Move these to Swift when StringView's Swift API is not SWIFT_UNSAFE.
+    bool isSupportedVideoCodec(StringView name) { return isSupportedVideoCodecName(name.toString()); }
+    bool isSupportedAudioCodec(StringView name) { return isSupportedAudioCodecName(name.toString()); }
+    bool isSupportedVideoCodecName(String);
+    bool isSupportedAudioCodecName(String);
+    bool rewindReader(uint64_t position);
+    void reclaimSegments();
+    void provideFormatDescription(TrackData& trackData)
+    {
+        if (RefPtr formatDescription = trackData.formatDescription())
+            m_callback.formatDescriptionChangedForTrackID(*formatDescription, trackData.trackUID());
+    }
+    // FIXME: (rdar://N) Swift cannot take an abstract C++ class (webm::Reader) as a parameter.
+    webm::Status feedReader();
+    // FIXME: Move these to Swift when this header declares SegmentReader, which the .cpp defines, and libwebm's parser.
+    void resetSegmentReader();
+    void parserDidSeek();
+
+    // FIXME: (rdar://N) Swift cannot implement a C++ member that takes a const reference without @unsafe, so the webm::Callback overrides forward to these.
+    WebMCallbackResult elementBegin(webm::ElementMetadata);
+    webm::Status elementEnd(webm::ElementMetadata);
+    WebMCallbackResult segmentBegin(webm::ElementMetadata);
+    WebMCallbackResult blockBegin(webm::ElementMetadata, webm::Block);
+    webm::Status blockEnd(webm::ElementMetadata, webm::Block);
+    WebMCallbackResult simpleBlockBegin(webm::ElementMetadata, webm::SimpleBlock);
+    webm::Status simpleBlockEnd(webm::ElementMetadata, webm::SimpleBlock);
+    WebMCallbackResult blockGroupBegin(webm::ElementMetadata);
 
     // webm::Callback
     webm::Status OnElementBegin(const webm::ElementMetadata&, webm::Action*) final;
@@ -326,6 +396,7 @@ private:
     webm::Status OnFrame(const webm::FrameMetadata&, webm::Reader*, uint64_t* bytesRemaining) final;
 
     const Logger* loggerPtr() const LIFETIME_BOUND { return m_logger.get(); }
+    bool hasLogger() const { return !!m_logger; }
     const Logger& logger() const final { ASSERT(m_logger); return *m_logger.get(); }
     uint64_t logIdentifier() const final { return m_logIdentifier; }
     ASCIILiteral logClassName() const final { return "WebMParser"_s; }
@@ -371,6 +442,11 @@ public:
     NODELETE static bool isAvailable();
 
     Type type() const { return Type::WebM; }
+    // FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; these go when it can.
+    // FIXME: (rdar://N) swiftc crashes in SerializeSILPass on a signature that names a private nested C++ type, so these are public.
+    using InitializationSegmentArgument = MoveOnlyArgument<SourceBufferParser::InitializationSegment>;
+    using SharedBufferArgument = MoveOnlyArgument<Ref<SharedBuffer>>;
+    using TrackInfoArgument = MoveOnlyArgument<Ref<TrackInfo>>;
     WEBCORE_EXPORT std::expected<void, PlatformMediaError> appendData(Ref<const SharedBuffer>&&, AppendFlags = AppendFlags::None) final;
     void flushPendingMediaData() final;
     void resetParserState() final { m_parser->resetState(); }
@@ -392,16 +468,29 @@ public:
 private:
     SourceBufferParserWebM();
     // WebMParser::Callback
-    void parsedInitializationData(SourceBufferParser::InitializationSegment&&) final;
+    void parsedInitializationData(SourceBufferParser::InitializationSegment&& segment) final { parsedInitializationDataBody(WTF::move(segment)); }
     void parsedMediaData(MediaSamplesBlock&&) final;
     bool canDecrypt() const final { return !!m_didProvideContentKeyRequestInitializationDataForTrackIDCallback; }
-    void contentKeyRequestInitializationDataForTrackID(Ref<SharedBuffer>&&, uint64_t) final;
+    void contentKeyRequestInitializationDataForTrackID(Ref<SharedBuffer>&& keyID, uint64_t trackID) final { contentKeyRequestInitializationDataForTrackIDBody(WTF::move(keyID), trackID); }
     void parsedTrimmingData(uint64_t, MediaTime) final;
-    void formatDescriptionChangedForTrackID(Ref<TrackInfo>&&, uint64_t) final;
+    void formatDescriptionChangedForTrackID(Ref<TrackInfo>&& description, uint64_t trackID) final { formatDescriptionChangedForTrackIDBody(WTF::move(description), trackID); }
 
     void returnSamples(MediaSamplesBlock&&, CMFormatDescriptionRef);
 
+    // FIXME: (rdar://192229333) A Swift @implementation member cannot take a move-only C++ type or an rvalue reference; these go when it can.
+    void parsedInitializationDataBody(InitializationSegmentArgument);
+    void contentKeyRequestInitializationDataForTrackIDBody(SharedBufferArgument, uint64_t);
+    void formatDescriptionChangedForTrackIDBody(TrackInfoArgument, uint64_t);
+    // FIXME: Move this to Swift when parseVPCodecParameters returns a type Swift imports.
+    static bool isVPCodecSupported(const String&);
+    // FIXME: (rdar://N) Swift cannot use the C++ base class's protected members from an extension of this class.
+    void callOnClientThread(Function<void()>&& function) { m_callOnClientThreadCallback(WTF::move(function)); }
+    void deliverInitializationSegment(InitializationSegmentArgument segment) { m_didParseInitializationDataCallback ? m_didParseInitializationDataCallback(segment.take()) : void(); }
+    void deliverContentKeyRequestInitializationData(SharedBufferArgument keyID, uint64_t trackID) { m_didProvideContentKeyRequestInitializationDataForTrackIDCallback ? m_didProvideContentKeyRequestInitializationDataForTrackIDCallback(keyID.take(), trackID) : void(); }
+    void deliverFormatDescription(TrackInfoArgument description, uint64_t trackID) { m_didUpdateFormatDescriptionForTrackIDCallback ? m_didUpdateFormatDescriptionForTrackIDCallback(description.take(), trackID) : void(); }
+
     const Logger* loggerPtr() const LIFETIME_BOUND { return m_logger.get(); }
+    bool hasLogger() const { return !!m_logger; }
     const Logger& logger() const final { ASSERT(m_logger); return *m_logger.get(); }
     uint64_t logIdentifier() const final { return m_logIdentifier; }
     ASCIILiteral logClassName() const final { return "SourceBufferParserWebM"_s; }
@@ -419,7 +508,7 @@ private:
     bool m_audioDiscontinuity { true };
     RefPtr<const Logger> m_logger;
     uint64_t m_logIdentifier { 0 };
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/SourceBufferParserWebM.swift");
 
 }
 

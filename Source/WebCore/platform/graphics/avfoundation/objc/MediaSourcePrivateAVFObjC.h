@@ -27,13 +27,18 @@
 
 #if ENABLE(MEDIA_SOURCE) && USE(AVFOUNDATION)
 
+#include <WebCore/AudioVideoRenderer.h>
 #include <WebCore/ProcessIdentity.h>
 #include <WebCore/MediaSourcePrivate.h>
 #include <WebCore/MediaSourcePrivateClient.h>
+#include <WebCore/SourceBufferPrivate.h>
 #include <wtf/Deque.h>
 #include <wtf/LoggerHelper.h>
+#include <wtf/RefCountable.h>
 #include <wtf/RefPtr.h>
 #include <wtf/RetainPtr.h>
+#include <wtf/SwiftBridging.h>
+#include <wtf/ThreadSafeWeakPtr.h>
 #include <wtf/Vector.h>
 
 OBJC_CLASS AVAsset;
@@ -101,12 +106,27 @@ public:
 
     static WorkQueue& queueSingleton();
 
+    // FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+    using MediaSourcePrivateAVFObjCWeakPtr = ThreadSafeWeakPtr<MediaSourcePrivateAVFObjC>;
+
 private:
     friend class SourceBufferPrivateAVFObjC;
 
     MediaSourcePrivateAVFObjC(MediaPlayerPrivateMediaSourceAVFObjC&, MediaSourcePrivateClient&);
     NODELETE RefPtr<MediaPlayerPrivateMediaSourceAVFObjC> platformPlayer() const;
-    void callOnMainThreadWithPlayer(Function<void(MediaPlayerPrivateMediaSourceAVFObjC&)>&&);
+    void callOnMainThreadWithPlayer(MediaSourcePlayerTaskArgument);
+
+    // FIXME: (rdar://N) Swift cannot construct a ThreadSafeWeakPtr from a foreign reference (its constructor fails to instantiate).
+    MediaSourcePrivateAVFObjCWeakPtr weakThisForSwift() { return { *this }; }
+    void assignSourceBufferWithSelectedVideoForSwift(SourceBufferPrivateAVFObjC*);
+    // FIXME: (rdar://N) Swift cannot use the C++ base class's protected members from an extension of this class.
+    WorkQueue& dispatcherForSwift() const { return m_dispatcher.get(); }
+    void ensureOnDispatcherForSwift(VoidFunctionArgument function) const { ensureOnDispatcher(WTF::move(function)); }
+    Vector<RefPtr<SourceBufferPrivate>> activeSourceBuffersForSwift() const { assertIsCurrent(m_dispatcher.get()); return m_activeSourceBuffers; }
+    Vector<RefPtr<SourceBufferPrivate>> sourceBuffersForSwift() const { Locker locker { m_lock }; return m_sourceBuffers; }
+    // FIXME: (rdar://N) Swift cannot downcast a foreign reference type.
+    bool isSourceBufferWithSelectedVideoForSwift(SourceBufferPrivate&) const;
+    static SourceBufferPrivateAVFObjC& downcastSourceBufferForSwift(SourceBufferPrivate&);
 
     void notifyActiveSourceBuffersChanged() final;
     void removeSourceBuffer(SourceBufferPrivate&) final;
@@ -127,7 +147,7 @@ private:
 #endif
 
     ProcessIdentity m_resourceOwner;
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/MediaSourcePrivateAVFObjC.swift");
 
 } // namespace WebCore
 

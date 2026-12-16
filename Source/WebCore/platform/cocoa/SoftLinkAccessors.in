@@ -213,6 +213,11 @@ member AVFoundation AVPlayerItemTrack assetTrack var assetTrack: AVAssetTrack? {
 member AVFoundation AVMetadataItem +metadataItemsFromArray:withKey:keySpace: func metadataItemsWithKey(from metadataItems: NSArray, withKey key: AnyObject?, keySpace: NSString?) -> NSArray
 member AVFoundation AVMetadataItem +metadataItemsFromArray:filteredAndSortedAccordingToPreferredLanguages: func metadataItemsForPreferredLanguages(from metadataItems: NSArray, filteredAndSortedAccordingToPreferredLanguages preferredLanguages: NSArray) -> NSArray
 
+# The media source parser's text track type and the media samples' zero time (SourceBufferParserAVFObjC.swift and
+# MediaSampleAVFObjC.swift; the audio and video types and the sample attachment keys are listed with their other users).
+constant AVFoundation AVMediaTypeText as AVMediaType
+constant CoreMedia kCMTimeZero
+
 # The in-band text tracks' kinds and cue attributes (InbandTextTrackPrivateAVF's and InbandTextTrackPrivateAVFObjC's
 # Swift).
 constant AVFoundation AVMediaCharacteristicEasyToRead as AVMediaCharacteristic

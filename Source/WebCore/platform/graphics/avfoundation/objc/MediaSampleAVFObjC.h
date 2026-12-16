@@ -45,6 +45,9 @@ namespace WebCore {
 class PixelBuffer;
 class VideoFrameCV;
 
+// FIXME: (rdar://170854276) Swift cannot spell a class template specialization; this alias goes when it can.
+using MediaSampleRefPtrPair = std::pair<RefPtr<MediaSample>, RefPtr<MediaSample>>;
+
 class MediaSampleAVFObjC : public MediaSample {
 public:
     static Ref<MediaSampleAVFObjC> create(CMSampleBufferRef sample, TrackID trackID) { return adoptRef(*new MediaSampleAVFObjC(sample, trackID)); }
@@ -81,7 +84,7 @@ public:
     CDMKeyIDs& keyIDs() LIFETIME_BOUND { return m_keyIDs; }
 #endif
 
-    static bool isCMSampleBufferNonDisplaying(CMSampleBufferRef);
+    static SampleFlags sampleBufferFlags(CMSampleBufferRef);
 
 protected:
     WEBCORE_EXPORT MediaSampleAVFObjC(RetainPtr<CMSampleBufferRef>&&);
@@ -90,6 +93,7 @@ protected:
     WEBCORE_EXPORT virtual ~MediaSampleAVFObjC();
     
     void commonInit();
+    void setSampleBuffer(CMSampleBufferRef sample) { m_sample = sample; }
 
     RetainPtr<CMSampleBufferRef> m_sample;
     TrackID m_id;
@@ -101,7 +105,9 @@ protected:
 #if ENABLE(ENCRYPTED_MEDIA) && HAVE(AVCONTENTKEYSESSION)
     CDMKeyIDs m_keyIDs;
 #endif
-};
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_PRIVATE_FILEID("WebCore/MediaSampleAVFObjC.swift");
+
+using MediaSampleAVFObjCVector = Vector<Ref<MediaSampleAVFObjC>>;
 
 } // namespace WebCore
 

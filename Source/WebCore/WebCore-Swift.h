@@ -189,6 +189,7 @@
 #include "EMEParseResults.h"
 #include "ISOParseResults.h"
 #include "MediaParsersCxxBridging.h"
+#include "MediaSourceSwiftTypes.h"
 #include "VPCodecConfigurationRecord.h"
 #include "VideoCodecParameterTypes.h"
 

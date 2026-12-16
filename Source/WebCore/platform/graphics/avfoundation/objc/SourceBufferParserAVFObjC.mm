@@ -59,104 +59,6 @@
 #import <pal/cf/CoreMediaSoftLink.h>
 #import <pal/cocoa/AVFoundationSoftLink.h>
 
-#pragma mark -
-#pragma mark WebAVStreamDataParserListener
-
-@interface AVContentKeySpecifier (WebCorePrivate)
-@property (readonly) NSData *initializationData;
-@end
-
-@interface WebAVStreamDataParserListener : NSObject<AVStreamDataParserOutputHandling> {
-    ThreadSafeWeakPtr<WebCore::SourceBufferParserAVFObjC> _parent;
-    WeakObjCPtr<AVStreamDataParser> _parser;
-}
-@property (assign) ThreadSafeWeakPtr<WebCore::SourceBufferParserAVFObjC> parent;
-- (id)initWithParser:(AVStreamDataParser*)parser parent:(WebCore::SourceBufferParserAVFObjC*)parent;
-@end
-
-@implementation WebAVStreamDataParserListener
-- (id)initWithParser:(AVStreamDataParser*)parser parent:(WebCore::SourceBufferParserAVFObjC*)parent
-{
-    self = [super init];
-    if (!self)
-        return nil;
-
-    ASSERT(parent);
-    _parent = parent;
-    _parser = parser;
-    [protect(_parser) setDelegate:self];
-    return self;
-}
-
-@synthesize parent = _parent;
-
-- (void)dealloc
-{
-    [protect(_parser) setDelegate:nil];
-    [super dealloc];
-}
-
-- (void)invalidate
-{
-    [protect(_parser) setDelegate:nil];
-    _parser = nullptr;
-}
-
-- (void)streamDataParser:(AVStreamDataParser *)streamDataParser didParseStreamDataAsAsset:(AVAsset *)asset
-{
-    ASSERT_UNUSED(streamDataParser, streamDataParser == _parser.get());
-    _parent.get()->didParseStreamDataAsAsset(asset);
-}
-
-- (void)streamDataParser:(AVStreamDataParser *)streamDataParser didParseStreamDataAsAsset:(AVAsset *)asset withDiscontinuity:(BOOL)discontinuity
-{
-    UNUSED_PARAM(discontinuity);
-    ASSERT_UNUSED(streamDataParser, streamDataParser == _parser.get());
-    _parent.get()->didParseStreamDataAsAsset(asset);
-}
-
-- (void)streamDataParser:(AVStreamDataParser *)streamDataParser didFailToParseStreamDataWithError:(NSError *)error
-{
-    ASSERT_UNUSED(streamDataParser, streamDataParser == _parser.get());
-    _parent.get()->didFailToParseStreamDataWithError(error);
-}
-
-- (void)streamDataParser:(AVStreamDataParser *)streamDataParser didProvideMediaData:(CMSampleBufferRef)sample forTrackID:(CMPersistentTrackID)trackID mediaType:(NSString *)nsMediaType flags:(AVStreamDataParserOutputMediaDataFlags)flags
-{
-    ASSERT_UNUSED(streamDataParser, streamDataParser == _parser.get());
-    _parent.get()->didProvideMediaDataForTrackID(trackID, sample, nsMediaType, flags);
-}
-
-ALLOW_DEPRECATED_IMPLEMENTATIONS_BEGIN
-- (void)streamDataParserWillProvideContentKeyRequestInitializationData:(AVStreamDataParser *)streamDataParser forTrackID:(CMPersistentTrackID)trackID
-ALLOW_DEPRECATED_IMPLEMENTATIONS_END
-{
-    ASSERT_UNUSED(streamDataParser, streamDataParser == _parser.get());
-    _parent.get()->willProvideContentKeyRequestInitializationDataForTrackID(trackID);
-}
-
-ALLOW_DEPRECATED_IMPLEMENTATIONS_BEGIN
-- (void)streamDataParser:(AVStreamDataParser *)streamDataParser didProvideContentKeyRequestInitializationData:(NSData *)initData forTrackID:(CMPersistentTrackID)trackID
-ALLOW_DEPRECATED_IMPLEMENTATIONS_END
-{
-    ASSERT_UNUSED(streamDataParser, streamDataParser == _parser.get());
-    _parent.get()->didProvideContentKeyRequestInitializationDataForTrackID(initData, trackID);
-}
-
-@end
-
-@interface WebAVStreamDataParserWithKeySpecifierListener : WebAVStreamDataParserListener
-@end
-
-@implementation WebAVStreamDataParserWithKeySpecifierListener
-- (void)streamDataParser:(AVStreamDataParser *)streamDataParser didProvideContentKeySpecifier:(AVContentKeySpecifier *)keySpecifier forTrackID:(CMPersistentTrackID)trackID
-{
-    ASSERT_UNUSED(streamDataParser, streamDataParser == _parser.get());
-    if ([keySpecifier respondsToSelector:@selector(initializationData)])
-        _parent.get()->didProvideContentKeyRequestSpecifierForTrackID(keySpecifier.initializationData, trackID);
-}
-@end
-
 namespace WebCore {
 
 #pragma mark -
@@ -201,18 +103,6 @@ private:
 #pragma mark -
 #pragma mark SourceBufferParserAVFObjC
 
-MediaPlayerEnums::SupportsType SourceBufferParserAVFObjC::isContentTypeSupported(ContentType type)
-{
-    String extendedType = type.raw();
-    String outputCodecs = type.parameter(ContentType::codecsParameter());
-    if (!outputCodecs.isEmpty()) {
-        outputCodecs = [PAL::getAVStreamDataParserClassSingleton() outputMIMECodecParameterForInputMIMECodecParameter:outputCodecs.createNSString().get()];
-        extendedType = makeString(type.containerType(), "; codecs=\""_s, outputCodecs, "\""_s);
-    }
-
-    return AVStreamDataParserMIMETypeCache::singleton().canDecodeType(extendedType);
-}
-
 static std::unique_ptr<ISOBMFFPreParser> makePreParserIfNeeded(const ContentType& contentType, AVStreamDataParser* parser, SourceBufferParserAVFObjC& parserOwner)
 {
     auto containerType = contentType.containerType();
@@ -237,7 +127,7 @@ SourceBufferParserAVFObjC::SourceBufferParserAVFObjC(const ContentType& contentT
     , m_configuration(configuration)
     , m_preParser(makePreParserIfNeeded(contentType, m_parser.get(), *this))
 {
-    m_delegate = adoptNS([[WebAVStreamDataParserWithKeySpecifierListener alloc] initWithParser:m_parser.get() parent:this]);
+    startListening();
 
 #if USE(MEDIAPARSERD)
     if ([m_parser.get() respondsToSelector:@selector(setPreferSandboxedParsing:)])
@@ -248,61 +138,83 @@ SourceBufferParserAVFObjC::SourceBufferParserAVFObjC(const ContentType& contentT
 SourceBufferParserAVFObjC::~SourceBufferParserAVFObjC()
 {
     ALWAYS_LOG_IF_POSSIBLE(LOGIDENTIFIER);
-    m_delegate.get().parent = nullptr;
-    [m_delegate invalidate];
+    stopListening();
 }
 
-std::expected<void, PlatformMediaError> SourceBufferParserAVFObjC::appendData(Ref<const SharedBuffer>&& segment, AppendFlags)
+void SourceBufferParserAVFObjC::stopListening()
 {
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER);
+    if (RetainPtr listener = std::exchange(m_listener, nullptr))
+        [listener.get() invalidate];
+}
 
-    AppendFlags flags = AppendFlags::None;
-    if (m_parserStateWasReset) {
-        flags = AppendFlags::Discontinuity;
-        m_parserStateWasReset = false;
+SourceBufferParserAVFObjC::AppendResult SourceBufferParserAVFObjC::appendData(Ref<const SharedBuffer>&& segment, AppendFlags appendFlags)
+{
+    return appendDataBody(WTF::move(segment), appendFlags);
+}
+
+// FIXME: Move this to Swift when WebKit loads the asset's duration and overallDurationHint asynchronously.
+MediaTime SourceBufferParserAVFObjC::initializationSegmentDuration(AVAsset* asset)
+{
+    MediaTime duration;
+    if ([asset respondsToSelector:@selector(overallDurationHint)])
+        duration = PAL::toMediaTime([asset overallDurationHint]);
+
+    if (duration.isInvalid() || duration == MediaTime::zeroTime())
+        duration = PAL::toMediaTime([asset duration]);
+    return duration;
+}
+
+MediaPlayerEnums::SupportsType SourceBufferParserAVFObjC::canDecodeStreamDataParserType(const ContentType& type)
+{
+    String extendedType = type.raw();
+    String outputCodecs = type.parameter(ContentType::codecsParameter());
+    if (!outputCodecs.isEmpty()) {
+        outputCodecs = [PAL::getAVStreamDataParserClassSingleton() outputMIMECodecParameterForInputMIMECodecParameter:outputCodecs.createNSString().get()];
+        extendedType = makeString(type.containerType(), "; codecs=\""_s, outputCodecs, "\""_s);
     }
 
-    if (m_preParser) {
-        auto result = m_preParser->appendData(WTF::move(segment), flags);
-        if (!result)
-            return result;
-    } else {
-        RetainPtr nsData = segment->createNSData();
-        if (flags == AppendFlags::Discontinuity)
-            [m_parser appendStreamData:nsData.get() withFlags:AVStreamDataParserStreamDataDiscontinuity];
-        else
-            [m_parser appendStreamData:nsData.get()];
-    }
-
-    if (m_lastErrorCode)
-        return makeUnexpected(PlatformMediaError::ParsingError);
-    return { };
+    return AVStreamDataParserMIMETypeCache::singleton().canDecodeType(extendedType);
 }
 
-void SourceBufferParserAVFObjC::flushPendingMediaData()
+void SourceBufferParserAVFObjC::callDidProvideMediaDataCallback(Ref<MediaSampleAVFObjC>&& sample, uint64_t trackID, const String& mediaType)
 {
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER);
-    [m_parser providePendingMediaData];
+    m_didProvideMediaDataCallback(WTF::move(sample), trackID, mediaType);
 }
 
-void SourceBufferParserAVFObjC::resetParserState()
+void SourceBufferParserAVFObjC::callDidProvideContentKeyRequestInitializationDataCallback(NSData* data, uint64_t trackID)
 {
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER);
-    m_parserStateWasReset = true;
-    m_emptyEditOffsetForTrackID.clear();
-    if (m_preParser)
-        m_preParser->reset();
+    m_didProvideContentKeyRequestInitializationDataForTrackIDCallback(SharedBuffer::create(data), trackID);
 }
 
-void SourceBufferParserAVFObjC::invalidate()
+void SourceBufferParserAVFObjC::callDidProvideContentKeyRequestIdentifierCallback(NSData* data, uint64_t trackID)
 {
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER);
-    [m_delegate invalidate];
-    m_delegate = nullptr;
-    m_parser = nullptr;
+    m_didProvideContentKeyRequestIdentifierForTrackIDCallback(SharedBuffer::create(data), trackID);
+}
+
+SourceBufferParserAVFObjC::InitializationSegment::VideoTrackInformation SourceBufferParserAVFObjC::makeVideoTrackInformation(AVAssetTrack* track)
+{
+    Ref trackPrivate = VideoTrackPrivateMediaSourceAVFObjC::create(track);
+    return { MediaDescriptionAVFObjC::create(track), WTF::move(trackPrivate) };
+}
+
+SourceBufferParserAVFObjC::InitializationSegment::AudioTrackInformation SourceBufferParserAVFObjC::makeAudioTrackInformation(AVAssetTrack* track)
+{
+    Ref trackPrivate = AudioTrackPrivateMediaSourceAVFObjC::create(track);
+    return { MediaDescriptionAVFObjC::create(track), WTF::move(trackPrivate) };
+}
+
+SourceBufferParserAVFObjC::InitializationSegment::TextTrackInformation SourceBufferParserAVFObjC::makeTextTrackInformation(AVAssetTrack* track)
+{
+    return { MediaDescriptionAVFObjC::create(track), nullptr };
+}
+
+void SourceBufferParserAVFObjC::setTextTrack(InitializationSegment::TextTrackInformation& info, AVAssetTrack* track)
+{
+    info.track = TextTrackPrivateMediaSourceAVFObjC::create(track, InbandTextTrackPrivate::CueFormat::WebVTT);
 }
 
 #if !RELEASE_LOG_DISABLED
+// FIXME: Move this to Swift when the header declares setLogger without a !RELEASE_LOG_DISABLED condition.
 void SourceBufferParserAVFObjC::setLogger(const Logger& newLogger, uint64_t newLogIdentifier)
 {
     m_logger = newLogger;
@@ -311,128 +223,12 @@ void SourceBufferParserAVFObjC::setLogger(const Logger& newLogger, uint64_t newL
 }
 #endif
 
-void SourceBufferParserAVFObjC::didParseStreamDataAsAsset(AVAsset* asset)
-{
-    auto identifier = LOGIDENTIFIER;
-    INFO_LOG_IF_POSSIBLE(identifier, asset);
-
-    m_callOnClientThreadCallback([this, protectedThis = Ref { *this }, asset = retainPtr(asset), identifier] {
-        if (!m_didParseInitializationDataCallback)
-            return;
-
-        InitializationSegment segment;
-
-        if ([asset respondsToSelector:@selector(overallDurationHint)])
-            segment.duration = PAL::toMediaTime([asset overallDurationHint]);
-
-        if (segment.duration.isInvalid() || segment.duration == MediaTime::zeroTime())
-            segment.duration = PAL::toMediaTime([asset duration]);
-
-        for (AVAssetTrack* track in [asset tracks]) {
-            NSString* mediaType = [track mediaType];
-            if ([mediaType isEqualToString:AVMediaTypeVideo]) {
-                SourceBufferPrivateClient::InitializationSegment::VideoTrackInformation info;
-                info.track = VideoTrackPrivateMediaSourceAVFObjC::create(track);
-                info.description = MediaDescriptionAVFObjC::create(track);
-                segment.videoTracks.append(WTF::move(info));
-            } else if ([mediaType isEqualToString:AVMediaTypeAudio]) {
-                SourceBufferPrivateClient::InitializationSegment::AudioTrackInformation info;
-                info.track = AudioTrackPrivateMediaSourceAVFObjC::create(track);
-                info.description = MediaDescriptionAVFObjC::create(track);
-                segment.audioTracks.append(WTF::move(info));
-            } else if ([mediaType isEqualToString:AVMediaTypeText] && m_configuration.textTracksEnabled) {
-                SourceBufferPrivateClient::InitializationSegment::TextTrackInformation info;
-                Ref description = MediaDescriptionAVFObjC::create(track);
-                info.description = description.copyRef();
-                if (description->codec().toString() != "wvtt"_s) {
-                    ALWAYS_LOG_IF_POSSIBLE(identifier, "Ignoring text track of type ", description->codec());
-                    break;
-                }
-                info.track = TextTrackPrivateMediaSourceAVFObjC::create(track, InbandTextTrackPrivate::CueFormat::WebVTT);
-                segment.textTracks.append(WTF::move(info));
-            } else {
-                ALWAYS_LOG_IF_POSSIBLE(identifier, "Ignoring track of type ", String(mediaType));
-            }
-        }
-
-        m_didParseInitializationDataCallback(WTF::move(segment));
-    });
-}
-
-void SourceBufferParserAVFObjC::didFailToParseStreamDataWithError(NSError* error)
-{
-    ERROR_LOG_IF_POSSIBLE(LOGIDENTIFIER, error);
-    m_lastErrorCode.emplace([error code]);
-}
-
-void SourceBufferParserAVFObjC::didProvideMediaDataForTrackID(TrackID trackID, CMSampleBufferRef sampleBuffer, const String& mediaType, unsigned flags)
-{
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER, "trackID = ", trackID, ", mediaType = ", mediaType);
-    UNUSED_PARAM(flags);
-
-    MediaTime emptyEditOffset;
-    if (auto it = m_emptyEditOffsetForTrackID.find(trackID); it != m_emptyEditOffsetForTrackID.end())
-        emptyEditOffset = it->value;
-
-    m_callOnClientThreadCallback([this, protectedThis = Ref { *this }, sampleBuffer = retainPtr(sampleBuffer), trackID, mediaType = mediaType, emptyEditOffset] {
-        if (!m_didProvideMediaDataCallback)
-            return;
-
-        auto mediaSample = MediaSampleAVFObjC::create(sampleBuffer.get(), trackID);
-
-        if (emptyEditOffset.isValid() && emptyEditOffset > MediaTime::zeroTime())
-            mediaSample->offsetTimestampsBy(emptyEditOffset);
-
-        if (mediaSample->isHomogeneous()) {
-            m_didProvideMediaDataCallback(WTF::move(mediaSample), trackID, mediaType);
-            return;
-        }
-
-        for (auto& sample : mediaSample->divideIntoHomogeneousSamples())
-            m_didProvideMediaDataCallback(WTF::move(sample), trackID, mediaType);
-    });
-}
-
-void SourceBufferParserAVFObjC::setEmptyEditOffsetsFromInitSegment(Vector<ISOBMFFTrackInfoParser::TrackEditInfo>&& edits)
-{
-    m_emptyEditOffsetForTrackID.clear();
-    for (auto& edit : edits) {
-        if (!edit.emptyEditOffset.isValid() || edit.emptyEditOffset <= MediaTime::zeroTime())
-            continue;
-        ALWAYS_LOG_IF_POSSIBLE(LOGIDENTIFIER, "applying empty-edit shift, trackID = ", edit.trackID, ", offset = ", edit.emptyEditOffset);
-        m_emptyEditOffsetForTrackID.set(edit.trackID, edit.emptyEditOffset);
-    }
-}
-
-void SourceBufferParserAVFObjC::willProvideContentKeyRequestInitializationDataForTrackID(uint64_t trackID)
-{
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER, "trackID = ", trackID);
-    m_callOnClientThreadCallback([protectedThis = Ref { *this }, trackID] {
-        protectedThis->m_willProvideContentKeyRequestInitializationDataForTrackIDCallback(trackID);
-    });
-}
-
-void SourceBufferParserAVFObjC::didProvideContentKeyRequestInitializationDataForTrackID(NSData* nsInitData, uint64_t trackID)
-{
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER, "trackID = ", trackID);
-    m_callOnClientThreadCallback([protectedThis = Ref { *this }, initData = SharedBuffer::create(nsInitData), trackID]() mutable {
-        protectedThis->m_didProvideContentKeyRequestInitializationDataForTrackIDCallback(WTF::move(initData), trackID);
-    });
-}
-
-void SourceBufferParserAVFObjC::didProvideContentKeyRequestSpecifierForTrackID(NSData* nsInitData, uint64_t trackID)
-{
-    INFO_LOG_IF_POSSIBLE(LOGIDENTIFIER, "trackID = ", trackID);
-    m_callOnClientThreadCallback([protectedThis = Ref { *this }, initData = SharedBuffer::create(nsInitData), trackID]() mutable {
-        protectedThis->m_didProvideContentKeyRequestIdentifierForTrackIDCallback(WTF::move(initData), trackID);
-    });
-}
-
 #if !RELEASE_LOG_DISABLED
 WTFLogChannel& SourceBufferParserAVFObjC::logChannel() const
 {
     return LogMedia;
 }
+
 #endif // !RELEASE_LOG_DISABLED
 
 }

@@ -23,6 +23,7 @@
 
 #if ENABLE_WEBCORE_SWIFT
 
+private import CoreAudioTypes
 private import Cxx
 import WebCore_Private.Core.CMParsingTypes
 import WebCore_Private.Core.MediaParsersCxxBridging
@@ -150,6 +151,73 @@ func vorbisPacketFramesImpl(
     result.lastBlockSize = lastBlockSize
     result.frames = UInt64(vorbisPacketFrames(packet.span(), mode, &result.lastBlockSize))
     return result
+}
+
+// MARK: Packet durations
+
+// The build's HAVE(AUDIOFORMATPROPERTY_VARIABLEPACKET_SUPPORTED), here and in WebMAudioUtilitiesCocoa.swift, and its
+// ENABLE(OPUS) and ENABLE(VORBIS).
+#if HAVE_AUDIOFORMATPROPERTY_VARIABLEPACKET_SUPPORTED
+let audioVariablePacketSupported = true
+#else
+let audioVariablePacketSupported = false
+#endif
+
+#if ENABLE_OPUS
+private let opusEnabled = true
+#else
+private let opusEnabled = false
+#endif
+
+#if ENABLE_VORBIS
+private let vorbisEnabled = true
+#else
+private let vorbisEnabled = false
+#endif
+
+// PacketDurationParser::framesInPacket()'s body: the packet's frame count, and the Vorbis block size it leaves.
+@_expose(Cxx)
+func packetDurationParserFramesInPacketImpl(
+    _ packet: borrowing WebCore.MediaParserBytes,
+    _ state: WebCore.PacketDurationParserState
+) -> WebCore.VorbisPacketFrames {
+    var result = WebCore.VorbisPacketFrames()
+    result.lastBlockSize = state.lastVorbisBlockSize
+    result.frames = UInt64(state.constantFramesPerPacket)
+    // A build without variable packet support, and a format with a constant packet size, have no packet to read.
+    guard audioVariablePacketSupported, state.constantFramesPerPacket == 0 else {
+        return result
+    }
+    let bytes: Span<UInt8> = packet.span()
+    guard !bytes.isEmpty else {
+        return result
+    }
+
+    if opusEnabled && state.audioFormatID == kAudioFormatOpus {
+        guard let toc = parseOpusTOC(bytes) else {
+            result.frames = 0
+            return result
+        }
+        // Out-of-range values, undefined in C++, convert as on arm64.
+        result.frames = UInt64(arm64Truncating: Double(toc.framesPerPacket) * (toc.frameDurationSeconds * Double(state.sampleRate)))
+    } else if vorbisEnabled && state.audioFormatID == audioFormatVorbis {
+        // Only a valid parser has mode info.
+        guard state.hasVorbisMode else {
+            result.frames = 0
+            return result
+        }
+        result.frames = UInt64(vorbisPacketFrames(bytes, state.vorbisMode, &result.lastBlockSize))
+    }
+    return result
+}
+
+// PacketDurationParser::reset()'s body: the Vorbis block size the next packet starts from.
+@_expose(Cxx)
+func packetDurationParserResetImpl(_ state: WebCore.PacketDurationParserState) -> UInt32 {
+    if vorbisEnabled && state.audioFormatID == audioFormatVorbis {
+        return 0
+    }
+    return state.lastVorbisBlockSize
 }
 
 private func vorbisPacketFrames(_ bytes: Span<UInt8>, _ mode: WebCore.VorbisModeParameters, _ lastBlockSize: inout UInt32) -> Int {

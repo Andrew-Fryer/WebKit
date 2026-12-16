@@ -33,6 +33,7 @@
 #include "MediaDescription.h"
 #include "MediaSample.h"
 #include "MediaSourcePrivate.h"
+#include "MediaSourceSwiftTypes.h"
 #include "PlatformTimeRanges.h"
 #include "SampleMap.h"
 #include "SharedBuffer.h"
@@ -50,9 +51,6 @@
 
 namespace WebCore {
 
-static const unsigned evictionAlgorithmInitialTimeChunk = 30000;
-static const unsigned evictionAlgorithmTimeChunkLowThreshold = 3000;
-
 SourceBufferPrivate::SourceBufferPrivate(MediaSourcePrivate& parent)
     : SourceBufferPrivate(parent, WorkQueue::mainSingleton())
 {
@@ -69,29 +67,10 @@ SourceBufferPrivate::SourceBufferPrivate(MediaSourcePrivate& parent, WorkQueue& 
 
 SourceBufferPrivate::~SourceBufferPrivate() = default;
 
-void SourceBufferPrivate::removedFromMediaSource()
-{
-    ALWAYS_LOG(LOGIDENTIFIER);
-
-    ensureOnDispatcher([protectedThis = Ref { *this }, this] {
-        // The SourceBufferClient holds a strong reference to SourceBufferPrivate at this stage
-        // and can be safely removed from the MediaSourcePrivate which also holds a strong reference.
-        if (RefPtr mediaSource = std::exchange(m_mediaSource, nullptr).get())
-            mediaSource->removeSourceBuffer(*this);
-    });
-}
-
 void SourceBufferPrivate::setClient(SourceBufferPrivateClient& client)
 {
     // Called on SourceBufferClient creation, immediately after SourceBufferPrivate creation.
     m_client = client;
-}
-
-MediaTime SourceBufferPrivate::currentTime() const
-{
-    if (RefPtr mediaSource = m_mediaSource.get())
-        return mediaSource->currentTime();
-    return { };
 }
 
 void SourceBufferPrivate::setMediaSourceDuration(const MediaTime& duration)
@@ -104,33 +83,6 @@ MediaTime SourceBufferPrivate::mediaSourceDuration() const
 {
     Locker locker { m_lock };
     return m_mediaSourceDuration;
-}
-
-void SourceBufferPrivate::setMode(SourceBufferAppendMode mode)
-{
-    ensureWeakOnDispatcher([mode](auto& buffer) {
-        assertIsCurrent(buffer.m_dispatcher.get());
-        buffer.m_appendMode = mode;
-    });
-}
-
-void SourceBufferPrivate::resetTimestampOffsetInTrackBuffers()
-{
-    // Can be called on SourceBuffer's thread.
-    ensureWeakOnDispatcher([](auto& buffer) {
-        buffer.iterateTrackBuffers([&](auto& trackBuffer) {
-            trackBuffer.resetTimestampOffset();
-        });
-    });
-}
-
-void SourceBufferPrivate::startChangingType()
-{
-    // Can be called on SourceBuffer's thread.
-    ensureWeakOnDispatcher([](auto& buffer) {
-        assertIsCurrent(buffer.m_dispatcher.get());
-        buffer.m_pendingInitializationSegmentForChangeType = true;
-    });
 }
 
 void SourceBufferPrivate::setTimestampOffset(const MediaTime& timestampOffset)
@@ -266,74 +218,6 @@ PlatformTimeRanges SourceBufferPrivate::computeBufferedRanges(const Vector<Platf
     return intersectionRanges;
 }
 
-bool SourceBufferPrivate::hasReceivedFirstInitializationSegment() const
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    return m_receivedFirstInitializationSegment;
-}
-
-void SourceBufferPrivate::reenqueSamples(TrackID trackID, NeedsFlush needsFlush)
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    RefPtr client = this->client();
-    if (!client)
-        return;
-
-    auto trackBuffer = m_trackBufferMap.find(trackID);
-    if (trackBuffer == m_trackBufferMap.end())
-        return;
-    trackBuffer->second->setNeedsReenqueueing(true);
-    reenqueueMediaForTime(trackBuffer->second, trackID, currentTime(), needsFlush);
-}
-
-MediaTime SourceBufferPrivate::computeSeekTime(const SeekTarget& target)
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    auto seekTime = target.time;
-
-    if (target.negativeThreshold || target.positiveThreshold) {
-        iterateTrackBuffers([&](auto& trackBuffer) {
-            // Find the sample which contains the target time.
-            auto trackSeekTime = trackBuffer.findSeekTimeForTargetTime(target.time, target.negativeThreshold, target.positiveThreshold);
-
-            if (trackSeekTime.isValid() && abs(target.time - trackSeekTime) > abs(target.time - seekTime))
-                seekTime = trackSeekTime;
-        });
-    }
-    // When converting from a double-precision float to a MediaTime, a certain amount of precision is lost. If that
-    // results in a round-trip between `float in -> MediaTime -> float out` where in != out, we will wait forever for
-    // the time jump observer to fire.
-    if (seekTime.hasDoubleValue())
-        seekTime = MediaTime::createWithDouble(seekTime.toDouble(), MediaTime::DefaultTimeScale);
-
-    return seekTime;
-}
-
-void SourceBufferPrivate::reenqueueMediaForTime(MediaTime time)
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    for (auto& trackBufferPair : m_trackBufferMap) {
-        TrackBuffer& trackBuffer = trackBufferPair.second;
-        TrackID trackID = trackBufferPair.first;
-
-        trackBuffer.setNeedsReenqueueing(true);
-        reenqueueMediaForTime(trackBuffer, trackID, time);
-    }
-
-    computeEvictionData();
-}
-
-bool SourceBufferPrivate::isReenqueuePending() const
-{
-    if (RefPtr mediaSource = m_mediaSource.get())
-        return mediaSource->isReenqueuePending();
-    return false;
-}
-
 void SourceBufferPrivate::clearTrackBuffers(bool shouldReportToClient)
 {
     // Called from SourceBuffer thread or on dispatcher from memoryPressure.
@@ -389,17 +273,6 @@ MediaTime SourceBufferPrivate::minimumUpcomingPresentationTimeForTrackID(TrackID
     return minimum;
 }
 
-void SourceBufferPrivate::updateMinimumUpcomingPresentationTime(TrackBuffer& trackBuffer, TrackID trackID)
-{
-    assertIsCurrent(m_dispatcher);
-
-    if (!canSetMinimumUpcomingPresentationTime(trackID))
-        return;
-
-    if (auto minimumTime = trackBuffer.minimumEnqueuedPresentationTime())
-        setMinimumUpcomingPresentationTime(trackID, minimumTime);
-}
-
 void SourceBufferPrivate::setMediaSourceEnded(bool isEnded)
 {
     // Called on SourceBuffer's thread.
@@ -419,77 +292,6 @@ void SourceBufferPrivate::setMediaSourceEnded(bool isEnded)
             }
         }
     });
-}
-
-void SourceBufferPrivate::trySignalAllSamplesInTrackEnqueued(TrackBuffer& trackBuffer, TrackID trackID)
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    if (m_isMediaSourceEnded && !trackBuffer.remainingSamples()) {
-        DEBUG_LOG(LOGIDENTIFIER, "All samples in track \"", trackID, "\" enqueued.");
-        allSamplesInTrackEnqueued(trackID);
-    }
-}
-
-void SourceBufferPrivate::provideMediaData(TrackID trackID)
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    auto it = m_trackBufferMap.find(trackID);
-    if (it == m_trackBufferMap.end())
-        return;
-
-    provideMediaData(it->second, trackID);
-}
-
-void SourceBufferPrivate::provideMediaData(TrackBuffer& trackBuffer, TrackID trackID)
-{
-    if (trackBuffer.needsReenqueueing() || isReenqueuePending())
-        return;
-    RefPtr client = this->client();
-    if (!client)
-        return; // detached.
-
-#if !RELEASE_LOG_DISABLED
-    unsigned enqueuedSamples = 0;
-#endif
-
-    while (true) {
-        if (!isReadyForMoreSamples(trackID)) {
-            DEBUG_LOG(LOGIDENTIFIER, "bailing early, track id ", trackID, " is not ready for more data");
-            notifyClientWhenReadyForMoreSamples(trackID);
-            break;
-        }
-
-        RefPtr sample = trackBuffer.nextSample();
-        if (!sample)
-            break;
-        enqueueSample(sample.releaseNonNull(), trackID);
-#if !RELEASE_LOG_DISABLED
-        ++enqueuedSamples;
-#endif
-    }
-
-    updateMinimumUpcomingPresentationTime(trackBuffer, trackID);
-
-#if !RELEASE_LOG_DISABLED
-    DEBUG_LOG(LOGIDENTIFIER, "enqueued ", enqueuedSamples, " samples, ", trackBuffer.remainingSamples(), " remaining");
-#endif
-
-    trySignalAllSamplesInTrackEnqueued(trackBuffer, trackID);
-}
-
-void SourceBufferPrivate::reenqueueMediaForTime(TrackBuffer& trackBuffer, TrackID trackID, const MediaTime& time, NeedsFlush needsFlush)
-{
-    assertIsCurrent(m_dispatcher);
-
-    if (needsFlush == NeedsFlush::Yes)
-        flush(trackID);
-    bool isEnded = false;
-    if (RefPtr mediaSource = m_mediaSource.get())
-        isEnded = mediaSource->isEnded();
-    if (trackBuffer.reenqueueMediaForTime(time, isEnded))
-        provideMediaData(trackBuffer, trackID);
 }
 
 void SourceBufferPrivate::reenqueueMediaIfNeeded(const MediaTime& currentTime)
@@ -520,20 +322,6 @@ static PlatformTimeRanges removeSamplesFromTrackBuffer(const DecodeOrderSampleMa
     return trackBuffer.removeSamples(samples, logPrefix);
 }
 
-MediaTime SourceBufferPrivate::findPreviousSyncSamplePresentationTime(const MediaTime& time)
-{
-    MediaTime previousSyncSamplePresentationTime = time;
-    iterateTrackBuffers([&](auto& trackBuffer) {
-        auto sampleIterator = trackBuffer.samples().decodeOrder().findSyncSamplePriorToPresentationTime(time);
-        if (sampleIterator == trackBuffer.samples().decodeOrder().rend())
-            return;
-        const MediaTime& samplePresentationTime = sampleIterator->first.second;
-        if (samplePresentationTime < time)
-            previousSyncSamplePresentationTime = samplePresentationTime;
-    });
-    return previousSyncSamplePresentationTime;
-}
-
 Ref<MediaPromise> SourceBufferPrivate::removeCodedFrames(const MediaTime& start, const MediaTime& end, const MediaTime& currentTime)
 {
     m_currentSourceBufferOperation = protect(m_currentSourceBufferOperation)->whenSettled(m_dispatcher, [weakThis = ThreadSafeWeakPtr { *this }, start, end, currentTime](auto result) mutable -> Ref<OperationPromise> {
@@ -545,46 +333,6 @@ Ref<MediaPromise> SourceBufferPrivate::removeCodedFrames(const MediaTime& start,
         return protectedThis->updateBuffered().get();
     });
     return m_currentSourceBufferOperation.get();
-}
-
-void SourceBufferPrivate::removeCodedFramesInternal(const MediaTime& start, const MediaTime& end, const MediaTime& currentTime)
-{
-    assertIsCurrent(m_dispatcher.get());
-
-    ASSERT(start < end);
-    if (start >= end)
-        return;
-
-    // 3.5.9 Coded Frame Removal Algorithm
-    // https://w3c.github.io/media-source/#sourcebuffer-coded-frame-removal
-
-    // 1. Let start be the starting presentation timestamp for the removal range.
-    // 2. Let end be the end presentation timestamp for the removal range.
-    // 3. For each track buffer in this source buffer, run the following steps:
-
-    size_t removedSize = 0;
-    iterateTrackBuffers([&](auto& trackBuffer) {
-        removedSize += trackBuffer.removeCodedFrames(start, end, currentTime);
-        // 3.4 If this object is in activeSourceBuffers, the current playback position is greater than or equal to start
-        // and less than the remove end timestamp, and HTMLMediaElement.readyState is greater than HAVE_METADATA, then set
-        // the HTMLMediaElement.readyState attribute to HAVE_METADATA and stall playback.
-        // This step will be performed in SourceBuffer::sourceBufferPrivateBufferedChanged
-    });
-
-    {
-        Locker locker { m_lock };
-        ASSERT(m_evictionData.contentSize >= removedSize);
-        m_evictionData.contentSize -= removedSize;
-    }
-    ASSERT(contentSize() == totalTrackBufferSizeInBytes());
-
-    flushTracksThatNeedReenqueueing();
-    reenqueueMediaIfNeeded(currentTime);
-
-    // 4. If buffer full flag equals true and this object is ready to accept more bytes, then set the buffer full flag to false.
-    // No-op
-
-    updateHighestPresentationTimestamp();
 }
 
 size_t SourceBufferPrivate::platformEvictionThreshold() const
@@ -609,68 +357,7 @@ void SourceBufferPrivate::computeEvictionData(ComputeEvictionDataRule rule)
 {
     assertIsCurrent(m_dispatcher.get());
 
-    SourceBufferEvictionData evictionData {
-        .contentSize = totalTrackBufferSizeInBytes(),
-        .evictableSize = [&]() -> int64_t {
-            RefPtr mediaSource = m_mediaSource.get();
-            if (!mediaSource)
-                return 0;
-            size_t evictableSize = 0;
-            auto currentTime = mediaSource->currentTime();
-
-            // We can evict everything from the beginning of the buffer to a maximum of timeChunk (3s) before currentTime (or the previous sync sample whichever comes first).
-            auto timeChunkAsMilliseconds = evictionAlgorithmTimeChunkLowThreshold;
-            const auto timeChunk = MediaTime(timeChunkAsMilliseconds, 1000);
-
-            const auto rangeStartBeforeCurrentTime = minimumBufferedTime();
-            const auto rangeEndBeforeCurrentTime = std::min(currentTime - timeChunk, findPreviousSyncSamplePresentationTime(currentTime));
-
-            if (rangeStartBeforeCurrentTime < rangeEndBeforeCurrentTime) {
-                iterateTrackBuffers([&](auto& trackBuffer) {
-                    evictableSize += trackBuffer.codedFramesIntervalSize(rangeStartBeforeCurrentTime, rangeEndBeforeCurrentTime);
-                });
-            }
-
-            PlatformTimeRanges buffered { currentTime, MediaTime::positiveInfiniteTime() };
-            iterateTrackBuffers([&](const TrackBuffer& trackBuffer) {
-                buffered.intersectWith(trackBuffer.buffered());
-            });
-
-            if (!buffered.length())
-                return evictableSize;
-
-            // Playback bridges gaps within the media source gap policy, so only
-            // data located after the current playable segment is evictable. That
-            // segment ends at the next real stall (nextStallTime evaluated against
-            // this SourceBuffer's ranges).
-            // When currentTime is not buffered here there is no playable segment,
-            // so keep currentTime + timeChunk of look-ahead.
-            const bool currentTimeBuffered = buffered.contain(currentTime);
-            const MediaTime currentPlayableEnd = currentTimeBuffered ? mediaSource->nextStallTime(currentTime, buffered) : MediaTime::invalidTime();
-            const auto rangeStartAfterCurrentTime = currentTimeBuffered ? currentPlayableEnd : currentTime + timeChunk;
-            const auto rangeEndAfterCurrentTime = buffered.maximumBufferedTime();
-            ASSERT(rangeEndAfterCurrentTime.isValid());
-
-            if (rangeStartAfterCurrentTime >= rangeEndAfterCurrentTime)
-                return evictableSize;
-
-            iterateTrackBuffers([&](auto& trackBuffer) {
-                evictableSize += trackBuffer.codedFramesIntervalSize(rangeStartAfterCurrentTime, rangeEndAfterCurrentTime);
-            });
-            return evictableSize;
-        }(),
-        .maximumBufferSize = m_maximumBufferSize,
-        .numMediaSamples = [&]() -> size_t {
-            const size_t evictionThreshold = platformEvictionThreshold();
-            if (!evictionThreshold)
-                return 0;
-            size_t currentSize = 0;
-            iterateTrackBuffers([&](auto& trackBuffer) {
-                currentSize += trackBuffer.samples().size();
-            });
-            return currentSize;
-        }()
-    };
+    auto evictionData = trackBufferEvictionData();
 
     bool changed = [&] {
         Locker locker { m_lock };
@@ -700,81 +387,6 @@ void SourceBufferPrivate::asyncEvictCodedFrames(uint64_t newDataSize, const Medi
     });
 }
 
-bool SourceBufferPrivate::evictCodedFrames(uint64_t newDataSize, MediaTime currentTime)
-{
-    // 3.5.13 Coded Frame Eviction Algorithm
-    // http://www.w3.org/TR/media-source/#sourcebuffer-coded-frame-eviction
-
-    RefPtr client = this->client();
-    if (!client)
-        return true;
-
-    if (canAppend(newDataSize)) {
-        if (!isBufferFullFor(newDataSize))
-            return false;
-        // The buffer is full, but we will be able to evict the content prior appending.
-        ensureWeakOnDispatcher([newDataSize, currentTime](auto& buffer) {
-            buffer.evictCodedFramesInternal(newDataSize, currentTime);
-        });
-        return false;
-    }
-
-    bool returnValue = false;
-    ensureOnDispatcherSync([this, newDataSize, currentTime, &returnValue] {
-        assertIsCurrent(m_dispatcher.get());
-        returnValue = evictCodedFramesInternal(newDataSize, currentTime);
-    });
-    return returnValue;
-}
-
-bool SourceBufferPrivate::evictCodedFramesInternal(uint64_t newDataSize, MediaTime currentTime)
-{
-    // If the algorithm here is modified, computeEvictionData() must be updated accordingly.
-
-    // This algorithm is run to free up space in this source buffer when new data is appended.
-    // 1. Let new data equal the data that is about to be appended to this SourceBuffer.
-    // 2. If the buffer full flag equals false, then abort these steps.
-    bool isBufferFull = isBufferFullFor(newDataSize) || hasTooManySamples();
-    if (!isBufferFull)
-        return false;
-
-    // 3. Let removal ranges equal a list of presentation time ranges that can be evicted from
-    // the presentation to make room for the new data.
-
-    // NOTE: begin by removing data from the beginning of the buffered ranges, timeChunk seconds at
-    // a time, up to timeChunk seconds before currentTime.
-
-#if !RELEASE_LOG_DISABLED
-    uint64_t initialBufferedSize = evictionData().contentSize;
-    DEBUG_LOG(LOGIDENTIFIER, "currentTime = ", currentTime, ", require ", initialBufferedSize + newDataSize, " bytes, maximum buffer size is ", m_maximumBufferSize.load());
-#endif
-
-    isBufferFull = evictFrames(newDataSize, currentTime);
-
-    computeEvictionData();
-
-    if (!isBufferFull) {
-#if !RELEASE_LOG_DISABLED
-        DEBUG_LOG(LOGIDENTIFIER, "evicted ", initialBufferedSize - evictionData().contentSize);
-#endif
-        return false;
-    }
-
-#if !RELEASE_LOG_DISABLED
-    ERROR_LOG(LOGIDENTIFIER, "FAILED to free enough after evicting ", initialBufferedSize - evictionData().contentSize);
-#endif
-    return true;
-}
-
-bool SourceBufferPrivate::isBufferFullFor(uint64_t requiredSize) const
-{
-    auto totalRequired = checkedSum<uint64_t>(contentSize(), requiredSize);
-    if (totalRequired.hasOverflowed())
-        return true;
-
-    return totalRequired >= m_maximumBufferSize.load();
-}
-
 bool SourceBufferPrivate::canAppend(uint64_t requiredSize) const
 {
     Locker locker { m_lock };
@@ -785,16 +397,6 @@ SourceBufferEvictionData SourceBufferPrivate::evictionData() const
 {
     Locker locker { m_lock };
     return m_evictionData;
-}
-
-uint64_t SourceBufferPrivate::totalTrackBufferSizeInBytes() const
-{
-    uint64_t totalSizeInBytes = 0;
-    iterateTrackBuffers([&](auto& trackBuffer) {
-        totalSizeInBytes += trackBuffer.samples().sizeInBytes();
-    });
-
-    return totalSizeInBytes;
 }
 
 uint64_t SourceBufferPrivate::contentSize() const
@@ -992,11 +594,9 @@ bool SourceBufferPrivate::validateInitializationSegment(const SourceBufferPrivat
     return true;
 }
 
-void SourceBufferPrivate::didReceiveSample(Ref<MediaSample>&& sample)
+void SourceBufferPrivate::appendPendingSample(Ref<MediaSample>&& sample)
 {
     assertIsCurrent(m_dispatcher.get());
-    DEBUG_LOG(LOGIDENTIFIER, sample.get());
-
     // Only video tracks produce B-frame reordering (pts > dts); processMediaSample's isBFrame
     // gate never fires for audio, so audio tails are not tracked.
     if (!sample->presentationSize().isEmpty()) {
@@ -1722,129 +1322,6 @@ void SourceBufferPrivate::memoryPressure(const MediaTime& currentTime)
 }
 
 
-MediaTime SourceBufferPrivate::minimumBufferedTime() const
-{
-    assertIsCurrent(m_dispatcher);
-
-    MediaTime minimumTime = MediaTime::positiveInfiniteTime();
-    iterateTrackBuffers([&](const TrackBuffer& trackBuffer) {
-        minimumTime = std::min(minimumTime, trackBuffer.buffered().minimumBufferedTime());
-    });
-    return minimumTime;
-}
-
-MediaTime SourceBufferPrivate::maximumBufferedTime() const
-{
-    assertIsCurrent(m_dispatcher);
-
-    MediaTime maximumTime = MediaTime::negativeInfiniteTime();
-    iterateTrackBuffers([&](const TrackBuffer& trackBuffer) {
-        maximumTime = std::max(maximumTime, trackBuffer.maximumBufferedTime());
-    });
-    return maximumTime;
-}
-
-bool SourceBufferPrivate::evictFrames(uint64_t newDataSize, const MediaTime& currentTime)
-{
-    assertIsCurrent(m_dispatcher);
-
-    auto isBufferFull = true;
-
-    // FIXME: All this is nice but we should take into account negative playback rate and begin from after current time
-    // and be more conservative with before current time.
-
-    auto timeChunkAsMilliseconds = evictionAlgorithmInitialTimeChunk;
-    do {
-        const auto timeChunk = MediaTime(timeChunkAsMilliseconds, 1000);
-        const auto maximumRangeEnd = std::min(currentTime - timeChunk, findPreviousSyncSamplePresentationTime(currentTime));
-
-        do {
-            auto rangeStartBeforeCurrentTime = minimumBufferedTime();
-            if (!rangeStartBeforeCurrentTime.isValid()) {
-                ASSERT_NOT_REACHED();
-                break;
-            }
-            auto rangeEndBeforeCurrentTime = std::min(rangeStartBeforeCurrentTime + timeChunk, maximumRangeEnd);
-
-            if (rangeStartBeforeCurrentTime >= rangeEndBeforeCurrentTime)
-                break;
-
-            // 4. For each range in removal ranges, run the coded frame removal algorithm with start and
-            // end equal to the removal range start and end timestamp respectively.
-            removeCodedFramesInternal(rangeStartBeforeCurrentTime, rangeEndBeforeCurrentTime, currentTime);
-            if (minimumBufferedTime() == rangeStartBeforeCurrentTime)
-                break; // Nothing evicted.
-
-            isBufferFull = isBufferFullFor(newDataSize);
-        } while (isBufferFull);
-
-        timeChunkAsMilliseconds /= 2;
-    } while (isBufferFull && timeChunkAsMilliseconds >= evictionAlgorithmTimeChunkLowThreshold);
-
-    if (!isBufferFull)
-        return false;
-
-    RefPtr mediaSource = m_mediaSource.get();
-
-    timeChunkAsMilliseconds = evictionAlgorithmInitialTimeChunk;
-    do {
-        const auto timeChunk = MediaTime(timeChunkAsMilliseconds, 1000);
-
-        do {
-            PlatformTimeRanges buffered { currentTime, MediaTime::positiveInfiniteTime() };
-            iterateTrackBuffers([&](const TrackBuffer& trackBuffer) {
-                buffered.intersectWith(trackBuffer.buffered());
-            });
-
-            // Playback bridges gaps within the media source gap policy, so only
-            // data located after the current playable segment is evictable. That
-            // segment ends at the next real stall (nextStallTime evaluated against
-            // this SourceBuffer's ranges).
-            // When currentTime is not buffered here there is no playable segment,
-            // so keep currentTime + timeChunk of look-ahead.
-            const bool currentTimeBuffered = mediaSource && buffered.contain(currentTime);
-            const MediaTime currentPlayableEnd = currentTimeBuffered ? mediaSource->nextStallTime(currentTime, buffered) : MediaTime::invalidTime();
-            const auto minimumRangeStartAfterCurrentTime = currentTimeBuffered ? currentPlayableEnd : currentTime + timeChunk;
-
-            auto rangeEndAfterCurrentTime = buffered.maximumBufferedTime();
-            if (!buffered.length())
-                break;
-
-            if (!rangeEndAfterCurrentTime.isValid()) {
-                ASSERT_NOT_REACHED();
-                break;
-            }
-            auto rangeStartAfterCurrentTime = std::max(minimumRangeStartAfterCurrentTime, rangeEndAfterCurrentTime - timeChunk);
-
-            if (rangeStartAfterCurrentTime >= rangeEndAfterCurrentTime)
-                break;
-
-            // 4. For each range in removal ranges, run the coded frame removal algorithm with start and
-            // end equal to the removal range start and end timestamp respectively.
-            removeCodedFramesInternal(rangeStartAfterCurrentTime, rangeEndAfterCurrentTime, currentTime);
-            if (maximumBufferedTime() == rangeEndAfterCurrentTime)
-                break; // Nothing evicted.
-
-            isBufferFull = isBufferFullFor(newDataSize);
-        } while (isBufferFull);
-
-        timeChunkAsMilliseconds /= 2;
-    } while (isBufferFull && timeChunkAsMilliseconds >= evictionAlgorithmTimeChunkLowThreshold);
-
-    return isBufferFull;
-}
-
-void SourceBufferPrivate::setActive(bool isActive)
-{
-    ensureWeakOnDispatcher([isActive](auto& buffer) {
-        assertIsCurrent(buffer.m_dispatcher.get());
-        ALWAYS_LOG_WITH_THIS(&buffer, LOGIDENTIFIER_WITH_THIS(&buffer), isActive);
-        buffer.m_isActive = isActive;
-        if (RefPtr mediaSource = buffer.m_mediaSource.get())
-            mediaSource->sourceBufferPrivateDidChangeActiveState(buffer, isActive);
-    });
-}
-
 void SourceBufferPrivate::iterateTrackBuffers(NOESCAPE const Function<void(TrackBuffer&)>& func)
 {
     assertIsCurrent(m_dispatcher.get());
@@ -1852,68 +1329,46 @@ void SourceBufferPrivate::iterateTrackBuffers(NOESCAPE const Function<void(Track
         func(pair.second);
 }
 
-void SourceBufferPrivate::iterateTrackBuffers(NOESCAPE const Function<void(const TrackBuffer&)>& func) const
+void SourceBufferPrivate::iterateTrackBuffersWithID(NOESCAPE const Function<bool(TrackID, TrackBuffer&)>& function) const
 {
     assertIsCurrent(m_dispatcher.get());
+    Vector<TrackID> trackIDs;
+    trackIDs.reserveInitialCapacity(m_trackBufferMap.size());
     for (auto& pair : m_trackBufferMap)
-        func(pair.second);
+        trackIDs.append(pair.first);
+    for (auto trackID : trackIDs) {
+        auto iterator = m_trackBufferMap.find(trackID);
+        if (iterator == m_trackBufferMap.end())
+            continue;
+        CheckedRef checkedTrackBuffer { iterator->second.get() };
+        if (!function(trackID, checkedTrackBuffer.get()))
+            return;
+    }
 }
 
-bool SourceBufferPrivate::isAudioBufferedAt(const MediaTime& time, std::optional<TrackID> excluded) const
+bool SourceBufferPrivate::withTrackBuffer(TrackID trackID, NOESCAPE const Function<void(TrackBuffer&)>& function) const
 {
     assertIsCurrent(m_dispatcher.get());
-    for (auto& [trackID, trackBuffer] : m_trackBufferMap) {
-        if (excluded && *excluded == trackID)
-            continue;
-        const auto& description = trackBuffer->description();
-        if (!description || !description->isAudio())
-            continue;
-        if (trackBuffer->buffered().contain(time))
-            return true;
-    }
-    return false;
+    auto iterator = m_trackBufferMap.find(trackID);
+    if (iterator == m_trackBufferMap.end())
+        return false;
+    CheckedRef checkedTrackBuffer { iterator->second.get() };
+    function(checkedTrackBuffer.get());
+    return true;
 }
 
-PlatformTimeRanges SourceBufferPrivate::audioBufferedRanges() const
+bool SourceBufferPrivate::enqueueNextSample(TrackBuffer& trackBuffer, TrackID trackID)
 {
-    assertIsCurrent(m_dispatcher.get());
-    PlatformTimeRanges ranges;
-    for (auto& [_, trackBuffer] : m_trackBufferMap) {
-        const auto& description = trackBuffer->description();
-        if (!description || !description->isAudio())
-            continue;
-        ranges.unionWith(trackBuffer->buffered());
-    }
-    return ranges;
-}
-
-// Issue flushTrack IPCs now (still on m_dispatcher) for any track whose
-// renderer holds samples about to be re-enqueued. Done at the end of an
-// append (or removal) operation so the flush IPC reaches the renderer
-// queue before any play()/setRate() that the main thread may dispatch
-// in response to the resulting bufferedChanged/readyState notifications.
-void SourceBufferPrivate::flushTracksThatNeedReenqueueing()
-{
-    assertIsCurrent(m_dispatcher.get());
-    for (auto& trackBufferPair : m_trackBufferMap) {
-        TrackBuffer& trackBuffer = trackBufferPair.second;
-        if (trackBuffer.needsReenqueueing())
-            flush(trackBufferPair.first);
-    }
+    RefPtr sample = trackBuffer.nextSample();
+    if (!sample)
+        return false;
+    enqueueSample(sample.releaseNonNull(), trackID);
+    return true;
 }
 
 RefPtr<SourceBufferPrivateClient> SourceBufferPrivate::client() const
 {
     return m_client.get();
-}
-
-void SourceBufferPrivate::ensureOnDispatcher(Function<void()>&& function) const
-{
-    if (m_dispatcher->isCurrent()) {
-        function();
-        return;
-    }
-    m_dispatcher->dispatch(WTF::move(function));
 }
 
 void SourceBufferPrivate::ensureOnDispatcherSync(NOESCAPE Function<void()>&& function)
@@ -1922,15 +1377,6 @@ void SourceBufferPrivate::ensureOnDispatcherSync(NOESCAPE Function<void()>&& fun
         function();
     else
         m_dispatcher->dispatchSync(WTF::move(function));
-}
-
-void SourceBufferPrivate::ensureWeakOnDispatcher(Function<void(SourceBufferPrivate&)>&& function)
-{
-    auto weakWrapper = [function = WTF::move(function), weakThis = ThreadSafeWeakPtr(*this)] mutable {
-        if (RefPtr protectedThis = weakThis.get())
-            function(*protectedThis);
-    };
-    ensureOnDispatcher(WTF::move(weakWrapper));
 }
 
 void SourceBufferPrivate::attach()
@@ -1965,6 +1411,29 @@ bool SourceBufferPrivate::isOnCreationThread() const
     return m_creationThreadId ? m_creationThreadId == Thread::currentSingleton().uid() : isMainThread();
 }
 #endif
+
+bool SourceBufferPrivate::willLogFromSwift([[maybe_unused]] WTFLogLevel level) const
+{
+#if !RELEASE_LOG_DISABLED
+    return WebCore::willLogFromSwift(logger(), logChannel(), level);
+#else
+    return false;
+#endif
+}
+
+void SourceBufferPrivate::logFromSwift([[maybe_unused]] WTFLogLevel level, [[maybe_unused]] WTF::SpanUInt8 method NOESCAPE) const
+{
+#if !RELEASE_LOG_DISABLED
+    WebCore::logFromSwift(logger(), logChannel(), level, byteCast<uint8_t>(logClassName().span()), logIdentifier(), method);
+#endif
+}
+
+void SourceBufferPrivate::logFromSwift([[maybe_unused]] WTFLogLevel level, [[maybe_unused]] WTF::SpanUInt8 method NOESCAPE, [[maybe_unused]] WTF::SpanUInt8 message NOESCAPE) const
+{
+#if !RELEASE_LOG_DISABLED
+    WebCore::logFromSwift(logger(), logChannel(), level, byteCast<uint8_t>(logClassName().span()), logIdentifier(), method, message);
+#endif
+}
 
 } // namespace WebCore
 
