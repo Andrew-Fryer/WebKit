@@ -356,12 +356,14 @@ static BenchResult runUserContentControllerLifecycle(unsigned iterations)
         "window.__wkBench = 4; document.title = document.title;",
     };
 
+#if PLATFORM(GTK)
     static constexpr std::array<const char*, 4> worldNames {
         "world-alpha",
         "world-beta",
         "world-gamma",
         "world-delta",
     };
+#endif
 
     for (unsigned i = 0; i < iterations; ++i) {
         // C API path exercising WebUserContentControllerProxy and WebScriptMessageHandler.
