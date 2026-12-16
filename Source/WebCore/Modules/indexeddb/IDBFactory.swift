@@ -80,7 +80,7 @@ extension WebCore.IDBFactory {
 
     @cxx
     @implementation
-    private func ensureConnectionProxy(_ context: WebCore.ScriptExecutionContext) -> WebCore.IDBConnectionProxyRef {
+    func ensureConnectionProxy(_ context: WebCore.ScriptExecutionContext) -> WebCore.IDBConnectionProxyRef {
         if let currentProxy = context.idbConnectionProxy() {
             m_connectionProxy = .init(currentProxy)
         }
