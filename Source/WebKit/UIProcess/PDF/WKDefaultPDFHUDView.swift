@@ -448,4 +448,21 @@ extension WKDefaultPDFHUDView {
     }
 }
 
+extension WKDefaultPDFHUDView {
+    // FIXME: Remove this when calling an `@objc @implementation` initializer from another file no longer breaks the class's file under an internal import.
+    static func make(
+        frame: NSRect,
+        frameIdentifier: UInt64,
+        compositingBordersVisible: Bool,
+        actionHandler: @MainActor @Sendable @escaping (WKPDFHUDViewControlAction) -> Void
+    ) -> WKDefaultPDFHUDView {
+        WKDefaultPDFHUDView(
+            frame: frame,
+            frameIdentifier: frameIdentifier,
+            compositingBordersVisible: compositingBordersVisible,
+            actionHandler: actionHandler
+        )
+    }
+}
+
 #endif // ENABLE_PDF_HUD

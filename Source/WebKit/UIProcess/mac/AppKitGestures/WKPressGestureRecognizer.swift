@@ -118,4 +118,9 @@ extension WKPressGestureRecognizer {
     }
 }
 
+// Reflection would read main-actor state from any thread.
+extension WKPressGestureRecognizer: CustomReflectable {
+    nonisolated var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
 #endif // HAVE_APPKIT_GESTURES_SUPPORT

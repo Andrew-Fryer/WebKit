@@ -26,7 +26,11 @@
 #ifndef PasteboardTypes_h
 #define PasteboardTypes_h
 
+#import <wtf/Platform.h>
+
 #if PLATFORM(MAC)
+
+#import <Foundation/Foundation.h>
 
 namespace WebKit {
 

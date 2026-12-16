@@ -43,6 +43,20 @@
 
 #if ENABLE(DRAG_SUPPORT) && PLATFORM(MAC)
 
+// WebViewImpl+DragAndDrop.swift spells these AppKit types as literals, since the CMake build makes a Swift use of the
+// deprecated constants an error.
+TEST(DragAndDropTests, LegacyPasteboardTypeNames)
+{
+    EXPECT_WK_STREQ(@"NSStringPboardType", NSStringPboardType);
+    EXPECT_WK_STREQ(@"NSFilenamesPboardType", NSFilenamesPboardType);
+    EXPECT_WK_STREQ(@"NeXT TIFF v4.0 pasteboard type", NSTIFFPboardType);
+    EXPECT_WK_STREQ(@"NeXT Rich Text Format v1.0 pasteboard type", NSRTFPboardType);
+    EXPECT_WK_STREQ(@"NeXT RTFD pasteboard type", NSRTFDPboardType);
+    EXPECT_WK_STREQ(@"Apple HTML pasteboard type", NSHTMLPboardType);
+    EXPECT_WK_STREQ(@"Apple URL pasteboard type", NSURLPboardType);
+    EXPECT_WK_STREQ(@"Apple files promise pasteboard type", NSFilesPromisePboardType);
+}
+
 TEST(DragAndDropTests, NumberOfValidItemsForDrop)
 {
     NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];

@@ -577,8 +577,6 @@ list(APPEND WebKit_SOURCES
     NetworkProcess/cocoa/NetworkSoftLink.mm
     NetworkProcess/cocoa/SecuritySoftLink.mm
 
-    Platform/cocoa/_WKWebViewTextInputNotifications.mm
-
     Shared/AdditionalFonts.mm
 
     Shared/Cocoa/AnnotatedMachSendRight.mm
@@ -681,6 +679,10 @@ if (WEBKIT_SDK_IS_MACOS)
 list(APPEND WebKit_SOURCES
     NetworkProcess/mac/NetworkConnectionToWebProcessMac.mm
 
+    ${WEBKIT_DIR}/Platform/cocoa/_WKWebViewTextInputNotifications.swift
+    ${WEBKIT_DIR}/UIProcess/API/mac/WKWebViewMac.swift
+    ${WEBKIT_DIR}/UIProcess/API/mac/WKWebViewMacInternal.swift
+    ${WEBKIT_DIR}/UIProcess/API/mac/WKWebViewMacPrivate.swift
     ${WEBKIT_DIR}/UIProcess/mac/_WKCaptionStyleMenuControllerAVKitMac.mm
     ${WEBKIT_DIR}/UIProcess/mac/_WKCaptionStyleMenuControllerMac.mm
     ${WEBKIT_DIR}/UIProcess/mac/AppKitGestures/PositionInformationManager.swift
@@ -701,11 +703,36 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/mac/AppKitGestures/WKPanGestureRecognizer.swift
     ${WEBKIT_DIR}/UIProcess/mac/AppKitGestures/WKPointerTrackingGestureRecognizer.swift
     ${WEBKIT_DIR}/UIProcess/mac/AppKitGestures/WKPressGestureRecognizer.swift
+    ${WEBKIT_DIR}/UIProcess/mac/PageClientImplMac.swift
     ${WEBKIT_DIR}/UIProcess/mac/SpatialShim.swift
+    ${WEBKIT_DIR}/UIProcess/mac/ViewGestureControllerMac.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WKContextMenuTargets.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WKDocumentPictureInPictureWindowController.swift
     ${WEBKIT_DIR}/UIProcess/mac/WKRevealItemPresenter.swift
     ${WEBKIT_DIR}/UIProcess/mac/WKSharingServicePickerDelegate.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WKTextAnimationManagerMac.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WKTextFinderClient.swift
     ${WEBKIT_DIR}/UIProcess/mac/WKTextSelectionController.swift
     ${WEBKIT_DIR}/UIProcess/mac/WKViewLayoutStrategy.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebContextMenuProxyMac+Menu.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebContextMenuProxyMac+Services.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebContextMenuProxyMac.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+DragAndDrop.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+Editing.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+FullScreen.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+ImageAnalysis.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+Keys.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+Layout.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+Menus.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+Mouse.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+Pasteboard.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+Scrolling.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+TextInput.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+TouchBar.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+Window.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl+WritingTools.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImpl.swift
+    ${WEBKIT_DIR}/UIProcess/mac/WebViewImplObservers.swift
     ${WEBKIT_DIR}/UIProcess/PDF/WKAlternatePDFHUDView+Testing.swift
     ${WEBKIT_DIR}/UIProcess/PDF/WKAlternatePDFHUDView.swift
     ${WEBKIT_DIR}/UIProcess/PDF/WKDefaultPDFHUDView.swift

@@ -29,28 +29,34 @@
 
 #if PLATFORM(MAC)
 
+#include "MenuUtilities.h"
+#include "WebContextMenuItem.h"
+#include "WebContextMenuItemData.h"
 #include "WebContextMenuProxy.h"
+#include "WebViewImpl.h"
 #include <wtf/RetainPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakObjCPtr.h>
 
+OBJC_CLASS NSAttributedString;
+OBJC_CLASS NSData;
+OBJC_CLASS NSItemProvider;
 OBJC_CLASS NSMenu;
 OBJC_CLASS NSMenuItem;
 OBJC_CLASS NSView;
-OBJC_CLASS NSWindow;
 OBJC_CLASS WKCaptionStyleMenuController;
 OBJC_CLASS WKMenuDelegate;
-
-#if ENABLE(WRITING_TOOLS)
-namespace WebCore::WritingTools {
-enum class RequestedTool : uint16_t;
-}
-#endif
 
 namespace WebKit {
 
 class WebContextMenuItemData;
 
-class WebContextMenuProxyMac final : public WebContextMenuProxy {
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using ContextMenuImageCompletionHandler = CompletionHandler<void(CGImageRef)>;
+using ContextMenuStringCompletionHandler = CompletionHandler<void(NSString *)>;
+using WebContextMenuItemDataVector = Vector<WebContextMenuItemData>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/WebContextMenuProxyMac.swift") WebContextMenuProxyMac final : public WebContextMenuProxy {
 public:
     static auto create(NSView *webView, WebPageProxy& page, FrameInfoData&& frameInfo, ContextMenuContextData&& context, const UserData& userData)
     {
@@ -58,30 +64,53 @@ public:
     }
     ~WebContextMenuProxyMac();
 
-    void contextMenuItemSelected(const WebContextMenuItemData&);
-
-#if ENABLE(WRITING_TOOLS)
-    void handleContextMenuWritingTools(WebCore::WritingTools::RequestedTool);
-#endif
-
-    void handleShareMenuItem();
-
 #if ENABLE(SERVICE_CONTROLS)
-    void clearServicesMenu();
     void removeBackgroundFromControlledImage();
 #endif
-
-    NSWindow *window() const;
 
 #if ENABLE(IMAGE_ANALYSIS)
     RetainPtr<CGImageRef> imageForCopySubject() const final { return m_copySubjectResult; }
 #endif
 
-    void didShowContextMenu(NSMenu *);
-    void didDismissContextMenu(NSMenu *);
-    void captionStyleMenuSetPreviewProfileID(const String&);
-    void captionStyleMenuWillOpen();
-    void captionStyleMenuDidClose();
+    // FIXME: Remove these when Swift can call a C++ base class's member by its qualified name and read the base's protected fields.
+    void usePlatformContextMenuItems(WebContextMenuItemDataVector);
+    void showPlatformContextMenu();
+    void showBaseContextMenu() { WebContextMenuProxy::show(); }
+    void useNoContextMenuItems() { WebContextMenuProxy::useContextMenuItems({ }); }
+    static Vector<WebContextMenuItemData> submenuItems(const WebContextMenuItemData& item) { return item.submenu(); }
+    static String itemTitle(const WebContextMenuItemData& item) { return item.title(); }
+    ContextMenuContextData contextData() const { return m_context; }
+    FrameInfoData frameInfoData() const { return m_frameInfo; }
+    WebHitTestResultData hitTestData() const { return m_context.webHitTestResultData().value(); }
+    WebCore::IntPoint menuLocation() const { return m_context.menuLocation(); }
+    void setContextQRCodePayloadString(const String& string) { m_context.setQRCodePayloadString(string); }
+    void useMenuFromProposedMenu(NSMenu *, WebPageProxy&);
+    WKMenuDelegate *menuDelegate();
+#if ENABLE(VIDEO)
+    WKCaptionStyleMenuController *captionStyleMenuController();
+    RetainPtr<WKCaptionStyleMenuController> existingCaptionStyleMenuController() const { return m_captionStyleMenuController; }
+#endif
+#if ENABLE(CONTEXT_MENU_QR_CODE_DETECTION)
+    enum class QRCodeSource : uint8_t { Image, NodeSnapshot, ViewportSnapshot };
+    bool hasQRCodeSource(QRCodeSource source) const { return !!qrCodeBitmap(source); }
+    void requestQRCodePayload(QRCodeSource, ContextMenuStringCompletionHandler&&);
+#endif
+#if ENABLE(IMAGE_ANALYSIS)
+    void requestVisualSearchResults(WTF::CompletionHandler<void(bool)>&&);
+    void requestCopySubject(WTF::CompletionHandler<void(bool)>&&);
+#endif
+#if ENABLE(SERVICE_CONTROLS)
+    enum class ShareMenuItemType : uint8_t { Placeholder, Popover };
+    RetainPtr<NSMenuItem> createShareMenuItem(ShareMenuItemType);
+    void appendRemoveBackgroundItemToControlledImageMenuIfNeeded();
+    // FIXME: (rdar://193738426) A LIFETIME_BOUND accessor that returns a reference imports into Swift as an unsafe pointer.
+    Vector<String> selectedTelephoneNumbers() const { return m_context.selectedTelephoneNumbers(); }
+    RetainPtr<NSAttributedString> controlledSelection() const;
+    RetainPtr<NSData> controlledImageTIFFRepresentation() const;
+    static void refreshExistingServices();
+    // FIXME: Move this to Swift when Swift can suppress a deprecation warning at one call.
+    static RetainPtr<NSItemProvider> itemProviderWithData(NSData *, NSString *typeIdentifier);
+#endif
 
 private:
     WebContextMenuProxyMac(NSView *, WebPageProxy&, FrameInfoData&&, ContextMenuContextData&&, const UserData&);
@@ -91,39 +120,28 @@ private:
     void showContextMenuWithItems(Vector<Ref<WebContextMenuItem>>&&) override;
     void useContextMenuItems(Vector<Ref<WebContextMenuItem>>&&) override;
 
-    bool showAfterPostProcessingContextData();
-
-    void getContextMenuItem(const WebContextMenuItemData&, CompletionHandler<void(NSMenuItem *)>&&);
-    void getContextMenuFromItems(const Vector<WebContextMenuItemData>&, CompletionHandler<void(NSMenu *)>&&);
-
 #if ENABLE(SERVICE_CONTROLS)
-    enum class ShareMenuItemType : uint8_t { Placeholder, Popover };
-    RetainPtr<NSMenuItem> createShareMenuItem(ShareMenuItemType);
-
     void showServicesMenu();
-    void setupServicesMenu();
-    void appendRemoveBackgroundItemToControlledImageMenuIfNeeded();
 #endif
 
     NSMenu *platformMenu() const override;
     RetainPtr<NSArray> platformData() const override;
 
-#if ENABLE(VIDEO)
-    WKCaptionStyleMenuController *captionStyleMenuController();
+#if ENABLE(CONTEXT_MENU_QR_CODE_DETECTION)
+    RefPtr<WebCore::ShareableBitmap> qrCodeBitmap(QRCodeSource) const;
 #endif
 
-    WKMenuDelegate *menuDelegate();
-
     RetainPtr<NSMenu> m_menu;
-    const RetainPtr<WKMenuDelegate> m_menuDelegate;
+    // FIXME: Remove SWIFT_UNAVAILABLE_IN_SWIFT from these const fields when Swift does not make a const field writable in the file SWIFT_PRIVATE_FILEID names.
+    SWIFT_UNAVAILABLE_IN_SWIFT const RetainPtr<WKMenuDelegate> m_menuDelegate;
     WeakObjCPtr<NSView> m_webView;
 #if ENABLE(IMAGE_ANALYSIS)
     RetainPtr<CGImageRef> m_copySubjectResult;
 #endif
 #if ENABLE(VIDEO)
-    const RetainPtr<WKCaptionStyleMenuController> m_captionStyleMenuController;
+    SWIFT_UNAVAILABLE_IN_SWIFT const RetainPtr<WKCaptionStyleMenuController> m_captionStyleMenuController;
 #endif
-} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(refWebContextMenuProxyMac, derefWebContextMenuProxyMac);
+} DERIVED_CLASS_SWIFT_SHARED_REFERENCE(refWebContextMenuProxyMac, derefWebContextMenuProxyMac) NS_SWIFT_UI_ACTOR NS_SWIFT_SUPPRESS_SENDABLE;
 
 using WeakPtrWebContextMenuProxyMac = WeakPtr<WebContextMenuProxyMac>;
 

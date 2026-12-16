@@ -184,7 +184,7 @@ extension WKAppKitGestureController {
                 clickCount: 0,
                 reportingMovementFor: gesture
             )
-            impl.mouseMoved(mouseMoved, .Touch)
+            impl.mouseMoved(WebKit.RetainPtrNSEvent(mouseMoved), .Touch)
             return
         }
 

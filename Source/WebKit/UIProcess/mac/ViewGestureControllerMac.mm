@@ -24,6 +24,8 @@
  */
 
 #import "config.h"
+#import "ViewGestureControllerMac.h"
+
 #import "ViewGestureController.h"
 #import <optional>
 
@@ -62,21 +64,9 @@
 static const double zoomOutBoost = 1.6;
 static const double zoomOutResistance = 0.10;
 
-static const float smartMagnificationElementPadding = 0.05;
-static const float smartMagnificationPanScrollThreshold = 100;
-
 static const double swipeOverlayShadowOpacity = 0.06;
 static const double swipeOverlayDimmingOpacity = 0.12;
 static const CGFloat swipeOverlayShadowWidth = 81;
-
-@interface WKSwipeCancellationTracker : NSObject {
-@private
-    BOOL _isCancelled;
-}
-
-@property (nonatomic) BOOL isCancelled;
-
-@end
 
 @implementation WKSwipeCancellationTracker
 @synthesize isCancelled = _isCancelled;
@@ -85,23 +75,17 @@ static const CGFloat swipeOverlayShadowWidth = 81;
 namespace WebKit {
 using namespace WebCore;
 
+void resetSwipeProgressTracker(ViewGestureController& controller)
+{
+    if (auto* tracker = controller.swipeProgressTracker())
+        protect(*tracker)->reset();
+}
+
 void ViewGestureController::platformInitialize()
 {
     RefPtr page = m_webPageProxy.get();
     if (page)
         m_swipeProgressTracker = makeUnique<SwipeProgressTracker>(*page, *this);
-}
-
-void ViewGestureController::platformTeardown()
-{
-    if (m_swipeProgressTracker)
-        protect(*m_swipeProgressTracker)->reset();
-
-    if (m_swipeCancellationTracker)
-        [m_swipeCancellationTracker setIsCancelled:YES];
-
-    if (m_activeGestureType == ViewGestureType::Swipe)
-        removeSwipeSnapshot();
 }
 
 double ViewGestureController::resistanceForDelta(double deltaScale, double currentScale, double minMagnification, double maxMagnification)
@@ -201,94 +185,16 @@ void ViewGestureController::handleSmartMagnificationGesture(FloatPoint gestureLo
         protect(page->legacyMainFrameProcess())->send(Messages::ViewGestureGeometryCollector::CollectGeometryForSmartMagnificationGesture(gestureLocationInViewCoordinates), page->webPageIDInMainFrameProcess());
 }
 
-static float maximumRectangleComponentDelta(FloatRect a, FloatRect b)
-{
-    return std::max(std::abs(a.x() - b.x()), std::max(std::abs(a.y() - b.y()), std::max(std::abs(a.width() - b.width()), std::abs(a.height() - b.height()))));
-}
-
-void ViewGestureController::didCollectGeometryForSmartMagnificationGesture(FloatPoint gestureLocationInViewCoordinates, FloatRect absoluteTargetRect, FloatRect visibleContentRect, bool fitEntireRect, double viewportMinimumScale, double viewportMaximumScale)
+void ViewGestureController::commitSmartMagnification(double targetMagnification, FloatPoint targetOrigin, FloatPoint targetScrollPosition)
 {
     RefPtr page = m_webPageProxy.get();
     if (!page)
         return;
 
-    double currentScaleFactor = page->pageScaleFactor();
-
-    LOG_WITH_STREAM(ViewGestures, stream << "ViewGestureController::didCollectGeometryForSmartMagnificationGesture - gesture location " << gestureLocationInViewCoordinates << " absoluteTargetRect " << absoluteTargetRect);
-
-    if (page->delegatesScalingToUIProcess()) {
-        absoluteTargetRect.scale(currentScaleFactor);
-        visibleContentRect.scale(currentScaleFactor);
-    }
-
-    auto unscaledTargetRect = absoluteTargetRect;
-
-    // If there was no usable element under the cursor, we'll scale towards the cursor instead.
-    if (unscaledTargetRect.isEmpty())
-        unscaledTargetRect.setLocation(gestureLocationInViewCoordinates);
-
-    unscaledTargetRect.scale(1 / currentScaleFactor);
-    unscaledTargetRect.inflateX(unscaledTargetRect.width() * smartMagnificationElementPadding);
-    unscaledTargetRect.inflateY(unscaledTargetRect.height() * smartMagnificationElementPadding);
-
-    double targetMagnification = visibleContentRect.width() / unscaledTargetRect.width();
-
-    auto unscaledVisibleContentRect = visibleContentRect;
-    unscaledVisibleContentRect.scale(1 / currentScaleFactor);
-    auto viewportConstrainedUnscaledTargetRect = unscaledTargetRect;
-    viewportConstrainedUnscaledTargetRect.intersect(unscaledVisibleContentRect);
-
-    if (unscaledTargetRect.width() > viewportConstrainedUnscaledTargetRect.width())
-        viewportConstrainedUnscaledTargetRect.setX(unscaledVisibleContentRect.x() + (gestureLocationInViewCoordinates.x() / currentScaleFactor) - viewportConstrainedUnscaledTargetRect.width() / 2);
-    if (unscaledTargetRect.height() > viewportConstrainedUnscaledTargetRect.height())
-        viewportConstrainedUnscaledTargetRect.setY(unscaledVisibleContentRect.y() + (gestureLocationInViewCoordinates.y() / currentScaleFactor) - viewportConstrainedUnscaledTargetRect.height() / 2);
-
-    // For replaced elements like images, we want to fit the whole element
-    // in the view, so scale it down enough to make both dimensions fit if possible.
-    if (fitEntireRect)
-        targetMagnification = std::min(targetMagnification, static_cast<double>(visibleContentRect.height() / viewportConstrainedUnscaledTargetRect.height()));
-
-    auto minMagnification = page->minPageZoomFactor();
-    auto maxMagnification = page->maxPageZoomFactor();
-    targetMagnification = std::min(std::max(targetMagnification, minMagnification), maxMagnification);
-
-    // Allow panning between elements via double-tap while magnified, unless the target rect is
-    // similar to the last one or the mouse has not moved, in which case we'll zoom all the way out.
-    if (currentScaleFactor > 1 && m_lastMagnificationGestureWasSmartMagnification) {
-        if (maximumRectangleComponentDelta(m_lastSmartMagnificationUnscaledTargetRect, unscaledTargetRect) < smartMagnificationPanScrollThreshold)
-            targetMagnification = 1;
-
-        if (m_lastSmartMagnificationOrigin == gestureLocationInViewCoordinates)
-            targetMagnification = 1;
-    }
-
-    auto targetRect = viewportConstrainedUnscaledTargetRect;
-    targetRect.scale(targetMagnification);
-
-    auto targetOrigin = visibleContentRect.center();
-    auto targetCenter = targetRect.center();
-    targetOrigin.moveBy(-targetCenter);
-
-    // Where centering the target rect leaves the scroll position, for drawing areas that apply the page scale in
-    // the UI process: those can't take a destination as a layer translation, since their transform is a pure scale.
-    // This is the same conversion they make of `targetOrigin` in the other direction when the web process owns the
-    // scale, and `visibleContentRect` is in scaled content coordinates here (scaled by `currentScaleFactor` above).
-    auto targetScrollPosition = visibleContentRect.location();
-    targetScrollPosition.moveBy(-targetOrigin);
-    targetScrollPosition.scale(1. / targetMagnification);
-
-    m_initialMagnification = page->pageScaleFactor();
-    m_initialMagnificationOrigin = { };
-
     Ref drawingArea = *page->drawingArea();
     auto pageScaleFactor = page->pageScaleFactor();
     drawingArea->adjustTransientZoom(pageScaleFactor, scaledMagnificationOrigin(FloatPoint(), pageScaleFactor), m_magnificationOrigin);
     drawingArea->commitTransientZoom(targetMagnification, targetOrigin, targetScrollPosition);
-
-    m_lastSmartMagnificationUnscaledTargetRect = unscaledTargetRect;
-    m_lastSmartMagnificationOrigin = gestureLocationInViewCoordinates;
-
-    m_lastMagnificationGestureWasSmartMagnification = true;
 }
 
 bool ViewGestureController::PendingSwipeTracker::scrollEventCanStartSwipe(const NativeWebWheelEvent& event)
@@ -379,42 +285,6 @@ FloatRect ViewGestureController::windowRelativeBoundsForCustomSwipeViews() const
         m_customSwipeViewsObscuredContentInsets.bottom() + m_customSwipeViewsObscuredContentInsets.top(),
     });
     return swipeArea;
-}
-
-static RetainPtr<CALayer> leastCommonAncestorLayer(const Vector<RetainPtr<CALayer>>& layers)
-{
-    Vector<Vector<RetainPtr<CALayer>>> liveLayerPathsFromRoot(layers.size());
-    Borrow borrowedLiveLayerPaths = liveLayerPathsFromRoot;
-
-    size_t shortestPathLength = std::numeric_limits<size_t>::max();
-
-    for (size_t layerIndex = 0; layerIndex < layers.size(); layerIndex++) {
-        RetainPtr parent = [layers[layerIndex] superlayer];
-        while (parent) {
-            borrowedLiveLayerPaths[layerIndex].insert(0, parent.get());
-            shortestPathLength = std::min(shortestPathLength, liveLayerPathsFromRoot[layerIndex].size());
-            parent = parent.get().superlayer;
-        }
-    }
-
-    for (size_t pathIndex = 0; pathIndex < shortestPathLength; pathIndex++) {
-        RetainPtr firstPathLayer = liveLayerPathsFromRoot[0][pathIndex];
-        for (size_t layerIndex = 1; layerIndex < layers.size(); layerIndex++) {
-            if (liveLayerPathsFromRoot[layerIndex][pathIndex] != firstPathLayer.get())
-                return firstPathLayer;
-        }
-    }
-
-    return liveLayerPathsFromRoot[0][shortestPathLength];
-}
-
-RetainPtr<CALayer> ViewGestureController::determineSnapshotLayerParent() const
-{
-    if (m_currentSwipeLiveLayers.size() == 1)
-        return [m_currentSwipeLiveLayers[0] superlayer];
-
-    // We insert our snapshot into the first shared superlayer of the custom views' layer, above the frontmost or below the bottommost layer.
-    return leastCommonAncestorLayer(m_currentSwipeLiveLayers);
 }
 
 RetainPtr<CALayer> ViewGestureController::determineLayerAdjacentToSnapshotForParent(SwipeDirection direction, CALayer *snapshotLayerParent) const
@@ -695,78 +565,6 @@ void ViewGestureController::removeSwipeSnapshot()
     }
 
     resetState();
-}
-
-void ViewGestureController::resetState()
-{
-    if (m_activeGestureType == ViewGestureType::Swipe) {
-        if (RefPtr page = m_webPageProxy.get())
-            page->interruptSyntheticMomentumScrolling();
-    }
-
-    if (m_swipeProgressTracker)
-        protect(*m_swipeProgressTracker)->reset();
-
-    if (RefPtr currentSwipeSnapshot = m_currentSwipeSnapshot)
-        currentSwipeSnapshot->setVolatile(true);
-    m_currentSwipeSnapshot = nullptr;
-
-    if (m_swipeCancellationTracker)
-        [m_swipeCancellationTracker setIsCancelled:YES];
-    m_swipeCancellationTracker = nil;
-
-    for (const auto& layer : borrow(m_currentSwipeLiveLayers))
-        [layer setTransform:CATransform3DIdentity];
-
-    [m_swipeSnapshotLayer removeFromSuperlayer];
-    m_swipeSnapshotLayer = nullptr;
-
-    [m_swipeLayer removeFromSuperlayer];
-    m_swipeLayer = nullptr;
-
-    [m_swipeShadowLayer removeFromSuperlayer];
-    m_swipeShadowLayer = nullptr;
-
-    [m_swipeDimmingLayer removeFromSuperlayer];
-    m_swipeDimmingLayer = nullptr;
-
-    m_currentSwipeLiveLayers.clear();
-
-    if (RefPtr page = m_webPageProxy.get())
-        page->navigationGestureSnapshotWasRemoved();
-
-    m_backgroundColorForCurrentSnapshot = Color();
-
-    m_pendingNavigation = nullptr;
-
-    didEndGesture();
-}
-
-void ViewGestureController::reset()
-{
-    removeSwipeSnapshot();
-    resetState();
-}
-
-bool ViewGestureController::beginSimulatedSwipeInDirectionForTesting(SwipeDirection direction)
-{
-    RefPtr item = itemForSwipeDirection(direction);
-    if (!item)
-        return false;
-
-    beginSwipeGesture(item.get(), direction);
-    return true;
-}
-
-bool ViewGestureController::completeSimulatedSwipeInDirectionForTesting(SwipeDirection direction)
-{
-    RefPtr item = itemForSwipeDirection(direction);
-    if (!item)
-        return false;
-
-    willEndSwipeGesture(*item, false);
-    endSwipeGesture(item.get(), false);
-    return true;
 }
 
 std::optional<WebBackForwardList> ViewGestureController::backForwardListForNavigation() const

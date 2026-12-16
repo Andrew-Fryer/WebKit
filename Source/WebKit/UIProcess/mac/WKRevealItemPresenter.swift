@@ -145,4 +145,9 @@ extension WKRevealItemPresenter {
     }
 }
 
+// Reflection would read main-actor state from any thread.
+extension WKRevealItemPresenter: CustomReflectable {
+    nonisolated var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
 #endif // WTF_PLATFORM_MAC && ENABLE_REVEAL

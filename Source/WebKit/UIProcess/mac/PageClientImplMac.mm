@@ -64,6 +64,7 @@
 #import "WebDataListSuggestionsDropdownMac.h"
 #import "WebDateTimePickerMac.h"
 #import "WebEditCommandProxy.h"
+#import "WebKit-Swift.h"
 #import "WebPageProxy.h"
 #import "WebPopupMenuProxyMac.h"
 #import "WebPreferences.h"
@@ -111,10 +112,6 @@
 
 #import <pal/cocoa/WritingToolsUISoftLink.h>
 
-@interface NSApplication (WebNSApplicationDetails)
-- (NSCursor *)_cursorRectCursor;
-@end
-
 namespace WebKit {
 
 using namespace WebCore;
@@ -148,16 +145,6 @@ void PageClientImpl::requestScroll(const FloatPoint& scrollPosition, const IntPo
 {
 }
 
-WebCore::FloatPoint PageClientImpl::viewScrollPosition()
-{
-    return { };
-}
-
-IntSize PageClientImpl::viewSize()
-{
-    return IntSize([m_view.get() bounds].size);
-}
-
 NSView *PageClientImpl::activeView() const
 {
     if (CheckedPtr impl = m_impl.get()) {
@@ -178,36 +165,40 @@ NSWindow *PageClientImpl::activeWindow() const
     return [m_view.get() window];
 }
 
-bool PageClientImpl::isViewWindowActive()
+#if ENABLE(DOCUMENT_PIP)
+WKDocumentPictureInPictureWindowController *PageClientImpl::hostingPiPForSwift() const
 {
-    ASSERT(hasProcessPrivilege(ProcessPrivilege::CanCommunicateWithWindowServer));
-    RetainPtr activeViewWindow = activeWindow();
-    return activeViewWindow.get().isKeyWindow || (activeViewWindow && [NSApp keyWindow] == activeViewWindow.get());
+    if (!m_impl)
+        return nil;
+    return m_impl->hostingDocumentPictureInPictureWindowController();
+}
+#endif
+
+CALayer *PageClientImpl::rootLayerForSwift() const
+{
+    if (!m_impl)
+        return nil;
+    return m_impl->acceleratedCompositingRootLayer();
 }
 
-bool PageClientImpl::isViewFocused()
+bool PageClientImpl::windowServerStoppedForSwift() const
 {
-    // FIXME: This is called from the WebPageProxy constructor before we have a WebViewImpl.
-    // Once WebViewImpl and PageClient merge, this won't be a problem.
-    if (CheckedPtr impl = m_impl.get())
-        return impl->isFocused();
-
-    return NO;
+    // The window server's window modification notifications are a form of occlusion detection, so they
+    // should be ignored when the client has disabled it.
+    return m_impl && m_impl->windowOcclusionDetectionEnabled() && WindowServerConnection::singleton().applicationWindowModificationsHaveStopped();
 }
 
-void PageClientImpl::assistiveTechnologyMakeFirstResponder()
+NSView *PageClientImpl::hitViewAtWindowPointForSwift(NSWindow *window, NSPoint point) const
 {
-    [retainPtr([m_view.get() window]) makeFirstResponder:m_view.get().get()];
+    RetainPtr contentView = [window contentView];
+    return [contentView hitTest:[[contentView superview] convertPoint:point fromView:nil]];
 }
-    
-void PageClientImpl::makeFirstResponder()
-{
-    if (m_shouldSuppressFirstResponderChanges)
-        return;
 
-    [retainPtr([m_view.get() window]) makeFirstResponder:m_view.get().get()];
+WKWebView *PageClientImpl::webViewForSwift() const
+{
+    return webView().autorelease();
 }
-    
+
 bool PageClientImpl::isViewVisible(NSView *view, NSWindow *viewWindow) const
 {
     auto windowIsOccluded = [&]()->bool {
@@ -233,66 +224,6 @@ bool PageClientImpl::isViewVisible(NSView *view, NSWindow *viewWindow) const
     return true;
 }
 
-bool PageClientImpl::isActiveViewVisible()
-{
-    RetainPtr activeView = this->activeView();
-    RetainPtr activeViewWindow = activeWindow();
-
-    return isViewVisible(activeView.get(), activeViewWindow.get());
-}
-
-bool PageClientImpl::isMainViewVisible()
-{
-    RetainPtr mainView = m_view.get();
-    RetainPtr mainViewWindow = [mainView window];
-
-    return isViewVisible(mainView.get(), mainViewWindow.get());
-}
-
-bool PageClientImpl::isViewVisibleOrOccluded()
-{
-    return RetainPtr { activeWindow() }.get().isVisible;
-}
-
-bool PageClientImpl::isViewInWindow()
-{
-    return activeWindow();
-}
-
-bool PageClientImpl::isVisuallyIdle()
-{
-    // The window server's window modification notifications are a form of occlusion detection, so they
-    // should be ignored when the client has disabled it.
-    bool applicationWindowModificationsHaveStopped = m_impl && m_impl->windowOcclusionDetectionEnabled() && WindowServerConnection::singleton().applicationWindowModificationsHaveStopped();
-    return applicationWindowModificationsHaveStopped || !isActiveViewVisible();
-}
-
-void PageClientImpl::viewWillMoveToAnotherWindow()
-{
-    clearAllEditCommands();
-}
-
-WebCore::ColorSpace PageClientImpl::colorSpace()
-{
-    return protect(m_impl)->colorSpace();
-}
-
-void PageClientImpl::processWillSwap()
-{
-    protect(m_impl)->processWillSwap();
-
-#if ENABLE(TEXT_EXTRACTION_FILTER)
-    [webView() _clearTextExtractionFilterCache];
-#endif
-}
-
-void PageClientImpl::processDidExit()
-{
-    CheckedRef impl = *m_impl;
-    impl->processDidExit();
-    impl->setAcceleratedCompositingRootLayer(nil);
-}
-
 void PageClientImpl::pageClosed()
 {
     protect(m_impl)->pageClosed();
@@ -305,41 +236,11 @@ void PageClientImpl::createDocumentPictureInPicturePage(Ref<API::PageConfigurati
     protect(m_impl)->createDocumentPictureInPicturePage(WTF::move(configuration), WTF::move(completionHandler));
 }
 
-void PageClientImpl::showDocumentPictureInPictureWindow()
-{
-    [protect(protect(m_impl)->hostingDocumentPictureInPictureWindowController()) show];
-}
-
-void PageClientImpl::closeDocumentPictureInPictureWindow()
-{
-    [protect(protect(m_impl)->hostingDocumentPictureInPictureWindowController()) close];
-}
-
-void PageClientImpl::focusDocumentPictureInPictureWindow()
-{
-    [protect(protect(m_impl)->hostingDocumentPictureInPictureWindowController()) focus];
-}
-
 void PageClientImpl::setDocumentPictureInPictureWindowFrame(const WebCore::FloatRect& windowFrame)
 {
     [protect(protect(m_impl)->hostingDocumentPictureInPictureWindowController()) setWindowFrame:windowFrame];
 }
 #endif
-
-void PageClientImpl::scrollingCoordinatorWasCreated()
-{
-    m_impl->scrollingCoordinatorWasCreated();
-}
-
-void PageClientImpl::didRelaunchProcess()
-{
-    protect(m_impl)->didRelaunchProcess();
-}
-
-void PageClientImpl::preferencesDidChange()
-{
-    protect(m_impl)->preferencesDidChange();
-}
 
 void PageClientImpl::toolTipChanged(const String& oldToolTip, const String& newToolTip)
 {
@@ -348,28 +249,10 @@ void PageClientImpl::toolTipChanged(const String& oldToolTip, const String& newT
 
 void PageClientImpl::didCommitLoadForMainFrame(const String&, bool)
 {
-    CheckedRef impl = *m_impl;
-    impl->updateSupportsArbitraryLayoutModes();
-    impl->dismissContentRelativeChildWindowsWithAnimation(true);
-    impl->clearPromisedImageDragData();
-    impl->pageDidScroll({ 0, 0 });
-#if HAVE(APPKIT_GESTURES_SUPPORT)
-    impl->invalidateCachedPositionInformation();
-#endif
-#if ENABLE(WRITING_TOOLS)
-    impl->hideTextAnimationView();
-#endif
-
-#if ENABLE(TEXT_EXTRACTION_FILTER)
-    [webView() _clearTextExtractionFilterCache];
-#endif
-
-#if ENABLE(WRITING_TOOLS)
-    [webView() _clearWritingToolsPreservedNodes];
-#endif
+    resetForCommittedMainFrameLoad();
 
 #if ENABLE(SYSTEM_TEXT_EXTRACTION)
-    if (impl->page().preferences().systemTextExtractionEnabled())
+    if (protect(m_impl)->page().preferences().systemTextExtractionEnabled())
         [webView() _addTextExtractionAnnotation];
 #endif
 }
@@ -386,57 +269,7 @@ void PageClientImpl::didChangeContentSize(const WebCore::IntSize& newSize)
 void PageClientImpl::setCursor(const WebCore::Cursor& cursor)
 {
     ASSERT(hasProcessPrivilege(ProcessPrivilege::CanCommunicateWithWindowServer));
-    // FIXME: Would be nice to share this code with WebKit1's WebChromeClient.
-
-    // The Web process may have asked to change the cursor when the view was in an active window, but
-    // if it is no longer in a window or the window is not active, then the cursor should not change.
-    if (!isViewWindowActive())
-        return;
-
-    if ([NSApp _cursorRectCursor])
-        return;
-
-    // The web process sends the cursor on every mouse move, and it is usually the one already showing.
-    // Check that first, since the checks below ask the window server which window is under the mouse.
-    RetainPtr platformCursor = cursor.platformCursor();
-    if ([NSCursor currentCursor] == platformCursor.get())
-        return;
-
-    RetainPtr view = m_view.get();
-    if (!view)
-        return;
-
-    RetainPtr window = [view window];
-    if (!window)
-        return;
-
-    auto mouseLocationInScreen = NSEvent.mouseLocation;
-    if (window.get().windowNumber != [NSWindow windowNumberAtPoint:mouseLocationInScreen belowWindowWithWindowNumber:0])
-        return;
-
-    // The web process may have decided this cursor before the mouse moved off the web view onto
-    // a sibling view in the same window. Without this guard, the late-arriving IPC would
-    // override the sibling's cursor.
-    auto mouseLocationInWindow = [window convertPointFromScreen:mouseLocationInScreen];
-    RetainPtr contentView = [window contentView];
-    RetainPtr hitView = [contentView hitTest:[[contentView superview] convertPoint:mouseLocationInWindow fromView:nil]];
-    if (![hitView isDescendantOf:view])
-        return;
-
-    if (protect(m_impl)->imageAnalysisOverlayViewHasCursorAtPoint([view convertPoint:mouseLocationInScreen fromView:nil]))
-        return;
-
-    [platformCursor set];
-
-    if (cursor.type() == WebCore::Cursor::Type::None) {
-        if ([NSCursor respondsToSelector:@selector(hideUntilChanged)])
-            [NSCursor hideUntilChanged];
-    }
-}
-
-void PageClientImpl::setCursorHiddenUntilMouseMoves(bool hiddenUntilMouseMoves)
-{
-    [NSCursor setHiddenUntilMouseMoves:hiddenUntilMouseMoves];
+    setPlatformCursor(cursor.platformCursor(), cursor.type() == WebCore::Cursor::Type::None);
 }
 
 void PageClientImpl::registerEditCommand(Ref<WebEditCommandProxy>&& command, UndoOrRedo undoOrRedo)
@@ -459,47 +292,6 @@ void PageClientImpl::updatePDFHUDLocation(PDFPluginIdentifier identifier, const 
     protect(m_impl)->updatePDFHUDLocation(identifier, rect);
 }
 
-#if ENABLE(AX_PDF_SUPPORT)
-
-void PageClientImpl::updatePDFHUDAccessibilityDisplayMode(PDFPluginIdentifier identifier, PDFAccessibilityDisplayModeState accessibilityDisplayModeState)
-{
-    protect(m_impl)->updatePDFHUDAccessibilityDisplayMode(identifier, accessibilityDisplayModeState);
-}
-
-#endif // ENABLE(AX_PDF_SUPPORT)
-
-void PageClientImpl::removePDFHUD(PDFPluginIdentifier identifier)
-{
-    protect(m_impl)->removePDFHUD(identifier);
-}
-
-void PageClientImpl::removeAllPDFHUDs()
-{
-    protect(m_impl)->removeAllPDFHUDs();
-}
-
-void PageClientImpl::showPDFHUD(PDFPluginIdentifier identifier)
-{
-    protect(m_impl)->showPDFHUD(identifier);
-}
-
-void PageClientImpl::clearAllEditCommands()
-{
-    protect(m_impl)->clearAllEditCommands();
-}
-
-bool PageClientImpl::canUndoRedo(UndoOrRedo undoOrRedo)
-{
-    RetainPtr undoManager = [m_view.get() undoManager];
-    return undoOrRedo == UndoOrRedo::Undo ? [undoManager canUndo] : [undoManager canRedo];
-}
-
-void PageClientImpl::executeUndoRedo(UndoOrRedo undoOrRedo)
-{
-    RetainPtr undoManager = [m_view.get() undoManager];
-    return undoOrRedo == UndoOrRedo::Undo ? [undoManager undo] : [undoManager redo];
-}
-
 void PageClientImpl::startDrag(const WebCore::DragItem& item, ShareableBitmap::Handle&& image, const std::optional<WebCore::NodeIdentifier>& nodeID, const std::optional<WebCore::FrameIdentifier>& frameID)
 {
     UNUSED_PARAM(nodeID);
@@ -513,21 +305,6 @@ void PageClientImpl::setPromisedDataForImage(const String& pasteboardName, Ref<F
     protect(m_impl)->setPromisedDataForImage(WTF::move(image), filename, extension, title, url, visibleURL, WTF::move(archiveBuffer), pasteboardName, originIdentifier);
 }
 
-void PageClientImpl::updateSecureInputState()
-{
-    protect(m_impl)->updateSecureInputState();
-}
-
-void PageClientImpl::resetSecureInputState()
-{
-    protect(m_impl)->resetSecureInputState();
-}
-
-void PageClientImpl::notifyInputContextAboutDiscardedComposition()
-{
-    protect(m_impl)->notifyInputContextAboutDiscardedComposition();
-}
-
 FloatRect PageClientImpl::convertToDeviceSpace(const FloatRect& rect)
 {
     return toDeviceSpace(rect, retainPtr([m_view.get() window]).get());
@@ -536,16 +313,6 @@ FloatRect PageClientImpl::convertToDeviceSpace(const FloatRect& rect)
 FloatRect PageClientImpl::convertToUserSpace(const FloatRect& rect)
 {
     return toUserSpace(rect, retainPtr([m_view.get() window]).get());
-}
-
-void PageClientImpl::pinnedStateWillChange()
-{
-    [webView() willChangeValueForKey:@"_pinnedState"];
-}
-
-void PageClientImpl::pinnedStateDidChange()
-{
-    [webView() didChangeValueForKey:@"_pinnedState"];
 }
 
 void PageClientImpl::drawPageBorderForPrinting(WebCore::FloatSize&& size)
@@ -568,11 +335,7 @@ IntPoint PageClientImpl::rootViewToScreen(const IntPoint& point)
 
 IntRect PageClientImpl::rootViewToScreen(const IntRect& rect)
 {
-    NSRect tempRect = rect;
-    RetainPtr view = m_view.get();
-    tempRect = [view convertRect:tempRect toView:nil];
-    tempRect.origin = [retainPtr([view window]) convertPointToScreen:tempRect.origin];
-    return enclosingIntRect(tempRect);
+    return convertRootViewRectToScreen(rect);
 }
 
 IntRect PageClientImpl::rootViewToWindow(const WebCore::IntRect& rect)
@@ -584,10 +347,10 @@ IntRect PageClientImpl::rootViewToWindow(const WebCore::IntRect& rect)
 
 std::optional<FloatRect> PageClientImpl::windowFrameInDeviceSpace() const
 {
-    RetainPtr window = activeWindow();
-    if (!window)
+    auto result = activeWindowFrame();
+    if (!result.engaged)
         return std::nullopt;
-    return FloatRect { [window frame] };
+    return result.rect;
 }
 
 IntPoint PageClientImpl::accessibilityScreenToRootView(const IntPoint& point)
@@ -602,7 +365,7 @@ IntRect PageClientImpl::rootViewToAccessibilityScreen(const IntRect& rect)
 
 void PageClientImpl::doneWithKeyEvent(const NativeWebKeyboardEvent& event, bool eventWasHandled)
 {
-    protect(m_impl)->doneWithKeyEvent(RetainPtr { event.nativeEvent() }.get(), eventWasHandled);
+    protect(m_impl)->doneWithKeyEvent(RetainPtr { event.nativeEvent() }, eventWasHandled);
 }
 
 #if ENABLE(IMAGE_ANALYSIS)
@@ -631,16 +394,6 @@ Ref<WebContextMenuProxy> PageClientImpl::createContextMenuProxy(WebPageProxy& pa
     return WebContextMenuProxyMac::create(m_view.get().get(), page, WTF::move(frameInfo), WTF::move(context), userData);
 }
 
-void PageClientImpl::didShowContextMenu()
-{
-    [webView() _didShowContextMenu];
-}
-
-void PageClientImpl::didDismissContextMenu()
-{
-    [webView() _didDismissContextMenu];
-}
-
 #endif // ENABLE(CONTEXT_MENUS)
 
 RefPtr<WebColorPicker> PageClientImpl::createColorPicker(WebPageProxy& page, const WebCore::Color& initialColor, ColorControlSupportsAlpha supportsAlpha, Vector<WebCore::Color>&& suggestions, std::optional<WebCore::FrameIdentifier> frameID)
@@ -665,26 +418,9 @@ Ref<ValidationBubble> PageClientImpl::createValidationBubble(String&& message, c
 
 void PageClientImpl::showBrowsingWarning(const BrowsingWarning& warning, CompletionHandler<void(Variant<WebKit::ContinueUnsafeLoad, URL>&&)>&& completionHandler)
 {
-    if (CheckedPtr impl = m_impl.get())
+    if (CheckedPtr impl = m_impl)
         return impl->showWarningView(warning, WTF::move(completionHandler));
     completionHandler(ContinueUnsafeLoad::Yes);
-}
-
-bool PageClientImpl::hasBrowsingWarning() const
-{
-    if (!m_impl)
-        return false;
-    return !!m_impl->warningView();
-}
-
-void PageClientImpl::clearBrowsingWarning()
-{
-    protect(m_impl)->clearWarningView();
-}
-
-void PageClientImpl::clearBrowsingWarningIfForMainFrameNavigation()
-{
-    protect(m_impl)->clearWarningViewIfForMainFrameNavigation();
 }
 
 CALayer* PageClientImpl::textIndicatorInstallationLayer()
@@ -725,11 +461,6 @@ RefPtr<ViewSnapshot> PageClientImpl::takeViewSnapshot(std::optional<WebCore::Int
 RefPtr<ViewSnapshot> PageClientImpl::takeViewSnapshot(std::optional<WebCore::IntRect>&&, ForceSoftwareCapturingViewportSnapshot forceSoftwareCapturing)
 {
     return protect(m_impl)->takeViewSnapshot(forceSoftwareCapturing);
-}
-
-void PageClientImpl::selectionDidChange()
-{
-    protect(m_impl)->selectionDidChange();
 }
 
 bool PageClientImpl::showShareSheet(ShareDataWithParsedURL&& shareData, WTF::CompletionHandler<void(bool)>&& completionHandler)
@@ -814,18 +545,6 @@ void PageClientImpl::recordAutocorrectionResponse(AutocorrectionResponse respons
     CorrectionPanel::recordAutocorrectionResponse(impl.get(), impl->spellCheckerDocumentTag(), toCorrectionResponse(response), replacedString, replacementString);
 }
 
-void PageClientImpl::recommendedScrollbarStyleDidChange(ScrollbarStyle newStyle)
-{
-    // Now re-create a tracking area with the appropriate options given the new scrollbar style
-    NSTrackingAreaOptions options = NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingInVisibleRect | NSTrackingCursorUpdate;
-    if (newStyle == ScrollbarStyle::AlwaysVisible)
-        options |= NSTrackingActiveAlways;
-    else
-        options |= NSTrackingActiveInKeyWindow;
-
-    protect(m_impl)->updatePrimaryTrackingAreaOptions(options);
-}
-
 void PageClientImpl::intrinsicContentSizeDidChange(const IntSize& intrinsicContentSize)
 {
     protect(m_impl)->setIntrinsicContentSize(intrinsicContentSize);
@@ -838,86 +557,33 @@ bool PageClientImpl::executeSavedCommandBySelector(const String& selectorString)
 
 void PageClientImpl::showDictationAlternativeUI(const WebCore::FloatRect& boundingBoxOfDictatedText, WebCore::DictationContext dictationContext)
 {
-    if (!isActiveViewVisible() || !isViewInWindow())
-        return;
+    showDictationAlternatives(boundingBoxOfDictatedText, dictationContext);
+}
+
+void PageClientImpl::showAlternativesForSwift(WebCore::FloatRect boundingBoxOfDictatedText, WebCore::DictationContext dictationContext)
+{
     m_alternativeTextUIController->showAlternatives(m_view.get().get(), boundingBoxOfDictatedText, dictationContext, ^(NSString *acceptedAlternative) {
         protect(m_impl)->handleAcceptedAlternativeText(acceptedAlternative);
     });
 }
 
-void PageClientImpl::setFocusedElementInputType(InputType inputType)
-{
-    protect(m_impl)->setFocusedElementInputType(inputType);
-}
-
-void PageClientImpl::scrollingNodeScrollViewDidScroll(WebCore::ScrollingNodeID)
-{
-    protect(m_impl)->suppressContentRelativeChildViews(WebViewImpl::ContentRelativeChildViewsSuppressionType::TemporarilyRemove);
-}
-
 #if ENABLE(UI_SIDE_COMPOSITING)
 
-WebCore::FloatRect PageClientImpl::documentRect() const
+PageClientDocumentRectInfo PageClientImpl::documentRectInfo() const
 {
     // In unscaled content coordinates. iOS uses the WKContentView's bounds, whose size follows the content size;
-    // macOS has no such view, so take the content size from the scrolling tree.
+    // macOS has no such view, so the content size comes from the scrolling tree.
     if (!m_impl)
-        return { };
+        return { { }, 0, false };
 
     RefPtr scrollingCoordinatorProxy = m_impl->page().scrollingCoordinatorProxy();
     if (!scrollingCoordinatorProxy)
-        return { };
+        return { { }, 0, false };
 
-    // The tree's contents size is scaled by the main frame scale, and callers like computeLayoutViewportRect()
-    // intersect this against rects in content coordinates, so undo it.
-    auto contentsSize = scrollingCoordinatorProxy->totalContentsSize();
-    auto mainFrameScaleFactor = scrollingCoordinatorProxy->mainFrameScaleFactor();
-    if (mainFrameScaleFactor > 0)
-        contentsSize.scale(1 / mainFrameScaleFactor);
-
-    return WebCore::FloatRect { WebCore::FloatPoint { }, contentsSize };
-}
-
-double PageClientImpl::minimumZoomScale() const
-{
-    // macOS has no meta viewport, so this is the gesture controller's minimum magnification.
-    if (!m_impl)
-        return 1;
-
-    return m_impl->page().minPageZoomFactor();
+    return { scrollingCoordinatorProxy->totalContentsSize(), scrollingCoordinatorProxy->mainFrameScaleFactor(), true };
 }
 
 #endif // ENABLE(UI_SIDE_COMPOSITING)
-
-#if HAVE(NSREFRESHCONTROLLER)
-void PageClientImpl::topScrollStretchDidChange(CGFloat topScrollStretch)
-{
-    [webView() _topScrollStretchDidChange:topScrollStretch];
-}
-#endif
-
-void PageClientImpl::willBeginViewGesture()
-{
-    protect(m_impl)->suppressContentRelativeChildViews(WebViewImpl::ContentRelativeChildViewsSuppressionType::Remove);
-}
-
-void PageClientImpl::didEndViewGesture()
-{
-    protect(m_impl)->suppressContentRelativeChildViews(WebViewImpl::ContentRelativeChildViewsSuppressionType::Restore);
-}
-
-bool PageClientImpl::everMagnifiedDuringCurrentGesture() const
-{
-#if HAVE(APPKIT_GESTURES_SUPPORT)
-    CheckedPtr impl = m_impl.get();
-    if (!impl)
-        return false;
-
-    return [impl->appKitGestureController() everMagnifiedDuringCurrentGesture];
-#else
-    return false;
-#endif
-}
 
 #if ENABLE(FULLSCREEN_API)
 
@@ -929,20 +595,6 @@ WebFullScreenManagerProxyClient& PageClientImpl::fullScreenManagerProxyClient()
 }
 
 // WebFullScreenManagerProxyClient
-
-void PageClientImpl::closeFullScreenManager()
-{
-    protect(m_impl)->closeFullScreenWindowController();
-}
-
-bool PageClientImpl::isFullScreen()
-{
-    CheckedRef impl = *m_impl;
-    if (!impl->hasFullScreenWindowController())
-        return false;
-
-    return protect(impl->fullScreenWindowController()).get().isFullScreen;
-}
 
 void PageClientImpl::enterFullScreen(FloatSize, CompletionHandler<void(bool)>&& completionHandler)
 {
@@ -983,15 +635,6 @@ void PageClientImpl::beganExitFullScreen(const IntRect& initialFrame, const IntR
         return completionHandler();
 }
 
-WebCore::IntRect PageClientImpl::convertMainFrameCoordinatesInFullscreenPlaceholderViewToScreen(WebPageProxy& page, WebCore::IntRect mainFrameCoordinates) const
-{
-    if (RetainPtr fullScreenWindowController = protect(m_impl)->fullScreenWindowController()) {
-        if (auto screenCoordinates = [fullScreenWindowController convertMainFrameCoordinatesInFullscreenPlaceholderViewToScreen:mainFrameCoordinates])
-            return *screenCoordinates;
-    }
-    return page.syncRootViewToScreen(mainFrameCoordinates);
-}
-
 #endif // ENABLE(FULLSCREEN_API)
 
 void PageClientImpl::navigationGestureDidBegin()
@@ -1020,10 +663,6 @@ void PageClientImpl::navigationGestureDidEnd(bool willNavigate, WebBackForwardLi
     }
 }
 
-void PageClientImpl::navigationGestureDidEnd()
-{
-}
-
 void PageClientImpl::willRecordNavigationSnapshot(WebBackForwardListItem& item)
 {
     if (auto webView = this->webView()) {
@@ -1038,40 +677,6 @@ void PageClientImpl::didRemoveNavigationGestureSnapshot()
         if (RefPtr navigationState = NavigationState::fromWebPage(*webView->_page))
             navigationState->navigationGestureSnapshotWasRemoved();
     }
-}
-
-void PageClientImpl::didStartProvisionalLoadForMainFrame()
-{
-    if (RefPtr gestureController = m_impl->gestureController())
-        gestureController->didStartProvisionalLoadForMainFrame();
-}
-
-void PageClientImpl::didFirstVisuallyNonEmptyLayoutForMainFrame()
-{
-    if (RefPtr gestureController = m_impl->gestureController())
-        gestureController->didFirstVisuallyNonEmptyLayoutForMainFrame();
-}
-
-void PageClientImpl::didFinishNavigation(API::Navigation* navigation)
-{
-    if (RefPtr gestureController = m_impl->gestureController())
-        gestureController->didFinishNavigation(navigation);
-
-    NSAccessibilityPostNotification(RetainPtr { NSAccessibilityUnignoredAncestor(m_view.get().get()) }.get(), @"AXLoadComplete");
-}
-
-void PageClientImpl::didFailNavigation(API::Navigation* navigation)
-{
-    if (RefPtr gestureController = m_impl->gestureController())
-        gestureController->didFailNavigation(navigation);
-
-    NSAccessibilityPostNotification(RetainPtr { NSAccessibilityUnignoredAncestor(m_view.get().get()) }.get(), @"AXLoadComplete");
-}
-
-void PageClientImpl::didSameDocumentNavigationForMainFrame(SameDocumentNavigationType type)
-{
-    if (RefPtr gestureController = m_impl->gestureController())
-        gestureController->didSameDocumentNavigationForMainFrame(type);
 }
 
 void PageClientImpl::handleControlledElementIDResponse(const String& identifier)
@@ -1127,20 +732,6 @@ void PageClientImpl::derefView()
         CFRelease((__bridge CFTypeRef)view.get());
 }
 
-void PageClientImpl::startWindowDrag()
-{
-    protect(m_impl)->startWindowDrag();
-}
-
-#if ENABLE(DRAG_SUPPORT)
-
-void PageClientImpl::didPerformDragOperation(bool handled)
-{
-    protect(m_impl)->didPerformDragOperation(handled);
-}
-
-#endif
-
 RetainPtr<NSView> PageClientImpl::inspectorAttachmentView()
 {
     return protect(m_impl)->inspectorAttachmentView();
@@ -1152,23 +743,11 @@ void PageClientImpl::pageDidScroll(const WebCore::IntPoint& scrollOffset)
 }
 
 #if ENABLE(HORIZONTAL_BANNER_VIEW_OVERLAYS)
-void PageClientImpl::pageScaleFactorDidChange()
-{
-    // With delegated scaling the contents size and scroll offset the color extensions are placed from come in
-    // unscaled, so a new committed scale moves them even though neither of those values changed.
-    protect(m_impl)->updateWebContentDistancesFromEdges();
-}
-
 void PageClientImpl::didUpdateTransientZoomStateForScrollPocket(std::optional<TransientZoomState> state)
 {
     protect(m_impl)->didUpdateTransientZoomStateForScrollPocket(state);
 }
 #endif
-
-void PageClientImpl::didRestoreScrollPosition()
-{
-    protect(m_impl)->didRestoreScrollPosition();
-}
 
 void PageClientImpl::requestScrollToRect(const WebCore::FloatRect& targetRect, const WebCore::FloatPoint& origin)
 {
@@ -1178,53 +757,15 @@ void PageClientImpl::requestScrollToRect(const WebCore::FloatRect& targetRect, c
 
 bool PageClientImpl::windowIsFrontWindowUnderMouse(const NativeWebMouseEvent& event)
 {
-    return protect(m_impl)->windowIsFrontWindowUnderMouse(RetainPtr { event.nativeEvent() }.get());
+    return protect(m_impl)->windowIsFrontWindowUnderMouse(RetainPtr { event.nativeEvent() });
 }
 
 std::optional<float> PageClientImpl::computeAutomaticTopObscuredInset()
 {
-    RetainPtr view = m_view.get();
-    RetainPtr window = [view window];
-    if (([window styleMask] & NSWindowStyleMaskFullSizeContentView) && ![window titlebarAppearsTransparent] && ![view enclosingScrollView]) {
-        [window updateConstraintsIfNeeded];
-        NSRect contentLayoutRectInWebViewCoordinates = [view convertRect:[window contentLayoutRect] fromView:nil];
-        return std::max<float>(contentLayoutRectInWebViewCoordinates.origin.y, 0);
-    }
-
-    return std::nullopt;
-}
-
-WebCore::UserInterfaceLayoutDirection PageClientImpl::userInterfaceLayoutDirection()
-{
-    RetainPtr view = m_view.get();
-    if (!view)
-        return WebCore::UserInterfaceLayoutDirection::LTR;
-    return ([view userInterfaceLayoutDirection] == NSUserInterfaceLayoutDirectionLeftToRight) ? WebCore::UserInterfaceLayoutDirection::LTR : WebCore::UserInterfaceLayoutDirection::RTL;
-}
-
-bool PageClientImpl::effectiveAppearanceIsDark() const
-{
-    return protect(m_impl)->effectiveAppearanceIsDark();
-}
-
-bool PageClientImpl::effectiveUserInterfaceLevelIsElevated() const
-{
-    return m_impl->effectiveUserInterfaceLevelIsElevated();
-}
-
-bool PageClientImpl::useFormSemanticContext() const
-{
-    return protect(m_impl)->useFormSemanticContext();
-}
-
-void PageClientImpl::takeFocus(WebCore::FocusDirection direction)
-{
-    protect(m_impl)->takeFocus(direction);
-}
-
-void PageClientImpl::performSwitchHapticFeedback()
-{
-    [[NSHapticFeedbackManager defaultPerformer] performFeedbackPattern:NSHapticFeedbackPatternLevelChange performanceTime:NSHapticFeedbackPerformanceTimeDefault];
+    auto result = automaticTopObscuredInset();
+    if (!result.engaged)
+        return std::nullopt;
+    return result.inset;
 }
 
 void PageClientImpl::requestDOMPasteAccess(WebCore::DOMPasteAccessCategory pasteAccessCategory, WebCore::DOMPasteRequiresInteraction requiresInteraction, WebCore::FrameIdentifier frameID, const WebCore::IntRect& elementRect, const String& originIdentifier, CompletionHandler<void(WebCore::DOMPasteAccessResponse)>&& completion)
@@ -1232,42 +773,7 @@ void PageClientImpl::requestDOMPasteAccess(WebCore::DOMPasteAccessCategory paste
     protect(m_impl)->requestDOMPasteAccess(pasteAccessCategory, requiresInteraction, frameID, elementRect, originIdentifier, WTF::move(completion));
 }
 
-void PageClientImpl::makeViewBlank(bool makeBlank)
-{
-    RetainPtr { m_impl->acceleratedCompositingRootLayer() }.get().opacity = makeBlank ? 0 : 1;
-}
-
-#if HAVE(APP_ACCENT_COLORS)
-WebCore::Color PageClientImpl::accentColor()
-{
-    return WebCore::colorFromCocoaColor([NSApp _effectiveAccentColor]);
-}
-
-bool PageClientImpl::appUsesCustomAccentColor()
-{
-    static BOOL usesCustomAppAccentColor = [] {
-        RetainPtr bundleForAccentColor = [NSBundle mainBundle];
-        RetainPtr info = [bundleForAccentColor infoDictionary];
-        RetainPtr accentColorName = dynamic_objc_cast<NSString>(info.get()[@"NSAccentColorName"]);
-        BOOL usesCustomAppAccentColor = NO;
-        if ([accentColorName length])
-            usesCustomAppAccentColor = !![NSColor colorNamed:accentColorName.get() bundle:bundleForAccentColor.get()];
-
-        if (!usesCustomAppAccentColor && [(accentColorName = dynamic_objc_cast<NSString>(info.get()[@"NSAppAccentColorName"])) length])
-            usesCustomAppAccentColor = !![NSColor colorNamed:accentColorName.get() bundle:bundleForAccentColor.get()];
-        return usesCustomAppAccentColor;
-    }();
-
-    return usesCustomAppAccentColor;
-}
-#endif
-
 #if HAVE(TRANSLATION_UI_SERVICES) && ENABLE(CONTEXT_MENUS)
-
-bool PageClientImpl::canHandleContextMenuTranslation() const
-{
-    return protect(m_impl)->canHandleContextMenuTranslation();
-}
 
 void PageClientImpl::handleContextMenuTranslation(const TranslationContextMenuInfo& info)
 {
@@ -1275,32 +781,6 @@ void PageClientImpl::handleContextMenuTranslation(const TranslationContextMenuIn
 }
 
 #endif // HAVE(TRANSLATION_UI_SERVICES) && ENABLE(CONTEXT_MENUS)
-
-#if ENABLE(WRITING_TOOLS) && ENABLE(CONTEXT_MENUS)
-
-bool PageClientImpl::canHandleContextMenuWritingTools() const
-{
-    return protect(m_impl)->canHandleContextMenuWritingTools();
-}
-
-void PageClientImpl::handleContextMenuWritingTools(WebCore::WritingTools::RequestedTool tool, WebCore::IntRect selectionRect)
-{
-    RetainPtr webView = this->webView();
-ALLOW_DEPRECATED_DECLARATIONS_BEGIN
-    [[PAL::getWTWritingToolsClassSingleton() sharedInstance] showTool:WebKit::convertToPlatformRequestedTool(tool) forSelectionRect:selectionRect ofView:m_view.get().get() forDelegate:webView.get()];
-ALLOW_DEPRECATED_DECLARATIONS_END
-}
-
-#endif
-
-#if ENABLE(WRITING_TOOLS)
-
-void PageClientImpl::showWritingToolsAffordance()
-{
-    protect(m_impl)->showWritingTools(WTRequestedToolIndex);
-}
-
-#endif // ENABLE(WRITING_TOOLS)
 
 #if ENABLE(DATA_DETECTION)
 
@@ -1314,18 +794,6 @@ void PageClientImpl::handleClickForDataDetectionResult(const DataDetectorElement
 void PageClientImpl::beginTextRecognitionForVideoInElementFullscreen(ShareableBitmap::Handle&& bitmapHandle, FloatRect bounds)
 {
     protect(m_impl)->beginTextRecognitionForVideoInElementFullscreen(WTF::move(bitmapHandle), bounds);
-}
-
-void PageClientImpl::cancelTextRecognitionForVideoInElementFullscreen()
-{
-    protect(m_impl)->cancelTextRecognitionForVideoInElementFullscreen();
-}
-
-void PageClientImpl::didChangeLocalInspectorAttachment()
-{
-#if ENABLE(CONTENT_INSET_BACKGROUND_FILL)
-    protect(m_impl)->updateScrollPocket();
-#endif
 }
 
 void PageClientImpl::showCaptionDisplaySettings(WebCore::HTMLMediaElementIdentifier identifier, const WebCore::ResolvedCaptionDisplaySettingsOptions& options, CompletionHandler<void(std::expected<void, WebCore::ExceptionData>&&)>&& completionHandler)

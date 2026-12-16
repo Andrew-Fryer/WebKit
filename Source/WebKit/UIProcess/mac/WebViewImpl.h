@@ -34,16 +34,20 @@
 #include "EditorState.h"
 #include "FocusedElementInformation.h"
 #include "ImageAnalysisUtilities.h"
+#include "PDFAccessibilityDisplayModeState.h"
 #include "PDFPluginIdentifier.h"
 #include "TransientZoomState.h"
 #include "WKLayoutMode.h"
 #include "WebMouseEvent.h"
 #include <WebCore/BitmapImage.h>
+#include <WebCore/CornerRadii.h>
 #include <WebCore/DOMPasteAccess.h>
 #include <WebCore/DigitalCredentialsRequestData.h>
+#include <WebCore/DragData.h>
 #include <WebCore/FocusDirection.h>
 #include <WebCore/HTMLMediaElementIdentifier.h>
 #include <WebCore/Image.h>
+#include <WebCore/IntPoint.h>
 #include <WebCore/IntRect.h>
 #include <WebCore/IntRectHash.h>
 #include <WebCore/KeypressCommand.h>
@@ -57,7 +61,9 @@
 #include <WebKit/_WKOverlayScrollbarStyle.h>
 #include <WebKit/_WKRectEdge.h>
 #include <pal/spi/cocoa/AVKitSPI.h>
+#include <pal/spi/cocoa/NSTouchBarSPI.h>
 #include <pal/spi/cocoa/WritingToolsSPI.h>
+#include <pal/spi/mac/NSSpellCheckerSPI.h>
 #include <wtf/BlockPtr.h>
 #include <wtf/CheckedPtr.h>
 #include <wtf/CompletionHandler.h>
@@ -67,10 +73,11 @@
 #include <wtf/WeakObjCPtr.h>
 #include <wtf/WeakPtr.h>
 #include <wtf/WorkQueue.h>
+#include <wtf/cocoa/VectorCocoa.h>
 #include <wtf/text/WTFString.h>
 
-// Not every SDK defines NS_SWIFT_SUPPRESS_SENDABLE, which keeps WebViewImpl, a main-actor type in Swift, from being
-// Sendable: its checked-pointer count is not atomic.
+// Not every SDK defines NS_SWIFT_SUPPRESS_SENDABLE, which keeps WebViewImpl, PageClientImpl and WebContextMenuProxyMac,
+// main-actor types in Swift, from being Sendable: their reference and checked-pointer counts are not atomic.
 #ifndef NS_SWIFT_SUPPRESS_SENDABLE
 #define NS_SWIFT_SUPPRESS_SENDABLE
 #endif
@@ -88,14 +95,13 @@ OBJC_CLASS NSView;
 OBJC_CLASS QLPreviewPanel;
 OBJC_CLASS WebTextIndicatorLayer;
 OBJC_CLASS WKAccessibilitySettingsObserver;
+OBJC_CLASS WKImageAnalysisOverlayViewDelegate;
 OBJC_CLASS WKAXCustomColorModePreferencesController;
-OBJC_CLASS WKDOMPasteMenuDelegate;
 #if ENABLE(DOCUMENT_PIP)
 OBJC_CLASS WKDocumentPictureInPictureWindowController;
 #endif
 OBJC_CLASS WKEditorUndoTarget;
 OBJC_CLASS WKFullScreenWindowController;
-OBJC_CLASS WKImageAnalysisOverlayViewDelegate;
 OBJC_CLASS WKImmediateActionController;
 OBJC_CLASS WKMouseTrackingObserver;
 OBJC_CLASS WKAppKitGestureController;
@@ -113,25 +119,34 @@ OBJC_CLASS _WKThumbnailView;
 
 #if HAVE(TOUCH_BAR)
 OBJC_CLASS NSCandidateListTouchBarItem;
+OBJC_CLASS NSColor;
 OBJC_CLASS NSCustomTouchBarItem;
 OBJC_CLASS NSTouchBar;
 OBJC_CLASS NSTouchBarItem;
 OBJC_CLASS NSPopoverTouchBarItem;
-OBJC_CLASS WKTextTouchBarItemController;
 OBJC_CLASS WebPlaybackControlsManager;
 #endif // HAVE(TOUCH_BAR)
+
+#if HAVE(TOUCH_BAR) && defined(__OBJC__)
+// FIXME: Move this to Swift when a main-actor Swift class can override NSTextTouchBarItemController's methods, which are not main-actor.
+@interface WKTextTouchBarItemControllerBase : NSTextTouchBarItemController
+- (nullable NSViewController *)makeTextListTouchBarViewController NS_SWIFT_UI_ACTOR;
+@end
+#endif
 
 #if ENABLE(WEB_AUTHN)
 OBJC_CLASS WKDigitalCredentialsPicker;
 #endif
 
 OBJC_PROTOCOL(WKPDFHUDView);
+OBJC_CLASS WKAlternatePDFHUDView;
+OBJC_CLASS WKDefaultPDFHUDView;
 
 OBJC_CLASS VKCImageAnalysis;
 OBJC_CLASS VKCImageAnalysisOverlayView;
 
 #if HAVE(REDESIGNED_TEXT_CURSOR) && PLATFORM(MAC)
-OBJC_CLASS _WKWebViewTextInputNotifications;
+#import "_WKWebViewTextInputNotifications.h"
 #endif
 
 namespace API {
@@ -163,7 +178,9 @@ struct TranslationContextMenuInfo;
 template<typename> class ExceptionOr;
 
 namespace WritingTools {
+enum class Behavior : uint8_t;
 enum class ReplacementBehavior : uint8_t;
+enum class RequestedTool : uint16_t;
 }
 
 struct FrameIdentifierType;
@@ -206,6 +223,21 @@ class WebProcessProxy;
 struct InteractionInformationAtPosition;
 struct WebHitTestResultData;
 
+struct TextInputRanges {
+    NSRange editingRange;
+    NSRange compositionRange;
+};
+
+struct TextInputSubstring {
+    RetainPtr<NSAttributedString> string;
+    NSRange actualRange;
+};
+
+struct TextInputRect {
+    NSRect rectInView;
+    NSRange actualRange;
+};
+
 enum class ContinueUnsafeLoad : bool;
 enum class ForceSoftwareCapturingViewportSnapshot : bool;
 enum class PDFAccessibilityDisplayModeState : uint8_t;
@@ -216,16 +248,73 @@ enum class WebEventPhase : uint8_t;
 enum class RefreshControllerEligibility : bool { Ineligible, Eligible };
 #endif
 
-typedef id <NSValidatedUserInterfaceItem> ValidationItem;
-typedef Vector<RetainPtr<ValidationItem>> ValidationVector;
-typedef HashMap<String, ValidationVector> ValidationMap;
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using OptionalScrollbarOverlayStyle = std::optional<WebCore::ScrollbarOverlayStyle>;
+using RetainPtrCALayer = RetainPtr<CALayer>;
+using RetainPtrId = RetainPtr<id>;
+using RetainPtrNSArray = RetainPtr<NSArray>;
+using RetainPtrNSAccessibilityRemoteUIElement = RetainPtr<NSAccessibilityRemoteUIElement>;
+using RetainPtrNSArrayOfNSNumber = RetainPtr<NSArray<NSNumber *>>;
+using RetainPtrNSColor = RetainPtr<NSColor>;
+using RetainPtrNSData = RetainPtr<NSData>;
+using RetainPtrNSEvent = RetainPtr<NSEvent>;
+using RetainPtrNSImage = RetainPtr<NSImage>;
+using RetainPtrNSMenu = RetainPtr<NSMenu>;
+using RetainPtrNSObject = RetainPtr<NSObject>;
+using RetainPtrNSPasteboard = RetainPtr<NSPasteboard>;
+using RetainPtrNSWindow = RetainPtr<NSWindow>;
+using OptionalFrameIdentifier = std::optional<WebCore::FrameIdentifier>;
+using RetainPtrNSSet = RetainPtr<NSSet>;
+#if HAVE(TOUCH_BAR)
+using RetainPtrNSTouchBar = RetainPtr<NSTouchBar>;
+#endif
+using RetainPtrNSString = RetainPtr<NSString>;
+using RetainPtrNSTextCheckingResult = RetainPtr<NSTextCheckingResult>;
+// FIXME: Swift mangles RetainPtr<id<…>> under ARC differently from WKWebViewMac.mm, which is built without ARC.
+using RetainPtrValidatedUserInterfaceItem = RetainPtr<NSObject<NSValidatedUserInterfaceItem>>;
+using RetainPtrNSURL = RetainPtr<NSURL>;
+using RetainPtrNSView = RetainPtr<NSView>;
+using RetainPtrQLPreviewPanel = RetainPtr<QLPreviewPanel>;
+using RetainPtrWKDocumentPictureInPictureWindowController = RetainPtr<WKDocumentPictureInPictureWindowController>;
+using RetainPtrWKShareSheet = RetainPtr<WKShareSheet>;
+using RetainPtrWKWebView = RetainPtr<WKWebView>;
+#if ENABLE(CONTENT_INSET_BACKGROUND_FILL)
+using RetainPtrNSHashTableOfNSView = RetainPtr<NSHashTable<NSView *>>;
+#endif
+#if ENABLE(HORIZONTAL_BANNER_VIEW_OVERLAYS)
+using OptionalTransientZoomState = std::optional<TransientZoomState>;
+#endif
+using RetainPtrNSTextInputContext = RetainPtr<NSTextInputContext>;
+#if HAVE(NSREFRESHCONTROLLER)
+using RetainPtrNSRefreshController = RetainPtr<NSRefreshController>;
+#endif
+#if ENABLE(IMAGE_ANALYSIS)
+using RetainPtrVKCImageAnalyzerRequest = RetainPtr<VKCImageAnalyzerRequest>;
+using RetainPtrVKCImageAnalyzer = RetainPtr<VKCImageAnalyzer>;
+using RetainPtrVKCImageAnalysis = RetainPtr<VKCImageAnalysis>;
+using RetainPtrVKCImageAnalysisOverlayView = RetainPtr<VKCImageAnalysisOverlayView>;
+using ImageAnalyzerRequestCompletionHandler = CompletionHandler<void(RetainPtr<VKCImageAnalysis>&&, NSError *)>;
+using ImageAnalyzerRequestReply = WTF::MoveOnlyArgument<ImageAnalyzerRequestCompletionHandler>;
+#endif
+using DOMPasteAccessCompletionHandler = WTF::CompletionHandler<void(WebCore::DOMPasteAccessResponse)>;
+using DOMPasteAccessReply = WTF::MoveOnlyArgument<DOMPasteAccessCompletionHandler>;
+using KeypressCommandVector = Vector<WebCore::KeypressCommand>;
 
-class WebViewImpl final : public CanMakeWeakPtr<WebViewImpl>, public CanMakeCheckedPtr<WebViewImpl> {
+// FIXME: Move this to Swift when NSTextCheckingResult is `Sendable`; NSSpellChecker calls its candidates handler on any thread.
+class SWIFT_PRIVATE_FILEID("WebKit/WebViewImpl+TextInput.swift") WebViewImplCandidatesHop {
+private:
+    static void dispatchOnMainRunLoopWithCandidatesForSwift(NSInteger sequenceNumber, NSArray<NSTextCheckingResult *> * _Nonnull candidates, NS_SWIFT_UI_ACTOR void (^ _Nonnull)(NSInteger sequenceNumber, NSArray<NSTextCheckingResult *> * _Nonnull candidates)) NS_SWIFT_NONISOLATED;
+};
+
+class SWIFT_PRIVATE_FILEID("WebKit/WebViewImpl.swift") WebViewImpl final : public CanMakeWeakPtr<WebViewImpl>, public CanMakeCheckedPtr<WebViewImpl> {
     WTF_MAKE_NONCOPYABLE(WebViewImpl);
     WTF_MAKE_TZONE_ALLOCATED(WebViewImpl);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(WebViewImpl);
 public:
+    // FIXME: Swift does not honor SWIFT_UNSAFE on a constructor.
+#ifndef __swift__
     WebViewImpl(WKWebView *, WebProcessPool&, Ref<API::PageConfiguration>&&);
+#endif
 
     ~WebViewImpl();
 
@@ -234,13 +323,15 @@ public:
 
     WebPageProxy& page() LIFETIME_BOUND { return m_page.get(); }
 
-    WKWebView *view() const { return m_view.getAutoreleased(); }
+    WKWebView *view() const CF_SWIFT_UNAVAILABLE("returns a +0 object; Swift uses protectedWebView") { return m_view.getAutoreleased(); }
 
     void processWillSwap();
     void processDidExit();
     void pageClosed();
     void didRelaunchProcess();
     NODELETE void scrollingCoordinatorWasCreated();
+    void handleProcessSwapOrExit();
+    void clearPendingMouseEvents();
 
     void setDrawsBackground(bool);
     NODELETE bool drawsBackground() const;
@@ -249,8 +340,6 @@ public:
     NODELETE bool isOpaque() const;
 
     void setShouldSuppressFirstResponderChanges(bool);
-    bool acceptsFirstMouse(NSEvent *);
-    NODELETE bool acceptsFirstResponder();
     bool becomeFirstResponder();
     bool resignFirstResponder();
     bool isFocused() const;
@@ -258,8 +347,8 @@ public:
     void viewWillStartLiveResize();
     void viewDidEndLiveResize();
 
-    void createPDFHUD(PDFPluginIdentifier, WebCore::FrameIdentifier, const WebCore::IntRect&);
-    void updatePDFHUDLocation(PDFPluginIdentifier, const WebCore::IntRect&);
+    void createPDFHUD(PDFPluginIdentifier, WebCore::FrameIdentifier, WebCore::IntRect);
+    void updatePDFHUDLocation(PDFPluginIdentifier, WebCore::IntRect);
     void updatePDFHUDAccessibilityDisplayMode(PDFPluginIdentifier, PDFAccessibilityDisplayModeState);
     void removePDFHUD(PDFPluginIdentifier);
     void removeAllPDFHUDs();
@@ -278,12 +367,14 @@ public:
 
     void setFixedLayoutSize(CGSize);
     CGSize fixedLayoutSize() const;
+    NSRect convertFromViewToScreen(NSRect rectInView) const;
+    bool supportsArbitraryLayoutModes() const;
 
     Ref<DrawingAreaProxy> createDrawingAreaProxy(WebProcessProxy&);
     NODELETE bool isUsingUISideCompositing() const;
     void setDrawingAreaSize(CGSize);
     void updateLayer();
-    static bool wantsUpdateLayer() { return true; }
+    NS_SWIFT_NONISOLATED static bool wantsUpdateLayer() { return true; }
 
     void drawRect(CGRect);
     bool canChangeFrameLayout(WebFrameProxy&);
@@ -292,7 +383,7 @@ public:
     void setAutomaticallyAdjustsContentInsets(bool);
     NODELETE bool automaticallyAdjustsContentInsets() const;
     void updateContentInsetsIfAutomatic();
-    void setObscuredContentInsets(const WebCore::FloatBoxExtent&);
+    void setObscuredContentInsets(WebCore::FloatBoxExtent);
     NODELETE WebCore::FloatBoxExtent obscuredContentInsets() const;
     void flushPendingObscuredContentInsetChanges();
 
@@ -331,21 +422,21 @@ public:
     void windowDidResize();
     void windowWillBeginSheet();
     void windowDidChangeBackingProperties(CGFloat oldBackingScaleFactor);
+    float intrinsicDeviceScaleFactor() const;
     void windowDidChangeScreen();
     void windowDidChangeOcclusionState();
     void windowWillClose();
     NODELETE void windowWillEnterOrExitFullScreen();
     void windowDidEnterOrExitFullScreen(bool windowIsInFullScreen);
     void screenDidChangeColorSpace();
-    bool shouldDelayWindowOrderingForEvent(NSEvent *);
-    bool windowResizeMouseLocationIsInVisibleScrollerThumb(CGPoint);
     void applicationShouldSuppressHDR(bool);
+    bool mightBeginScrollWhileInactive();
 
     void accessibilitySettingsDidChange();
 
     // -[NSView mouseDownCanMoveWindow] returns YES when the NSView is transparent,
     // but we don't want a drag in the NSView to move the window, even if it's transparent.
-    static bool mouseDownCanMoveWindow() { return false; }
+    NS_SWIFT_NONISOLATED static bool mouseDownCanMoveWindow() { return false; }
 
     void viewWillMoveToWindow(NSWindow *);
     void viewDidMoveToWindow();
@@ -405,10 +496,9 @@ public:
     bool inSecureInputState() const { return m_inSecureInputState; }
     void notifyInputContextAboutDiscardedComposition();
     
-    void handleAcceptedAlternativeText(const String&);
+    void handleAcceptedAlternativeText(String);
     NSInteger spellCheckerDocumentTag();
 
-    void pressureChangeWithEvent(NSEvent *);
     NSEvent *lastPressureEvent() LIFETIME_BOUND { return m_lastPressureEvent.get(); }
 
 #if ENABLE(FULLSCREEN_API)
@@ -423,100 +513,63 @@ public:
     // Document Picture-in-Picture, for the opener's web view.
     void createDocumentPictureInPicturePage(Ref<API::PageConfiguration>&&, CompletionHandler<void(RefPtr<WebPageProxy>&&)>&&);
     void closeDocumentPictureInPictureWindowController();
-    void documentPictureInPictureWindowControllerDidClose(WKDocumentPictureInPictureWindowController *);
+    void documentPictureInPictureWindowControllerDidClose(RetainPtrWKDocumentPictureInPictureWindowController);
 
     // Document Picture-in-Picture, for the picture-in-picture window's web view.
-    WKDocumentPictureInPictureWindowController *hostingDocumentPictureInPictureWindowController() const { return m_hostingDocumentPictureInPictureWindowController.getAutoreleased(); }
+    WKDocumentPictureInPictureWindowController *hostingDocumentPictureInPictureWindowController() const CF_SWIFT_UNAVAILABLE("returns a +0 object") { return m_hostingDocumentPictureInPictureWindowController.getAutoreleased(); }
     void setHostingDocumentPictureInPictureWindowController(WKDocumentPictureInPictureWindowController *controller) { m_hostingDocumentPictureInPictureWindowController = controller; }
 #endif
 
     NODELETE bool isEditable() const;
     bool executeSavedCommandBySelector(SEL);
-    void executeEditCommandForSelector(SEL, const String& argument = String());
+    void executeEditCommandForSelector(SEL, String argument = String());
     void registerEditCommand(Ref<WebEditCommandProxy>&&, UndoOrRedo);
     void clearAllEditCommands();
-    bool writeSelectionToPasteboard(NSPasteboard *, NSArray *types);
-    bool readSelectionFromPasteboard(NSPasteboard *);
-    id validRequestorForSendAndReturnTypes(NSString *sendType, NSString *returnType);
-    void centerSelectionInVisibleArea();
-    void selectionDidChange();
-    
+
     void didBecomeEditable();
     void updateFontManagerIfNeeded();
-    void changeFontFromFontManager();
-    void changeFontAttributesFromSender(id);
-    void changeFontColorFromSender(id);
-    bool validateUserInterfaceItem(id <NSValidatedUserInterfaceItem>);
-    void setFocusedElementInputType(InputType);
+    void startSpeaking();
+    void stopSpeaking(id);
+    void changeSpelling(id);
+    void typingAttributesWithCompletionHandler(void(^ _Nonnull)(NSDictionary<NSString *, id> * _Nullable));
+    bool validateUserInterfaceItem(RetainPtrValidatedUserInterfaceItem);
+
+    bool isApplicationSpeaking() const;
+    bool isEditorCommandSupportedFromMenuOrKeyBinding(String commandName) const;
+    // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+    void validateCommandForSwift(String commandName);
+#if ENABLE(WRITING_TOOLS) && HAVE(NSRESPONDER_WRITING_TOOLS_SUPPORT)
+    bool shouldEnableWritingToolsForItemTag(NSInteger tag) const;
+#endif
     bool editableElementIsFocused() const;
 
     enum class ContentRelativeChildViewsSuppressionType : uint8_t { Remove, Restore, TemporarilyRemove };
     void suppressContentRelativeChildViews(ContentRelativeChildViewsSuppressionType);
-
-#if HAVE(REDESIGNED_TEXT_CURSOR)
-    void updateCursorAccessoryPlacement();
-#endif
-
-    void startSpeaking();
-    void stopSpeaking(id);
-
-    void showGuessPanel(id);
-    void checkSpelling();
-    void changeSpelling(id);
+    bool hasContentRelativeChildViews() const;
+    void pageScrollingHysteresisFired(PAL::HysteresisState);
+    void contentRelativeViewsHysteresisTimerFired(PAL::HysteresisState);
+    NSTextCheckingTypes getTextCheckingTypes() const;
 
     void setContinuousSpellCheckingEnabled(bool);
-    void toggleContinuousSpellChecking();
-
-    bool isGrammarCheckingEnabled();
     void setGrammarCheckingEnabled(bool);
-    void toggleGrammarChecking();
-    void toggleAutomaticSpellingCorrection();
-    void orderFrontSubstitutionsPanel(id);
-    void toggleSmartInsertDelete();
-    bool isAutomaticQuoteSubstitutionEnabled();
-    void setAutomaticQuoteSubstitutionEnabled(bool);
-    void toggleAutomaticQuoteSubstitution();
-    bool isAutomaticDashSubstitutionEnabled();
-    void setAutomaticDashSubstitutionEnabled(bool);
-    void toggleAutomaticDashSubstitution();
-    bool isAutomaticLinkDetectionEnabled();
-    void setAutomaticLinkDetectionEnabled(bool);
-    void toggleAutomaticLinkDetection();
-    bool isAutomaticTextReplacementEnabled();
-    void setAutomaticTextReplacementEnabled(bool);
-    void toggleAutomaticTextReplacement();
-    bool isSmartListsEnabled();
-    void setSmartListsEnabled(bool);
-    void toggleSmartLists();
-    void uppercaseWord();
-    void lowercaseWord();
-    void capitalizeWord();
     void convertToTraditionalChinese();
     void convertToSimplifiedChinese();
 
     void requestCandidatesForSelectionIfNeeded();
 
-    void preferencesDidChange();
-
 #if ENABLE(AX_CUSTOM_COLOR_MODE)
     void updateAXCustomColorModeControlsVisibility();
 #endif
 
-    void updateNeedsViewFrameInWindowCoordinatesIfNeeded();
-
     void teardownTextIndicatorLayer();
     void startTextIndicatorFadeOut();
     CALayer *textIndicatorInstallationLayer();
-    void dismissContentRelativeChildWindowsFromViewOnly();
     void dismissContentRelativeChildWindowsWithAnimation(bool);
-    void dismissContentRelativeChildWindowsWithAnimationFromViewOnly(bool);
-    static void hideWordDefinitionWindow();
 
-    void quickLookWithEvent(NSEvent *);
     void prepareForDictionaryLookup();
     void setAllowsLinkPreview(bool);
     bool allowsLinkPreview() const { return m_allowsLinkPreview; }
-    NSObject *immediateActionAnimationControllerForHitTestResult(API::HitTestResult*, uint32_t type, API::Object* userData);
+    NSObject *immediateActionAnimationControllerForHitTestResult(API::HitTestResult* _Nonnull, uint32_t type, API::Object* _Nullable userData);
     void prepareForImmediateActionAnimation();
     void cancelImmediateActionAnimation();
     void completeImmediateActionAnimation();
@@ -525,36 +578,30 @@ public:
 
     void setIgnoresNonWheelEvents(bool);
     bool ignoresNonWheelEvents() const { return m_ignoresNonWheelEvents; }
-    void setIgnoresMouseMoveEvents(bool ignoresMouseMoveEvents) { m_ignoresMouseMoveEvents = ignoresMouseMoveEvents; }
-    bool ignoresMouseMoveEvents() const { return m_ignoresMouseMoveEvents; }
-    void setIgnoresAllEvents(bool);
     bool ignoresAllEvents() const { return m_ignoresAllEvents; }
-    NODELETE void setIgnoresMouseDraggedEvents(bool);
     bool ignoresMouseDraggedEvents() const { return m_ignoresMouseDraggedEvents; }
 
-    void setAccessibilityWebProcessToken(NSData *, pid_t);
+    void setAccessibilityWebProcessToken(RetainPtrNSData, pid_t);
     void accessibilityRegisterUIProcessTokens();
     void updateRemoteAccessibilityRegistration(bool registerProcess);
-    id accessibilityFocusedUIElement();
+    RetainPtrId accessibilityFocusedUIElement();
     bool accessibilityIsIgnored() const { return false; }
-    id accessibilityHitTest(CGPoint);
-    void enableAccessibilityIfNecessary(NSString *attribute = nil);
-    id accessibilityAttributeValue(NSString *, id parameter = nil);
-    RetainPtr<NSAccessibilityRemoteUIElement> remoteAccessibilityChildIfNotSuspended();
+    RetainPtrId accessibilityHitTest(CGPoint);
+    void enableAccessibilityIfNecessary(RetainPtrNSString attribute = nullptr);
+    // FIXME: Swift mangles RetainPtr<id> under ARC differently from WKWebViewMac.mm, which is built without ARC.
+    RetainPtrId accessibilityAttributeValue(RetainPtrNSString, RetainPtrNSObject parameter = nullptr);
+    RetainPtrNSAccessibilityRemoteUIElement remoteAccessibilityChildIfNotSuspended();
 
     // Accessibility info for debugging
     NSUInteger accessibilityRemoteChildTokenHash();
     NSUInteger accessibilityUIProcessLocalTokenHash();
-    NSArray<NSNumber *> *registeredRemoteAccessibilityPids();
-    NODELETE NSData *remoteAccessibilityChildToken();
+    RetainPtrNSArrayOfNSNumber registeredRemoteAccessibilityPids();
+    RetainPtrNSData remoteAccessibilityChildToken();
     bool hasRemoteAccessibilityChild();
-
-    void updatePrimaryTrackingAreaOptions(NSTrackingAreaOptions);
 
     NSTrackingRectTag addTrackingRect(CGRect, id owner, void* userData, bool assumeInside);
     NSTrackingRectTag addTrackingRectWithTrackingNum(CGRect, id owner, void* userData, bool assumeInside, int tag);
     void addTrackingRectsWithTrackingNums(Vector<CGRect>, id owner, void** userDataList, bool assumeInside, NSTrackingRectTag *trackingNums);
-    void removeTrackingRect(NSTrackingRectTag);
     void removeTrackingRects(std::span<NSTrackingRectTag>);
     NSString *stringForToolTip(NSToolTipTag tag);
     void toolTipChanged(const String& oldToolTip, const String& newToolTip);
@@ -565,69 +612,54 @@ public:
     void setThumbnailView(_WKThumbnailView *);
     RetainPtr<_WKThumbnailView> thumbnailView() const { return m_thumbnailView.get(); }
 
-    void setHeaderBannerLayer(CALayer *);
-    CALayer *headerBannerLayer() const LIFETIME_BOUND { return m_headerBannerLayer.get(); }
-    void setFooterBannerLayer(CALayer *);
-    CALayer *footerBannerLayer() const LIFETIME_BOUND { return m_footerBannerLayer.get(); }
+    void setHeaderBannerLayer(RetainPtrCALayer);
+    CALayer *headerBannerLayer() const LIFETIME_BOUND CF_SWIFT_UNAVAILABLE("returns a +0 object; Swift uses headerBannerLayerObject") { return m_headerBannerLayer.get(); }
+    void setFooterBannerLayer(RetainPtrCALayer);
+    CALayer *footerBannerLayer() const LIFETIME_BOUND CF_SWIFT_UNAVAILABLE("returns a +0 object; Swift uses footerBannerLayerObject") { return m_footerBannerLayer.get(); }
 
-    void setInspectorAttachmentView(NSView *);
+    void setInspectorAttachmentView(RetainPtrNSView);
     RetainPtr<NSView> inspectorAttachmentView();
     
-    void showShareSheet(WebCore::ShareDataWithParsedURL&&, WTF::CompletionHandler<void(bool)>&&, WKWebView *);
-    void shareSheetDidDismiss(WKShareSheet *);
+    void showShareSheet(WebCore::ShareDataWithParsedURL&&, WTF::CompletionHandler<void(bool)>&&, WKWebView * _Nullable);
+    void shareSheetDidDismiss(RetainPtrWKShareSheet);
 
 #if ENABLE(WEB_AUTHN)
-    void showDigitalCredentialsChooser(const WebCore::DigitalCredentialsRequestData&, WTF::CompletionHandler<void(std::expected<WebCore::DigitalCredentialsResponseData, WebCore::ExceptionData>&&)>&&, WKWebView*);
-    void dismissDigitalCredentialsChooser(WTF::CompletionHandler<void(bool)>&&, WKWebView*);
+    void showDigitalCredentialsChooser(const WebCore::DigitalCredentialsRequestData&, WTF::CompletionHandler<void(std::expected<WebCore::DigitalCredentialsResponseData, WebCore::ExceptionData>&&)>&&, WKWebView * _Nullable);
+    void dismissDigitalCredentialsChooser(WTF::CompletionHandler<void(bool)>&&, WKWebView * _Nullable);
 #endif
 
     _WKRemoteObjectRegistry *remoteObjectRegistry();
 
 #if ENABLE(DRAG_SUPPORT)
-    void draggedImage(NSImage *, CGPoint endPoint, NSDragOperation);
-    NSDragOperation draggingEntered(id <NSDraggingInfo>);
-    NSDragOperation draggingUpdated(id <NSDraggingInfo>);
-    void draggingExited(id <NSDraggingInfo>);
-    bool prepareForDragOperation(id <NSDraggingInfo>);
-    bool performDragOperation(id <NSDraggingInfo>);
+    void draggedImage(RetainPtrNSImage, CGPoint endPoint, NSDragOperation);
     NSView *hitTestForDragTypes(CGPoint, NSSet *types);
     void registerDraggedTypes();
-
-    NSDragOperation dragSourceOperationMask(NSDraggingSession *, NSDraggingContext);
-    void draggingSessionWillBegin(NSDraggingSession *, NSPoint);
-    void draggingSessionEnded(NSDraggingSession *, NSPoint, NSDragOperation);
     void cancelDrag();
-
-    NSString *fileNameForFilePromiseProvider(NSFilePromiseProvider *, NSString *fileType);
-    void writeToURLForFilePromiseProvider(NSFilePromiseProvider *, NSURL *, void(^)(NSError *));
-
-    void didPerformDragOperation(bool handled);
 #endif
-
-    void startWindowDrag();
 
     void startDrag(const WebCore::DragItem&, WebCore::ShareableBitmap::Handle&& image, const std::optional<WebCore::FrameIdentifier>& = std::nullopt);
     void setPromisedDataForImage(Ref<WebCore::BitmapImage>&&, const String& filename, const String& extension, const String& title, const String& url, const String& visibleURL, RefPtr<WebCore::FragmentedSharedBuffer>&& archiveBuffer, const String& pasteboardName, const String& pasteboardOrigin);
-    void writePromisedImageDragDataToPasteboard(NSPasteboard *);
-    void pasteboardChangedOwner(NSPasteboard *);
-    void provideDataForPasteboard(NSPasteboard *, NSString *type);
-    NSArray *namesOfPromisedFilesDroppedAtDestination(NSURL *dropDestination);
+    void writePromisedImageDragDataToPasteboard(RetainPtrNSPasteboard);
+    RetainPtrNSArray namesOfPromisedFilesDroppedAtDestination(RetainPtrNSURL);
 
     RefPtr<ViewSnapshot> takeViewSnapshot();
     RefPtr<ViewSnapshot> takeViewSnapshot(ForceSoftwareCapturingViewportSnapshot);
     void saveBackForwardSnapshotForCurrentItem();
     void saveBackForwardSnapshotForItem(WebBackForwardListItem&);
 
-    void insertTextPlaceholderWithSize(CGSize, void(^completionHandler)(NSTextPlaceholder *));
-    void removeTextPlaceholder(NSTextPlaceholder *, bool willInsertText, void(^completionHandler)());
+    void insertTextPlaceholderWithSize(CGSize, void(^ _Nonnull completionHandler)(NSTextPlaceholder * _Nullable));
+    void removeTextPlaceholder(NSTextPlaceholder * _Nullable, bool willInsertText, void(^ _Nonnull completionHandler)());
 
-    _WKWarningView *warningView() LIFETIME_BOUND { return m_warningView.get(); }
+    _WKWarningView *warningView() LIFETIME_BOUND CF_SWIFT_UNAVAILABLE("returns a +0 object; Swift uses accessibilityWarningViewForSwift") { return m_warningView.get(); }
+    // FIXME: Remove this when Swift can call a LIFETIME_BOUND accessor that returns an Objective-C object without `unsafe`.
+    bool hasWarningView() const { return !!m_warningView; }
 
     ViewGestureController* gestureController() const LIFETIME_BOUND_EXCEPT_IN_SWIFT { return m_gestureController.get(); }
     ViewGestureController& ensureGestureController() LIFETIME_BOUND_EXCEPT_IN_SWIFT;
 #if HAVE(APPKIT_GESTURES_SUPPORT)
-    WKAppKitGestureController *appKitGestureController() const LIFETIME_BOUND { return m_appKitGestureController.get(); }
-    void setTextSelectionDragGesture(NSGestureRecognizer *, void (^completionHandler)(NSDraggingSession *));
+    WKAppKitGestureController *appKitGestureController() const LIFETIME_BOUND CF_SWIFT_UNAVAILABLE("returns a +0 object; Swift uses protectedAppKitGestureController") { return m_appKitGestureController.get(); }
+    RetainPtr<WKAppKitGestureController> protectedAppKitGestureController() const { return m_appKitGestureController; }
+    void setTextSelectionDragGesture(NSGestureRecognizer *, void (^ _Nonnull completionHandler)(NSDraggingSession * _Nullable));
     void invalidateCachedPositionInformation();
     void positionInformationDidChange(const InteractionInformationAtPosition&);
     void installClickHighlightView(NSView *);
@@ -643,89 +675,42 @@ public:
     void setCustomSwipeViews(NSArray *);
     WebCore::FloatRect windowRelativeBoundsForCustomSwipeViews() const;
     NODELETE WebCore::FloatBoxExtent customSwipeViewsObscuredContentInsets() const;
-    void setCustomSwipeViewsObscuredContentInsets(WebCore::FloatBoxExtent&&);
-    bool tryToSwipeWithEvent(NSEvent *, bool ignoringPinnedState);
+    void setCustomSwipeViewsObscuredContentInsets(WebCore::FloatBoxExtent);
     void setDidMoveSwipeSnapshotCallback(BlockPtr<void (CGRect)>&&);
+    // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+    void setDidMoveSwipeSnapshotCallbackForSwift(void (^callback)(CGRect)) { setDidMoveSwipeSnapshotCallback(callback); }
 
-    void scrollWheel(NSEvent *);
-    void swipeWithEvent(NSEvent *);
-    void magnifyWithEvent(NSEvent *);
-    void rotateWithEvent(NSEvent *);
-    void smartMagnifyWithEvent(NSEvent *);
-
-    RetainPtr<NSEvent> setLastMouseDownEvent(NSEvent *);
+    RetainPtrNSEvent setLastMouseDownEvent(RetainPtrNSEvent);
 
 #if ENABLE(MAC_GESTURE_EVENTS)
     void gestureEventWasNotHandledByWebCore(const NativeWebGestureEvent&);
 #endif
-    void gestureEventWasNotHandledByWebCoreFromViewOnly(NSEvent *);
-    void magnificationGestureEventWasNotHandledByWebCoreFromViewOnly(NSEventPhase, CGFloat magnification, NSPoint locationInWindow);
 
     void didRestoreScrollPosition();
+    void applyNativeMagnification(float magnification, WebEventPhase, WebCore::FloatPoint originInViewCoordinates, WebEventInputSource = WebEventInputSource::Default);
     
-    void scrollToRect(const WebCore::FloatRect&, const WebCore::FloatPoint&);
+    void scrollToRect(WebCore::FloatRect, WebCore::FloatPoint);
 
-    void setTotalHeightOfBanners(CGFloat totalHeightOfBanners) { m_totalHeightOfBanners = totalHeightOfBanners; }
-    CGFloat totalHeightOfBanners() const { return m_totalHeightOfBanners; }
-
-    void doneWithKeyEvent(NSEvent *, bool eventWasHandled);
-    NSArray *validAttributesForMarkedTextSingleton();
-    void doCommandBySelector(SEL);
-    void insertText(id string);
-    void insertText(id string, NSRange replacementRange);
+    void doneWithKeyEvent(RetainPtrNSEvent, bool eventWasHandled);
+    void insertPlainText(RetainPtrNSString);
     NSTextInputContext *inputContext();
     NSTextInputContext *inputContextForSelectionUpdates();
-    void unmarkText();
-    void setMarkedText(id string, NSRange selectedRange, NSRange replacementRange);
-    NODELETE NSRange selectedRange();
-    bool hasMarkedText();
-    NODELETE NSRange markedRange();
     NODELETE NSAttributedString *attributedSubstringForProposedRange(NSRange, NSRangePointer actualRange);
-    NODELETE NSUInteger characterIndexForPoint(NSPoint);
     NODELETE NSRect firstRectForCharacterRange(NSRange, NSRangePointer actualRange);
-    bool performKeyEquivalent(NSEvent *);
-    void keyUp(NSEvent *);
-    void keyDown(NSEvent *);
-    void flagsChanged(NSEvent *);
 
     // Override this so that AppKit will send us arrow keys as key down events so we can
     // support them via the key bindings mechanism.
     static bool wantsKeyDownForEvent(NSEvent *) { return true; }
 
-    void selectedRangeWithCompletionHandler(void(^)(NSRange));
-    void hasMarkedTextWithCompletionHandler(void(^)(BOOL hasMarkedText));
-    void isMarkedTextRequiredForCompositionWithCompletionHandler(void(^)(BOOL isMarkedTextRequiredForComposition));
-    void markedRangeWithCompletionHandler(void(^)(NSRange));
-    void attributedSubstringForProposedRange(NSRange, void(^)(NSAttributedString *attrString, NSRange actualRange));
-    void firstRectForCharacterRange(NSRange, void(^)(NSRect firstRect, NSRange actualRange));
-    void characterIndexForPoint(NSPoint, void(^)(NSUInteger));
-    void typingAttributesWithCompletionHandler(void(^)(NSDictionary<NSString *, id> *));
-
-    NSRect unionRectInVisibleSelectedRangeInScreen() const;
-    NSRect documentVisibleRectInScreen() const;
-
     bool isContentRichlyEditable() const;
-
-#if ENABLE(MULTI_REPRESENTATION_HEIC)
-    void insertMultiRepresentationHEIC(NSData *, NSString *);
-#endif
 
     void createFlagsChangedEventMonitor();
     void removeFlagsChangedEventMonitor();
     NODELETE bool hasFlagsChangedEventMonitor();
 
-    void mouseMoved(NSEvent *, WebEventInputSource = WebEventInputSource::Default);
-    void mouseDown(NSEvent *, WebEventInputSource, WebCore::PlatformMouseEvent::CanInitiateDrag = WebCore::PlatformMouseEvent::CanInitiateDrag::Yes);
-    void mouseUp(NSEvent *, WebEventInputSource, WebCore::PlatformMouseEvent::CanInitiateDrag = WebCore::PlatformMouseEvent::CanInitiateDrag::Yes);
-    void mouseDragged(NSEvent *, WebEventInputSource, WebCore::PlatformMouseEvent::CanInitiateDrag = WebCore::PlatformMouseEvent::CanInitiateDrag::Yes);
-    void mouseEntered(NSEvent *);
-    void mouseExited(NSEvent *);
-    void otherMouseDown(NSEvent *);
-    void otherMouseDragged(NSEvent *);
-    void otherMouseUp(NSEvent *);
-    void rightMouseDown(NSEvent *);
-    void rightMouseDragged(NSEvent *);
-    void rightMouseUp(NSEvent *);
+    void mouseMoved(RetainPtrNSEvent, WebEventInputSource = WebEventInputSource::Default);
+    void mouseEntered(RetainPtrNSEvent);
+    void mouseExited(RetainPtrNSEvent);
 
     void forceRequestCandidatesForTesting();
     bool shouldRequestCandidates() const;
@@ -733,7 +718,8 @@ public:
 #if ENABLE(IMAGE_ANALYSIS)
     void requestTextRecognition(const URL& imageURL, WebCore::ShareableBitmap::Handle&& imageData, const String& sourceLanguageIdentifier, const String& targetLanguageIdentifier, CompletionHandler<void(WebCore::TextRecognitionResult&&)>&&);
     void computeHasVisualSearchResults(const URL& imageURL, WebCore::ShareableBitmap& imageBitmap, CompletionHandler<void(bool)>&&);
-    int32_t processImageAnalyzerRequest(VKCImageAnalyzerRequest *, CompletionHandler<void(RetainPtr<VKCImageAnalysis>&&, NSError *)>&&);
+    int32_t processImageAnalyzerRequest(VKCImageAnalyzerRequest * _Nonnull request, ImageAnalyzerRequestCompletionHandler&& completion) { return processImageAnalyzerRequest(RetainPtr { request }, ImageAnalyzerRequestReply { WTF::move(completion) }); }
+    int32_t processImageAnalyzerRequest(RetainPtrVKCImageAnalyzerRequest, ImageAnalyzerRequestReply);
 
     WebCore::FloatRect imageAnalysisInteractionBounds() const { return m_imageAnalysisInteractionBounds; }
     VKCImageAnalysisOverlayView *imageAnalysisOverlayView() const LIFETIME_BOUND { return m_imageAnalysisOverlayView.get(); }
@@ -741,24 +727,44 @@ public:
 
     bool imageAnalysisOverlayViewHasCursorAtPoint(NSPoint locationInView) const;
 
-    bool acceptsPreviewPanelControl(QLPreviewPanel *);
-    void beginPreviewPanelControl(QLPreviewPanel *);
-    void endPreviewPanelControl(QLPreviewPanel *);
+    bool acceptsPreviewPanelControl(RetainPtrQLPreviewPanel);
+    void beginPreviewPanelControl(RetainPtrQLPreviewPanel);
+    void endPreviewPanelControl(RetainPtrQLPreviewPanel);
 
-    bool windowIsFrontWindowUnderMouse(NSEvent *);
+    bool windowIsFrontWindowUnderMouse(RetainPtrNSEvent);
 
     NODELETE bool requiresUserActionForEditingControlsManager() const;
 
     WebCore::UserInterfaceLayoutDirection userInterfaceLayoutDirection();
     void setUserInterfaceLayoutDirection(NSUserInterfaceLayoutDirection);
 
-    void handleAcceptedCandidate(NSTextCheckingResult *acceptedCandidate);
+    void handleAcceptedCandidate(RetainPtrNSTextCheckingResult);
 
 #if HAVE(TOUCH_BAR)
-    NSTouchBar *makeTouchBar();
+    RetainPtrNSTouchBar makeTouchBar();
     void updateTouchBar();
-    NSTouchBar *currentTouchBar() const LIFETIME_BOUND { return m_currentTouchBar.get(); }
-    NSCandidateListTouchBarItem *candidateListTouchBarItem() const;
+    void didDestroyTouchBars();
+
+    // FIXME: (rdar://193738426) A LIFETIME_BOUND accessor that returns a reference imports into Swift as an unsafe pointer.
+    struct TouchBarEditorState {
+        bool isContentEditable { false };
+        bool isContentRichlyEditable { false };
+        bool isInPasswordField { false };
+        bool isRangeSelection { false };
+        bool hasPostLayoutData { false };
+        bool isHandlingAcceptedCandidate { false };
+        bool isBold { false };
+        bool isItalic { false };
+        bool isUnderlined { false };
+        ListType enclosingListType { ListType::None };
+        TextAlignment textAlignment { TextAlignment::Natural };
+        RetainPtr<NSColor> textColor;
+    };
+    enum class IncludeTypingAttributes : bool { No, Yes };
+    TouchBarEditorState touchBarEditorState(IncludeTypingAttributes) const;
+    RetainPtrNSTouchBar mediaTouchBarForUpdate();
+    RetainPtrNSObject touchBarStateStorage() const { return m_touchBarStateStorage; }
+    void setTouchBarStateStorage(NSObject *state) { m_touchBarStateStorage = state; }
 #if ENABLE(WEB_PLAYBACK_CONTROLS_MANAGER)
     WebCore::PlatformPlaybackSessionInterface* playbackSessionInterface() const;
     bool isPictureInPictureActive();
@@ -767,19 +773,11 @@ public:
     void enterInWindowFullscreen();
     void exitInWindowFullscreen();
     void updateMediaPlaybackControlsManager();
+    RetainPtr<WebPlaybackControlsManager> playbackControlsManagerForSwift() const { return m_playbackControlsManager; }
 
     AVTouchBarScrubber *mediaPlaybackControlsView() const;
 #endif
-    void nowPlayingMediaTitleAndArtist(void(^completionHandler)(NSString *, NSString *));
-
-    NSTouchBar *textTouchBar() const;
-    void dismissTextTouchBarPopoverItemWithIdentifier(NSString *);
-
-    bool clientWantsMediaPlaybackControlsView() const { return m_clientWantsMediaPlaybackControlsView; }
-    void setClientWantsMediaPlaybackControlsView(bool clientWantsMediaPlaybackControlsView) { m_clientWantsMediaPlaybackControlsView = clientWantsMediaPlaybackControlsView; }
-
-    void updateTouchBarAndRefreshTextBarIdentifiers();
-    void setIsCustomizingTouchBar(bool isCustomizingTouchBar) { m_isCustomizingTouchBar = isCustomizingTouchBar; };
+    void nowPlayingMediaTitleAndArtist(void(^ _Nonnull completionHandler)(NSString * _Nullable, NSString * _Nullable));
 
     bool canTogglePictureInPicture();
 #endif // HAVE(TOUCH_BAR)
@@ -798,10 +796,16 @@ public:
     void takeFocus(WebCore::FocusDirection);
     void clearPromisedImageDragData() { m_promisedImageDragData.reset(); }
 
-    void requestDOMPasteAccess(WebCore::DOMPasteAccessCategory, WebCore::DOMPasteRequiresInteraction, WebCore::FrameIdentifier, const WebCore::IntRect&, const String& originIdentifier, CompletionHandler<void(WebCore::DOMPasteAccessResponse)>&&);
-    void handleDOMPasteRequestForCategoryWithResult(WebCore::DOMPasteAccessCategory, WebCore::DOMPasteAccessResponse);
+    void requestDOMPasteAccess(WebCore::DOMPasteAccessCategory, WebCore::DOMPasteRequiresInteraction, WebCore::FrameIdentifier, WebCore::IntRect, String originIdentifier, DOMPasteAccessReply);
     NSMenu *domPasteMenu() const LIFETIME_BOUND { return m_domPasteState ? m_domPasteState->menu.get() : nullptr; }
     void hideDOMPasteMenuWithResult(WebCore::DOMPasteAccessResponse);
+
+    // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+    bool hasDOMPasteState() const { return !!m_domPasteState; }
+    void setDOMPasteState(RetainPtrNSMenu, RetainPtrNSObject menuDelegate, DOMPasteAccessReply, WebCore::FrameIdentifier);
+    void grantAccessToCurrentPasteboardDataThenReply(String pasteboardName, WebCore::FrameIdentifier, DOMPasteAccessReply);
+    void grantAccessToCurrentPasteboardDataForState(String pasteboardName);
+    bool pasteboardCustomDataOriginMatches(RetainPtrNSPasteboard, String origin);
 
 #if HAVE(TRANSLATION_UI_SERVICES) && ENABLE(CONTEXT_MENUS)
     bool canHandleContextMenuTranslation() const;
@@ -821,10 +825,6 @@ public:
     void handleClickForDataDetectionResult(const WebCore::DataDetectorElementInfo&, const WebCore::IntPoint&);
 #endif
 
-#if ENABLE(REVEAL)
-    void didFinishPresentation(WKRevealItemPresenter *);
-#endif
-
     void beginTextRecognitionForVideoInElementFullscreen(WebCore::ShareableBitmap::Handle&&, WebCore::FloatRect);
     void cancelTextRecognitionForVideoInElementFullscreen();
 
@@ -836,6 +836,17 @@ public:
 #if ENABLE(WRITING_TOOLS)
     void showWritingTools(WTRequestedTool = WTRequestedToolIndex);
     bool shouldAllowWritingToolsAffordance() const;
+    bool shouldSendSelectionUpdatesForWritingToolsAffordance() const;
+    WebCore::WritingTools::Behavior configurationWritingToolsBehaviorForSwift() const;
+    static WTRequestedTool requestedToolFromTag(NSInteger tag) { return static_cast<WTRequestedTool>(tag); }
+    static WebCore::WritingTools::RequestedTool webRequestedToolFromTag(NSInteger tag) { return static_cast<WebCore::WritingTools::RequestedTool>(tag); }
+    // FIXME: Move these to Swift when Swift accepts PAL's mutable soft-link class getters.
+    static void showWritingToolsForSwift(WTRequestedTool, NSRect selectionRect, NSView *);
+    static void scheduleShowWritingToolsAffordanceForSwift(NSRect selectionRect, NSView *);
+    static bool writingToolsViewControllerIsAvailableForSwift();
+#if HAVE(APPKIT_SIRI_AFFORDANCE)
+    static bool writingToolsViewControllerIsEnhancedSiriAvailableForSwift();
+#endif
 
     void addTextAnimationForAnimationID(WTF::UUID, const WebCore::TextAnimationData&);
     void removeTextAnimationForAnimationID(WTF::UUID);
@@ -854,9 +865,9 @@ public:
 
 #if ENABLE(CONTENT_INSET_BACKGROUND_FILL)
     void updateScrollPocket();
-    NSScrollPocket *topScrollPocket() const LIFETIME_BOUND { return m_topScrollPocket.get(); }
-    void registerViewAboveScrollPocket(NSView *);
-    void unregisterViewAboveScrollPocket(NSView *);
+    NSScrollPocket *topScrollPocket() const LIFETIME_BOUND CF_SWIFT_UNAVAILABLE("returns a +0 object; Swift uses topScrollPocketObject") { return m_topScrollPocket.get(); }
+    void registerViewAboveScrollPocket(RetainPtrNSView);
+    void unregisterViewAboveScrollPocket(RetainPtrNSView);
     void updateScrollPocketVisibilityWhenScrolledToTopAndNonEditable();
     void updateTopScrollPocketCaptureColor();
     void updateTopScrollPocketStyle();
@@ -876,15 +887,13 @@ public:
 #endif
 
 #if HAVE(NSREFRESHCONTROLLER)
-    void setRefreshController(NSRefreshController *);
+    void setRefreshController(RetainPtrNSRefreshController);
     NSRefreshController *refreshController() const LIFETIME_BOUND { return m_refreshController.get(); }
 
-    void applyRefreshControllerHeight(CGFloat, bool);
     CGFloat topScrollStretchForRefreshController() const;
     CGFloat refreshControllerSnappingThreshold() const;
     bool refreshControllerIsTracking() const { return m_refreshControllerIsTracking; }
     void clearRefreshControllerTracking() { m_refreshControllerIsTracking = false; }
-    void updateRefreshControllerForWheelEvent(NSEvent *);
     void updateRefreshControllerForPanGesture(NSGestureRecognizerState, RefreshControllerEligibility);
     void updateRefreshControllerFrame();
     void topScrollStretchDidChange(CGFloat topScrollStretch);
@@ -897,68 +906,228 @@ public:
 #if HAVE(APPKIT_GESTURES_SUPPORT)
     void setUpGestureController();
     void addTextSelectionManager();
-    bool isTextSelectedAtPoint(NSPoint);
     void beginSuppressingSingleClickGestureForTextSelection();
     void endSuppressingSingleClickGestureForTextSelection();
 #endif
 
+    // FIXME: (rdar://191370661) Swift over-releases an Objective-C object an inline C++ function returns under thin LTO.
+    // FIXME: (rdar://193738426) A LIFETIME_BOUND accessor that returns a reference imports into Swift as an unsafe pointer.
+    WebPageProxy* pageForSwift() const SWIFT_RETURNS_UNRETAINED { return m_page.ptr(); }
+    RetainPtrNSObject keyStateStorage() const { return m_keyStateStorage; }
+    void setKeyStateStorage(NSObject *keyState) { m_keyStateStorage = keyState; }
+
+    enum class MouseEventState : uint8_t { Pending, Handled, Unhandled };
+    struct PendingMouseEvent {
+        uint64_t identifier { 0 };
+        RetainPtr<NSEvent> event;
+        WebEventInputSource inputSource { WebEventInputSource::Default };
+        WebCore::PlatformMouseEvent::CanInitiateDrag canInitiateDrag { WebCore::PlatformMouseEvent::CanInitiateDrag::Yes };
+        MouseEventState state { MouseEventState::Pending };
+    };
+    bool hasPendingMouseEvents() const { return !m_pendingMouseEvents.isEmpty(); }
+    void appendPendingMouseEvent(uint64_t identifier, NSEvent *event, WebEventInputSource inputSource, WebCore::PlatformMouseEvent::CanInitiateDrag canInitiateDrag) { m_pendingMouseEvents.append({ identifier, event, inputSource, canInitiateDrag, MouseEventState::Pending }); }
+    MouseEventState firstPendingMouseEventState() const { return m_pendingMouseEvents.isEmpty() ? MouseEventState::Pending : m_pendingMouseEvents.first().state; }
+    PendingMouseEvent takeFirstPendingMouseEvent() { return m_pendingMouseEvents.takeFirst(); }
+    bool resolvePendingMouseEventState(uint64_t identifier, MouseEventState);
+    void markPendingMouseEventsUnhandled();
+
+    RetainPtrNSArray pdfHUDViews() const;
+    bool hasPDFHUDViews() const { return !_pdfHUDViews.isEmpty(); }
+    bool isFlagsChangedEventMonitorTrackingArea(NSTrackingArea *trackingArea) const { return trackingArea == m_flagsChangedEventMonitorTrackingArea.get(); }
+    RetainPtrNSView layerHostingView() const { return m_layerHostingView; }
+#if ENABLE(CONTENT_INSET_BACKGROUND_FILL)
+    RetainPtrNSHashTableOfNSView viewsAboveScrollPocketForSwift() const { return m_viewsAboveScrollPocket; }
+    RetainPtrNSHashTableOfNSView ensureViewsAboveScrollPocketForSwift();
+#endif
+    void clearTrackingRectOwnerForSwift() { m_trackingRectOwner = nil; }
+    void dispatchOnMainRunLoopForSwift(void (^)(void));
+    static void dispatchOnMainRunLoopUnconditionallyForSwift(void (^ _Nonnull)(void));
+    bool hasMainFrameForSwift() const;
+    bool mainFrameContainsPluginDocumentForSwift() const;
+    bool hasTargetWindowForMovePreparationForSwift() const { return !!m_targetWindowForMovePreparation; }
+    NSWindow *targetWindowForMovePreparationForSwift() const;
+    float targetWindowBackingScaleFactorForSwift() const;
+    RetainPtr<WKMouseTrackingObserver> mouseTrackingObserver() const { return m_mouseTrackingObserver; }
+    RetainPtrId trackingRectOwner() const { return m_trackingRectOwner.get(); }
+    RetainPtrNSEvent toolTipEnterExitEvent(NSEventType);
+
+    RetainPtr<WKEditorUndoTarget> undoTarget() const { return m_undoTarget; }
+
+    bool editorStateHasPostLayoutData() const;
+    bool editorStateSelectionIsRange() const;
+    bool editorStateIsEditableOrRanged() const;
+    bool editorStateHasComposition() const;
+    bool editorStateCanEnableWritingSuggestions() const;
+    WebCore::IntRect editorStateSelectionBoundingRect() const;
+    bool editorStateSelectionIsTransparentOrFullyClipped() const;
+    bool editorStateIsContentEditable() const;
+    // FIXME: (rdar://193738426) A LIFETIME_BOUND accessor that returns a reference imports into Swift as an unsafe pointer.
+    WebCore::FloatBoxExtent pageObscuredContentInsetsForSwift() const;
+    bool viewHasWindowForSwift() const;
+    bool viewWindowIsKeyForSwift() const;
+#if ENABLE(IMAGE_ANALYSIS)
+    bool hasQuickLookPreviewControllerForSwift() const;
+#endif
+    RetainPtr<WKImmediateActionController> immediateActionControllerForSwift() const { return m_immediateActionController; }
+    void updateContentRelativeViewsHysteresisForSwift(ContentRelativeChildViewsSuppressionType);
+#if ENABLE(WRITING_TOOLS)
+    RetainPtr<WKTextAnimationManager> textAnimationTypeManagerForSwift() const { return m_textAnimationTypeManager; }
+#endif
+    void requestDataDetectorsBubbleClosureForSwift();
+    // FIXME: Move this to Swift when Swift can reach WebPageProxy::dismissCorrectionPanel, which is private, and m_pageClient, which is private.
+    void dismissCorrectionPanelIgnoredForSwift();
+    RetainPtr<WKWindowVisibilityObserver> windowVisibilityObserver() const { return m_windowVisibilityObserver; }
+#if HAVE(TRANSLATION_UI_SERVICES) && ENABLE(CONTEXT_MENUS)
+    // FIXME: Move these to Swift when Swift imports WeakObjCPtr as safe.
+    RetainPtr<NSPopover> lastContextMenuTranslationPopover() const { return m_lastContextMenuTranslationPopover.get(); }
+    void setLastContextMenuTranslationPopover(NSPopover *popover) { m_lastContextMenuTranslationPopover = popover; }
+#endif
+#if HAVE(APPKIT_GESTURES_SUPPORT)
+    RetainPtr<WKTextSelectionController> textSelectionController() const { return m_textSelectionController; }
+#endif
+
+    // FIXME: Move handleKeyboardEventForSwift to Swift when a module map lists NativeWebKeyboardEvent.h.
+    bool editorStateIsInPasswordField() const;
+    bool editorStateInputMethodUsesCorrectKeyEventOrder() const;
+    bool editorStateInputMethodMustUseCompositionEvents() const;
+    void handleKeyboardEventForSwift(RetainPtrNSEvent, bool handledByInputMethod, bool replacesSoftSpace, const KeypressCommandVector&);
+    static void autoreleaseEventForSwift(RetainPtrNSEvent);
+    // FIXME: Move this to Swift when Swift imports an Objective-C completion handler AppKit calls on the main thread as main-actor, not `@Sendable`.
+    static void handleEventByInputMethodForSwift(NSTextInputContext *, NSEvent *, NS_SWIFT_UI_ACTOR void (^)(BOOL handled));
+
+    void appendToFirstCollectedKeypressCommands(WebCore::KeypressCommand);
+    void setStagedMarkedRange(NSRange);
+    void setSoftSpaceRange(NSRange);
+
+    bool inputMethodUsesCorrectKeyEventOrder();
+
+    // FIXME: Remove these when a CompletionHandler made from a Swift closure can take a const reference argument.
+    void getSelectedRangeAsyncForSwift(CompletionHandler<void(TextInputRanges)>&&);
+    static bool hasTextCompletionAttribute(NSAttributedString * _Nullable);
+    bool lastStringForCandidateRequestEquals(const String& string) const { return m_lastStringForCandidateRequest == string; }
+    void getMarkedRangeAsyncForSwift(CompletionHandler<void(NSRange)>&&);
+    void attributedSubstringForCharacterRangeAsyncForSwift(NSRange, CompletionHandler<void(TextInputSubstring)>&&);
+    void firstRectForCharacterRangeAsyncForSwift(NSRange, CompletionHandler<void(TextInputRect)>&&);
+    // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+    void insertTextAsyncForSwift(const String&, NSRange replacementRange, NSAttributedString * _Nullable source, bool replacesSoftSpace);
+    void storeInsertTextCommandForSwift(const String&, NSRange replacementRange);
+    void setCompositionAsyncForSwift(const String&, NSAttributedString * _Nullable source, NSRange selectedRange, NSRange replacementRange);
+    void storeSetMarkedTextCommandForSwift(const String&, NSAttributedString * _Nullable source, NSRange selectedRange, NSRange replacementRange);
+
+    // FIXME: Remove these when `SWIFT_PRIVATE_FILEID` can give more than one file a class's private fields.
+    bool hasImmediateActionGestureRecognizer() const { return !!m_immediateActionGestureRecognizer; }
+    RetainPtr<NSGestureRecognizer> immediateActionGestureRecognizer() const;
+    // FIXME: (rdar://191370661) Swift over-releases an Objective-C object an inline C++ function returns under thin LTO.
+    bool hasInputContextForSelectionUpdates();
+    void resolvePendingMouseEvent(uint64_t identifier, MouseEventState);
+    void dispatchReadyMouseEvents();
+    RetainPtrWKWebView protectedWebViewForSwift() const { return m_view.get(); }
+    // FIXME: (rdar://191370661) Swift over-releases an Objective-C object an inline C++ function returns under thin LTO.
+    NSView * _Nullable contentViewSuperviewForSwift() const;
+    RetainPtr<CALayer> rootLayerForSwift() const { return m_rootLayer; }
+    bool isContentRichlyEditableField() const;
+    // FIXME: (rdar://130765784) Swift's ObjectIdentifier does not take a foreign reference type.
+    String logIdentifierForSwift() const;
+    // FIXME: Move this to Swift when Swift imports an Objective-C completion handler AppKit calls on the main thread as main-actor, not `@Sendable`.
+    void askInputContextAboutMouseEventForSwift(RetainPtrNSTextInputContext, uint64_t identifier, RetainPtrNSEvent);
+    bool urlIsBlockedByScreenTimeForSwift();
+    void dismissCampoControllerIfVisibleForSwift();
+#if ENABLE(IMAGE_ANALYSIS)
+    void fulfillDeferredImageAnalysisOverlayViewHierarchyTask();
+#endif
+#if HAVE(NSREFRESHCONTROLLER)
+    void notifyScrollingCoordinatorOfRefreshControllerForSwift(bool hasRefreshController, float snappingThreshold);
+    void notifyScrollingCoordinatorOfTopScrollStretchForSwift(float);
+    void notifyScrollingCoordinatorOfSnappingThresholdForSwift(float);
+#endif
+
+    // FIXME: Remove these when `SWIFT_PRIVATE_FILEID` can give more than one file a class's private fields.
+    // FIXME: (rdar://191370661) Swift over-releases an Objective-C object an inline C++ function returns under thin LTO.
+    RetainPtrNSView pdfHUDViewForSwift(PDFPluginIdentifier) const;
+    RetainPtrNSView takePDFHUDViewForSwift(PDFPluginIdentifier);
+    void clearPDFHUDViewsForSwift() { _pdfHUDViews.clear(); }
+    // FIXME: Swift does not see the forward-declared WKPDFHUDView protocol.
+    void addPDFHUDViewForSwift(PDFPluginIdentifier, WKDefaultPDFHUDView * _Nonnull);
+    void addPDFHUDViewForSwift(PDFPluginIdentifier, WKAlternatePDFHUDView * _Nonnull);
+    void addRegisteredRemoteAccessibilityPidForSwift(pid_t pid) { m_registeredRemoteAccessibilityPids.add(pid); }
+    void removeRegisteredRemoteAccessibilityPidForSwift(pid_t pid) { m_registeredRemoteAccessibilityPids.remove(pid); }
+    void registerUIProcessAccessibilityTokensForSwift(RetainPtrNSData elementToken, RetainPtrNSData windowToken);
+    bool legacyMainFrameProcessIsSuspendedForSwift() const;
+    void initializeAccessibilityIfNecessaryForSwift();
+    // FIXME: (rdar://191370661) Swift over-releases an Objective-C object an inline C++ function returns under thin LTO.
+    RetainPtrId accessibilityWarningViewForSwift() const;
+    // FIXME: Move this to Swift when Swift can reach m_pageClient, which is private.
+    CGRect rootViewToScreenForSwift(CGRect);
+#if ENABLE(IMAGE_ANALYSIS)
+    // FIXME: (rdar://191370661) Swift over-releases an Objective-C object an inline C++ function returns under thin LTO.
+    RetainPtrVKCImageAnalyzer ensureImageAnalyzerForSwift();
+    RetainPtrVKCImageAnalyzer imageAnalyzerForSwift() const { return m_imageAnalyzer; }
+    void clearImageAnalysisOverlayViewDelegateForSwift() { m_imageAnalysisOverlayViewDelegate = nil; }
+    // FIXME: Move this to Swift when a Swift closure VisionKit calls on its own queue does not fail the main-actor executor check.
+    static void (^ _Nonnull makeImageAnalyzerRequestCompletionBlockForSwift(ImageAnalyzerRequestReply))(VKCImageAnalysis * _Nullable, NSError * _Nullable);
+    static RetainPtrVKCImageAnalysisOverlayView makeImageAnalysisOverlayViewForSwift(CGRect frame);
+    void setUpImageAnalysisOverlayViewDelegateForSwift();
+    void installImageAnalysisOverlayView(RetainPtrVKCImageAnalysis);
+    void uninstallImageAnalysisOverlayView();
+    void performOrDeferImageAnalysisOverlayViewHierarchyTask(NS_SWIFT_UI_ACTOR void (^ _Nonnull)(void));
+#endif
+
+    // FIXME: Remove these when `SWIFT_PRIVATE_FILEID` can give more than one file a class's private fields.
+    NSInteger initialNumberOfValidItemsForDrop() const { return m_initialNumberOfValidItemsForDrop; }
+    void setInitialNumberOfValidItemsForDrop(NSInteger count) { m_initialNumberOfValidItemsForDrop = count; }
+
+    // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+    bool handleLegacyFilesPromisePasteboardForSwift(RetainPtrNSObject draggingInfo, WebCore::DragData);
+    bool handleLegacyFilesPasteboardForSwift(RetainPtrNSObject draggingInfo, WebCore::DragData);
+    RetainPtrNSArray promiseReceiverFileTypesForSwift(RetainPtrNSObject draggingInfo) const;
+    bool promisedImageHasDataForSwift() const;
+    RetainPtrNSData promisedImageDataForSwift() const;
+    String promisedImageUTIForSwift() const;
+    RetainPtrNSData promisedImageArchiveDataForSwift() const;
+    void setPasteboardExpirationForSwift(RetainPtrNSPasteboard);
+    WebCore::DragData makeDragDataForSwift(RetainPtrNSObject draggingInfo, WebCore::IntPoint client, WebCore::IntPoint global, NSDragOperation sourceOperationMask, uint8_t applicationFlagBits, bool hasDestinationAction, NSUInteger destinationAction, RetainPtrNSArray promisedFileMIMETypes) const;
+    WebCore::IntPoint globalPointForSwift(CGPoint, RetainPtrNSWindow) const;
+    void dragEndedForSwift(WebCore::IntPoint client, WebCore::IntPoint global, NSDragOperation);
+    void performDragOperationWithoutFiles(WebCore::DragData, String pasteboardName);
+    bool writeAttachmentFileWrapperToURL(String attachmentIdentifier, RetainPtrNSURL, void(^ _Nonnull completionHandler)(NSError * _Nullable));
+    RetainPtrNSData promisedImageTIFFDataForSwift() const;
+    void writePromisedImageOriginForSwift(RetainPtrNSPasteboard);
+
+    struct PromisedImageDragData {
+        Ref<WebCore::BitmapImage> image;
+        String filename;
+        String extension;
+        String title;
+        String url;
+        String visibleURL;
+        String imageUTI;
+        RefPtr<WebCore::FragmentedSharedBuffer> archiveBuffer;
+        String originIdentifier;
+    };
+
 private:
+    // FIXME: Remove SWIFT_UNSAFE from the const fields when Swift does not make a const field writable in the file SWIFT_PRIVATE_FILEID names.
 #if HAVE(TOUCH_BAR)
-    void setUpTextTouchBar(NSTouchBar *);
-    void updateTextTouchBar();
     void updateMediaTouchBar();
 
     bool useMediaPlaybackControlsView() const;
-    bool isRichlyEditableForTouchBar() const;
-
-#if ENABLE(IMAGE_ANALYSIS)
-    void installImageAnalysisOverlayView(RetainPtr<VKCImageAnalysis>&&);
-    void uninstallImageAnalysisOverlayView();
-    void performOrDeferImageAnalysisOverlayViewHierarchyTask(std::function<void()>&&);
-    void fulfillDeferredImageAnalysisOverlayViewHierarchyTask();
-#endif
 
     bool pageIsScrolledToTop() const { return m_lastPageScrollOffset.y() <= 0; }
-    void pageScrollingHysteresisFired(PAL::HysteresisState);
-
-    bool hasContentRelativeChildViews() const;
-
-    void suppressContentRelativeChildViews();
-    void restoreContentRelativeChildViews();
 
     void updateCursorOverlapsSelectionAndNotifyIfNeeded();
 
     bool m_clientWantsMediaPlaybackControlsView { false };
-    bool m_canCreateTouchBars { false };
-    bool m_startedListeningToCustomizationEvents { false };
-    bool m_isUpdatingTextTouchBar { false };
-    bool m_isCustomizingTouchBar { false };
-
-    RetainPtr<NSTouchBar> m_currentTouchBar;
-    const RetainPtr<NSTouchBar> m_richTextTouchBar;
-    const RetainPtr<NSTouchBar> m_plainTextTouchBar;
-    const RetainPtr<NSTouchBar> m_passwordTextTouchBar;
-    const RetainPtr<WKTextTouchBarItemController> m_textTouchBarItemController;
-    const RetainPtr<NSCandidateListTouchBarItem> m_richTextCandidateListTouchBarItem;
-    const RetainPtr<NSCandidateListTouchBarItem> m_plainTextCandidateListTouchBarItem;
-    const RetainPtr<NSCandidateListTouchBarItem> m_passwordTextCandidateListTouchBarItem;
-    const RetainPtr<WebPlaybackControlsManager> m_playbackControlsManager;
-    const RetainPtr<NSCustomTouchBarItem> m_exitFullScreenButton;
+    // FIXME: Declare this with its Swift class when WebKit's C++ can name a Swift class.
+    RetainPtr<NSObject> m_touchBarStateStorage;
+    SWIFT_UNSAFE const RetainPtr<WebPlaybackControlsManager> m_playbackControlsManager;
+    SWIFT_UNSAFE const RetainPtr<NSCustomTouchBarItem> m_exitFullScreenButton;
 
 #if ENABLE(WEB_PLAYBACK_CONTROLS_MANAGER)
-    const RetainPtr<AVTouchBarPlaybackControlsProvider> m_mediaTouchBarProvider;
-    const RetainPtr<AVTouchBarScrubber> m_mediaPlaybackControlsView;
+    SWIFT_UNSAFE const RetainPtr<AVTouchBarPlaybackControlsProvider> m_mediaTouchBarProvider;
+    SWIFT_UNSAFE const RetainPtr<AVTouchBarScrubber> m_mediaPlaybackControlsView;
 #endif // ENABLE(WEB_PLAYBACK_CONTROLS_MANAGER)
 #endif // HAVE(TOUCH_BAR)
 
-    NSRect convertFromViewToScreen(NSRect rectInView) const;
-
-#if ENABLE(WRITING_TOOLS)
-    bool shouldSendSelectionUpdatesForWritingToolsAffordance() const;
-#endif
-
-    bool supportsArbitraryLayoutModes() const;
-    float intrinsicDeviceScaleFactor() const;
 
     void sendToolTipMouseExited();
     void sendToolTipMouseEntered();
@@ -967,64 +1136,23 @@ private:
     // Returns true if the thumbnail view consumed the layer.
     bool updateThumbnailViewLayer();
 
-    void setUserInterfaceItemState(NSString *commandName, bool enabled, int state);
+    void setUserInterfaceItemState(RetainPtrNSString commandName, bool enabled, int state);
 
-    Vector<WebCore::KeypressCommand> collectKeyboardLayoutCommandsForEvent(NSEvent *);
-    void interpretKeyEvent(NSEvent *, void(^completionHandler)(BOOL handled, const Vector<WebCore::KeypressCommand>&));
-
-    void nativeMouseEventHandler(NSEvent *, WebEventInputSource, WebCore::PlatformMouseEvent::CanInitiateDrag = WebCore::PlatformMouseEvent::CanInitiateDrag::Yes);
-    void nativeMouseEventHandlerInternal(NSEvent *, WebEventInputSource, WebCore::PlatformMouseEvent::CanInitiateDrag = WebCore::PlatformMouseEvent::CanInitiateDrag::Yes);
-    enum class MouseEventState : uint8_t { Pending, Handled, Unhandled };
-    void resolvePendingMouseEvent(uint64_t identifier, MouseEventState);
-    void dispatchReadyMouseEvents();
     void flushPendingMouseEvents();
-    void clearPendingMouseEvents();
 
-    void scheduleMouseDidMoveOverElementForModifierFlagsChange(NSEvent *);
-
-    void mouseMovedInternal(NSEvent *, WebEventInputSource);
-    void mouseDownInternal(NSEvent *, WebEventInputSource, WebCore::PlatformMouseEvent::CanInitiateDrag = WebCore::PlatformMouseEvent::CanInitiateDrag::Yes);
-    void mouseUpInternal(NSEvent *, WebEventInputSource, WebCore::PlatformMouseEvent::CanInitiateDrag = WebCore::PlatformMouseEvent::CanInitiateDrag::Yes);
-    void mouseDraggedInternal(NSEvent *, WebEventInputSource, WebCore::PlatformMouseEvent::CanInitiateDrag = WebCore::PlatformMouseEvent::CanInitiateDrag::Yes);
-
-    void handleProcessSwapOrExit();
-
-    bool mightBeginDragWhileInactive();
-    bool mightBeginScrollWhileInactive();
-
-    void handleRequestedCandidates(NSInteger sequenceNumber, NSArray<NSTextCheckingResult *> *candidates);
-
-#if HAVE(INLINE_PREDICTIONS)
-    void showInlinePredictionsForCandidates(NSArray<NSTextCheckingResult *> *);
-    void showInlinePredictionsForCandidate(NSTextCheckingResult *, NSRange, NSRange);
-#endif
-
-    NSTextCheckingTypes getTextCheckingTypes() const;
-
-    void contentRelativeViewsHysteresisTimerFired(PAL::HysteresisState);
+    void scheduleMouseDidMoveOverElementForModifierFlagsChange(RetainPtrNSEvent);
 
     void flushPendingMouseEventCallbacks();
 
     void viewWillMoveToWindowImpl(NSWindow *);
 
-    RetainPtr<id> toolTipOwnerForSendingMouseEvents() const;
-
-#if ENABLE(DRAG_SUPPORT)
-    void sendDragEndToPage(CGPoint endPoint, NSDragOperation);
-#endif
-
 #if ENABLE(IMAGE_ANALYSIS)
     VKCImageAnalyzer* ensureImageAnalyzer();
 #endif
 
-    std::optional<EditorState::PostLayoutData> postLayoutDataForContentEditable();
-    bool inputMethodUsesCorrectKeyEventOrder();
-
-    void applyNativeMagnification(float magnification, WebEventPhase, WebCore::FloatPoint originInViewCoordinates, WebEventInputSource = WebEventInputSource::Default);
-
     WeakObjCPtr<WKWebView> m_view;
-    const UniqueRef<PageClient> m_pageClient;
-    const Ref<WebPageProxy> m_page;
+    SWIFT_UNSAFE const UniqueRef<PageClient> m_pageClient;
+    SWIFT_UNSAFE const Ref<WebPageProxy> m_page;
 
     bool m_willBecomeFirstResponderAgain { false };
     bool m_inBecomeFirstResponder { false };
@@ -1051,9 +1179,7 @@ private:
     CGSize m_lastRequestedFixedLayoutSize { 0, 0 };
 
     bool m_inSecureInputState { false };
-    const RetainPtr<WKEditorUndoTarget> m_undoTarget;
-
-    ValidationMap m_validationMap;
+    SWIFT_UNSAFE const RetainPtr<WKEditorUndoTarget> m_undoTarget;
 
 #if ENABLE(FULLSCREEN_API)
     RetainPtr<WKFullScreenWindowController> m_fullScreenWindowController;
@@ -1072,18 +1198,18 @@ private:
     RetainPtr<WKDigitalCredentialsPicker> _digitalCredentialsPicker;
 #endif
 
-    const RetainPtr<WKWindowVisibilityObserver> m_windowVisibilityObserver;
-    const RetainPtr<WKAccessibilitySettingsObserver> m_accessibilitySettingsObserver;
+    SWIFT_UNSAFE const RetainPtr<WKWindowVisibilityObserver> m_windowVisibilityObserver;
+    SWIFT_UNSAFE const RetainPtr<WKAccessibilitySettingsObserver> m_accessibilitySettingsObserver;
 
     bool m_shouldDeferViewInWindowChanges { false };
     bool m_viewInWindowChangeWasDeferred { false };
     bool m_isPreparingToUnparentView { false };
     RetainPtr<NSWindow> m_targetWindowForMovePreparation;
 
-    id m_flagsChangedEventMonitor { nullptr };
+    RetainPtr<id> m_flagsChangedEventMonitor;
 
-    const UniqueRef<PAL::HysteresisActivity> m_contentRelativeViewsHysteresis;
-    const std::unique_ptr<PAL::HysteresisActivity> m_pageScrollingHysteresis;
+    SWIFT_UNSAFE const UniqueRef<PAL::HysteresisActivity> m_contentRelativeViewsHysteresis;
+    SWIFT_UNSAFE const std::unique_ptr<PAL::HysteresisActivity> m_pageScrollingHysteresis;
     bool m_contentRelativeViewsNeedToBeRepositioned { false };
     bool m_cursorOverlapsSelection { false };
 
@@ -1099,21 +1225,21 @@ private:
     bool m_ignoresAllEvents { false };
     bool m_ignoresMouseDraggedEvents { false };
 
-    const RetainPtr<WKImmediateActionController> m_immediateActionController;
-    const RetainPtr<NSImmediateActionGestureRecognizer> m_immediateActionGestureRecognizer;
+    SWIFT_UNSAFE const RetainPtr<WKImmediateActionController> m_immediateActionController;
+    SWIFT_UNSAFE const RetainPtr<NSImmediateActionGestureRecognizer> m_immediateActionGestureRecognizer;
 
     bool m_allowsLinkPreview { true };
 
-    const RetainPtr<WKMouseTrackingObserver> m_mouseTrackingObserver;
+    SWIFT_UNSAFE const RetainPtr<WKMouseTrackingObserver> m_mouseTrackingObserver;
     RetainPtr<NSTrackingArea> m_primaryTrackingArea;
-    const RetainPtr<NSTrackingArea> m_flagsChangedEventMonitorTrackingArea;
+    SWIFT_UNSAFE const RetainPtr<NSTrackingArea> m_flagsChangedEventMonitorTrackingArea;
 
     NSToolTipTag m_lastToolTipTag { 0 };
     WeakObjCPtr<id> m_trackingRectOwner;
     void* m_trackingRectUserData { nullptr };
 
     RetainPtr<CALayer> m_rootLayer;
-    const RetainPtr<NSView> m_layerHostingView;
+    SWIFT_UNSAFE const RetainPtr<NSView> m_layerHostingView;
 
     RetainPtr<CALayer> m_headerBannerLayer;
     RetainPtr<CALayer> m_footerBannerLayer;
@@ -1131,17 +1257,6 @@ private:
     RetainPtr<NSData> m_remoteAccessibilityTokenGeneratedByUIProcess;
     HashSet<pid_t> m_registeredRemoteAccessibilityPids;
 
-    struct PromisedImageDragData {
-        Ref<WebCore::BitmapImage> image;
-        String filename;
-        String extension;
-        String title;
-        String url;
-        String visibleURL;
-        String imageUTI;
-        RefPtr<WebCore::FragmentedSharedBuffer> archiveBuffer;
-        String originIdentifier;
-    };
     std::optional<PromisedImageDragData> m_promisedImageDragData;
 
     CGFloat m_totalHeightOfBanners { 0 };
@@ -1153,26 +1268,13 @@ private:
     // that has been already sent to WebCore.
     RetainPtr<NSEvent> m_keyDownEventBeingResent;
 
-    std::optional<NSRange> m_stagedMarkedRange;
-    Deque<Vector<WebCore::KeypressCommand>> m_collectedKeypressCommands;
-    Deque<Function<void()>> m_interpretKeyEventHoldingTank;
-
-    struct PendingMouseEvent {
-        uint64_t identifier { 0 };
-        RetainPtr<NSEvent> event;
-        WebEventInputSource inputSource { WebEventInputSource::Default };
-        WebCore::PlatformMouseEvent::CanInitiateDrag canInitiateDrag { WebCore::PlatformMouseEvent::CanInitiateDrag::Yes };
-        MouseEventState state { MouseEventState::Pending };
-    };
     Deque<PendingMouseEvent> m_pendingMouseEvents;
     uint64_t m_lastPendingMouseEventIdentifier { 0 };
 
     String m_lastStringForCandidateRequest;
     NSInteger m_lastCandidateRequestSequenceNumber;
-    NSRange m_softSpaceRange { NSNotFound, 0 };
     bool m_isHandlingAcceptedCandidate { false };
     InputType m_focusedElementInputType { InputType::None };
-    bool m_isTextInsertionReplacingSoftSpace { false };
     RetainPtr<_WKWarningView> m_warningView;
     
 #if ENABLE(DRAG_SUPPORT)
@@ -1180,9 +1282,9 @@ private:
 #endif
 
 #if ENABLE(WRITING_TOOLS)
-    const RetainPtr<WKTextAnimationManager> m_textAnimationTypeManager;
+    SWIFT_UNSAFE const RetainPtr<WKTextAnimationManager> m_textAnimationTypeManager;
 #if ENABLE(WRITING_TOOLS_TEXT_EFFECTS)
-    const RetainPtr<WKTextEffectManager> m_textEffectManager;
+    SWIFT_UNSAFE const RetainPtr<WKTextEffectManager> m_textEffectManager;
 #endif
 #endif
 
@@ -1194,7 +1296,7 @@ private:
 
     struct DOMPasteState {
         RetainPtr<NSMenu> menu;
-        RetainPtr<WKDOMPasteMenuDelegate> menuDelegate;
+        RetainPtr<NSObject> menuDelegate;
         CompletionHandler<void(WebCore::DOMPasteAccessResponse)> requestHandler;
         WebCore::FrameIdentifier requestFrame;
     };
@@ -1209,8 +1311,8 @@ private:
 #endif
 
 #if ENABLE(IMAGE_ANALYSIS)
-    const RefPtr<WorkQueue> m_imageAnalyzerQueue;
-    const RetainPtr<VKCImageAnalyzer> m_imageAnalyzer;
+    SWIFT_UNSAFE const RefPtr<WorkQueue> m_imageAnalyzerQueue;
+    SWIFT_UNSAFE const RetainPtr<VKCImageAnalyzer> m_imageAnalyzer;
 #endif
 
 #if ENABLE(IMAGE_ANALYSIS)
@@ -1231,7 +1333,7 @@ private:
 
 #if ENABLE(CONTENT_INSET_BACKGROUND_FILL)
     RetainPtr<NSScrollPocket> m_topScrollPocket;
-    const RetainPtr<NSHashTable<NSView *>> m_viewsAboveScrollPocket;
+    SWIFT_UNSAFE const RetainPtr<NSHashTable<NSView *>> m_viewsAboveScrollPocket;
     bool m_clientImplicitlyRequestedTopScrollPocket { false };
 #endif
 
@@ -1260,18 +1362,38 @@ private:
 
     bool m_lastEditorStateWasEditableOrRanged { false };
 
+    // FIXME: Declare this with its Swift class when WebKit's C++ can name a Swift class.
+    RetainPtr<NSObject> m_keyStateStorage;
+
+    bool m_usesAutomaticContentInsetBackgroundFill { false };
+#if HAVE(NSVIEW_CORNER_CONFIGURATION)
+    WebCore::CornerRadii m_lastViewCornerRadii { };
+#endif
+
     // FIXME: Perhaps merge these types at some point?
 #if HAVE(APPKIT_GESTURES_SUPPORT)
-    const RetainPtr<WKAppKitGestureController> m_appKitGestureController;
-    const RetainPtr<WKTextSelectionController> m_textSelectionController;
+    SWIFT_UNSAFE const RetainPtr<WKAppKitGestureController> m_appKitGestureController;
+    SWIFT_UNSAFE const RetainPtr<WKTextSelectionController> m_textSelectionController;
 #endif
 
 #if ENABLE(AX_CUSTOM_COLOR_MODE)
-    const RetainPtr<WKAXCustomColorModePreferencesController> m_axCustomColorModeControlsController;
+    SWIFT_UNSAFE const RetainPtr<WKAXCustomColorModePreferencesController> m_axCustomColorModeControlsController;
 #endif
 } SWIFT_SHARED_REFERENCE(incrementCheckedPtrCountOnWebViewImpl, decrementCheckedPtrCountOnWebViewImpl) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT NS_SWIFT_UI_ACTOR NS_SWIFT_SUPPRESS_SENDABLE;
 
+using WeakPtrWebViewImpl = WeakPtr<WebViewImpl>;
+
 } // namespace WebKit
+
+namespace WebKit::CxxInteropSupport {
+
+// FIXME: Remove this once Swift 6.4 is no longer supported. Swift code built with it uses this, since it doesn't find WeakPtr's constructors here.
+inline WeakPtrWebViewImpl makeWeakPtr(WebViewImpl& impl)
+{
+    return impl;
+}
+
+} // namespace WebKit::CxxInteropSupport
 
 // FIXME: (rdar://173210238) Use `SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount)` when possible.
 

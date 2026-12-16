@@ -667,13 +667,12 @@ UIProcess/mac/WebPopupMenuProxyMac.mm @nonARC
 UIProcess/mac/WebProcessProxyMac.mm @nonARC
 UIProcess/mac/WindowServerConnection.mm @nonARC
 UIProcess/mac/WKCapturePreviewPrompt.mm @nonARC
-UIProcess/mac/WKDocumentPictureInPictureWindowController.mm @nonARC
 UIProcess/mac/WKFullScreenWindowController.mm @nonARC
 UIProcess/mac/WKImmediateActionController.mm @nonARC
 UIProcess/mac/WKPrintingView.mm @nonARC
 UIProcess/mac/WKQuickLookPreviewController.mm @nonARC
-UIProcess/mac/WKTextFinderClient.mm @nonARC
-UIProcess/mac/WKTextAnimationManagerMac.mm @nonARC
+UIProcess/mac/TextFinderFindClient.mm @nonARC
+UIProcess/mac/WKTextAnimationManagerMacSupport.mm @nonARC
 UIProcess/mac/WebViewImpl.mm @nonARC
 
 UIProcess/Media/cocoa/AudioSessionRoutingArbitratorProxyCocoa.mm @nonARC

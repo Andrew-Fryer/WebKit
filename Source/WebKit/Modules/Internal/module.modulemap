@@ -114,6 +114,12 @@ module WebKit_Internal [system] {
         export *
     }
 
+    module WKShareSheet {
+        requires cplusplus20,objc
+        header "../../UIProcess/Cocoa/WKShareSheet.h"
+        export *
+    }
+
     module WKSharingServicePickerDelegate {
         requires cplusplus20,objc
         header "../../UIProcess/mac/WKSharingServicePickerDelegate.h"
@@ -216,6 +222,12 @@ module WebKit_Internal [system] {
         export *
     }
 
+    module NativeWebMouseEvent {
+        requires cplusplus20,objc,macos
+        header "../../Shared/NativeWebMouseEvent.h"
+        export *
+    }
+
     module NativeWebWheelEvent {
         requires cplusplus20,objc,macos
         header "../../Shared/NativeWebWheelEvent.h"
@@ -276,6 +288,12 @@ module WebKit_Internal [system] {
         export *
     }
 
+    module UndoOrRedo {
+        requires cplusplus20,macos
+        header "../../Shared/UndoOrRedo.h"
+        export *
+    }
+
     module WebPageCreationParameters {
         requires cplusplus20
         header "../../Shared/WebPageCreationParameters.h"
@@ -285,6 +303,60 @@ module WebKit_Internal [system] {
     module WebPageInspectorController {
         requires cplusplus20
         header "../../UIProcess/Inspector/WebPageInspectorController.h"
+        export *
+    }
+
+    module NSSpellCheckerSwiftSPI {
+        requires objc
+        header "NSSpellCheckerSwiftSPI.h"
+        export *
+    }
+
+    module TextCheckerState {
+        requires cplusplus20
+        header "../../Shared/TextCheckerState.h"
+        export *
+    }
+
+    module TextChecker {
+        requires cplusplus20
+        header "../../UIProcess/TextChecker.h"
+        export *
+    }
+
+    module WebProcessPool {
+        requires cplusplus20
+        header "../../UIProcess/WebProcessPool.h"
+        export *
+    }
+
+    module WKImmediateActionController {
+        requires cplusplus20,objc,macos
+        header "../../UIProcess/mac/WKImmediateActionController.h"
+        export *
+    }
+
+    module WKTextAnimationManagerMac {
+        requires cplusplus20,objc,macos
+        header "../../UIProcess/mac/WKTextAnimationManagerMac.h"
+        export *
+    }
+
+    module WKTextFinderClient {
+        requires cplusplus20,objc,macos
+        header "../../UIProcess/mac/WKTextFinderClient.h"
+        export *
+    }
+
+    module WKFullScreenWindowController {
+        requires cplusplus20,objc,macos
+        header "../../UIProcess/mac/WKFullScreenWindowController.h"
+        export *
+    }
+
+    module WKDocumentPictureInPictureWindowController {
+        requires objc,macos
+        header "../../UIProcess/mac/WKDocumentPictureInPictureWindowController.h"
         export *
     }
 
@@ -318,14 +390,44 @@ module WebKit_Internal [system] {
         export *
     }
 
+    module ViewGestureControllerMac {
+        requires cplusplus20,objc,macos
+        header "../../UIProcess/mac/ViewGestureControllerMac.h"
+        export *
+    }
+
     module WebViewImpl {
         header "../../UIProcess/mac/WebViewImpl.h"
+        export *
+    }
+
+    module PageClientImplMac {
+        requires cplusplus20,objc,macos
+        header "../../UIProcess/mac/PageClientImplMac.h"
+        export *
+    }
+
+    module WebViewImplHelperClasses {
+        requires cplusplus20,objc,macos
+        header "../../UIProcess/mac/WebViewImplHelperClasses.h"
         export *
     }
 
     module WebContextMenuProxyMac {
         requires cplusplus20,objc
         header "../../UIProcess/mac/WebContextMenuProxyMac.h"
+        export *
+    }
+
+    module WKContextMenuTargets {
+        requires cplusplus20,objc,macos
+        header "../../UIProcess/mac/WKContextMenuTargets.h"
+        export *
+    }
+
+    module PasteboardTypes {
+        requires cplusplus20,objc,macos
+        header "../../Shared/mac/PasteboardTypes.h"
         export *
     }
 
@@ -638,6 +740,13 @@ module WebKit_Internal [system] {
         header "../../UIProcess/API/Cocoa/_WKWebsiteDataStoreConfigurationInternal.h"
         export *
         requires objc
+    }
+
+    module WKWebViewMacCategories {
+        requires cplusplus20,objc,macos
+        header "../../UIProcess/API/mac/WKWebViewMacCategories.h"
+        header "../../UIProcess/API/mac/WKWebViewMac.h"
+        export *
     }
 
     module _WKAuthenticatorResponseInternal {

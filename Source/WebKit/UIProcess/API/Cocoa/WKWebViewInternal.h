@@ -367,7 +367,6 @@ struct LiveResizeSnapshotState {
     _WKSelectionAttributes _selectionAttributes;
     _WKRenderingProgressEvents _observedRenderingProgressEvents;
     BOOL _usePlatformFindUI;
-    BOOL _usesAutomaticContentInsetBackgroundFill;
     BOOL _shouldSuppressTopColorExtensionView;
     _WKRectEdge _enabledSystemBackgroundColorExtensionEdges;
     BOOL _shouldSuppressFormValidationBubble;
@@ -408,9 +407,6 @@ struct LiveResizeSnapshotState {
     RetainPtr<WKTextFinderClient> _textFinderClient;
 #if HAVE(NSWINDOW_SNAPSHOT_READINESS_HANDLER)
     BlockPtr<void()> _windowSnapshotReadinessHandler;
-#endif
-#if HAVE(NSVIEW_CORNER_CONFIGURATION)
-    WebCore::CornerRadii _lastViewCornerRadii;
 #endif
     NSSize _lastContentSize;
 #endif // PLATFORM(MAC)
@@ -713,6 +709,8 @@ struct LiveResizeSnapshotState {
 @property (nonatomic, readonly) RetainPtr<NSScrollPocket> _copyTopScrollPocket;
 - (void)_addReasonToPreferSolidColorHardPocket:(WebKit::PreferSolidColorHardPocketReason)reason;
 - (void)_removeReasonToPreferSolidColorHardPocket:(WebKit::PreferSolidColorHardPocketReason)reason;
+- (BOOL)_hasReasonsToPreferSolidColorHardPocket;
+- (BOOL)_hasReasonsToHideTopScrollPocket;
 #endif
 
 #if PLATFORM(MAC) && HAVE(LIQUID_GLASS_ADJUSTMENTS)
@@ -773,6 +771,18 @@ struct LiveResizeSnapshotState {
 
 @end
 
+#if PLATFORM(MAC)
+namespace WebKit {
+
+// FIXME: Remove this when WKWebView's stored properties are declared in Swift. It reads the instance variable, so Swift's event overrides make no message send.
+SWIFT_MAIN_ACTOR inline WebViewImpl* _Nullable implForWebView(WKWebView *_Nonnull webView)
+{
+    return webView->_impl.get();
+}
+
+} // namespace WebKit
+#endif
+
 @interface WKWebView ()
 
 #if PLATFORM(MAC)
@@ -798,6 +808,14 @@ struct LiveResizeSnapshotState {
 - (void)_insertAttachmentWithFileWrapperAsync:(NSFileWrapper *)fileWrapper contentType:(nullable NSString *)contentType completion:(void(^)(_WKAttachment *))completionHandler;
 
 @end
+
+#if PLATFORM(MAC)
+// WKWebViewTesting.mm implements these, which WKWebViewPrivateForTesting.h also declares for the tests.
+@interface WKWebView (WKContextMenuNotifications)
+- (void)_didShowContextMenu;
+- (void)_didDismissContextMenu;
+@end
+#endif
 
 @interface WKWebView (WKTextExtraction)
 
@@ -845,12 +863,16 @@ WebCore::CocoaColor *sampledFixedPositionContentColor(const WebCore::FixedContai
 #if ENABLE(TWO_PHASE_CLICKS)
 
 @interface WKWebView (TwoPhaseClicks)
-- (void)_didNotHandleTapAsClick:(const WebCore::IntPoint&)point;
 - (void)_didHandleTapAsHover;
 - (void)_didCompleteSyntheticClick;
 - (void)_commitPotentialTapFailed;
-- (void)_didGetTapHighlightGeometries:(WebKit::TapIdentifier)requestID color:(const WebCore::Color&)color quads:(const Vector<WebCore::FloatQuad>&)highlightedQuads cornerRadii:(WebCore::CornerRadii&&)cornerRadii nodeHasBuiltInClickHandling:(BOOL)nodeHasBuiltInClickHandling;
 - (BOOL)_isPotentialTapInProgress;
+@end
+
+// These take C++ types, so they stay out of the category that WKWebViewMacInternal.swift implements.
+@interface WKWebView (TwoPhaseClicksCxx)
+- (void)_didNotHandleTapAsClick:(const WebCore::IntPoint&)point;
+- (void)_didGetTapHighlightGeometries:(WebKit::TapIdentifier)requestID color:(const WebCore::Color&)color quads:(const Vector<WebCore::FloatQuad>&)highlightedQuads cornerRadii:(WebCore::CornerRadii&&)cornerRadii nodeHasBuiltInClickHandling:(BOOL)nodeHasBuiltInClickHandling;
 - (void)_disableDoubleTapGesturesDuringTapIfNecessary:(WebKit::TapIdentifier)requestID;
 - (void)_handleSmartMagnificationInformationForPotentialTap:(WebKit::TapIdentifier)requestID renderRect:(const WebCore::FloatRect&)renderRect fitEntireRect:(BOOL)fitEntireRect viewportMinimumScale:(double)viewportMinimumScale viewportMaximumScale:(double)viewportMaximumScale nodeIsRootLevel:(BOOL)nodeIsRootLevel nodeIsPluginElement:(BOOL)nodeIsPluginElement;
 @end

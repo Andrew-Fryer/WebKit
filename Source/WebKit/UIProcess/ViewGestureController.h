@@ -111,7 +111,7 @@ class WebProcessProxy;
 
 enum class WebEventPhase : uint8_t;
 
-class ViewGestureController final : public IPC::MessageReceiver, public RefCounted<ViewGestureController> {
+class SWIFT_PRIVATE_FILEID("WebKit/ViewGestureControllerMac.swift") ViewGestureController final : public IPC::MessageReceiver, public RefCounted<ViewGestureController> {
     WTF_MAKE_TZONE_ALLOCATED(ViewGestureController);
     WTF_MAKE_NONCOPYABLE(ViewGestureController);
 public:
@@ -340,6 +340,9 @@ private:
     RetainPtr<CALayer> determineLayerAdjacentToSnapshotForParent(SwipeDirection, CALayer* snapshotLayerParent) const;
     void applyDebuggingPropertiesToSwipeViews();
     void didMoveSwipeSnapshotLayer();
+
+    // FIXME: Move this to Swift when Swift can reach the page's drawing area without `unsafe`.
+    void commitSmartMagnification(double targetMagnification, WebCore::FloatPoint targetOrigin, WebCore::FloatPoint targetScrollPosition);
 #endif
 
     void requestRenderTreeSizeNotificationIfNeeded();
@@ -539,7 +542,8 @@ private:
     bool m_didCallEndSwipeGesture { false };
     bool m_removeSnapshotImmediatelyWhenGestureEnds { false };
 
-    const UniqueRef<SnapshotRemovalTracker> m_snapshotRemovalTracker;
+    // FIXME: Remove SWIFT_UNAVAILABLE_IN_SWIFT from this const field when Swift does not make a const field writable in the file SWIFT_PRIVATE_FILEID names.
+    SWIFT_UNAVAILABLE_IN_SWIFT const UniqueRef<SnapshotRemovalTracker> m_snapshotRemovalTracker;
     WTF::Function<void()> m_loadCallback;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(refViewGestureController, derefViewGestureController);
 

@@ -93,4 +93,19 @@ TEST(WKWebView, ShouldHaveInputContextForEditableContent)
     EXPECT_NOT_NULL([webView inputContext]);
 }
 
+// WKWebView conforms to NSTextInputClient at run time: without the conformance, -[NSView inputContext] answers nil,
+// which -_web_superInputContext relies on.
+TEST(WKWebView, ConformsToNSTextInputClientAndHasInputContextInWindow)
+{
+    RetainPtr webView = adoptNS([[TestWKWebView alloc] initWithFrame:NSMakeRect(0, 0, 800, 600)]);
+    EXPECT_NOT_NULL([webView window]);
+    EXPECT_TRUE([WKWebView conformsToProtocol:@protocol(NSTextInputClient)]);
+    EXPECT_TRUE([webView conformsToProtocol:@protocol(NSTextInputClient)]);
+
+    [webView synchronouslyLoadTestPageNamed:@"editable-body"];
+    [webView waitForNextPresentationUpdate];
+
+    EXPECT_NOT_NULL([webView inputContext]);
+}
+
 #endif // PLATFORM(MAC)

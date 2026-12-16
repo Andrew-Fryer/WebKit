@@ -29,12 +29,12 @@
 
 #import <WebCore/CaretAnimator.h>
 
-namespace WebKit {
-class WebViewImpl;
-}
+@class WKWebView;
 
+NS_SWIFT_UI_ACTOR
 @interface _WKWebViewTextInputNotifications : NSObject
-- (instancetype)initWithWebView:(WebKit::WebViewImpl*)webView;
+- (instancetype _Nonnull)initWithView:(WKWebView * _Nullable)view;
++ (_WKWebViewTextInputNotifications * _Nullable)subscribedNotificationsForView:(WKWebView * _Nullable)view;
 - (void)dictationDidStart;
 - (void)dictationDidEnd;
 - (void)dictationDidPause;

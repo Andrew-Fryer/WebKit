@@ -30,25 +30,23 @@
 #import "WebViewImpl.h"
 #import <WebCore/ScrollTypes.h>
 #import <WebKit/_WKOverlayScrollbarStyle.h>
+#import <wtf/SwiftBridging.h>
 
-NODELETE _WKOverlayScrollbarStyle toAPIScrollbarStyle(std::optional<WebCore::ScrollbarOverlayStyle>);
-NODELETE std::optional<WebCore::ScrollbarOverlayStyle> toCoreScrollbarStyle(_WKOverlayScrollbarStyle);
+NS_HEADER_AUDIT_BEGIN(nullability, sendability)
 
 @interface WKWebView (WKInternalMac)
 
-- (NSTextInputContext *)_web_superInputContext;
+- (nullable NSTextInputContext *)_web_superInputContext;
 - (void)_web_superQuickLookWithEvent:(NSEvent *)event;
 - (void)_web_superRemoveTrackingRect:(NSTrackingRectTag)tag;
 - (void)_web_superSwipeWithEvent:(NSEvent *)event;
 - (void)_web_superMagnifyWithEvent:(NSEvent *)event;
 - (void)_web_superSmartMagnifyWithEvent:(NSEvent *)event;
-- (id)_web_superAccessibilityAttributeValue:(NSString *)attribute;
 - (void)_web_superDoCommandBySelector:(SEL)selector;
 - (BOOL)_web_superPerformKeyEquivalent:(NSEvent *)event;
 - (void)_web_superKeyDown:(NSEvent *)event;
-- (NSView *)_web_superHitTest:(NSPoint)point;
+- (nullable NSView *)_web_superHitTest:(NSPoint)point;
 
-- (id)_web_immediateActionAnimationControllerForHitTestResultInternal:(API::HitTestResult*)hitTestResult withType:(uint32_t)type userData:(API::Object*)userData;
 - (void)_web_prepareForImmediateActionAnimation;
 - (void)_web_cancelImmediateActionAnimation;
 - (void)_web_completeImmediateActionAnimation;
@@ -60,13 +58,10 @@ NODELETE std::optional<WebCore::ScrollbarOverlayStyle> toCoreScrollbarStyle(_WKO
 - (void)_web_gestureEventWasNotHandledByWebCore:(NSEvent *)event;
 - (void)_web_magnificationGestureEventWasNotHandledByWebCoreWithPhase:(NSEventPhase)phase magnification:(CGFloat)magnification locationInWindow:(NSPoint)locationInWindow;
 
-- (void)_web_didChangeContentSize:(NSSize)newSize;
-
 #if ENABLE(DRAG_SUPPORT)
 - (WKDragDestinationAction)_web_dragDestinationActionForDraggingInfo:(id <NSDraggingInfo>)draggingInfo;
 - (void)_web_didPerformDragOperation:(BOOL)handled;
 #if ENABLE(DRAG_SOURCE_CUSTOMIZATION)
-- (void)_web_draggingItemsForDraggingItem:(NSDraggingItem *)draggingItem atLocation:(NSPoint)viewLocation completionHandler:(void (^)(NSArray<NSDraggingItem *> *draggingItems))completionHandler;
 - (NSDragOperation)_web_dragSourceOperationMaskForDraggingContext:(NSDraggingContext)context defaultMask:(NSDragOperation)defaultMask;
 - (void)_web_draggingSession:(NSDraggingSession *)session willBeginAtPoint:(NSPoint)point;
 - (void)_web_draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation;
@@ -74,20 +69,61 @@ NODELETE std::optional<WebCore::ScrollbarOverlayStyle> toCoreScrollbarStyle(_WKO
 #endif
 
 #if HAVE(TOUCH_BAR)
-- (void)_web_didAddMediaControlsManager:(id)controlsManager;
+- (void)_web_didAddMediaControlsManager:(nullable id)controlsManager;
 - (void)_web_didRemoveMediaControlsManager;
+#endif
+
+- (void)_takeFindStringFromSelectionInternal:(nullable id)sender;
+
+- (void)_resetSecureInputState;
+
+- (BOOL)providesWritingToolsContextMenu;
+
+@end
+
+NS_HEADER_AUDIT_END(nullability, sendability)
+
+// FIXME: Move these to Swift when WKWebView's instance variables are declared in Swift and Swift can implement a method with a C++ type in its selector.
+@interface WKWebView (WKInternalMacCxx)
+
+- (id)_web_immediateActionAnimationControllerForHitTestResultInternal:(API::HitTestResult * _Nonnull)hitTestResult withType:(uint32_t)type userData:(API::Object * _Nullable)userData;
+
+- (void)_web_didChangeContentSize:(NSSize)newSize;
+
+#if ENABLE(DRAG_SUPPORT) && ENABLE(DRAG_SOURCE_CUSTOMIZATION)
+- (void)_web_draggingItemsForDraggingItem:(NSDraggingItem *)draggingItem atLocation:(NSPoint)viewLocation completionHandler:(void (^ _Nonnull)(NSArray<NSDraggingItem *> * _Nullable draggingItems))completionHandler;
 #endif
 
 - (BOOL)_web_hasActiveIntelligenceTextEffects;
 - (void)_web_suppressContentRelativeChildViews;
 - (void)_web_restoreContentRelativeChildViews;
 
-- (void)_takeFindStringFromSelectionInternal:(id)sender;
-- (void)insertText:(id)string replacementRange:(NSRange)replacementRange;
+// FIXME: Move these to Swift when WKWebView's `_textFinderClient` instance variable is declared in Swift.
+- (WKTextFinderClient * _Nonnull)_ensureTextFinderClient;
+- (void)_clearTextFinderClient __attribute__((objc_direct));
 
-- (void)_resetSecureInputState;
-- (Vector<String>)_promisedFileMIMETypes:(id<NSDraggingInfo>)info;
+// FIXME: Remove these when WKWebView's instance variables are declared in Swift.
+#if HAVE(NSWINDOW_SNAPSHOT_READINESS_HANDLER)
+- (BOOL)_hasWindowSnapshotReadinessHandler __attribute__((objc_direct));
+- (void)_setWindowSnapshotReadinessHandler:(void (^ _Nullable)(void))handler __attribute__((objc_direct));
+#endif
+- (void)_recalculateViewportSizesForCurrentViewportInsets __attribute__((objc_direct));
+// FIXME: Move this to Swift when Swift can suppress a deprecation warning at one call.
+- (nullable id)_web_superAccessibilityAttributeValue:(NSString *)attribute;
+#if ENABLE(MULTI_REPRESENTATION_HEIC)
+- (BOOL)_multiRepresentationHEICInsertionEnabledForSwift;
+#endif
+#if ENABLE(CONTENT_INSET_BACKGROUND_FILL)
+- (BOOL)_preferSolidColorHardPocketRequestedByClient __attribute__((objc_direct));
+#endif
+- (BOOL)_storedUsePlatformFindUI __attribute__((objc_direct));
+- (void)_setStoredUsePlatformFindUI:(BOOL)usePlatformFindUI __attribute__((objc_direct));
+- (nullable NSColor *)_storedOverrideTopScrollEdgeEffectColor __attribute__((objc_direct));
+- (void)_setStoredOverrideTopScrollEdgeEffectColor:(nullable NSColor *)color __attribute__((objc_direct));
 
 @end
+
+// FIXME: Move this to Swift when Swift can read _WKFrameHandle's `_frameHandle` instance variable.
+WebKit::WebFrameProxy * WTF_NULLABLE webFrameProxyForFrameHandle(_WKFrameHandle * WTF_NONNULL) SWIFT_RETURNS_RETAINED;
 
 #endif // PLATFORM(MAC)

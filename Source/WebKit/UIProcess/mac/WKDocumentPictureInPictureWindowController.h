@@ -25,29 +25,29 @@
 
 #pragma once
 
+#import <wtf/Platform.h>
+
 #if ENABLE(DOCUMENT_PIP)
 
 #import <AppKit/AppKit.h>
 
-namespace API {
-class PageConfiguration;
-}
-
-namespace WebKit {
-class WebPageProxy;
-}
-
 @class WKWebView;
+@class WKWebViewConfiguration;
+
+NS_HEADER_AUDIT_BEGIN(nullability, sendability)
 
 // Owns the always-on-top window and web view hosting a Document Picture-in-Picture page.
 // https://wicg.github.io/document-picture-in-picture/
+NS_SWIFT_UI_ACTOR
 @interface WKDocumentPictureInPictureWindowController : NSObject <NSWindowDelegate>
 
-- (instancetype)initWithOpenerWebView:(WKWebView *)openerWebView configuration:(API::PageConfiguration&)configuration;
+// requestedContentSize is the page's requested width and height (an NSSize), or nil for the default size;
+// title is the opener's origin.
+- (instancetype)initWithOpenerWebView:(WKWebView *)openerWebView configuration:(WKWebViewConfiguration *)configuration requestedContentSize:(nullable NSValue *)requestedContentSize title:(nullable NSString *)title;
+- (instancetype)init NS_UNAVAILABLE;
 
 @property (nonatomic, readonly) WKWebView *webView;
 @property (nonatomic, readonly) NSPanel *window;
-@property (nonatomic, readonly) WebKit::WebPageProxy *page;
 
 - (void)show;
 - (void)focus;
@@ -55,5 +55,7 @@ class WebPageProxy;
 - (void)setWindowFrame:(NSRect)windowFrame;
 
 @end
+
+NS_HEADER_AUDIT_END(nullability, sendability)
 
 #endif // ENABLE(DOCUMENT_PIP)

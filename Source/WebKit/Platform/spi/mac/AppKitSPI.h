@@ -102,13 +102,27 @@ DECLARE_SYSTEM_HEADER
 
 @class NSTextPlaceholder;
 
+NS_HEADER_AUDIT_BEGIN(nullability, sendability)
+
 @protocol NSTextInputClient_Async
 @optional
 
-- (void)insertTextPlaceholderWithSize:(CGSize)size completionHandler:(void (^)(NSTextPlaceholder *))completionHandler;
+- (void)typingAttributesWithCompletionHandler:(void (^)(NSDictionary<NSString *, id> * _Nullable))completionHandler;
+- (void)selectedRangeWithCompletionHandler:(void (^)(NSRange selectedRange))completionHandler;
+- (void)markedRangeWithCompletionHandler:(void (^)(NSRange markedRange))completionHandler;
+- (void)hasMarkedTextWithCompletionHandler:(void (^)(BOOL hasMarkedText))completionHandler;
+- (void)isMarkedTextRequiredForCompositionWithCompletionHandler:(void (^)(BOOL isMarkedTextRequiredForComposition))completionHandler;
+- (void)attributedSubstringForProposedRange:(NSRange)range completionHandler:(void (^)(NSAttributedString * _Nullable attrString, NSRange actualRange))completionHandler;
+- (void)unionRectForCharacterRange:(NSRange)range completionHandler:(void (^)(NSRect rect))completionHandler;
+- (void)firstRectForCharacterRange:(NSRange)range completionHandler:(void (^)(NSRect firstRect, NSRange actualRange))completionHandler;
+- (void)characterIndexForPoint:(NSPoint)point completionHandler:(void (^)(NSUInteger))completionHandler;
 
-- (void)removeTextPlaceholder:(NSTextPlaceholder *)placeholder willInsertText:(BOOL)willInsertText completionHandler:(void (^)(void))completionHandler;
+- (void)insertTextPlaceholderWithSize:(CGSize)size completionHandler:(void (^)(NSTextPlaceholder * _Nullable))completionHandler;
+
+- (void)removeTextPlaceholder:(nullable NSTextPlaceholder *)placeholder willInsertText:(BOOL)willInsertText completionHandler:(void (^)(void))completionHandler;
 @end
+
+NS_HEADER_AUDIT_END(nullability, sendability)
 
 typedef NS_OPTIONS(NSUInteger, NSWindowShadowOptions) {
     NSWindowShadowSecondaryWindow = 0x2,

@@ -1209,6 +1209,8 @@ if (APPLE)
         UIProcess/PhoneNumberPossession/Cocoa/WebPhoneNumberPossessionCoordinatorProxyCocoa.mm
 
         UIProcess/ios/ViewGestureControllerIOS.mm
+
+        UIProcess/mac/PageClientImplMac.mm
         UIProcess/mac/ViewGestureControllerMac.mm
         UIProcess/mac/WebViewImpl.mm
 

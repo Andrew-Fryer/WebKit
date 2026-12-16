@@ -1994,15 +1994,24 @@ inline OptionSet<WebKit::FindOptions> toFindOptions(WKFindConfiguration *configu
     return _impl->allowsMagnification();
 }
 
+// FIXME: Move this to Swift when an Objective-C exception can unwind through a Swift frame.
+static void raiseUnlessValidMagnification(double magnification)
+{
+    if (magnification <= 0 || std::isnan(magnification) || std::isinf(magnification))
+        [NSException raise:NSInvalidArgumentException format:@"Magnification should be a positive number"];
+}
+
 - (void)setMagnification:(double)magnification centeredAtPoint:(NSPoint)point
 {
     THROW_IF_SUSPENDED;
+    raiseUnlessValidMagnification(magnification);
     _impl->setMagnification(magnification, NSPointToCGPoint(point));
 }
 
 - (void)setMagnification:(double)magnification
 {
     THROW_IF_SUSPENDED;
+    raiseUnlessValidMagnification(magnification);
     _impl->setMagnification(magnification);
 }
 
@@ -3877,6 +3886,16 @@ WebCore::CocoaColor *sampledFixedPositionContentColor(const WebCore::FixedContai
 
     if (!_preferSolidColorHardPocketReasons)
         _impl->updatePrefersSolidColorHardPocket();
+}
+
+- (BOOL)_hasReasonsToPreferSolidColorHardPocket
+{
+    return !!_preferSolidColorHardPocketReasons;
+}
+
+- (BOOL)_hasReasonsToHideTopScrollPocket
+{
+    return !!_reasonsToHideTopScrollPocket;
 }
 
 #endif // PLATFORM(MAC)
@@ -7323,7 +7342,7 @@ static Vector<Ref<API::TargetedElementInfo>> elementsFromWKElements(NSArray<_WKT
 
 - (NSArray<NSNumber *> *)registeredRemoteAccessibilityPids
 {
-    return _impl->registeredRemoteAccessibilityPids();
+    return _impl->registeredRemoteAccessibilityPids().autorelease();
 }
 
 - (bool)hasRemoteAccessibilityChild
@@ -7333,7 +7352,7 @@ static Vector<Ref<API::TargetedElementInfo>> elementsFromWKElements(NSArray<_WKT
 
 - (NSData *)_remoteAccessibilityChildToken
 {
-    return _impl->remoteAccessibilityChildToken();
+    return _impl->remoteAccessibilityChildToken().autorelease();
 }
 
 - (RetainPtr<NSPopUpButtonCell>)_activePopupButtonCell

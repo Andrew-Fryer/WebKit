@@ -34,6 +34,7 @@
 #import "WKClickHighlightController.h"
 #import "WKNSData.h"
 #import "WKWebViewMac.h"
+#import "WKWebViewMacCategories.h"
 #import "WebColorPicker.h"
 #import "WebPageProxy.h"
 #import "WebPageProxyTesting.h"

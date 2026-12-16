@@ -81,4 +81,9 @@ extension WKMouseTrackingGestureRecognizer {
     }
 }
 
+// Reflection would read main-actor state from any thread.
+extension WKMouseTrackingGestureRecognizer: CustomReflectable {
+    nonisolated var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
 #endif // HAVE_APPKIT_GESTURES_SUPPORT

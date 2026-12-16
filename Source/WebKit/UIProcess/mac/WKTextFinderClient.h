@@ -25,21 +25,72 @@
 
 #pragma once
 
-#import <WebKit/WKFoundation.h>
+#import <wtf/Platform.h>
 
 #if PLATFORM(MAC)
 
-OBJC_CLASS NSView;
+#import "WebFindOptions.h"
+#import <AppKit/AppKit.h>
+#import <wtf/Vector.h>
+
+@class WKWebView;
 
 namespace WebKit {
 class WebPageProxy;
 }
 
+NS_HEADER_AUDIT_BEGIN(nullability, sendability)
+
+// The NSTextFinder SPI it implements (findMatchesForString:relativeToMatch:findOptions:maxResults:resultCollector: and
+// the rest) is declared on NSObject by <pal/spi/mac/NSTextFinderSPI.h>. AppKit may call it off the main thread.
 @interface WKTextFinderClient : NSObject
 
-- (instancetype)initWithPage:(std::reference_wrapper<WebKit::WebPageProxy>)page view:(NSView *)view usePlatformFindUI:(BOOL)usePlatformFindUI;
+- (instancetype)init NS_UNAVAILABLE;
+
+- (instancetype)initWithWebView:(WKWebView *)webView usePlatformFindUI:(BOOL)usePlatformFindUI NS_SWIFT_UI_ACTOR;
 - (void)willDestroyView:(NSView *)view;
 
 @end
+
+@class WKTextFinderMatch;
+
+// The replies of the WebPageProxy's find clients (TextFinderFindClient), each match's rects as NSValues, and of the matches.
+@interface WKTextFinderClient (TextFinderFindClient)
+
+@property (nonatomic, readonly) BOOL hasPendingImageReply;
+
+- (void)didFindStringMatchesWithRects:(NSArray<NSArray<NSValue *> *> *)rects didWrapAround:(BOOL)didWrapAround;
+- (void)didFindSelectedMatchWithRects:(NSArray<NSValue *> *)rects didWrapAround:(BOOL)didWrapAround;
+- (void)didGetImageForMatchResult:(NSImage *)image;
+
+- (void)getImageForMatchResult:(WKTextFinderMatch *)findMatch completionHandler:(void (^)(NSImage * _Nullable generatedImage))completionHandler;
+
+@end
+
+@interface WKTextFinderMatch : NSObject
+
+- (instancetype)init NS_UNAVAILABLE;
+- (instancetype)initWithClient:(WKTextFinderClient *)client view:(nullable NSView *)view index:(unsigned)index rects:(NSArray *)rects representsSelection:(BOOL)representsSelection;
+
+@property (nonatomic, readonly) unsigned index;
+// The match found by stepping to the next or previous match. WebKit has already selected and revealed it,
+// and its index doesn't refer to the results of finding all matches.
+@property (nonatomic, readonly) BOOL representsSelection;
+
+@end
+
+namespace WebKit {
+
+using TextFinderMatchIndices = Vector<uint32_t>;
+
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+void setTextFinderFindClients(WebPageProxy&, WKTextFinderClient * _Nullable);
+void findStringForTextFinder(WebPageProxy&, NSString * _Nullable, uint16_t findOptions, unsigned maxMatchCount);
+void findStringMatchesForTextFinder(WebPageProxy&, NSString * _Nullable, uint16_t findOptions, unsigned maxMatchCount);
+void getSelectedTextForTextFinder(WebPageProxy&, void (^)(NSString *));
+
+} // namespace WebKit
+
+NS_HEADER_AUDIT_END(nullability, sendability)
 
 #endif // PLATFORM(MAC)

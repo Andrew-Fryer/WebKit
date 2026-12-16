@@ -25,22 +25,31 @@
 
 #pragma once
 
-#import <Foundation/Foundation.h>
+#import <wtf/Platform.h>
 
 #if ENABLE(WRITING_TOOLS) && PLATFORM(MAC)
 
-namespace WebCore {
-struct TextAnimationData;
-}
+#import <AppKit/AppKit.h>
+#import <WebCore/TextAnimationTypes.h>
+#import <pal/spi/cocoa/WritingToolsUISPI.h>
+#import <wtf/RetainPtr.h>
+
+@class WKWebView;
 
 namespace WebKit {
-class WebViewImpl;
+class WebPageProxy;
 }
 
+NS_HEADER_AUDIT_BEGIN(nullability, sendability)
+
+NS_SWIFT_UI_ACTOR
 @interface WKTextAnimationManager : NSObject
 
-- (instancetype)initWithWebViewImpl:(WebKit::WebViewImpl&)view;
-- (void)addTextAnimationForAnimationID:(NSUUID *)uuid withData:(const WebCore::TextAnimationData&)data;
+- (instancetype)init NS_UNAVAILABLE;
+
+- (instancetype)initWithWebView:(WKWebView *)webView;
+
+- (void)addTextAnimationForAnimationID:(NSUUID *)uuid style:(WebCore::TextAnimationType)style runMode:(WebCore::TextAnimationRunMode)runMode unanimatedRangeID:(nullable NSUUID *)unanimatedRangeID;
 - (void)removeTextAnimationForAnimationID:(NSUUID *)uuid;
 
 - (void)hideTextAnimationView;
@@ -51,5 +60,26 @@ class WebViewImpl;
 - (void)restoreTextAnimationType;
 
 @end
+
+// FIXME: Type the previews when WebKit links WritingToolsUI.
+@interface WKTextAnimationManager (WTTextPreviewAsyncSource)
+
+- (void)textPreviewsForChunk:(_WTTextChunk *)chunk completion:(void (^ _Nullable)(NSArray * _Nullable previews))completion;
+- (void)textPreviewForRect:(CGRect)rect completion:(void (^ _Nullable)(_WTTextPreview * _Nullable preview))completion;
+- (void)updateIsTextVisible:(BOOL)isTextVisible forChunk:(_WTTextChunk *)chunk completion:(void (^ _Nullable)(void))completion;
+
+@end
+
+namespace WebKit {
+
+// FIXME: Move these to Swift when WebKit links WritingToolsUI.
+RetainPtr<_WTTextEffectView> createTextEffectView(WKTextAnimationManager *);
+RetainPtr<_WTTextEffect> createTextEffect(WebCore::TextAnimationType, NSUUID *, _WTTextEffectView *);
+void getTextPreviewsForTextAnimation(WebPageProxy&, const WTF::UUID&, void (^ _Nonnull)(NSArray * _Nullable));
+void getTextPreviewForRect(WebPageProxy&, CGRect, void (^ _Nonnull)(_WTTextPreview * _Nullable));
+
+} // namespace WebKit
+
+NS_HEADER_AUDIT_END(nullability, sendability)
 
 #endif // ENABLE(WRITING_TOOLS) && PLATFORM(MAC)

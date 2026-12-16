@@ -30,11 +30,15 @@
 #include "CorrectionPanel.h"
 #include "PageClientImplCocoa.h"
 #include "WebFullScreenManagerProxy.h"
+#include "WebViewImpl.h"
 #include <WebCore/DOMPasteAccess.h>
+#include <wtf/CheckedPtr.h>
 #include <wtf/CompletionHandler.h>
 #include <wtf/Forward.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakObjCPtr.h>
 
+@class WKDocumentPictureInPictureWindowController;
 @class WKEditorUndoTarget;
 @class WKView;
 
@@ -48,21 +52,51 @@ namespace WebKit {
 
 enum class ColorControlSupportsAlpha : bool;
 
+// FIXME: (rdar://192728798) An `@cxx @implementation` that returns a 16-byte std::optional does not write its engaged flag.
+struct PageClientRectResult {
+    WebCore::FloatRect rect;
+    bool engaged;
+};
+struct PageClientInsetResult {
+    float inset;
+    bool engaged;
+};
+struct PageClientDocumentRectInfo {
+    WebCore::FloatSize totalContentsSize;
+    float mainFrameScaleFactor;
+    bool engaged;
+};
+
+// FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation.
+using RetainPtrNSCursor = RetainPtr<NSCursor>;
+
 class RemoteLayerTreeNode;
 class WebViewImpl;
 
-class PageClientImpl final : public PageClientImplCocoa
+class SWIFT_PRIVATE_FILEID("WebKit/PageClientImplMac.swift") PageClientImpl final : public PageClientImplCocoa
 #if ENABLE(FULLSCREEN_API)
     , public WebFullScreenManagerProxyClient
+#else
+    , public CanMakeCheckedPtr<PageClientImpl>
 #endif
     {
     WTF_MAKE_TZONE_ALLOCATED(PageClientImpl);
-#if ENABLE(FULLSCREEN_API)
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(PageClientImpl);
-#endif
 public:
+    // FIXME: Swift does not honor SWIFT_UNSAFE on a constructor.
+#ifndef __swift__
     PageClientImpl(NSView *, WKWebView *);
+#endif
     virtual ~PageClientImpl();
+
+#ifdef __swift__
+    // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
+    // SWIFT_UNSAFE: Swift counts its references itself, and a call by name would unbalance them.
+    SWIFT_UNSAFE void ref() { PageClient::ref(); }
+    SWIFT_UNSAFE void deref() { PageClient::deref(); }
+    SWIFT_UNSAFE void refView() override;
+    SWIFT_UNSAFE void derefView() override;
+#endif
 
     // FIXME: Eventually WebViewImpl should become the PageClient.
     NODELETE void setImpl(WebViewImpl&);
@@ -264,6 +298,25 @@ private:
 
     NSView *activeView() const;
     NSWindow *activeWindow() const;
+    void resetForCommittedMainFrameLoad();
+    WebCore::IntRect convertRootViewRectToScreen(WebCore::IntRect);
+    PageClientRectResult activeWindowFrame() const;
+    PageClientInsetResult automaticTopObscuredInset();
+    // FIXME: Remove these when Swift can call a LIFETIME_BOUND accessor that returns an Objective-C object without `unsafe`.
+#if ENABLE(DOCUMENT_PIP)
+    WKDocumentPictureInPictureWindowController *hostingPiPForSwift() const;
+#endif
+    CALayer *rootLayerForSwift() const;
+    bool windowServerStoppedForSwift() const;
+#if ENABLE(UI_SIDE_COMPOSITING)
+    PageClientDocumentRectInfo documentRectInfo() const;
+#endif
+    NSView *hitViewAtWindowPointForSwift(NSWindow *, NSPoint) const;
+    void showDictationAlternatives(WebCore::FloatRect, WebCore::DictationContext);
+    void showAlternativesForSwift(WebCore::FloatRect, WebCore::DictationContext);
+    void setPlatformCursor(RetainPtrNSCursor, bool isNone);
+    // FIXME: Remove this when Swift can call a LIFETIME_BOUND accessor that returns an Objective-C object without `unsafe`.
+    WKWebView *webViewForSwift() const;
     NSView *viewForPresentingRevealPopover() const override { return activeView(); }
 
     void didStartProvisionalLoadForMainFrame() override;
@@ -303,8 +356,10 @@ private:
     WebCore::WebMediaSessionManager& mediaSessionManager() final;
 #endif
 
+#ifndef __swift__
     void refView() override;
     void derefView() override;
+#endif
 
     void pageDidScroll(const WebCore::IntPoint&) override;
     void didRestoreScrollPosition() override;
@@ -369,9 +424,21 @@ private:
 #endif
 
     bool m_shouldSuppressFirstResponderChanges { false };
-};
+} SWIFT_SHARED_REFERENCE(incrementCheckedPtrCountOnPageClientImpl, decrementCheckedPtrCountOnPageClientImpl) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT NS_SWIFT_UI_ACTOR NS_SWIFT_SUPPRESS_SENDABLE;
 
 } // namespace WebKit
+
+// FIXME: (rdar://173210238) Use `SWIFT_SHARED_REFERENCE(.incrementCheckedPtrCount, .decrementCheckedPtrCount)` when possible.
+
+SWIFT_UNSAFE inline void incrementCheckedPtrCountOnPageClientImpl(WebKit::PageClientImpl* obj)
+{
+    obj->incrementCheckedPtrCount();
+}
+
+SWIFT_UNSAFE inline void decrementCheckedPtrCountOnPageClientImpl(WebKit::PageClientImpl* obj)
+{
+    obj->decrementCheckedPtrCount();
+}
 
 SPECIALIZE_TYPE_TRAITS_BEGIN(WebKit::PageClientImpl)
     static bool isType(const WebKit::PageClient& client) { return client.isPageClientImpl(); }

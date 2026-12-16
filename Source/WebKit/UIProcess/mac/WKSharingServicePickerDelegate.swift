@@ -193,4 +193,9 @@ extension WKSharingServicePickerDelegate {
     }
 }
 
+// Reflection would read main-actor state from any thread.
+extension WKSharingServicePickerDelegate: CustomReflectable {
+    nonisolated var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
 #endif // ENABLE_SERVICE_CONTROLS

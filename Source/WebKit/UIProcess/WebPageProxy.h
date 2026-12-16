@@ -841,8 +841,8 @@ public:
     static Ref<WebPageProxy> create(PageClient&, WebProcessProxy&, Ref<API::PageConfiguration>&&);
     virtual ~WebPageProxy();
 
-    void ref() const final { API::ObjectImpl<API::Object::Type::Page>::ref(); }
-    void deref() const final { API::ObjectImpl<API::Object::Type::Page>::deref(); }
+    SWIFT_UNSAFE void ref() const final { API::ObjectImpl<API::Object::Type::Page>::ref(); }
+    SWIFT_UNSAFE void deref() const final { API::ObjectImpl<API::Object::Type::Page>::deref(); }
 
     USING_CAN_MAKE_WEAKPTR(IPC::MessageReceiver);
 

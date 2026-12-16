@@ -124,4 +124,16 @@ extension WKViewLayoutStrategy {
     }
 }
 
+extension WKViewLayoutStrategy {
+    // FIXME: Remove this when calling an `@objc @implementation` initializer from another file no longer breaks the class's file under an internal import.
+    static func make(webView: WKWebView, mode: WKLayoutMode) -> WKViewLayoutStrategy {
+        WKViewLayoutStrategy(webView: webView, mode: mode)
+    }
+}
+
+// Reflection would read main-actor state from any thread.
+extension WKViewLayoutStrategy: CustomReflectable {
+    nonisolated var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
 #endif // WTF_PLATFORM_MAC

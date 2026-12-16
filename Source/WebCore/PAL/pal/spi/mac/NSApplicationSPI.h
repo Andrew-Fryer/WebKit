@@ -44,9 +44,11 @@ DECLARE_SYSTEM_HEADER
 
 - (void)_updateCanQuitQuietlyAndSafely;
 
+- (NSCursor *)_cursorRectCursor;
+
 // Conditionally define this only for !USE_APPLE_INTERNAL_SDK when <rdar://problem/63864711> is fixed.
 @property (copy, setter=_setAccentColor:) NSColor *_accentColor;
-@property (readonly, copy) NSColor *_effectiveAccentColor;
+@property (readonly, copy, nullable) NSColor *_effectiveAccentColor;
 
 @end
 

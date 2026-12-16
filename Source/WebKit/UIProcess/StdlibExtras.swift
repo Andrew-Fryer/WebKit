@@ -170,6 +170,30 @@ extension WTF.String {
         }
         return true
     }
+
+    /// WTF's String == with an ASCIILiteral, for an ASCII `literal`.
+    ///
+    /// The code units are compared in place, so no string is made. The null string equals no literal.
+    /// A `literal` with an embedded NUL compares every byte, where WTF's `_s` literal stops at the NUL.
+    func equalsASCII(_ literal: Swift.String) -> Bool {
+        let utf8 = literal.utf8
+        let ascii: Span<UInt8> = utf8.span
+        guard !isNull() && Int(length()) == ascii.count else {
+            return false
+        }
+        if is8Bit() {
+            let characters: Span<WTF.Latin1Character> = span8()
+            for index in ascii.indices where UInt16(characters[index].value) != UInt16(ascii[index]) {
+                return false
+            }
+            return true
+        }
+        let characters: Span<UInt16> = checkedSpan16()
+        for index in ascii.indices where characters[index] != UInt16(ascii[index]) {
+            return false
+        }
+        return true
+    }
 }
 
 extension Collection where Element: UnsignedInteger {

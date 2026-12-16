@@ -231,4 +231,9 @@ extension WKPanGestureRecognizer {
     }
 }
 
+// Reflection would read main-actor state from any thread.
+extension WKPanGestureRecognizer: CustomReflectable {
+    nonisolated var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
 #endif

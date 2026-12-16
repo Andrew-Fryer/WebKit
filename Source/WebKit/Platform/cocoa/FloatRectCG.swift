@@ -21,8 +21,6 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-#if HAVE_APPKIT_GESTURES_SUPPORT
-
 import Foundation
 import WebCore_Private
 import WebKit_Internal // FIXME: This shouldn't be needed
@@ -35,5 +33,3 @@ extension CGRect {
         self = .init(x: CGFloat(rect.x()), y: CGFloat(rect.y()), width: CGFloat(rect.width()), height: CGFloat(rect.height()))
     }
 }
-
-#endif // HAVE_APPKIT_GESTURES_SUPPORT
