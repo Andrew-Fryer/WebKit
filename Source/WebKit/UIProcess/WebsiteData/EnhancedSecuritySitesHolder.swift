@@ -26,7 +26,6 @@ import Dispatch
 import Synchronization
 import WebKit_Internal
 import wtf
-internal import wtf.Core.cocoa.MainThreadBlocks
 
 // The one serial queue every holder's persistence runs on, so that creating and deleting the database file of one
 // directory do not race (EnhancedSecuritySitesHolder::sharedWorkQueueSingleton).
@@ -112,7 +111,7 @@ final class EnhancedSecuritySitesHolder: Sendable {
         let owner = owner
         workQueue.async { [weak self, names] in
             self?.slot.persistence.withLock { $0?.deleteSites(names) }
-            WTF.callOnMainRunLoopWithBlock {
+            websiteDataCallOnMainRunLoop {
                 VoidHandlerBoxes.shared.call(owner: owner, id)
             }
         }
@@ -127,7 +126,7 @@ final class EnhancedSecuritySitesHolder: Sendable {
         let owner = owner
         workQueue.async { [weak self] in
             self?.slot.persistence.withLock { $0?.deleteAllSites() }
-            WTF.callOnMainRunLoopWithBlock {
+            websiteDataCallOnMainRunLoop {
                 VoidHandlerBoxes.shared.call(owner: owner, id)
             }
         }
@@ -141,7 +140,7 @@ final class EnhancedSecuritySitesHolder: Sendable {
         let owner = owner
         workQueue.async { [weak self] in
             let sites = self?.slot.persistence.withLock { $0.map(read) } ?? []
-            WTF.callOnMainRunLoopWithBlock {
+            websiteDataCallOnMainRunLoop {
                 RegistrableDomainSetHandlerBoxes.shared.call(owner: owner, id, Self.set(of: sites))
             }
         }

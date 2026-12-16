@@ -86,6 +86,18 @@ enum class ProcessLaunchType {
 #endif
 };
 
+#if USE(GLIB)
+using LauncherStringVector = Vector<String>;
+
+String launcherGetEnv(const String& name);
+
+enum class ProcessLaunchMode : uint8_t {
+    Direct,
+    Flatpak,
+    Bubblewrap,
+};
+#endif
+
 struct ProcessLaunchOptions {
     WebCore::ProcessIdentifier processIdentifier;
     ProcessLaunchType processType { ProcessLaunchType::Web };
@@ -103,6 +115,10 @@ struct ProcessLaunchOptions {
 #if PLATFORM(PLAYSTATION)
     String processPath { };
     int32_t userId { -1 };
+#endif
+
+#if USE(GLIB)
+    String extraInitializationDataValue(const String& key) const;
 #endif
 };
 
@@ -172,6 +188,9 @@ private:
 
     void platformInvalidate();
     void platformDestroy();
+#if USE(GLIB) && (OS(ANDROID) || (USE(LIBWPE) && !ENABLE(BUBBLEWRAP_SANDBOX)) || ENABLE(LLVM_PROFILE_GENERATION))
+    void platformTerminateProcess();
+#endif
 
 #if PLATFORM(COCOA)
     void terminateXPCConnection();

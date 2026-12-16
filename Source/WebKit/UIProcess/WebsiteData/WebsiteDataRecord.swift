@@ -24,7 +24,9 @@
 
 internal import WebCore
 import WebKit_Internal
+#if WTF_PLATFORM_COCOA
 import pal.spi.cf.CFNetworkSPI
+#endif
 import wtf
 
 // Compares the code units as the C++ did: ASCII case folded, so a Unicode-aware comparison of the Swift strings would differ.
@@ -51,9 +53,11 @@ extension WebKit {
     @cxx
     @implementation
     static func displayNameForCookieHostName(_ hostName: WTF.String) -> WTF.String {
+        #if WTF_PLATFORM_COCOA
         if hostName.utf16Units.elementsEqual((kCFHTTPCookieLocalFileDomain as Swift.String).utf16) {
             return WebKit.displayNameForLocalFiles()
         }
+        #endif
         return WebKit.displayNameForHostName(hostName)
     }
 

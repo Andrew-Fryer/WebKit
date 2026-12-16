@@ -26,10 +26,9 @@
 #pragma once
 
 #include "WebNotificationIdentifier.h"
-#include <wtf/HashMap.h>
 #include <wtf/HashSet.h>
-#include <wtf/OptionSet.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/Vector.h>
 #include <wtf/glib/GRefPtr.h>
 #include <wtf/text/WTFString.h>
 
@@ -43,6 +42,15 @@ class NotificationResources;
 namespace WebKit {
 
 class WebNotification;
+
+using NotificationPathBytes = Vector<uint8_t>;
+using NotificationPathVector = Vector<NotificationPathBytes>;
+
+struct NotificationShowPlan {
+    uint32_t replaceID { 0 };
+    String portalID;
+    uint8_t flags { 0 };
+};
 
 class NotificationService {
     WTF_MAKE_NONCOPYABLE(NotificationService);
@@ -65,38 +73,12 @@ public:
 private:
     NotificationService();
 
-    struct Notification {
-        uint32_t id { 0 };
-        String portalID;
-        String tag;
-        String iconURL;
-    };
-
-    enum class Capabilities : uint16_t {
-        ActionIcons = 1 << 0,
-        Actions = 1 << 1,
-        Body = 1 << 2,
-        BodyHyperlinks = 1 << 3,
-        BodyImages = 1 << 4,
-        BodyMarkup = 1 << 5,
-        IconMulti = 1 << 6,
-        IconStatic = 1 << 7,
-        Persistence = 1 << 8,
-        Sound =  1 << 9
-    };
     void processCapabilities(GVariant*);
-
-    void setNotificationID(WebNotificationIdentifier, uint32_t);
-    std::optional<WebNotificationIdentifier> findNotification(uint32_t);
-    std::optional<WebNotificationIdentifier> findNotification(const String&);
-
     static void handleSignal(GDBusProxy*, char*, char*, GVariant*, NotificationService*);
     void didClickNotification(std::optional<WebNotificationIdentifier>);
     void didCloseNotification(std::optional<WebNotificationIdentifier>);
 
     GRefPtr<GDBusProxy> m_proxy;
-    OptionSet<Capabilities> m_capabilities;
-    HashMap<WebNotificationIdentifier, Notification> m_notifications;
     HashSet<Observer*> m_observers;
 };
 

@@ -28,6 +28,7 @@
 
 #if ENABLE(BUBBLEWRAP_SANDBOX)
 #include "BubblewrapLauncher.h"
+#include "WebKit-Swift.h"
 #include <gio/gunixinputstream.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/UniStdExtras.h>
@@ -35,7 +36,6 @@
 #include <wtf/glib/GRefPtr.h>
 #include <wtf/glib/GUniquePtr.h>
 #include <wtf/glib/Sandbox.h>
-#include <wtf/text/MakeString.h>
 
 namespace WebKit {
 
@@ -72,21 +72,8 @@ std::optional<UTF8CString> XDGDBusProxy::dbusSessionProxy(const char* baseDirect
     if (m_dbusSessionProxyPath.isNull())
         return std::nullopt;
 
-    m_args.appendList<UTF8CString>({
-        UTF8CString::unsafeFromUTF8(dbusAddress), m_dbusSessionProxyPath,
-        "--filter"_s
-    });
-
-#if ENABLE(MEDIA_SESSION)
-    auto mprisSessionID = makeString("--own=org.mpris.MediaPlayer2."_s, WTF::applicationID().span(), ".Sandboxed.*"_s);
-    m_args.append(UTF8CString::fromUTF8(mprisSessionID.ascii().span()));
-#endif
-
-    if (allowPortals == AllowPortals::Yes)
-        m_args.append("--talk=org.freedesktop.portal.Desktop"_s);
-
-    if (!g_strcmp0(g_getenv("WEBKIT_ENABLE_DBUS_PROXY_LOGGING"), "1"))
-        m_args.append("--log"_s);
+    for (const auto& arg : xdgDBusProxyBuildSessionArgs(String::fromUTF8(dbusAddress), String::fromUTF8(m_dbusSessionProxyPath.span()), String::fromUTF8(WTF::applicationID().span()), allowPortals == AllowPortals::Yes, !g_strcmp0(g_getenv("WEBKIT_ENABLE_DBUS_PROXY_LOGGING"), "1")))
+        m_args.append(makeUTF8CString(arg));
 
     return m_dbusSessionProxyPath;
 }
@@ -101,26 +88,8 @@ std::optional<UTF8CString> XDGDBusProxy::accessibilityProxy(const char* baseDire
     if (m_accessibilityProxyPath.isNull())
         return std::nullopt;
 
-    auto webProcessA11yOwnArg = makeString("--own="_s, accessibilityBusName);
-
-    m_args.appendList<UTF8CString>({
-        makeUTF8CString(accessibilityBusAddress), m_accessibilityProxyPath,
-        "--filter"_s,
-        "--sloppy-names"_s,
-        "--broadcast=org.a11y.atspi.Registry.EventListenerRegistered=@/org/a11y/atspi/registry"_s,
-        "--broadcast=org.a11y.atspi.Registry.EventListenerDeregistered=@/org/a11y/atspi/registry"_s,
-        "--call=org.a11y.atspi.Registry=org.a11y.atspi.Socket.Embed@/org/a11y/atspi/accessible/root"_s,
-        "--call=org.a11y.atspi.Registry=org.a11y.atspi.Socket.Unembed@/org/a11y/atspi/accessible/root"_s,
-        "--call=org.a11y.atspi.Registry=org.a11y.atspi.Registry.GetRegisteredEvents@/org/a11y/atspi/registry"_s,
-        "--call=org.a11y.atspi.Registry=org.a11y.atspi.DeviceEventController.GetKeystrokeListeners@/org/a11y/atspi/registry/deviceeventcontroller"_s,
-        "--call=org.a11y.atspi.Registry=org.a11y.atspi.DeviceEventController.GetDeviceEventListeners@/org/a11y/atspi/registry/deviceeventcontroller"_s,
-        "--call=org.a11y.atspi.Registry=org.a11y.atspi.DeviceEventController.NotifyListenersSync@/org/a11y/atspi/registry/deviceeventcontroller"_s,
-        "--call=org.a11y.atspi.Registry=org.a11y.atspi.DeviceEventController.NotifyListenersAsync@/org/a11y/atspi/registry/deviceeventcontroller"_s,
-        makeUTF8CString(webProcessA11yOwnArg),
-    });
-
-    if (!g_strcmp0(g_getenv("WEBKIT_ENABLE_A11Y_DBUS_PROXY_LOGGING"), "1"))
-        m_args.append("--log"_s);
+    for (const auto& arg : xdgDBusProxyBuildAccessibilityArgs(accessibilityBusAddress, String::fromUTF8(m_accessibilityProxyPath.span()), accessibilityBusName, !g_strcmp0(g_getenv("WEBKIT_ENABLE_A11Y_DBUS_PROXY_LOGGING"), "1")))
+        m_args.append(makeUTF8CString(arg));
 
     return m_accessibilityProxyPath;
 }
@@ -185,19 +154,18 @@ void XDGDBusProxy::launch(const ProcessLaunchOptions& webProcessLaunchOptions)
         g_error("Failed to make syncfds for dbus-proxy: %s", g_strerror(errno));
     setCloseOnExec(syncFds[0]);
 
-    Vector<UTF8CString> proxyArgs = { makeUTF8CString(makeString("--fd="_s, syncFds[1])) };
+    Vector<UTF8CString> proxyArgs = { makeUTF8CString(xdgDBusProxyBuildLaunchFdArg(syncFds[1])) };
     proxyArgs.appendVector(WTF::move(m_args));
 
     // We have to run xdg-dbus-proxy under bubblewrap because we need /.flatpak-info to exist in
     // xdg-dbus-proxy's mount namespace. Portals may use this as a trusted way to get the
     // sandboxed process's application ID, and will break if it's missing.
     int proxyFd = argumentsToFileDescriptor(proxyArgs, "dbus-proxy");
-    Vector<UTF8CString> args = {
-        ASCIILiteral { DBUS_PROXY_EXECUTABLE },
-        makeUTF8CString(makeString("--args="_s, proxyFd)),
-    };
-    auto argv = args.map([](auto& arg) {
-        return const_cast<char*>(arg.legacyCStringPointer());
+    auto args = xdgDBusProxyBuildProxyExecutableArgs(String::fromUTF8(DBUS_PROXY_EXECUTABLE), proxyFd).map([](const String& arg) {
+        return makeUTF8CString(arg);
+    });
+    auto argv = args.map([](const auto& arg) {
+        return arg.legacyCStringPointer();
     });
     argv.append(nullptr);
 

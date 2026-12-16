@@ -266,6 +266,7 @@ extension WebKit.WebsiteDataStore {
             fetchMediaKeysOriginsOnQueue(consuming: .init(isolation: nil) { (data: WebKit.WebsiteData) in aggregator.deliver(data) })
         }
 
+        #if WTF_PLATFORM_COCOA
         if types.contains(.ScreenTime) && persistent {
             aggregator.retain()
             WebKit.ScreenTimeWebsiteDataSupport.getScreenTimeURLs(
@@ -280,7 +281,9 @@ extension WebKit.WebsiteDataStore {
                 }
             )
         }
+        #endif
 
+        #if ENABLE_ENCRYPTED_MEDIA
         if types.contains(.MediaKeys) {
             aggregator.retain()
             mediaKeysHashSaltStorageForSwift().ptr()
@@ -295,6 +298,7 @@ extension WebKit.WebsiteDataStore {
                     }
                 )
         }
+        #endif
 
         if types.contains(.EnhancedSecurityRecord) {
             aggregator.retain()
@@ -384,7 +388,7 @@ private final class WebsiteDataRemovalAggregator {
         if WTF.isMainRunLoop() {
             finishRemoval(finished, sessionID, completion)
         } else {
-            WTF.callOnMainRunLoopWithBlock { finishRemoval(finished, sessionID, completion) }
+            websiteDataCallOnMainRunLoop { finishRemoval(finished, sessionID, completion) }
         }
     }
 }
@@ -460,11 +464,13 @@ extension WebKit.WebsiteDataStore {
                 .deleteDeviceIdHashSaltOriginsModifiedSince(modifiedSince, consuming: .init(isolation: nil) { aggregator.done() })
         }
 
+        #if ENABLE_ENCRYPTED_MEDIA
         if types.contains(.MediaKeys) || types.contains(.Cookies) {
             aggregator.retain()
             mediaKeysHashSaltStorageForSwift().ptr()
                 .deleteDeviceIdHashSaltOriginsModifiedSince(modifiedSince, consuming: .init(isolation: nil) { aggregator.done() })
         }
+        #endif
 
         if types.contains(.MediaKeys) && persistent {
             aggregator.retain()
@@ -476,9 +482,11 @@ extension WebKit.WebsiteDataStore {
             removeRecentSearches(modifiedSince, consuming: .init(isolation: nil) { aggregator.done() })
         }
 
+        #if WTF_PLATFORM_COCOA
         if types.contains(.ScreenTime) && persistent {
             WebKit.ScreenTimeWebsiteDataSupport.removeScreenTimeDataWithInterval(modifiedSince, configurationForSwift().ptr())
         }
+        #endif
 
         if types.contains(.EnhancedSecurityRecord) && persistent {
             aggregator.retain()
@@ -508,7 +516,11 @@ extension WebKit.WebsiteDataStore {
         if let enabledOverride = Optional(fromCxx: configurationForSwift().ptr().defaultTrackingPreventionEnabledOverride()) {
             return enabledOverride
         }
+        #if WTF_PLATFORM_COCOA
         return WebKit.doesAppHaveTrackingPreventionEnabled()
+        #else
+        return false
+        #endif
     }
 
     @cxx
@@ -523,7 +535,12 @@ extension WebKit.WebsiteDataStore {
     @cxx
     @implementation
     func timeBasedEvictionMode() -> WebKit.TimeBasedEvictionMode {
-        if !WebKit.isFullWebBrowserOrRunningTest() || trackingPreventionEnabled() {
+        #if WTF_PLATFORM_COCOA
+        let isBrowserOrRunningTest = WebKit.isFullWebBrowserOrRunningTest()
+        #else
+        let isBrowserOrRunningTest = false
+        #endif
+        if !isBrowserOrRunningTest || trackingPreventionEnabled() {
             return .Disabled
         }
         return configurationForSwift().ptr().timeBasedEvictionMode()
@@ -722,3 +739,21 @@ extension WebKit.WebsiteDataStore {
         return WebKit.ResolvedDirectories(directories: directories, mediaKeysStorageSalt: mediaKeysStorageSalt)
     }
 }
+
+#if compiler(>=6.4) && !canImport(Darwin)
+extension WebKit.WebsiteDataCompletionHandler: CxxConsumingCompletionHandler {
+    typealias Argument = WebKit.WebsiteData
+}
+
+extension WebKit.WebsiteDataValueCompletionHandler: CxxCompletionHandler {
+    typealias Argument = WebKit.WebsiteData
+}
+
+extension WebKit.SecurityOriginDataHashSetCompletionHandler: CxxConsumingCompletionHandler {
+    typealias Argument = WebKit.SecurityOriginDataHashSet
+}
+
+extension WebKit.WebsiteDataRegistrableDomainVectorCompletionHandler: CxxConsumingCompletionHandler {
+    typealias Argument = WebKit.WebsiteDataRegistrableDomainVector
+}
+#endif

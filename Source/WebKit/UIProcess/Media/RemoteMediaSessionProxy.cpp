@@ -67,7 +67,7 @@ RemoteMediaSessionProxy::~RemoteMediaSessionProxy()
 void RemoteMediaSessionProxy::updateState(const RemoteMediaSessionState& remoteState)
 {
     m_sessionState = remoteState;
-    downcast<RemoteMediaSessionClientProxy>(protect(client()))->updateState(remoteState);
+    m_client->updateState(remoteState);
 }
 
 std::optional<WebCore::QualifiedMediaSessionIdentifier> RemoteMediaSessionProxy::qualifiedSessionIdentifier() const
@@ -85,35 +85,33 @@ void RemoteMediaSessionProxy::setState(WebCore::PlatformMediaSessionState state)
     m_sessionState.state = state;
 }
 
-bool RemoteMediaSessionProxy::commitPlaybackAdmission(WebCore::PlatformMediaSessionState)
-{
-    // The content process already decided whether playback may begin — this proxy only mirrors
-    // that decision, so there is no pause-race to check locally; committing always succeeds.
-    setState(WebCore::PlatformMediaSessionState::Playing);
-    return true;
-}
-
 WeakPtr<WebCore::PlatformMediaSessionInterface> RemoteMediaSessionProxy::selectBestMediaSession(const Vector<WeakPtr<WebCore::PlatformMediaSessionInterface>>&, WebCore::PlatformMediaSessionPlaybackControlsPurpose)
 {
     // FIXME: Another synchronous API we need to fix.
     return nullptr;
 }
 
-#if ENABLE(WIRELESS_PLAYBACK_TARGET)
-void RemoteMediaSessionProxy::setShouldPlayToPlaybackTarget(bool shouldPlay)
+void RemoteMediaSessionProxy::sendClientMessage(ClientMessageKind kind, WebCore::MediaSessionIdentifier identifier, bool flag)
 {
-    send(Messages::RemoteMediaSessionManager::ClientSetShouldPlayToPlaybackTarget(sessionIdentifier(), shouldPlay));
+    switch (kind) {
+    case ClientMessageKind::ShouldResumeAutoplaying:
+        send(Messages::RemoteMediaSessionManager::ClientShouldResumeAutoplaying(identifier));
+        break;
+    case ClientMessageKind::MayResumePlayback:
+        send(Messages::RemoteMediaSessionManager::ClientMayResumePlayback(identifier, flag));
+        break;
+    case ClientMessageKind::ShouldSuspendPlayback:
+        send(Messages::RemoteMediaSessionManager::ClientShouldSuspendPlayback(identifier));
+        break;
+    case ClientMessageKind::SetShouldPlayToPlaybackTarget:
+        send(Messages::RemoteMediaSessionManager::ClientSetShouldPlayToPlaybackTarget(identifier, flag));
+        break;
+    }
 }
-#endif
 
 IPC::Connection* RemoteMediaSessionProxy::messageSenderConnection() const
 {
     return m_process && m_process->hasConnection() ? &m_process->connection() : nullptr;
-}
-
-uint64_t RemoteMediaSessionProxy::messageSenderDestinationID() const
-{
-    return pageIdentifier().toUInt64();
 }
 
 } // namespace WebKit

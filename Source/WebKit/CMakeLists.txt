@@ -1049,6 +1049,11 @@ set(WebKit_SWIFT_INTEROP_SOURCES
     UIProcess/Automation/WebAutomationSession.cpp
     UIProcess/Automation/WebDriverBidiProcessor.cpp
 
+    UIProcess/Downloads/DownloadProxy.cpp
+    UIProcess/Downloads/DownloadProxyMap.cpp
+
+    UIProcess/Gamepad/UIGamepad.cpp
+
     UIProcess/Inspector/DebuggerPauseCoordinator.cpp
     UIProcess/Inspector/FrameInspectorTargetProxy.cpp
     UIProcess/Inspector/InspectorCookieStoreHelpers.cpp
@@ -1065,6 +1070,12 @@ set(WebKit_SWIFT_INTEROP_SOURCES
     UIProcess/Inspector/Agents/InspectorStorageAgent.cpp
     UIProcess/Inspector/Agents/ProxyingNetworkAgent.cpp
     UIProcess/Inspector/Agents/ProxyingPageAgent.cpp
+
+    UIProcess/Notifications/ServiceWorkerNotificationHandler.cpp
+    UIProcess/Notifications/WebNotificationManagerMessageHandler.cpp
+    UIProcess/Notifications/WebNotificationManagerProxy.cpp
+
+    UIProcess/UserContent/WebUserContentControllerProxy.cpp
 
     UIProcess/WebsiteData/IsolatedSiteStore.cpp
     UIProcess/WebsiteData/WebsiteDataStore.cpp
@@ -1094,6 +1105,13 @@ if (PORT STREQUAL "GTK" OR PORT STREQUAL "WPE")
         UIProcess/Inspector/glib/RemoteInspectorClient.cpp
         UIProcess/Inspector/glib/RemoteInspectorHTTPServer.cpp
         UIProcess/Inspector/glib/WebInspectorUIProxyGLib.cpp
+
+        UIProcess/Launcher/glib/BubblewrapLauncher.cpp
+        UIProcess/Launcher/glib/FlatpakLauncher.cpp
+        UIProcess/Launcher/glib/ProcessLauncherGLib.cpp
+        UIProcess/Launcher/glib/XDGDBusProxy.cpp
+
+        UIProcess/Notifications/glib/NotificationService.cpp
     )
 endif ()
 if (PORT STREQUAL "GTK")
@@ -2007,6 +2025,9 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/Inspector/Agents/InspectorStorageAgent.swift
     ${WEBKIT_DIR}/UIProcess/Inspector/Agents/ProxyingNetworkAgent.swift
     ${WEBKIT_DIR}/UIProcess/Inspector/Agents/ProxyingPageAgent.swift
+    ${WEBKIT_DIR}/UIProcess/Downloads/DownloadProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Downloads/DownloadProxyMap.swift
+    ${WEBKIT_DIR}/UIProcess/Gamepad/UIGamepadProvider.swift
     ${WEBKIT_DIR}/UIProcess/Inspector/DebuggerPauseCoordinator.swift
     ${WEBKIT_DIR}/UIProcess/Inspector/FrameInspectorTargetProxy.swift
     ${WEBKIT_DIR}/UIProcess/Inspector/InspectorCookieStoreHelpers.swift
@@ -2020,10 +2041,30 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/Inspector/WebInspectorUtilities.swift
     ${WEBKIT_DIR}/UIProcess/Inspector/WebPageDebuggable.swift
     ${WEBKIT_DIR}/UIProcess/Inspector/WebPageInspectorController.swift
+    ${WEBKIT_DIR}/UIProcess/Media/RemoteMediaSessionClientProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Media/RemoteMediaSessionManagerProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Media/RemoteMediaSessionProxy.swift
+    ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy+Lifecycle.swift
     ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy+Messages.swift
     ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy+Storage.swift
+    ${WEBKIT_DIR}/UIProcess/Notifications/ServiceWorkerNotificationHandler.swift
+    ${WEBKIT_DIR}/UIProcess/Notifications/WebNotification.swift
+    ${WEBKIT_DIR}/UIProcess/Notifications/WebNotificationManagerMessageHandler.swift
+    ${WEBKIT_DIR}/UIProcess/Notifications/WebNotificationManagerProxy.swift
     ${WEBKIT_DIR}/UIProcess/StdlibExtras.swift
+    ${WEBKIT_DIR}/UIProcess/UserContent/WebUserContentControllerProxy.swift
     ${WEBKIT_DIR}/UIProcess/WebBackForwardList.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/EnhancedSecuritySitesHolder.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/EnhancedSecuritySitesPersistence.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/IsolatedSitePersistence.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/IsolatedSiteState.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebDeviceOrientationAndMotionAccessController.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataHandlerHolder.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataRecord.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+DataManagement.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+Network.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+Statistics.swift
+    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStoreConfiguration.swift
 )
 
 if (PORT STREQUAL "GTK" OR PORT STREQUAL "WPE")
@@ -2032,11 +2073,17 @@ if (PORT STREQUAL "GTK" OR PORT STREQUAL "WPE")
         ${WEBKIT_DIR}/UIProcess/Inspector/glib/RemoteInspectorClient.swift
         ${WEBKIT_DIR}/UIProcess/Inspector/glib/RemoteInspectorHTTPServer.swift
         ${WEBKIT_DIR}/UIProcess/Inspector/glib/WebInspectorUIProxyGLib.swift
+        ${WEBKIT_DIR}/UIProcess/Launcher/glib/BubblewrapLauncher.swift
+        ${WEBKIT_DIR}/UIProcess/Launcher/glib/FlatpakLauncher.swift
+        ${WEBKIT_DIR}/UIProcess/Launcher/glib/ProcessLauncherGLib.swift
+        ${WEBKIT_DIR}/UIProcess/Launcher/glib/XDGDBusProxy.swift
+        ${WEBKIT_DIR}/UIProcess/Notifications/glib/NotificationService.swift
     )
 endif ()
 if (PORT STREQUAL "GTK")
     list(APPEND WebKit_SOURCES
         ${WEBKIT_DIR}/UIProcess/Automation/gtk/WebAutomationSessionGtk.swift
+        ${WEBKIT_DIR}/UIProcess/Gamepad/manette/UIGamepadProviderManette.swift
         ${WEBKIT_DIR}/UIProcess/Inspector/gtk/RemoteWebInspectorUIProxyGtk.swift
         ${WEBKIT_DIR}/UIProcess/Inspector/gtk/WebInspectorUIProxyGtk.swift
     )
@@ -2496,6 +2543,7 @@ elseif (SWIFT_REQUIRED)
         ${WEBKIT_DIR}/Shared/IPCTester.swift
         ${WEBKIT_DIR}/UIProcess/AuxiliaryProcessProxy.swift
         ${WEBKIT_DIR}/UIProcess/GPU/GPUProcessProxy.swift
+        ${WEBKIT_DIR}/UIProcess/Launcher/ProcessLauncher.swift
         ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy.swift
         ${WEBKIT_DIR}/UIProcess/ProcessThrottler.swift
         ${WEBKIT_DIR}/UIProcess/WebProcessProxy.swift

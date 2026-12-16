@@ -38,7 +38,7 @@ namespace WebKit {
 class RemoteMediaSessionProxy;
 class WebProcessProxy;
 
-class RemoteMediaSessionClientProxy final
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteMediaSessionClientProxy.swift") RemoteMediaSessionClientProxy final
     : public WebCore::PlatformMediaSessionClient
     , public RefCounted<RemoteMediaSessionClientProxy> {
     WTF_MAKE_TZONE_ALLOCATED(RemoteMediaSessionClientProxy);
@@ -110,6 +110,9 @@ protected:
 #endif
 
 private:
+    RemoteMediaSessionProxy* session() const;
+    void setSession(RemoteMediaSessionProxy&);
+
     WeakPtr<RemoteMediaSessionProxy> m_session;
     RemoteMediaSessionState m_state;
 #if !RELEASE_LOG_DISABLED

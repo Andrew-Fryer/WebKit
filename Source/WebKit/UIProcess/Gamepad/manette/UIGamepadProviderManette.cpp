@@ -36,11 +36,13 @@ namespace WebKit {
 
 using namespace WebCore;
 
-void UIGamepadProvider::platformSetDefaultGamepadProvider()
+bool UIGamepadProvider::isMockGamepadProvider()
 {
-    if (GamepadProvider::singleton().isMockGamepadProvider())
-        return;
+    return GamepadProvider::singleton().isMockGamepadProvider();
+}
 
+void UIGamepadProvider::setManetteAsSharedGamepadProvider()
+{
     GamepadProvider::setSharedProvider(ManetteGamepadProvider::singleton());
 }
 
@@ -50,14 +52,6 @@ WebPageProxy* UIGamepadProvider::platformWebPageProxyForGamepadInput()
     return nullptr;
 }
 #endif
-
-void UIGamepadProvider::platformStopMonitoringInput()
-{
-}
-
-void UIGamepadProvider::platformStartMonitoringInput()
-{
-}
 
 }
 

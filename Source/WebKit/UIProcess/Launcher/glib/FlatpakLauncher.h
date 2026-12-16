@@ -31,8 +31,10 @@
 
 namespace WebKit {
 
+using FlatpakPathSpan = std::span<const uint8_t>;
+
 bool isFlatpakSpawnUsable();
-void flatpakSpawn(const WebKit::ProcessLauncher::LaunchOptions&, Vector<char*>& argv, std::span<const int> inheritedFDs);
+void flatpakSpawn(const WebKit::ProcessLauncher::LaunchOptions&, Vector<const char*>& argv, std::span<const int> inheritedFDs);
 
 };
 

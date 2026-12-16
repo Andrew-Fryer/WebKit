@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Apple Inc. All rights reserved.
+// Copyright (C) 2012-2026 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -24,12 +24,28 @@
 // The members of NetworkProcessProxy that are Swift. The class's SWIFT_PRIVATE_FILEID names this file, so its private
 // members are visible here and nowhere else in Swift.
 
+import WebCore_Private
 import WebKit_Internal
+import pal
 #if WTF_PLATFORM_COCOA
 import Foundation
 #endif
 
 extension WebKit.NetworkProcessProxy {
+    @cxx
+    @implementation
+    override func connectionWillOpen(_ connection: IPC.Connection) {
+        #if ENABLE_SEC_ITEM_SHIM
+        WebKit.SecItemShimProxy.singleton().initializeConnection(connection)
+        #endif
+    }
+
+    @cxx
+    @implementation
+    override func processWillShutDown(_ connection: IPC.Connection) {
+        assert(hasConnection(connection))
+    }
+
     @cxx
     @implementation
     override func terminate(_ invalidMessageName: IPC.OptionalMessageName) {
@@ -75,12 +91,71 @@ extension WebKit.NetworkProcessProxy {
         let log = WebKit.LogChannel.Process().releaseLog
         #if WTF_PLATFORM_COCOA
         let pid = connection.remoteProcessID()
-        log.error("\(self.logIdentifier().description, privacy: .public) - NetworkProcessProxy::didClose (Network Process \(pid) crash)")
+        log.error(
+            "\(self.logIdentifier().description, privacy: .public) - NetworkProcessProxy::didClose (Network Process \(pid) crash)"
+        )
         #else
-        log.error("\(self.logIdentifier().description, privacy: .public) - NetworkProcessProxy::didClose (Network Process crash)")
+        log.error(
+            "\(self.logIdentifier().description, privacy: .public) - NetworkProcessProxy::didClose (Network Process crash)"
+        )
         #endif
 
         // This will cause us to be deleted.
         networkProcessDidTerminate(.Crash)
     }
+
+    @cxx
+    @implementation
+    func updateProcessAssertion() {
+        if Self.anyProcessPoolHasForegroundWebProcesses() {
+            if !WebKit.ProcessThrottler.isValidForegroundActivity(m_activityFromWebProcesses.get()) {
+                setActivityFromWebProcesses(true)
+            }
+            return
+        }
+        if Self.anyProcessPoolHasBackgroundWebProcesses() {
+            if !WebKit.ProcessThrottler.isValidBackgroundActivity(m_activityFromWebProcesses.get()) {
+                setActivityFromWebProcesses(false)
+            }
+            return
+        }
+        // Hold the previous activity across clearing m_activityFromWebProcesses to avoid
+        // re-entering this function during its destructor before the field is cleared.
+        let previousActivity = m_activityFromWebProcesses
+        m_activityFromWebProcesses = .init()
+        withExtendedLifetime(previousActivity) {}
+    }
+
+    #if ENABLE_CONTENT_EXTENSIONS && !WTF_PLATFORM_COCOA
+    @cxx
+    @implementation
+    static func platformObserveTrackingPreventionContentRuleListUpdates() {
+    }
+    #endif
+
+    #if USE_SOUP
+    @cxx
+    @implementation
+    func didExceedMemoryLimit() {
+        self.terminate(.init())
+        networkProcessDidTerminate(.ExceededMemoryLimit)
+    }
+    #endif
+
+    #if USE_RUNNINGBOARD
+    @cxx
+    @implementation
+    func wakeUpWebProcessForIPC(_ processIdentifier: WebCore.ProcessIdentifier) {
+        let webProcess = WebKit.WebProcessProxy.processForIdentifier(processIdentifier).get()
+        let log = WebKit.LogChannel.Process().releaseLog
+        let rawID: UInt64 = numericCast(processIdentifier.toUInt64())
+        let processLogID = webProcess?.logIdentifier().description ?? "0x0"
+        log.log(
+            "\(self.logIdentifier().description, privacy: .public) - NetworkProcessProxy::wakeUpWebProcessForIPC processIdentifier=\(rawID), webProcess=\(processLogID, privacy: .public)"
+        )
+        if let webProcess {
+            webProcess.wakeUpTemporarilyForIPC()
+        }
+    }
+    #endif
 }

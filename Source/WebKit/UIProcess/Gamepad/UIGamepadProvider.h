@@ -27,9 +27,11 @@
 
 #if ENABLE(GAMEPAD)
 
+#include "GamepadData.h"
 #include <WebCore/GamepadProviderClient.h>
 #include <wtf/HashSet.h>
 #include <wtf/RunLoop.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/Vector.h>
 #include <wtf/WeakHashSet.h>
 
@@ -38,15 +40,14 @@ namespace WebKit {
 class UIGamepad;
 class WebPageProxy;
 class WebProcessPool;
-class GamepadData;
 
-class UIGamepadProvider final : public WebCore::GamepadProviderClient {
+class SWIFT_PRIVATE_FILEID("WebKit/UIGamepadProvider.swift") UIGamepadProvider final : public WebCore::GamepadProviderClient {
 public:
     static UIGamepadProvider& singleton();
 
     // Do nothing since this is a singleton.
-    void ref() const { }
-    void deref() const { }
+    SWIFT_UNSAFE NODELETE void ref() const { }
+    SWIFT_UNSAFE void deref() const { }
 
     void processPoolStartedUsingGamepads(WebProcessPool&);
     void processPoolStoppedUsingGamepads(WebProcessPool&);
@@ -65,6 +66,14 @@ public:
     size_t numberOfConnectedGamepads() const { return m_gamepads.size(); }
 
     WebPageProxy* platformWebPageProxyForGamepadInput();
+    void platformSetDefaultGamepadProvider();
+    void platformStopMonitoringInput();
+    void platformStartMonitoringInput();
+
+#if OS(LINUX)
+    static bool isMockGamepadProvider();
+    static void setManetteAsSharedGamepadProvider();
+#endif
 
 private:
     friend NeverDestroyed<UIGamepadProvider>;
@@ -73,10 +82,6 @@ private:
 
     void startMonitoringGamepads();
     void stopMonitoringGamepads();
-
-    void platformSetDefaultGamepadProvider();
-    void platformStopMonitoringInput();
-    void platformStartMonitoringInput();
 
     void platformGamepadConnected(WebCore::PlatformGamepad&, WebCore::EventMakesGamepadsVisible) final;
     void platformGamepadDisconnected(WebCore::PlatformGamepad&) final;
@@ -89,6 +94,10 @@ private:
     bool isAnyGamepadConnected() const;
 #endif
 
+    bool containsProcessPoolForPage(WebPageProxy&) const;
+    void setProcessPoolUsingGamepads(WebProcessPool&, bool usingGamepads);
+    void setPlatformMonitoringGamepads(bool);
+
     WeakHashSet<WebProcessPool> m_processPoolsUsingGamepads;
 
     Vector<std::unique_ptr<UIGamepad>> m_gamepads;
@@ -97,7 +106,7 @@ private:
 
     bool m_isMonitoringGamepads { false };
     bool m_shouldMakeGamepadsVisibleOnSync { false };
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 }
 

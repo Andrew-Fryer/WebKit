@@ -1175,7 +1175,7 @@ extension WebCore.RenderTreeAsText {
     @implementation
     public static func writeLayersAndSelectionView(
         _ ts: WebCore.TextStreamView,
-        _ renderer: borrowing WebCore.RenderBox,
+        _ renderer: WebCore.RenderBox,
         _ behavior: WebCore.RenderAsTextFlags
     ) {
         guard let layer = renderer.layer() else {

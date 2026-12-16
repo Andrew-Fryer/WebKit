@@ -53,7 +53,7 @@ class WebPageProxy;
 class WebsiteDataStore;
 struct FrameInfoData;
 
-class DownloadProxyMap : public CanMakeWeakPtr<DownloadProxyMap> {
+class SWIFT_PRIVATE_FILEID("WebKit/DownloadProxyMap.swift") DownloadProxyMap : public CanMakeWeakPtr<DownloadProxyMap> {
     WTF_MAKE_TZONE_ALLOCATED(DownloadProxyMap);
     WTF_MAKE_NONCOPYABLE(DownloadProxyMap);
 public:
@@ -66,8 +66,8 @@ public:
     bool isEmpty() const { return m_downloads.isEmpty(); }
     void invalidate();
 
-    NODELETE void ref() const;
-    void deref() const;
+    SWIFT_UNSAFE NODELETE void ref() const;
+    SWIFT_UNSAFE void deref() const;
 
 private:
     NetworkProcessProxy& process() const { return m_process; }
@@ -75,11 +75,18 @@ private:
     NODELETE void platformCreate();
     NODELETE void platformDestroy();
 
+    void registerDownload(DownloadProxy&);
+    void setMessageReceiver(DownloadID, DownloadProxy*);
+    bool setDownloadAssertion(bool active);
+    size_t updateDownload(DownloadID, DownloadProxy*);
+    Vector<Ref<DownloadProxy>> copyDownloads() const;
+    void clearDownloads();
+
     WeakRef<NetworkProcessProxy> m_process;
     HashMap<DownloadID, Ref<DownloadProxy>> m_downloads;
 
     bool m_shouldTakeAssertion { false };
     RefPtr<ProcessAssertion> m_downloadUIAssertion;
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebKit

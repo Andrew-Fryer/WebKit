@@ -9122,6 +9122,8 @@ extension WebCore.RenderLayer {
         }
     }
 
+    // FIXME: Remove @_optimize(none) once Swift 6.5-dev Linux Release optimizer no longer crashes compiling paintChildrenInDOMOrderForSVG.
+    @_optimize(none)
     func paintChildrenInDOMOrderForSVG(
         _ context: WebCore.LentGraphicsContext,
         _ paintingInfo: WebCore.RenderLayer.LayerPaintingInfo,
@@ -9914,12 +9916,14 @@ extension WebCore.RenderLayer {
                 }
             }
 
+            #if HAVE_SUPPORT_HDR_DISPLAY
             if !request.isHDRContentSatisfied() && WebCore.rendererHasHDRContent(childRenderElement) {
                 request.setHasHDRContent()
                 if request.isSatisfied() {
                     return
                 }
             }
+            #endif
 
             determineNonLayerDescendantsPaintedContentRecursive(childRenderElement, &renderersTraversed, &request)
             if request.isSatisfied() {
@@ -9975,12 +9979,14 @@ extension WebCore.RenderLayer {
             }
         }
 
+        #if HAVE_SUPPORT_HDR_DISPLAY
         if !request.isHDRContentSatisfied() && WebCore.rendererHasHDRContent(layerRenderer) {
             request.setHasHDRContent()
             if request.isSatisfied() {
                 return true
             }
         }
+        #endif
 
         if hasVisibleBoxDecorationsOrBackground() {
             request.setHasPaintedContent()
@@ -10078,16 +10084,20 @@ extension WebCore.RenderLayer {
         #endif
     }
 
+    private static func makeASCIIWTFString(_ literal: Swift.String) -> WTF.String {
+        WTF.String(WTF.latin1CharactersOfBytes(literal.utf8.span))
+    }
+
     /// Text description of a clip-rects cache slot for debugging output.
     @cxx
     @implementation
     public static func clipRectsTypeDescription(_ clipRectsType: WebCore.ClipRectsType) -> WTF.String {
         switch clipRectsType {
-        case WebCore.PaintingClipRects: return WTF.String("painting")
-        case WebCore.RootRelativeClipRects: return WTF.String("root-relative")
-        case WebCore.AbsoluteClipRects: return WTF.String("absolute")
-        case WebCore.AllClipRectTypes: return WTF.String("all")
-        default: return WTF.String("?")
+        case WebCore.PaintingClipRects: return makeASCIIWTFString("painting")
+        case WebCore.RootRelativeClipRects: return makeASCIIWTFString("root-relative")
+        case WebCore.AbsoluteClipRects: return makeASCIIWTFString("absolute")
+        case WebCore.AllClipRectTypes: return makeASCIIWTFString("all")
+        default: return makeASCIIWTFString("?")
         }
     }
 
@@ -10096,10 +10106,10 @@ extension WebCore.RenderLayer {
     @implementation
     public static func clipRectsOptionDescription(_ option: WebCore.RenderLayer.ClipRectsOption) -> WTF.String {
         switch option {
-        case .RespectOverflowClip: return WTF.String("respect-overflow-clip")
-        case .IncludeOverlayScrollbarSize: return WTF.String("include-overlay-scrollbar-size")
-        case .Temporary: return WTF.String("temporary")
-        case .OutsideFilter: return WTF.String("outside-filter")
+        case .RespectOverflowClip: return makeASCIIWTFString("respect-overflow-clip")
+        case .IncludeOverlayScrollbarSize: return makeASCIIWTFString("include-overlay-scrollbar-size")
+        case .Temporary: return makeASCIIWTFString("temporary")
+        case .OutsideFilter: return makeASCIIWTFString("outside-filter")
         default: return WTF.String()
         }
     }
@@ -10109,15 +10119,15 @@ extension WebCore.RenderLayer {
     @implementation
     public static func indirectCompositingReasonDescription(_ reason: WebCore.IndirectCompositingReason) -> WTF.String {
         switch reason {
-        case .None: return WTF.String("none")
-        case .Clipping: return WTF.String("clipping")
-        case .Stacking: return WTF.String("stacking")
-        case .OverflowScrollPositioning: return WTF.String("overflow positioning")
-        case .Overlap: return WTF.String("overlap")
-        case .BackgroundLayer: return WTF.String("background layer")
-        case .GraphicalEffect: return WTF.String("graphical effect")
-        case .Perspective: return WTF.String("perspective")
-        case .Preserve3D: return WTF.String("preserve-3d")
+        case .None: return makeASCIIWTFString("none")
+        case .Clipping: return makeASCIIWTFString("clipping")
+        case .Stacking: return makeASCIIWTFString("stacking")
+        case .OverflowScrollPositioning: return makeASCIIWTFString("overflow positioning")
+        case .Overlap: return makeASCIIWTFString("overlap")
+        case .BackgroundLayer: return makeASCIIWTFString("background layer")
+        case .GraphicalEffect: return makeASCIIWTFString("graphical effect")
+        case .Perspective: return makeASCIIWTFString("perspective")
+        case .Preserve3D: return makeASCIIWTFString("preserve-3d")
         default: return WTF.String()
         }
     }
@@ -10142,33 +10152,33 @@ extension WebCore.RenderLayer {
     @implementation
     public static func paintBehaviorDescription(_ behavior: WebCore.PaintBehavior) -> WTF.String {
         switch behavior {
-        case .Normal: return WTF.String("Normal")
-        case .SelectionOnly: return WTF.String("SelectionOnly")
-        case .SkipSelectionHighlight: return WTF.String("SkipSelectionHighlight")
-        case .ForceBlackText: return WTF.String("ForceBlackText")
-        case .ForceWhiteText: return WTF.String("ForceWhiteText")
-        case .ForceBlackBorder: return WTF.String("ForceBlackBorder")
-        case .RenderingSVGClipOrMask: return WTF.String("RenderingSVGClipOrMask")
-        case .SkipRootBackground: return WTF.String("SkipRootBackground")
-        case .RootBackgroundOnly: return WTF.String("RootBackgroundOnly")
-        case .SelectionAndBackgroundsOnly: return WTF.String("SelectionAndBackgroundsOnly")
-        case .ExcludeSelection: return WTF.String("ExcludeSelection")
-        case .FlattenCompositingLayers: return WTF.String("FlattenCompositingLayers")
-        case .ForceSynchronousImageDecode: return WTF.String("ForceSynchronousImageDecode")
-        case .DefaultAsynchronousImageDecode: return WTF.String("DefaultAsynchronousImageDecode")
-        case .CompositedOverflowScrollContent: return WTF.String("CompositedOverflowScrollContent")
-        case .AnnotateLinks: return WTF.String("AnnotateLinks")
-        case .EventRegionIncludeForeground: return WTF.String("EventRegionIncludeForeground")
-        case .EventRegionIncludeBackground: return WTF.String("EventRegionIncludeBackground")
-        case .Snapshotting: return WTF.String("Snapshotting")
-        case .DontShowVisitedLinks: return WTF.String("DontShowVisitedLinks")
-        case .ExcludeReplacedContentExceptForIFrames: return WTF.String("ExcludeReplacedContentExceptForIFrames")
-        case .ExcludeText: return WTF.String("ExcludeText")
-        case .FixedAndStickyLayersOnly: return WTF.String("FixedAndStickyLayersOnly")
-        case .DrawsHDRContent: return WTF.String("DrawsHDRContent")
-        case .DraggableSnapshot: return WTF.String("DraggableSnapshot")
-        case .IncludeDocumentMarkers: return WTF.String("IncludeDocumentMarkers")
-        case .FastAndLowQualityFilters: return WTF.String("FastAndLowQualityFilters")
+        case .Normal: return makeASCIIWTFString("Normal")
+        case .SelectionOnly: return makeASCIIWTFString("SelectionOnly")
+        case .SkipSelectionHighlight: return makeASCIIWTFString("SkipSelectionHighlight")
+        case .ForceBlackText: return makeASCIIWTFString("ForceBlackText")
+        case .ForceWhiteText: return makeASCIIWTFString("ForceWhiteText")
+        case .ForceBlackBorder: return makeASCIIWTFString("ForceBlackBorder")
+        case .RenderingSVGClipOrMask: return makeASCIIWTFString("RenderingSVGClipOrMask")
+        case .SkipRootBackground: return makeASCIIWTFString("SkipRootBackground")
+        case .RootBackgroundOnly: return makeASCIIWTFString("RootBackgroundOnly")
+        case .SelectionAndBackgroundsOnly: return makeASCIIWTFString("SelectionAndBackgroundsOnly")
+        case .ExcludeSelection: return makeASCIIWTFString("ExcludeSelection")
+        case .FlattenCompositingLayers: return makeASCIIWTFString("FlattenCompositingLayers")
+        case .ForceSynchronousImageDecode: return makeASCIIWTFString("ForceSynchronousImageDecode")
+        case .DefaultAsynchronousImageDecode: return makeASCIIWTFString("DefaultAsynchronousImageDecode")
+        case .CompositedOverflowScrollContent: return makeASCIIWTFString("CompositedOverflowScrollContent")
+        case .AnnotateLinks: return makeASCIIWTFString("AnnotateLinks")
+        case .EventRegionIncludeForeground: return makeASCIIWTFString("EventRegionIncludeForeground")
+        case .EventRegionIncludeBackground: return makeASCIIWTFString("EventRegionIncludeBackground")
+        case .Snapshotting: return makeASCIIWTFString("Snapshotting")
+        case .DontShowVisitedLinks: return makeASCIIWTFString("DontShowVisitedLinks")
+        case .ExcludeReplacedContentExceptForIFrames: return makeASCIIWTFString("ExcludeReplacedContentExceptForIFrames")
+        case .ExcludeText: return makeASCIIWTFString("ExcludeText")
+        case .FixedAndStickyLayersOnly: return makeASCIIWTFString("FixedAndStickyLayersOnly")
+        case .DrawsHDRContent: return makeASCIIWTFString("DrawsHDRContent")
+        case .DraggableSnapshot: return makeASCIIWTFString("DraggableSnapshot")
+        case .IncludeDocumentMarkers: return makeASCIIWTFString("IncludeDocumentMarkers")
+        case .FastAndLowQualityFilters: return makeASCIIWTFString("FastAndLowQualityFilters")
         default: return WTF.String()
         }
     }
@@ -10178,24 +10188,24 @@ extension WebCore.RenderLayer {
     @implementation
     public static func paintLayerFlagDescription(_ flag: WebCore.RenderLayer.PaintLayerFlag) -> WTF.String {
         switch flag {
-        case .HaveTransparency: return WTF.String("HaveTransparency")
-        case .AppliedTransform: return WTF.String("AppliedTransform")
-        case .TemporaryClipRects: return WTF.String("TemporaryClipRects")
-        case .PaintingReflection: return WTF.String("PaintingReflection")
-        case .PaintingOverlayScrollbars: return WTF.String("PaintingOverlayScrollbars")
-        case .PaintingCompositingBackgroundPhase: return WTF.String("PaintingCompositingBackgroundPhase")
-        case .PaintingCompositingForegroundPhase: return WTF.String("PaintingCompositingForegroundPhase")
-        case .PaintingCompositingMaskPhase: return WTF.String("PaintingCompositingMaskPhase")
-        case .PaintingCompositingClipPathPhase: return WTF.String("PaintingCompositingClipPathPhase")
-        case .PaintingOverflowContainer: return WTF.String("PaintingOverflowContainer")
-        case .PaintingOverflowContents: return WTF.String("PaintingOverflowContents")
-        case .PaintingOverflowContentsRoot: return WTF.String("PaintingOverflowContentsRoot")
-        case .PaintingRootBackgroundOnly: return WTF.String("PaintingRootBackgroundOnly")
-        case .PaintingSkipRootBackground: return WTF.String("PaintingSkipRootBackground")
-        case .PaintingChildClippingMaskPhase: return WTF.String("PaintingChildClippingMaskPhase")
-        case .PaintingSVGClippingMask: return WTF.String("PaintingSVGClippingMask")
-        case .CollectingEventRegion: return WTF.String("CollectingEventRegion")
-        case .PaintingSkipDescendantViewTransition: return WTF.String("PaintingSkipDescendantViewTransition")
+        case .HaveTransparency: return makeASCIIWTFString("HaveTransparency")
+        case .AppliedTransform: return makeASCIIWTFString("AppliedTransform")
+        case .TemporaryClipRects: return makeASCIIWTFString("TemporaryClipRects")
+        case .PaintingReflection: return makeASCIIWTFString("PaintingReflection")
+        case .PaintingOverlayScrollbars: return makeASCIIWTFString("PaintingOverlayScrollbars")
+        case .PaintingCompositingBackgroundPhase: return makeASCIIWTFString("PaintingCompositingBackgroundPhase")
+        case .PaintingCompositingForegroundPhase: return makeASCIIWTFString("PaintingCompositingForegroundPhase")
+        case .PaintingCompositingMaskPhase: return makeASCIIWTFString("PaintingCompositingMaskPhase")
+        case .PaintingCompositingClipPathPhase: return makeASCIIWTFString("PaintingCompositingClipPathPhase")
+        case .PaintingOverflowContainer: return makeASCIIWTFString("PaintingOverflowContainer")
+        case .PaintingOverflowContents: return makeASCIIWTFString("PaintingOverflowContents")
+        case .PaintingOverflowContentsRoot: return makeASCIIWTFString("PaintingOverflowContentsRoot")
+        case .PaintingRootBackgroundOnly: return makeASCIIWTFString("PaintingRootBackgroundOnly")
+        case .PaintingSkipRootBackground: return makeASCIIWTFString("PaintingSkipRootBackground")
+        case .PaintingChildClippingMaskPhase: return makeASCIIWTFString("PaintingChildClippingMaskPhase")
+        case .PaintingSVGClippingMask: return makeASCIIWTFString("PaintingSVGClippingMask")
+        case .CollectingEventRegion: return makeASCIIWTFString("CollectingEventRegion")
+        case .PaintingSkipDescendantViewTransition: return makeASCIIWTFString("PaintingSkipDescendantViewTransition")
         default: return WTF.String()
         }
     }

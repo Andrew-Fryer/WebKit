@@ -27,10 +27,10 @@
 #include "ServiceWorkerNotificationHandler.h"
 
 #include "Logging.h"
+#include "WebKit-Swift.h"
 #include "WebProcessProxy.h"
 #include "WebsiteDataStore.h"
 #include <WebCore/NotificationData.h>
-#include <wtf/Borrow.h>
 #include <wtf/NeverDestroyed.h>
 #include <wtf/Scope.h>
 
@@ -42,47 +42,25 @@ ServiceWorkerNotificationHandler& ServiceWorkerNotificationHandler::singleton()
     return handler.get();
 }
 
-WebsiteDataStore* ServiceWorkerNotificationHandler::dataStoreForNotificationID(const WTF::UUID& notificationID)
-{
-    auto iterator = m_notificationToSessionMap.find(notificationID);
-    if (iterator == m_notificationToSessionMap.end())
-        return nullptr;
-
-    return WebsiteDataStore::existingDataStoreForSessionID(iterator->value);
-}
-
 void ServiceWorkerNotificationHandler::showNotification(IPC::Connection& connection, const WebCore::NotificationData& data, RefPtr<WebCore::NotificationResources>&&, CompletionHandler<void()>&& callback)
 {
-    RELEASE_LOG(Push, "ServiceWorkerNotificationHandler showNotification called");
-
     auto scope = makeScopeExit([&callback] { callback(); });
-
-    RefPtr dataStore = WebsiteDataStore::existingDataStoreForSessionID(data.sourceSession);
-    if (!dataStore)
-        return;
-
-    m_notificationToSessionMap.add(data.notificationID, data.sourceSession);
-    dataStore->showPersistentNotification(&connection, data);
+    handleShowNotification(&connection, data);
 }
 
 void ServiceWorkerNotificationHandler::cancelNotification(WebCore::SecurityOriginData&&, const WTF::UUID& notificationID)
 {
-    if (RefPtr dataStore = dataStoreForNotificationID(notificationID))
-        dataStore->cancelServiceWorkerNotification(notificationID);
+    WebKit::serviceWorkerNotificationCancel(notificationID);
 }
 
 void ServiceWorkerNotificationHandler::clearNotifications(const Vector<WTF::UUID>& notificationIDs)
 {
-    for (auto& notificationID : borrow(notificationIDs)) {
-        if (RefPtr dataStore = dataStoreForNotificationID(notificationID))
-            dataStore->clearServiceWorkerNotification(notificationID);
-    }
+    handleClearNotifications(notificationIDs);
 }
 
 void ServiceWorkerNotificationHandler::didDestroyNotification(const WTF::UUID& notificationID)
 {
-    if (RefPtr dataStore = dataStoreForNotificationID(notificationID))
-        dataStore->didDestroyServiceWorkerNotification(notificationID);
+    WebKit::serviceWorkerNotificationDidDestroy(notificationID);
 }
 
 void ServiceWorkerNotificationHandler::requestPermission(WebCore::SecurityOriginData&&, CompletionHandler<void(bool)>&&)

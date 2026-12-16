@@ -61,6 +61,7 @@
 
 #pragma once
 
+#include "BuiltinNames.h"
 #include "BytecodeGeneratorContext.h" // The Swift bytecode generator's context, which no installed header reaches.
 #include "DebuggerParseData.h"
 #include "IdentifierInlines.h" // IdentifierArena::makeLatin1Identifier calls Identifier::createLatin1.

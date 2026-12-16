@@ -6243,7 +6243,7 @@ extension WebCore.RenderLayerCompositor {
         oldStyle.opacityValue() != newStyle.opacityValue() && (oldStyle.opacityIsTransparent() || newStyle.opacityIsTransparent())
     }
 
-    static func styleChangeAffectsSeparatedProperties(_ renderer: borrowing WebCore.RenderLayerModelObject) -> Bool {
+    static func styleChangeAffectsSeparatedProperties(_ renderer: WebCore.RenderLayerModelObject) -> Bool {
         #if HAVE_CORE_ANIMATION_SEPARATED_LAYERS
         if !renderer.hasOldStyle() {
             return renderer[.Style].usedTransformStyle3D() == .Separated
@@ -6951,7 +6951,7 @@ extension WebCore.RenderLayerCompositor {
             && !options.contains(.IncludeTileCaches)
             && !options.contains(.IncludeRootLayerProperties)
         {
-            layerTreeText = WTF.String("")
+            layerTreeText = WTF.String(WTF.latin1CharactersOfBytes("".utf8.span))
         }
 
         // The true root layer is not included in the dump, so if we want to report
@@ -7303,6 +7303,15 @@ extension WebCore.RenderLayerCompositor {
             || WebCore.rendererIsCurrentlyAffectingProperty(renderer, .Translate)
     }
 
+    private static func hasNoPlatformWidget(_ frameView: WebCore.LocalFrameView) -> Bool {
+        #if canImport(Darwin)
+        frameView.platformWidget() == nil
+        #else
+        // Safety: only tests whether the platform widget pointer is null without dereferencing it.
+        unsafe (frameView.platformWidget() == nil)
+        #endif
+    }
+
     /// Whether the root layer attachment requires dedicated frame scroll layers.
     @cxx
     @implementation
@@ -7315,7 +7324,7 @@ extension WebCore.RenderLayerCompositor {
         }
 
         // We need to handle our own scrolling if we're:
-        return frameView.platformWidget() == nil
+        return Self.hasNoPlatformWidget(frameView)
             || attachment == WebCore.RenderLayerCompositor.RootLayerAttachedViaEnclosingFrame
     }
 
@@ -7500,7 +7509,11 @@ extension WebCore.RenderLayerCompositor {
     }
 
     private func requiresCompositingForModel(_ renderer: WebCore.RenderLayerModelObject) -> Bool {
+        #if ENABLE_MODEL_ELEMENT
         renderer.isRenderModel()
+        #else
+        false
+        #endif
     }
 
     private static func styleChangeMayAffectIndirectCompositingReasons(

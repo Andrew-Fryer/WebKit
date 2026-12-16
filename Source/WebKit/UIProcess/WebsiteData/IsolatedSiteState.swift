@@ -22,12 +22,10 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 import Dispatch
-import Foundation
 import Synchronization
 @_spi(SQLite) internal import WebCore
 import WebKit_Internal
 import wtf
-internal import wtf.Core.cocoa.MainThreadBlocks
 
 // The one serial queue every store's persistence runs on, so that creating and deleting the database file of one
 // directory do not race (IsolatedSiteStore::sharedWorkQueueSingleton).
@@ -199,7 +197,7 @@ private func roundDownToDay(_ seconds: Double) -> Double {
 }
 
 private func today() -> Double {
-    roundDownToDay(Date().timeIntervalSince1970)
+    roundDownToDay(WTF.WallTime.now().secondsSinceEpoch().value())
 }
 
 // std::max, which keeps the first argument unless the second is greater (Swift's max differs for a NaN).
@@ -511,7 +509,7 @@ private final class IsolatedSiteModel {
                 persistence = made
                 return (made.allSites(), made.didImportUserInteractions())
             }
-            WTF.callOnMainRunLoopWithBlock {
+            websiteDataCallOnMainRunLoop {
                 MainActor.assumeIsolated {
                     self.didLoadSites(loaded.sites, loaded.didImport)
                 }
@@ -742,7 +740,7 @@ private final class IsolatedSiteModel {
                         work(persistence)
                     }
                 }
-            WTF.callOnMainRunLoopWithBlock {
+            websiteDataCallOnMainRunLoop {
                 VoidHandlerBoxes.shared.call(owner: 0, answer)
             }
         }

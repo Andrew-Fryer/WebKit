@@ -32,6 +32,7 @@
 #include "FlatpakLauncher.h"
 #include "IPCUtilities.h"
 #include "ProcessExecutablePath.h"
+#include "WebKit-Swift.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <glib.h>
@@ -53,27 +54,20 @@
 #endif
 
 #if USE(SYSPROF_CAPTURE)
-#include <wtf/text/StringToIntegerConversion.h>
-#include <wtf/text/StringView.h>
 #include <wtf/unix/UnixFileDescriptor.h>
 #endif
 
 namespace WebKit {
 
-static int connectionOptions()
+String launcherGetEnv(const String& name)
 {
-#if USE(LIBWPE) && !ENABLE(BUBBLEWRAP_SANDBOX)
-    // When using the WPE process launcher API, we cannot use CLOEXEC for the client socket because
-    // we need to leak it to the child process.
-    if (ProcessProviderLibWPE::singleton().isEnabled())
-        return IPC::PlatformConnectionOptions::SetCloexecOnServer;
-#endif
+    const char* value = g_getenv(makeUTF8CString(name).legacyCStringPointer());
+    return value ? String::fromUTF8(value) : String();
+}
 
-    // We use CLOEXEC for the client socket here even though we need to leak it to the child,
-    // because we don't want it leaking to xdg-dbus-proxy. If the IPC socket is unexpectedly open in
-    // an extra subprocess, WebKit won't notice when its child process crashes. We can ensure it
-    // gets leaked into only the correct subprocess by using g_subprocess_launcher_take_fd() later.
-    return IPC::PlatformConnectionOptions::SetCloexecOnClient | IPC::PlatformConnectionOptions::SetCloexecOnServer;
+String ProcessLaunchOptions::extraInitializationDataValue(const String& key) const
+{
+    return extraInitializationData.get(key);
 }
 
 void ProcessLauncher::launchProcess()
@@ -82,10 +76,12 @@ void ProcessLauncher::launchProcess()
     RELEASE_ASSERT(m_launchOptions.processType != ProcessLauncher::ProcessType::DBusProxy);
 #endif
 
-    GUniquePtr<gchar> processIdentifier(g_strdup_printf("%" PRIu64, m_launchOptions.processIdentifier.toUInt64()));
+    bool useLibWPEProvider = false;
+#if USE(LIBWPE) && !ENABLE(BUBBLEWRAP_SANDBOX)
+    useLibWPEProvider = ProcessProviderLibWPE::singleton().isEnabled();
+#endif
 
-    IPC::SocketPair webkitSocketPair = IPC::createPlatformConnection(SOCK_SEQPACKET, connectionOptions());
-    GUniquePtr<gchar> webkitSocket(g_strdup_printf("%d", webkitSocketPair.client.value()));
+    IPC::SocketPair webkitSocketPair = IPC::createPlatformConnection(SOCK_SEQPACKET, processLauncherGLibConnectionOptions(useLibWPEProvider));
 
 #if OS(ANDROID)
     if (auto* processManager = wpe_process_manager_get_default()) {
@@ -125,7 +121,9 @@ void ProcessLauncher::launchProcess()
     }
 #endif
 #if USE(LIBWPE) && !ENABLE(BUBBLEWRAP_SANDBOX)
-    if (ProcessProviderLibWPE::singleton().isEnabled()) {
+    if (useLibWPEProvider) {
+        GUniquePtr<gchar> processIdentifier(g_strdup_printf("%" PRIu64, m_launchOptions.processIdentifier.toUInt64()));
+        GUniquePtr<gchar> webkitSocket(g_strdup_printf("%d", webkitSocketPair.client.value()));
         std::array<char*, 3> argv = {
             processIdentifier.get(),
             webkitSocket.get(),
@@ -145,7 +143,6 @@ void ProcessLauncher::launchProcess()
 #endif
 
     String executablePath;
-    UTF8CString realExecutablePath;
     switch (m_launchOptions.processType) {
     case ProcessLauncher::ProcessType::Web:
         executablePath = executablePathOfWebProcess();
@@ -163,39 +160,27 @@ void ProcessLauncher::launchProcess()
         return;
     }
 
-    realExecutablePath = FileSystem::fileSystemRepresentation(executablePath);
-    unsigned nargs = 4; // size of the argv array for g_spawn_async()
-
+    auto realExecutablePath = FileSystem::fileSystemRepresentation(executablePath);
+    auto plan = processLauncherGLibBuildLaunchPlan(m_launchOptions, webkitSocketPair.client.value(),
 #if ENABLE(DEVELOPER_MODE)
-    Vector<UTF8CString> prefixArgs;
-    if (!m_launchOptions.processCmdPrefix.isNull()) {
-        for (auto& arg : m_launchOptions.processCmdPrefix.split(' '))
-            prefixArgs.append(makeUTF8CString(arg));
-        nargs += prefixArgs.size();
-    }
+        m_client && m_client->shouldConfigureJSCForTesting()
+#else
+        false
+#endif
+    );
 
-    bool configureJSCForTesting = false;
-    if (m_launchOptions.processType == ProcessLauncher::ProcessType::Web && m_client && m_client->shouldConfigureJSCForTesting()) {
-        configureJSCForTesting = true;
-        nargs++;
-    }
-#endif
-
-    Vector<char*> argv(nargs);
-    unsigned i = 0;
-#if ENABLE(DEVELOPER_MODE)
-    // If there's a prefix command, put it before the rest of the args.
-    for (auto& arg : prefixArgs)
-        argv[i++] = const_cast<char*>(arg.legacyCStringPointer());
-#endif
-    argv[i++] = const_cast<char*>(realExecutablePath.legacyCStringPointer());
-    argv[i++] = processIdentifier.get();
-    argv[i++] = webkitSocket.get();
-#if ENABLE(DEVELOPER_MODE)
-    if (configureJSCForTesting)
-        argv[i++] = const_cast<char*>("--configure-jsc-for-testing");
-#endif
-    argv[i++] = nullptr;
+    auto utf8Args = plan.args().map([](const String& arg) {
+        return makeUTF8CString(arg);
+    });
+    Vector<const char*> argv;
+    argv.reserveInitialCapacity(utf8Args.size() + 2);
+    size_t executableIndex = plan.executableArgIndex();
+    for (size_t i = 0; i < executableIndex && i < utf8Args.size(); ++i)
+        argv.append(utf8Args[i].legacyCStringPointer());
+    argv.append(realExecutablePath.legacyCStringPointer());
+    for (size_t i = executableIndex; i < utf8Args.size(); ++i)
+        argv.append(utf8Args[i].legacyCStringPointer());
+    argv.append(nullptr);
 
     // Warning: we want GIO to be able to spawn with posix_spawn() rather than fork()/exec(), in
     // order to better accommodate applications that use a huge amount of memory or address space
@@ -214,17 +199,12 @@ void ProcessLauncher::launchProcess()
 #endif
 
 #if USE(SYSPROF_CAPTURE)
-    UnixFileDescriptor sysprofFd;
-
-    if (const char* sysprofFdStr = getenv("SYSPROF_CONTROL_FD")) {
-        int controlFD = parseInteger<int>(StringView(unsafeSpan(sysprofFdStr))).value_or(-1);
-        sysprofFd = UnixFileDescriptor(controlFD, UnixFileDescriptor::Duplicate);
+    int controlFD = plan.sysprofControlFD();
+    UnixFileDescriptor sysprofFd = controlFD != -1 ? UnixFileDescriptor(controlFD, UnixFileDescriptor::Duplicate) : UnixFileDescriptor();
 #if OS(LINUX)
-        if (sysprofFd)
-            flatpakInheritedFDs.append(controlFD);
+    if (sysprofFd)
+        flatpakInheritedFDs.append(controlFD);
 #endif
-    }
-
     if (sysprofFd) {
         int fd = sysprofFd.release();
         GUniquePtr<char> fdStr(g_strdup_printf("%d", fd));
@@ -243,14 +223,11 @@ void ProcessLauncher::launchProcess()
     GRefPtr<GSubprocess> process;
 
 #if OS(LINUX)
-    bool sandboxEnabled = m_launchOptions.extraInitializationData.get<HashTranslatorASCIILiteral>("enable-sandbox"_s) == "true"_s;
-
-    if (sandboxEnabled && isInsideFlatpak() && isFlatpakSpawnUsable())
+    auto launchMode = plan.launchMode();
+    if (launchMode == ProcessLaunchMode::Flatpak)
         flatpakSpawn(m_launchOptions, argv, flatpakInheritedFDs.span());
 #if ENABLE(BUBBLEWRAP_SANDBOX)
-    // You cannot use bubblewrap within Flatpak or some containers so lets ensure it never happens.
-    // Snap can allow it but has its own limitations that require workarounds.
-    else if (sandboxEnabled && shouldUseBubblewrap())
+    else if (launchMode == ProcessLaunchMode::Bubblewrap)
         process = bubblewrapSpawn(launcher.get(), m_launchOptions, m_dbusProxy, argv, &error.outPtr());
 #endif // ENABLE(BUBBLEWRAP_SANDBOX)
     else
@@ -264,7 +241,7 @@ void ProcessLauncher::launchProcess()
     }
 
 #if OS(LINUX)
-    if (isInsideFlatpak() || (sandboxEnabled && shouldUseBubblewrap())) {
+    if (plan.shouldMonitorSocket()) {
         GRefPtr<GSocket> socket = adoptGRef(g_socket_new_from_fd(webkitSocketPair.server.release(), &error.outPtr()));
         if (!socket) {
             // Note: g_socket_new_from_fd() takes ownership of the fd only on success, so if this error
@@ -275,7 +252,7 @@ void ProcessLauncher::launchProcess()
         // We need to get the pid of the actual WebKit auxiliary process, not the bwrap intermediate
         // process or the pid outside of our Flatpak sandbox. And do it without blocking, because process launching is slow.
         g_socket_set_blocking(socket.get(), FALSE);
-        m_socketMonitor.start(socket.get(), G_IO_IN, RunLoop::mainSingleton(), nullptr, [protectedThis = protect(*this), this, socket](GIOCondition condition) mutable -> gboolean {
+        m_socketMonitor.start(socket.get(), G_IO_IN, RunLoop::mainSingleton(), nullptr, [protectedThis = protect(*this), this, socket](GIOCondition) mutable -> gboolean {
             m_socketMonitor.stop();
 
             // The child, or the sandbox around it, can fail to start after it was spawned.
@@ -301,28 +278,19 @@ void ProcessLauncher::launchProcess()
         return;
     }
 
-    m_processID = g_ascii_strtoll(processIdStr, nullptr, 0);
-    RELEASE_ASSERT(m_processID);
+    m_processID = processLauncherGLibParseProcessID(String::fromUTF8(processIdStr));
 
     RunLoop::mainSingleton().dispatch([protectedThis = protect(*this), this, serverSocket = WTF::move(webkitSocketPair.server)] mutable {
         didFinishLaunchingProcess(m_processID, IPC::Connection::Identifier { WTF::move(serverSocket) });
     });
 }
 
-void ProcessLauncher::terminateProcess(String)
+#if OS(ANDROID) || (USE(LIBWPE) && !ENABLE(BUBBLEWRAP_SANDBOX)) || ENABLE(LLVM_PROFILE_GENERATION)
+void ProcessLauncher::platformTerminateProcess()
 {
-    if (m_isLaunching) {
-        invalidate();
-        return;
-    }
-
-    if (!m_processID)
-        return;
-
 #if OS(ANDROID)
     if (auto* processManager = wpe_process_manager_get_default()) {
         wpe_process_manager_terminate(processManager, m_processID);
-        m_processID = 0;
         return;
     }
 #endif
@@ -332,9 +300,7 @@ void ProcessLauncher::terminateProcess(String)
         ProcessProviderLibWPE::singleton().kill(m_processID);
     else
         kill(m_processID, SIGKILL);
-#else
-
-#if ENABLE(LLVM_PROFILE_GENERATION)
+#elif ENABLE(LLVM_PROFILE_GENERATION)
     // Ensure auxiliary processes have some time to flush their PGO data.
     kill(m_processID, SIGTERM);
     g_timeout_add(500, [](gpointer data) -> gboolean {
@@ -344,14 +310,7 @@ void ProcessLauncher::terminateProcess(String)
 #else
     kill(m_processID, SIGKILL);
 #endif
-
+}
 #endif
-
-    m_processID = 0;
-}
-
-void ProcessLauncher::platformInvalidate()
-{
-}
 
 } // namespace WebKit

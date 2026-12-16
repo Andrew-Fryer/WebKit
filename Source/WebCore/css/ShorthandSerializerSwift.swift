@@ -1847,10 +1847,10 @@ private struct ShorthandSerializer<Source: ShorthandValueSource & ~Copyable & ~E
 
 // MARK: - Common Serialization Checks
 
-private enum ShorthandSubstitutionState {
-    case unset
-    case notFromShorthand
-    case fromShorthand(WebCore.CSSValue)
+// FIXME: Use an enum once Swift's GenEnum handles WebCore.CSSValue associated values without crashing.
+private struct ShorthandSubstitutionState {
+    var isSet = false
+    var value: WebCore.CSSValue? = nil
 }
 
 // MARK: - Internal & C++ Entry Points
@@ -1880,7 +1880,7 @@ internal func cssomSerializeShorthandProperties(
     var specialKeyword: WebCore.CSSValueID? = nil
     var allSpecialKeywords = true
     var importance: Bool? = nil
-    var substitutionState = ShorthandSubstitutionState.unset
+    var substitutionState = ShorthandSubstitutionState()
 
     for index in 0..<shorthandLength {
         let longhand = props[index]
@@ -1942,17 +1942,11 @@ internal func cssomSerializeShorthandProperties(
         }
 
         // Don't serialize if longhands are inconsistent about whether they were set by the shorthand.
-        switch substitutionState {
-        case .unset:
-            substitutionState = isFromShorthand ? .fromShorthand(value) : .notFromShorthand
-        case .notFromShorthand:
-            if isFromShorthand {
-                return WTF.String()
-            }
-        case .fromShorthand:
-            if !isFromShorthand {
-                return WTF.String()
-            }
+        if !substitutionState.isSet {
+            substitutionState.isSet = true
+            substitutionState.value = isFromShorthand ? value : nil
+        } else if (substitutionState.value != nil) != isFromShorthand {
+            return WTF.String()
         }
 
         if shorthandID != .All {
@@ -1963,7 +1957,7 @@ internal func cssomSerializeShorthandProperties(
     if let specialKeyword {
         return keywordString(properties, specialKeyword)
     }
-    if case .fromShorthand(let shorthandSubValue) = substitutionState {
+    if let shorthandSubValue = substitutionState.value {
         return WebCore.cssomShorthandSubstitutionCSSText(context, shorthandSubValue)
     }
     if shorthandID == .All {

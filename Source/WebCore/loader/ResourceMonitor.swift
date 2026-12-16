@@ -78,11 +78,15 @@ struct ResourceMonitoringLogMessage: ExpressibleByStringInterpolation {
 #if os(Linux)
 extension WTF {
     /// MainThreadBlocks.h's callOnMainThreadWithBlock, which WTF declares on the Apple platforms only.
+    // FIXME: Remove @_optimize(none) on Linux once ThinLTO block-descriptor promotion no longer fails.
+    @_optimize(none)
     static func callOnMainThreadWithBlock(_ block: @escaping @Sendable () -> Void) {
         WebCore.callOnMainThreadWithBlock(block)
     }
 
     /// MainThreadBlocks.h's callOnMainRunLoopWithBlock, which WTF declares on the Apple platforms only.
+    // FIXME: Remove @_optimize(none) on Linux once ThinLTO block-descriptor promotion no longer fails.
+    @_optimize(none)
     static func callOnMainRunLoopWithBlock(_ block: @escaping @Sendable () -> Void) {
         WebCore.callOnMainRunLoopWithBlock(block)
     }

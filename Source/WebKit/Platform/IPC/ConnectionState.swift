@@ -26,7 +26,11 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+#if canImport(Darwin)
 import Foundation
+#elseif canImport(Glibc)
+internal import Glibc
+#endif
 import Synchronization
 import WebKit_Platform_IPC
 
@@ -1607,4 +1611,15 @@ func makeConnectionState(_ key: IPC.ConnectionStateKey) -> ConnectionState {
     ConnectionState.create(key)
 }
 
-private let shouldLogIncomingMessageHandling = ProcessInfo.processInfo.environment["WEBKIT_LOG_INCOMING_MESSAGES"] != nil
+private func readShouldLogIncomingMessageHandling() -> Bool {
+    #if canImport(Darwin)
+    ProcessInfo.processInfo.environment["WEBKIT_LOG_INCOMING_MESSAGES"] != nil
+    #elseif canImport(Glibc)
+    // Safety: only tests whether getenv returns null without dereferencing the pointer.
+    unsafe getenv("WEBKIT_LOG_INCOMING_MESSAGES") != nil
+    #else
+    false
+    #endif
+}
+
+private let shouldLogIncomingMessageHandling = readShouldLogIncomingMessageHandling()

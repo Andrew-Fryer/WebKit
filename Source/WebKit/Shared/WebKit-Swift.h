@@ -316,10 +316,16 @@
 #include "WebInspectorUIExtensionControllerProxy.h"
 #endif
 
+#include "APIData.h"
+#include "APIUserScript.h"
+#include "APIUserStyleSheet.h"
 #include "BrowsingContextGroup.h"
 #include "DebuggerPauseCoordinator.h"
+#include "DownloadProxy.h"
+#include "DownloadProxyMap.h"
 #include "FrameInspectorTarget.h"
 #include "FrameInspectorTargetProxy.h"
+#include "InjectUserScriptImmediately.h"
 #include "InspectorBackendSyncState.h"
 #include "InspectorBrowserAgent.h"
 #include "InspectorCookieStoreHelpers.h"
@@ -331,12 +337,41 @@
 #include "ProxyingNetworkAgent.h"
 #include "ProxyingPageAgent.h"
 #include "RemoteWebInspectorUIProxy.h"
+#include "UserContentControllerParameters.h"
 #include "WebAutomationSession.h"
 #include "WebInspectorBackendMessages.h"
 #include "WebInspectorBackendProxy.h"
 #include "WebInspectorUIProxy.h"
 #include "WebInspectorUtilities.h"
 #include "WebPageInspectorController.h"
+#include "WebScriptMessageHandler.h"
+#include "WebUserContentControllerProxy.h"
+#if ENABLE(CONTENT_EXTENSIONS)
+#include "APIContentRuleList.h"
+#endif
+
+#include "ProcessLauncher.h"
+#if USE(GLIB) && OS(LINUX)
+#include "glib/FlatpakLauncher.h"
+#if ENABLE(BUBBLEWRAP_SANDBOX)
+#include "glib/BubblewrapLauncher.h"
+#include "glib/XDGDBusProxy.h"
+#endif
+#endif
+
+#include "ServiceWorkerNotificationHandler.h"
+#include "WebNotification.h"
+#include "WebNotificationIdentifier.h"
+#include "WebNotificationManagerMessageHandler.h"
+#include "WebNotificationManagerProxy.h"
+#if PLATFORM(GTK) || PLATFORM(WPE)
+#include "NotificationService.h"
+#endif
+
+#if ENABLE(GAMEPAD)
+#include "GamepadData.h"
+#include "UIGamepad.h"
+#endif
 
 #if USE(APPLE_INTERNAL_SDK)
 #include <WebKitAdditions/WebKit-Swift-Additions.h>

@@ -311,8 +311,6 @@ public:
 
     // The network process brokers MessagePort delivery but has no GPU process connection.
 
-
-
 #if ENABLE(APP_BOUND_DOMAINS)
     void hasAppBoundSession(PAL::SessionID, CompletionHandler<void(bool)>&&);
     void clearAppBoundSession(PAL::SessionID, CompletionHandler<void()>&&);
@@ -441,9 +439,6 @@ private:
     void wakeUpWebProcessForIPC(WebCore::ProcessIdentifier);
 #endif
 
-
-
-
     // ProcessLauncher::Client
     void didFinishLaunching(ProcessLauncher*, IPC::Connection::Identifier&&) override;
 #if PLATFORM(COCOA)
@@ -460,6 +455,8 @@ private:
     void addBackgroundStateObservers();
     void removeBackgroundStateObservers();
 #endif
+
+    void setActivityFromWebProcesses(bool foreground);
 
     const std::unique_ptr<DownloadProxyMap> m_downloadProxyMap;
 

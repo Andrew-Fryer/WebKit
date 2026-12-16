@@ -498,7 +498,56 @@
 #include "WasmDebuggerDebuggable.h"
 #endif
 
+#include "APIData.h"
+#include "APIDataTask.h"
+#include "APIDownloadClient.h"
+#include "APIUserScript.h"
+#include "APIUserStyleSheet.h"
+#include "DownloadProxy.h"
+#include "DownloadProxyMap.h"
+#include "InjectUserScriptImmediately.h"
+#include "ProcessLauncher.h"
+#include "ServiceWorkerNotificationHandler.h"
+#include "UserContentControllerParameters.h"
+#include "WebNotification.h"
+#include "WebNotificationIdentifier.h"
+#include "WebNotificationManagerMessageHandler.h"
+#include "WebProcessPool.h"
+#include "WebScriptMessageHandler.h"
+#include "WebUserContentControllerProxy.h"
 // The website data store and its configuration, which Swift implements.
 #include "WebsiteDataStore.h"
 #include "WebsiteDataStoreConfiguration.h"
 #include "WebsiteDataSwiftTypes.h"
+#include <WebCore/AuthenticationChallenge.h>
+#include <WebCore/MIMETypeRegistry.h>
+#include <WebCore/ResourceRequest.h>
+
+#if USE(GLIB) && OS(LINUX)
+#include "glib/FlatpakLauncher.h"
+#if ENABLE(BUBBLEWRAP_SANDBOX)
+#include "glib/BubblewrapLauncher.h"
+#include "glib/XDGDBusProxy.h"
+#endif
+#include <wtf/glib/Sandbox.h>
+#endif
+
+#if PLATFORM(GTK) || PLATFORM(WPE)
+#include "NotificationService.h"
+#endif
+
+#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
+#include "RemoteMediaSessionClientProxy.h"
+#include "RemoteMediaSessionManagerProxy.h"
+#include "RemoteMediaSessionProxy.h"
+#endif
+
+#if ENABLE(GAMEPAD)
+#include "GamepadData.h"
+#include "UIGamepad.h"
+#include "UIGamepadProvider.h"
+#endif
+
+#if ENABLE(SEC_ITEM_SHIM)
+#include "SecItemShimProxy.h"
+#endif

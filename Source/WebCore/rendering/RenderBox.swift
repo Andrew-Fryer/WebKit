@@ -434,7 +434,7 @@ extension WebCore.Style.FlexBasis: CSSSizingLength {
     }
 }
 
-private func isOrthogonal(_ renderer: borrowing WebCore.RenderBox, _ ancestor: borrowing WebCore.RenderElement) -> Bool {
+private func isOrthogonal(_ renderer: WebCore.RenderBox, _ ancestor: WebCore.RenderElement) -> Bool {
     (renderer as WebCore.RenderObject).isHorizontalWritingMode() != (ancestor as WebCore.RenderObject).isHorizontalWritingMode()
 }
 
@@ -443,8 +443,8 @@ extension WebCore.RenderBox {
     // padding and is not an independent formatting context, treat the element's margin on
     // that side as zero for the purpose of calculating the stretch size.
     fileprivate static func marginForStretchInParentBlockAxis(
-        _ box: borrowing WebCore.RenderBox,
-        _ containingBlock: borrowing WebCore.RenderBoxModelObject,
+        _ box: WebCore.RenderBox,
+        _ containingBlock: WebCore.RenderBoxModelObject,
         _ initialMarginStart: WebCore.LayoutUnit,
         _ initialMarginEnd: WebCore.LayoutUnit
     ) -> WebCore.LayoutUnit {
@@ -468,8 +468,8 @@ extension WebCore.RenderBox {
     }
 
     fileprivate static func tableCellShouldHaveZeroInitialSize(
-        _ tableCell: borrowing WebCore.RenderBox,
-        _ child: borrowing WebCore.RenderBox,
+        _ tableCell: WebCore.RenderBox,
+        _ child: WebCore.RenderBox,
         _ scrollsOverflowY: Bool
     ) -> Bool {
         // Normally we would let the cell size intrinsically, but scrolling overflow has to be
@@ -688,42 +688,42 @@ extension WebCore.RenderBox {
     }
 
     @inline(__always)
-    fileprivate static func elementStyleIsBlockOrInlineFlowRoot(_ element: borrowing WebCore.RenderElement) -> Bool {
+    fileprivate static func elementStyleIsBlockOrInlineFlowRoot(_ element: WebCore.RenderElement) -> Bool {
         (elementLayoutFlags(element) & 1) != 0
     }
 
     @inline(__always)
-    fileprivate static func elementHasFixedLogicalWidth(_ element: borrowing WebCore.RenderElement) -> Bool {
+    fileprivate static func elementHasFixedLogicalWidth(_ element: WebCore.RenderElement) -> Bool {
         (elementLayoutFlags(element) & 2) != 0
     }
 
     @inline(__always)
-    fileprivate static func parentMarqueeIsHorizontal(_ element: borrowing WebCore.RenderElement) -> Bool {
+    fileprivate static func parentMarqueeIsHorizontal(_ element: WebCore.RenderElement) -> Bool {
         (elementLayoutFlags(element) & 4) != 0
     }
 
     @inline(__always)
-    fileprivate static func elementIsMultilineFlex(_ element: borrowing WebCore.RenderElement) -> Bool {
+    fileprivate static func elementIsMultilineFlex(_ element: WebCore.RenderElement) -> Bool {
         (elementLayoutFlags(element) & 8) != 0
     }
 
     @inline(__always)
-    fileprivate static func elementIsDeprecatedColumnStretch(_ element: borrowing WebCore.RenderElement) -> Bool {
+    fileprivate static func elementIsDeprecatedColumnStretch(_ element: WebCore.RenderElement) -> Bool {
         (elementLayoutFlags(element) & 16) != 0
     }
 
     @inline(__always)
-    fileprivate static func elementIsDeprecatedHorizontalOrNonStretch(_ element: borrowing WebCore.RenderElement) -> Bool {
+    fileprivate static func elementIsDeprecatedHorizontalOrNonStretch(_ element: WebCore.RenderElement) -> Bool {
         (elementLayoutFlags(element) & 32) != 0
     }
 
     @inline(__always)
-    fileprivate static func tableCellHasTable(_ cell: borrowing WebCore.RenderBox) -> Bool {
+    fileprivate static func tableCellHasTable(_ cell: WebCore.RenderBox) -> Bool {
         (tableCellLayoutFlags(cell) & 1) != 0
     }
 
     @inline(__always)
-    fileprivate static func tableCellTableHasAutoLogicalHeight(_ cell: borrowing WebCore.RenderBox) -> Bool {
+    fileprivate static func tableCellTableHasAutoLogicalHeight(_ cell: WebCore.RenderBox) -> Bool {
         (tableCellLayoutFlags(cell) & 2) != 0
     }
 
@@ -1970,6 +1970,7 @@ extension WebCore.RenderBox {
         _ containingBlock: borrowing WebCore.RenderBlock,
         _ logicalHeight: WebCore.RenderBox.OptionalLayoutUnit
     ) -> WebCore.LayoutUnit {
+        let containingBlock = copy containingBlock
         let logicalTopPosition = logicalTop()
         let resolvedLogicalHeight = logicalHeight.value ?? containingBlock.logicalHeightForChild(self)
         var result =
@@ -2492,7 +2493,7 @@ extension WebCore.RenderBox {
     private func computeLogicalWidthUsingGeneric<S: CSSSizingLength>(
         _ logicalWidth: S,
         _ availableLogicalWidth: WebCore.LayoutUnit,
-        _ containingBlock: borrowing WebCore.RenderBoxModelObject
+        _ containingBlock: WebCore.RenderBoxModelObject
     ) -> WebCore.LayoutUnit {
         if S.sizingKind == .minimum && logicalWidth.isAutoKeyword() {
             return borderAndPaddingLogicalWidth()
@@ -2579,7 +2580,7 @@ extension WebCore.RenderBox {
         _ availableLogicalWidth: WebCore.LayoutUnit,
         _ containingBlock: borrowing WebCore.RenderBoxModelObject
     ) -> WebCore.LayoutUnit {
-        computeLogicalWidthUsingGeneric(logicalWidth, availableLogicalWidth, containingBlock)
+        computeLogicalWidthUsingGeneric(logicalWidth, availableLogicalWidth, copy containingBlock)
     }
 
     /// C++ `RenderBox::computeLogicalWidthUsing` implementation.
@@ -2590,7 +2591,7 @@ extension WebCore.RenderBox {
         _ availableLogicalWidth: WebCore.LayoutUnit,
         _ containingBlock: borrowing WebCore.RenderBoxModelObject
     ) -> WebCore.LayoutUnit {
-        computeLogicalWidthUsingGeneric(logicalWidth, availableLogicalWidth, containingBlock)
+        computeLogicalWidthUsingGeneric(logicalWidth, availableLogicalWidth, copy containingBlock)
     }
 
     /// C++ `RenderBox::computeLogicalWidthUsing` implementation.
@@ -2601,7 +2602,7 @@ extension WebCore.RenderBox {
         _ availableLogicalWidth: WebCore.LayoutUnit,
         _ containingBlock: borrowing WebCore.RenderBoxModelObject
     ) -> WebCore.LayoutUnit {
-        computeLogicalWidthUsingGeneric(logicalWidth, availableLogicalWidth, containingBlock)
+        computeLogicalWidthUsingGeneric(logicalWidth, availableLogicalWidth, copy containingBlock)
     }
 
     /// C++ `RenderBox::computeLogicalWidthUsing` implementation.
@@ -2612,7 +2613,7 @@ extension WebCore.RenderBox {
         _ availableLogicalWidth: WebCore.LayoutUnit,
         _ containingBlock: borrowing WebCore.RenderBoxModelObject
     ) -> WebCore.LayoutUnit {
-        computeLogicalWidthUsingGeneric(logicalWidth, availableLogicalWidth, containingBlock)
+        computeLogicalWidthUsingGeneric(logicalWidth, availableLogicalWidth, copy containingBlock)
     }
 
     /// C++ `RenderBox::isStretchingColumnFlexItem` implementation.
@@ -3687,13 +3688,14 @@ extension WebCore.RenderBox {
     @cxx
     @implementation
     public func addOverflowFromContainedBox(_ child: borrowing WebCore.RenderBox, _ options: WebCore.RenderBox.ComputeOverflowOptionSet) {
+        let child = copy child
         assert(!(child as WebCore.RenderObject).isFloating())
         addOverflowWithRendererOffsetSwift(child, child.locationOffset(), options)
     }
 
     @inline(never)
     func addOverflowWithRendererOffsetSwift(
-        _ renderer: borrowing WebCore.RenderBox,
+        _ renderer: WebCore.RenderBox,
         _ offsetFromThis: WebCore.LayoutSize,
         _ options: WebCore.RenderBox.ComputeOverflowOptionSet
     ) {
@@ -3764,7 +3766,7 @@ extension WebCore.RenderBox {
         _ offsetFromThis: WebCore.LayoutSize,
         _ options: WebCore.RenderBox.ComputeOverflowOptionSet
     ) {
-        addOverflowWithRendererOffsetSwift(renderer, offsetFromThis, options)
+        addOverflowWithRendererOffsetSwift(copy renderer, offsetFromThis, options)
     }
 
     /// C++ `RenderBox::hasLayoutOverflow` implementation.
@@ -3889,7 +3891,7 @@ extension WebCore.RenderBox {
 
     @inline(never)
     func addMarginBoxOverflowSwift(
-        _ renderer: borrowing WebCore.RenderBox,
+        _ renderer: WebCore.RenderBox,
         _ offsetFromThis: WebCore.LayoutSize,
         _ options: WebCore.RenderBox.ComputeOverflowOptionSet
     ) {
@@ -4187,7 +4189,7 @@ extension WebCore.RenderBox {
 
     @inline(__always)
     func blockStartRelativeToPhysicalForChildSwift(
-        _ child: borrowing WebCore.RenderBox,
+        _ child: WebCore.RenderBox,
         _ point: WebCore.LayoutPoint
     ) -> WebCore.LayoutPoint {
         if !writingMode().isBlockFlipped() {
@@ -4210,7 +4212,7 @@ extension WebCore.RenderBox {
         _ child: borrowing WebCore.RenderBox,
         _ point: WebCore.LayoutPoint
     ) -> WebCore.LayoutPoint {
-        blockStartRelativeToPhysicalForChildSwift(child, point)
+        blockStartRelativeToPhysicalForChildSwift(copy child, point)
     }
 
     /// C++ `RenderBox::blockStartRelativeToPhysical` implementation.

@@ -29,10 +29,10 @@
 #include "Logging.h"
 #include "ServiceWorkerNotificationHandler.h"
 #include "ValidationProcedures.h"
+#include "WebKit-Swift.h"
 #include "WebPageProxy.h"
 #include "WebProcessProxy.h"
 #include <WebCore/NotificationData.h>
-#include <wtf/Borrow.h>
 #include <wtf/CompletionHandler.h>
 
 namespace WebKit {
@@ -70,47 +70,19 @@ void WebNotificationManagerMessageHandler::showNotification(IPC::Connection& con
     callback();
 }
 
-void WebNotificationManagerMessageHandler::cancelNotification(WebCore::SecurityOriginData&& origin, const WTF::UUID& notificationID)
+void WebNotificationManagerMessageHandler::cancelNotification(WebCore::SecurityOriginData&&, const WTF::UUID& notificationID)
 {
-    Ref serviceWorkerNotificationHandler = ServiceWorkerNotificationHandler::singleton();
-    if (serviceWorkerNotificationHandler->handlesNotification(notificationID)) {
-        serviceWorkerNotificationHandler->cancelNotification(WTF::move(origin), notificationID);
-        return;
-    }
-    protect(page())->cancelNotification(notificationID);
+    WebKit::webNotificationMessageHandlerCancel(this, notificationID);
 }
 
 void WebNotificationManagerMessageHandler::clearNotifications(const Vector<WTF::UUID>& notificationIDs)
 {
-    Ref serviceWorkerNotificationHandler = ServiceWorkerNotificationHandler::singleton();
-
-    Vector<WTF::UUID> persistentNotifications(ReserveCapacityTag { }, notificationIDs.size());
-    Vector<WTF::UUID> pageNotifications(ReserveCapacityTag { }, notificationIDs.size());
-    for (auto& notificationID : borrow(notificationIDs)) {
-        if (serviceWorkerNotificationHandler->handlesNotification(notificationID))
-            persistentNotifications.append(notificationID);
-        else
-            pageNotifications.append(notificationID);
-    }
-    if (!persistentNotifications.isEmpty())
-        serviceWorkerNotificationHandler->clearNotifications(persistentNotifications);
-    if (!pageNotifications.isEmpty())
-        protect(page())->clearNotifications(pageNotifications);
+    handleClear(notificationIDs);
 }
 
 void WebNotificationManagerMessageHandler::didDestroyNotification(const WTF::UUID& notificationID)
 {
-    Ref serviceWorkerNotificationHandler = ServiceWorkerNotificationHandler::singleton();
-    if (serviceWorkerNotificationHandler->handlesNotification(notificationID)) {
-        serviceWorkerNotificationHandler->didDestroyNotification(notificationID);
-        return;
-    }
-    protect(page())->didDestroyNotification(notificationID);
-}
-
-void WebNotificationManagerMessageHandler::pageWasNotifiedOfNotificationPermission()
-{
-    protect(page())->pageWillLikelyUseNotifications();
+    WebKit::webNotificationMessageHandlerDidDestroy(this, notificationID);
 }
 
 void WebNotificationManagerMessageHandler::requestPermission(WebCore::SecurityOriginData&&, CompletionHandler<void(bool)>&& completionHandler)

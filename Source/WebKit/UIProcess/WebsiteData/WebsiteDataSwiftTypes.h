@@ -38,6 +38,7 @@
 #include <wtf/FileSystem.h>
 #include <wtf/HashMap.h>
 #include <wtf/HashSet.h>
+#include <wtf/MainThread.h>
 #include <wtf/OptionSet.h>
 #include <wtf/RefCountable.h>
 #include <wtf/URL.h>
@@ -62,6 +63,19 @@ using OptionalPermissionStateHandlerBox = CompletionHandlerBox<void(std::optiona
 using WebsiteDataTypeOptionSet = OptionSet<WebsiteDataType>;
 using WebsiteDataFetchOptionSet = OptionSet<WebsiteDataFetchOption>;
 using WebsiteDataRecordVectorHandlerBox = CompletionHandlerBox<void(WebsiteDataRecordVector&&)>;
+using WebsiteDataCompletionHandler = CompletionHandler<void(WebsiteData&&)>;
+using WebsiteDataValueCompletionHandler = CompletionHandler<void(WebsiteData)>;
+using SecurityOriginDataHashSet = HashSet<WebCore::SecurityOriginData>;
+using SecurityOriginDataHashSetCompletionHandler = CompletionHandler<void(SecurityOriginDataHashSet&&)>;
+using WebsiteDataRegistrableDomainVector = Vector<WebCore::RegistrableDomain>;
+using WebsiteDataRegistrableDomainVectorCompletionHandler = CompletionHandler<void(WebsiteDataRegistrableDomainVector&&)>;
+
+inline void callOnMainRunLoopFromSwift(CompletionHandler<void()>&& handler)
+{
+    callOnMainRunLoop([handler = WTF::move(handler)] mutable {
+        handler();
+    });
+}
 
 // What the directory resolution on the store's queue returns: the resolved directories and the media keys salt.
 struct ResolvedDirectories {

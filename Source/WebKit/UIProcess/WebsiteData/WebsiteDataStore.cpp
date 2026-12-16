@@ -102,9 +102,10 @@
 #if PLATFORM(COCOA)
 #include "DefaultWebBrowserChecks.h"
 #include "ScreenTimeWebsiteDataSupport.h"
-#include "WebKit-Swift.h" // NOLINT(build/include_order)
 #include "WebPrivacyHelpers.h"
 #endif
+
+#include "WebKit-Swift.h" // NOLINT(build/include_order)
 
 #if ENABLE(WEB_AUTHN) && PLATFORM(COCOA)
 #include "VirtualAuthenticatorManager.h"
@@ -398,7 +399,7 @@ void WebsiteDataStore::unregisterProcess(WebProcessProxy& process)
     m_processes.remove(process);
 }
 
-#if !PLATFORM(COCOA)
+#if !PLATFORM(COCOA) && !PLATFORM(GTK)
 static std::pair<String, FileSystem::Salt> migrateMediaKeysStorageIfNecessary(const String& directory)
 {
     if (directory.isEmpty())
@@ -596,7 +597,7 @@ HashSet<WebCore::RegistrableDomain> WebsiteDataStore::platformAdditionalDomainsW
 }
 #endif
 
-#if PLATFORM(COCOA)
+#if PLATFORM(COCOA) || PLATFORM(GTK)
 static String loggingString(OptionSet<WebsiteDataType> types)
 {
     StringBuilder sb;
@@ -660,7 +661,7 @@ void WebsiteDataStore::fetchMediaKeysOriginsOnQueue(CompletionHandler<void(Websi
 
 void WebsiteDataStore::fetchData(OptionSet<WebsiteDataType> dataTypes, OptionSet<WebsiteDataFetchOption> fetchOptions, Function<void(Vector<WebsiteDataRecord>)>&& completionHandler)
 {
-#if PLATFORM(COCOA)
+#if PLATFORM(COCOA) || PLATFORM(GTK)
     fetchDataAndApply(dataTypes, fetchOptions, WebsiteDataRecordVectorHandlerBox::create([protectedThis = Ref { *this }, sessionID = m_sessionID, completionHandler = WTF::move(completionHandler)](Vector<WebsiteDataRecord>&& records) mutable {
         applyFetchedRecordsOnQueue(WorkQueue::mainSingleton(), sessionID, WTF::move(records), WTF::move(completionHandler));
     }).get());
@@ -737,7 +738,7 @@ Vector<WebsiteDataRecord> WebsiteDataRecordCollector::takeRecords()
 
 void WebsiteDataStore::fetchDataForRegistrableDomains(OptionSet<WebsiteDataType> dataTypes, OptionSet<WebsiteDataFetchOption> fetchOptions, Vector<WebCore::RegistrableDomain>&& domains, CompletionHandler<void(Vector<WebsiteDataRecord>&&, HashSet<WebCore::RegistrableDomain>&&)>&& completionHandler)
 {
-#if PLATFORM(COCOA)
+#if PLATFORM(COCOA) || PLATFORM(GTK)
     fetchDataAndApply(dataTypes, fetchOptions, WebsiteDataRecordVectorHandlerBox::create([protectedThis = Ref { *this }, sessionID = m_sessionID, queue = m_queue, domains = crossThreadCopy(domains), completionHandler = WTF::move(completionHandler)](Vector<WebsiteDataRecord>&& fetchedRecords) mutable {
         applyFetchedRecordsOnQueue(queue, sessionID, WTF::move(fetchedRecords), [queue, domains = WTF::move(domains), completionHandler = WTF::move(completionHandler)](Vector<WebsiteDataRecord> existingDataRecords) mutable {
             assertIsCurrent(queue);
@@ -813,7 +814,7 @@ void WebsiteDataStore::removeDataInNetworkProcess(WebsiteDataStore::ProcessAcces
 
 void WebsiteDataStore::removeData(OptionSet<WebsiteDataType> dataTypes, WallTime modifiedSince, Function<void()>&& completionHandler)
 {
-#if PLATFORM(COCOA)
+#if PLATFORM(COCOA) || PLATFORM(GTK)
     removeDataAndCall(dataTypes, modifiedSince, VoidHandlerBox::create([protectedThis = Ref { *this }, completionHandler = WTF::move(completionHandler), token = m_removeDataTaskCounter.count()] {
         UNUSED_PARAM(protectedThis);
         UNUSED_PARAM(token);
@@ -2876,7 +2877,9 @@ void WebsiteDataStore::fetchAllEnhancedSecuritySites(CompletionHandler<void(Hash
 void WebsiteDataStore::trackEnhancedSecurityForDomain(WebCore::RegistrableDomain&& domain, EnhancedSecurity reason)
 {
 }
+#endif // !PLATFORM(COCOA)
 
+#if !PLATFORM(COCOA) && !PLATFORM(GTK)
 auto WebsiteDataStore::computeNetworkProcessAccessTypeForDataFetch(OptionSet<WebsiteDataType> dataTypes, bool isNonPersistentStore) -> ProcessAccessType
 {
     for (auto dataType : dataTypes) {
@@ -3165,6 +3168,9 @@ auto WebsiteDataStore::computeWebProcessAccessTypeForDataRemovalWithRecords(Opti
     return WebsiteDataStore::ProcessAccessType::None;
 }
 
+#endif // !PLATFORM(COCOA) && !PLATFORM(GTK)
+
+#if !PLATFORM(COCOA)
 void WebsiteDataStore::setMaxStatisticsEntries(size_t maximumEntryCount, CompletionHandler<void()>&& completionHandler)
 {
     ASSERT(RunLoop::isMain());
@@ -3272,6 +3278,7 @@ void WebsiteDataStore::setTopFrameUniqueRedirectFrom(const URL& topFrameURL, con
     protect(networkProcess())->setTopFrameUniqueRedirectFrom(m_sessionID, WebCore::RegistrableDomain { topFrameURL }, WebCore::RegistrableDomain { urlRedirectedFrom }, WTF::move(completionHandler));
 }
 
+#if !PLATFORM(GTK)
 bool WebsiteDataStore::computeSiteIsolationHighValueFraudTargetDomainsEnabled() const
 {
     for (Ref page : m_pages) {
@@ -3282,6 +3289,7 @@ bool WebsiteDataStore::computeSiteIsolationHighValueFraudTargetDomainsEnabled() 
 
     return false;
 }
+#endif
 
 void WebsiteDataStore::setGrandfathered(const URL& url, bool isGrandfathered, CompletionHandler<void()>&& completionHandler)
 {
@@ -3294,7 +3302,9 @@ void WebsiteDataStore::setGrandfathered(const URL& url, bool isGrandfathered, Co
 
     protect(networkProcess())->setGrandfathered(m_sessionID, WebCore::RegistrableDomain { url }, isGrandfathered, WTF::move(completionHandler));
 }
+#endif // !PLATFORM(COCOA)
 
+#if !PLATFORM(COCOA) && !PLATFORM(GTK)
 Vector<WebCore::SecurityOriginData> WebsiteDataStore::mediaKeysStorageOrigins(String mediaKeysStorageDirectory)
 {
     ASSERT(!mediaKeysStorageDirectory.isEmpty());
@@ -3414,6 +3424,6 @@ void WebsiteDataStore::didDestroyServiceWorkerNotification(WTF::UUID notificatio
     WebNotificationManagerProxy::serviceWorkerManagerSingleton().didDestroyNotification(nullptr, notificationID);
 }
 
-#endif // !PLATFORM(COCOA)
+#endif // !PLATFORM(COCOA) && !PLATFORM(GTK)
 
 } // namespace WebKit

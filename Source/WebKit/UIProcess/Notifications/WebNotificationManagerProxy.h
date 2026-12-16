@@ -27,8 +27,11 @@
 
 #include "APIObject.h"
 #include "WebContextSupplement.h"
+#include "WebNotification.h"
+#include "WebNotificationIdentifier.h"
 #include "WebPageProxyIdentifier.h"
 #include <WebCore/NotificationClient.h>
+#include <WebCore/NotificationData.h>
 #include <pal/SessionID.h>
 #include <wtf/HashMap.h>
 #include <wtf/UUID.h>
@@ -36,7 +39,6 @@
 
 namespace WebCore {
 class NotificationResources;
-struct NotificationData;
 }
 
 namespace API {
@@ -52,10 +54,9 @@ class WebPageProxy;
 class WebProcessPool;
 class WebsiteDataStore;
 
-enum class WebNotificationIdentifierType;
-using WebNotificationIdentifier = ObjectIdentifier<WebNotificationIdentifierType>;
+using NotificationDataVector = Vector<WebCore::NotificationData>;
 
-class WebNotificationManagerProxy : public API::ObjectImpl<API::Object::Type::NotificationManager>, public WebContextSupplement {
+class SWIFT_PRIVATE_FILEID("WebKit/WebNotificationManagerProxy.swift") WebNotificationManagerProxy : public API::ObjectImpl<API::Object::Type::NotificationManager>, public WebContextSupplement {
 public:
     static ASCIILiteral supplementName();
 
@@ -70,23 +71,29 @@ public:
 
     void show(WebPageProxy*, IPC::Connection&, const WebCore::NotificationData&, RefPtr<WebCore::NotificationResources>&&);
     bool showPersistent(const WebsiteDataStore&, IPC::Connection*, const WebCore::NotificationData&, RefPtr<WebCore::NotificationResources>&&);
-    void cancel(WebPageProxy*, const WTF::UUID& pageNotificationID);
+    void cancel(WebPageProxy*, WTF::UUID pageNotificationID);
     void clearNotifications(WebPageProxy*);
     void clearNotifications(WebPageProxy*, const Vector<WTF::UUID>& pageNotificationIDs);
-    void didDestroyNotification(WebPageProxy*, const WTF::UUID& pageNotificationID);
+    void didDestroyNotification(WebPageProxy*, WTF::UUID pageNotificationID);
 
     void getNotifications(const URL&, const String&, PAL::SessionID, CompletionHandler<void(Vector<WebCore::NotificationData>&&)>&&);
 
     void providerDidShowNotification(WebNotificationIdentifier);
     void providerDidClickNotification(WebNotificationIdentifier);
-    void providerDidClickNotification(const WTF::UUID& notificationID);
+    void providerDidClickNotification(WTF::UUID notificationID);
     void providerDidCloseNotifications(API::Array* notificationIDs);
     void providerDidUpdateNotificationPolicy(const API::SecurityOrigin*, bool allowed);
     void providerDidRemoveNotificationPolicies(API::Array* origins);
 
     // WebContextSupplement.
-    void ref() const final { API::ObjectImpl<API::Object::Type::NotificationManager>::ref(); }
-    void deref() const final { API::ObjectImpl<API::Object::Type::NotificationManager>::deref(); }
+    SWIFT_UNSAFE void ref() const final
+    {
+        API::ObjectImpl<API::Object::Type::NotificationManager>::ref();
+    }
+    SWIFT_UNSAFE void deref() const final
+    {
+        API::ObjectImpl<API::Object::Type::NotificationManager>::deref();
+    }
 
 private:
     explicit WebNotificationManagerProxy(WebProcessPool*);
@@ -95,6 +102,25 @@ private:
     void processPoolDestroyed() override;
 
     bool showImpl(WebPageProxy*, Ref<WebNotification>&&, RefPtr<WebCore::NotificationResources>&&);
+
+    enum class NotificationEventKind : uint8_t {
+        Show,
+        Click,
+        Close
+    };
+
+    static void sendNotificationEvent(WebNotification&, NotificationEventKind);
+    static void sendPersistentNotificationEvent(WebsiteDataStore&, WebNotification&, bool isClose);
+    void notifyProvider(bool isCancel, WebNotification&);
+    void providerClearNotifications(const WebNotificationIdentifierVector&);
+    WTF::UUID resolveCloseNotificationID(API::Array&, size_t) const;
+    void handleClearNotifications(WebPageProxy*, NotificationUUIDVector);
+    NotificationDataVector handleGetNotifications(String, String, PAL::SessionID);
+
+    WebNotification* lookupNotification(const WTF::UUID&) const;
+    WTF::UUID lookupUUIDForGlobalID(WebNotificationIdentifier) const;
+    void eraseTrackedNotification(const WTF::UUID&, WebNotificationIdentifier, bool removeGlobal);
+    NotificationUUIDVector notificationUUIDs() const;
 
     std::unique_ptr<API::NotificationProvider> m_provider;
 

@@ -138,7 +138,7 @@ WebsiteDataRecord WebsiteDataRecord::isolatedCopy() &&
     };
 }
 
-#if !PLATFORM(COCOA)
+#if !PLATFORM(COCOA) && !PLATFORM(GTK)
 
 String displayNameForCookieHostName(String hostName)
 {
@@ -188,6 +188,6 @@ bool websiteDataRecordHostIsInDomain(String host, String domain)
     return !suffixOffset || host[suffixOffset - 1] == '.';
 }
 
-#endif // !PLATFORM(COCOA)
+#endif // !PLATFORM(COCOA) && !PLATFORM(GTK)
 
 }

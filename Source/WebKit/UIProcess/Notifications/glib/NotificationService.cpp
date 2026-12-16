@@ -26,6 +26,7 @@
 #include "config.h"
 #include "NotificationService.h"
 
+#include "WebKit-Swift.h"
 #include "WebNotification.h"
 #include <WebCore/NativeImage.h>
 #include <WebCore/NotificationResources.h>
@@ -130,10 +131,10 @@ public:
         removeUnusedIcons(true);
     }
 
-    const char* iconPath(const String& iconURL, const RefPtr<WebCore::NativeImage>& icon)
+    UTF8CString iconPath(const String& iconURL, const RefPtr<WebCore::NativeImage>& icon)
     {
         if (!icon)
-            return nullptr;
+            return { };
 
         auto writeIconToTemporaryFile = [](const RefPtr<WebCore::NativeImage>& icon) -> UTF8CString {
             const auto& surface = icon->platformImage();
@@ -158,90 +159,36 @@ public:
             return UTF8CString::unsafeFromUTF8(filename.get());
         };
 
-        auto addResult = m_iconCache.add(iconURL, std::pair<uint32_t, UTF8CString>({ 0, UTF8CString() }));
-        if (addResult.isNewEntry) {
-            auto path = writeIconToTemporaryFile(icon);
-            if (path.isNull()) {
-                m_iconCache.remove(addResult.iterator);
-                return nullptr;
-            }
-            addResult.iterator->value = { 1, WTF::move(path) };
-        } else
-            addResult.iterator->value.first++;
+        auto cachedPath = WebKit::notificationServiceLookupCachedIconPath(iconURL);
+        if (!cachedPath.isEmpty())
+            return UTF8CString::fromUTF8(byteCast<char>(cachedPath.span()));
 
-        return std::get<UTF8CString>(addResult.iterator->value.second).legacyCStringPointer();
+        auto path = writeIconToTemporaryFile(icon);
+        if (!path.isNull())
+            WebKit::notificationServiceStoreCachedIconPath(iconURL, Vector<uint8_t>(byteCast<uint8_t>(path.span())));
+        return path;
     }
 
     GBytes* iconBytes(const String& iconURL, const RefPtr<WebCore::NativeImage>& icon)
     {
         if (!icon)
             return nullptr;
-
-        auto writeIconToBuffer = [](const RefPtr<WebCore::NativeImage>& icon) -> GRefPtr<GBytes> {
-            const auto& surface = icon->platformImage();
-            if (!surface)
-                return nullptr;
-
-            // FIXME: Add Skia implementation
-            return nullptr;
-        };
-
-        auto addResult = m_iconCache.add(iconURL, std::pair<uint32_t, GRefPtr<GBytes>>({ 0, nullptr }));
-        if (addResult.isNewEntry) {
-            auto bytes = writeIconToBuffer(icon);
-            if (!bytes) {
-                m_iconCache.remove(addResult.iterator);
-                return nullptr;
-            }
-            addResult.iterator->value = { 1, WTF::move(bytes) };
-        } else
-            addResult.iterator->value.first++;
-
-        return std::get<GRefPtr<GBytes>>(addResult.iterator->value.second).get();
+        UNUSED_PARAM(iconURL);
+        return nullptr;
     }
 
-    void unuseIcon(const String& iconURL)
+    void startCleanupTimer()
     {
-        auto it = m_iconCache.find(iconURL);
-        if (it == m_iconCache.end())
-            return;
-
-        if (!it->value.first)
-            return;
-
-        bool isNull = WTF::switchOn(it->value.second,
-            [](const UTF8CString& path) {
-                return path.isNull();
-            },
-            [](const GRefPtr<GBytes>& bytes) {
-                return !bytes.get();
-            });
-        if (isNull)
-            return;
-
-        if (--it->value.first)
-            return;
-
         m_timer.startOneShot(5_min);
     }
 
     void removeUnusedIcons(bool force)
     {
-        m_iconCache.removeIf([force](auto& it) -> bool {
-            if (!it.value.first || force) {
-                WTF::switchOn(it.value.second,
-                    [](const UTF8CString& path) {
-                        if (!path.isNull()) {
-                            if (posixUnlink(path) == -1)
-                                SAFE_WTFLOGALWAYS("Failed to remove cached notification icon %s: %s", path, safeStrerror(errno));
-                        }
-                    },
-                    [](const GRefPtr<GBytes>&) {
-                    });
-                return true;
-            }
-            return false;
-        });
+        for (const auto& pathBytes : WebKit::notificationServiceTakeUnusedIconPaths(force)) {
+            auto path = UTF8CString::fromUTF8(byteCast<char>(pathBytes.span()));
+            if (!path.isNull() && posixUnlink(path) == -1)
+                SAFE_WTFLOGALWAYS("Failed to remove cached notification icon %s: %s", path, safeStrerror(errno));
+        }
     }
 
     void timerFired()
@@ -250,7 +197,6 @@ public:
     }
 
 private:
-    HashMap<String, std::pair<uint32_t, Variant<UTF8CString, GRefPtr<GBytes>>>> m_iconCache;
     RunLoop::Timer m_timer;
 };
 
@@ -299,28 +245,8 @@ void NotificationService::processCapabilities(GVariant* variant)
     GUniqueOutPtr<GVariantIter> iter;
     g_variant_get(variant, "(as)", &iter.outPtr());
     const char* capability;
-    while (g_variant_iter_loop(iter.get(), "&s", &capability)) {
-        if (!g_strcmp0(capability, "action-icons"))
-            m_capabilities.add(Capabilities::ActionIcons);
-        else if (!g_strcmp0(capability, "actions"))
-            m_capabilities.add(Capabilities::Actions);
-        else if (!g_strcmp0(capability, "body"))
-            m_capabilities.add(Capabilities::Body);
-        else if (!g_strcmp0(capability, "body-hyperlinks"))
-            m_capabilities.add(Capabilities::BodyHyperlinks);
-        else if (!g_strcmp0(capability, "body-images"))
-            m_capabilities.add(Capabilities::BodyImages);
-        else if (!g_strcmp0(capability, "body-markup"))
-            m_capabilities.add(Capabilities::BodyMarkup);
-        else if (!g_strcmp0(capability, "icon-multi"))
-            m_capabilities.add(Capabilities::IconMulti);
-        else if (!g_strcmp0(capability, "icon-static"))
-            m_capabilities.add(Capabilities::IconStatic);
-        else if (!g_strcmp0(capability, "persistence"))
-            m_capabilities.add(Capabilities::Persistence);
-        else if (!g_strcmp0(capability, "sound"))
-            m_capabilities.add(Capabilities::Sound);
-    }
+    while (g_variant_iter_loop(iter.get(), "&s", &capability))
+        WebKit::notificationServiceAddCapability(String::fromUTF8(capability));
 }
 
 static const char* applicationIcon()
@@ -370,25 +296,10 @@ bool NotificationService::showNotification(const WebNotification& notification, 
     if (!m_proxy)
         return false;
 
-    auto findNotificationByTag = [this](const String& tag) -> Notification {
-        if (tag.isEmpty())
-            return Notification();
+    bool usePortal = shouldUsePortal();
+    auto plan = WebKit::notificationServicePrepareShow(notification.identifier().toUInt64(), notification.tag(), notification.iconURL(), notification.isPersistentNotification(), usePortal);
 
-        std::optional<WebNotificationIdentifier> notificationID;
-        for (const auto& it : m_notifications) {
-            if (it.value.tag == tag) {
-                notificationID = it.key;
-                break;
-            }
-        }
-
-        return notificationID ? m_notifications.take(*notificationID) : Notification({ 0, { }, tag, { } });
-    };
-
-    auto addResult = m_notifications.add(notification.identifier(), findNotificationByTag(notification.tag()));
-    addResult.iterator->value.iconURL = notification.iconURL();
-
-    if (shouldUsePortal()) {
+    if (usePortal) {
         GVariantBuilder builder;
         g_variant_builder_init(&builder, G_VARIANT_TYPE_VARDICT);
 
@@ -401,8 +312,7 @@ bool NotificationService::showNotification(const WebNotification& notification, 
                 g_variant_builder_add(&builder, "{sv}", "icon", g_icon_serialize(icon.get()));
             }
         }
-        addResult.iterator->value.portalID = createVersion4UUIDString();
-        g_dbus_proxy_call(m_proxy.get(), "AddNotification", gVariantNew("(s@a{sv})", makeUTF8CString(addResult.iterator->value.portalID), g_variant_builder_end(&builder)),
+        g_dbus_proxy_call(m_proxy.get(), "AddNotification", gVariantNew("(s@a{sv})", makeUTF8CString(plan.portalID), g_variant_builder_end(&builder)),
             G_DBUS_CALL_FLAGS_NONE, -1, nullptr, [](GObject* source, GAsyncResult* result, gpointer) {
                 GUniqueOutPtr<GError> error;
                 GRefPtr<GVariant> variant = adoptGRef(g_dbus_proxy_call_finish(G_DBUS_PROXY(source), result, &error.outPtr()));
@@ -413,7 +323,7 @@ bool NotificationService::showNotification(const WebNotification& notification, 
         GVariantBuilder actionsBuilder;
         g_variant_builder_init(&actionsBuilder, G_VARIANT_TYPE("as"));
 
-        if (m_capabilities.contains(Capabilities::Actions)) {
+        if (plan.flags & (1 << 0)) {
             g_variant_builder_add(&actionsBuilder, "s", "default");
             // TRANSLATORS: the default action for a desktop notification created by a website.
             g_variant_builder_add(&actionsBuilder, "s", _("Acknowledge"));
@@ -422,11 +332,11 @@ bool NotificationService::showNotification(const WebNotification& notification, 
         GVariantBuilder hintsBuilder;
         g_variant_builder_init(&hintsBuilder, G_VARIANT_TYPE("a{sv}"));
         g_variant_builder_add(&hintsBuilder, "{sv}", "desktop-entry", gVariantNewString(WTF::applicationID()));
-        if (m_capabilities.contains(Capabilities::Persistence) && notification.isPersistentNotification())
+        if (plan.flags & (1 << 1))
             g_variant_builder_add(&hintsBuilder, "{sv}", "resident", g_variant_new_boolean(TRUE));
-        if (resources && m_capabilities.contains(Capabilities::IconStatic)) {
-            if (const char* iconPath = iconCache().iconPath(notification.iconURL(), resources->icon()))
-                g_variant_builder_add(&hintsBuilder, "{sv}", "image-path", g_variant_new_string(iconPath));
+        if (resources && (plan.flags & (1 << 2))) {
+            if (auto path = iconCache().iconPath(notification.iconURL(), resources->icon()); !path.isNull())
+                g_variant_builder_add(&hintsBuilder, "{sv}", "image-path", gVariantNewString(path));
         }
 
         auto* value = static_cast<GValue*>(fastZeroedMalloc(sizeof(GValue)));
@@ -434,14 +344,14 @@ bool NotificationService::showNotification(const WebNotification& notification, 
         g_value_set_uint64(value, notification.identifier().toUInt64());
 
         UTF8CString body;
-        if (m_capabilities.contains(Capabilities::Body))
+        if (plan.flags & (1 << 3))
             body = makeUTF8CString(notification.body());
 
         const char* appIcon = applicationIcon();
 
         g_dbus_proxy_call(m_proxy.get(), "Notify", gVariantNew(
             "(susssasa{sv}i)",
-            g_get_application_name(), addResult.iterator->value.id, appIcon ? appIcon : "",
+            g_get_application_name(), plan.replaceID, appIcon ? appIcon : "",
             makeUTF8CString(notification.title()), body,
             &actionsBuilder, &hintsBuilder, -1
             ), G_DBUS_CALL_FLAGS_NONE, -1, nullptr, [](GObject* source, GAsyncResult* result, gpointer userData) {
@@ -454,7 +364,7 @@ bool NotificationService::showNotification(const WebNotification& notification, 
                 g_variant_get(notificationID.get(), "(u)", &id);
 
                 auto* value = static_cast<GValue*>(userData);
-                NotificationService::singleton().setNotificationID(WebNotificationIdentifier { g_value_get_uint64(value) }, id);
+                WebKit::notificationServiceSetNotificationID(g_value_get_uint64(value), id);
                 g_value_unset(value);
                 fastFree(value);
             }, value);
@@ -467,15 +377,12 @@ void NotificationService::cancelNotification(WebNotificationIdentifier webNotifi
     if (!m_proxy)
         return;
 
-    auto it = m_notifications.find(webNotificationID);
-    if (it == m_notifications.end())
-        return;
-
     if (shouldUsePortal()) {
-        if (it->value.portalID.isEmpty())
+        auto portalID = WebKit::notificationServicePortalID(webNotificationID.toUInt64());
+        if (portalID.isEmpty())
             return;
 
-        g_dbus_proxy_call(m_proxy.get(), "RemoveNotification", gVariantNew("(s)", makeUTF8CString(it->value.portalID)), G_DBUS_CALL_FLAGS_NONE, -1, nullptr,
+        g_dbus_proxy_call(m_proxy.get(), "RemoveNotification", gVariantNew("(s)", makeUTF8CString(portalID)), G_DBUS_CALL_FLAGS_NONE, -1, nullptr,
             [](GObject* source, GAsyncResult* result, gpointer) {
                 GUniqueOutPtr<GError> error;
                 GRefPtr<GVariant> variant = adoptGRef(g_dbus_proxy_call_finish(G_DBUS_PROXY(source), result, &error.outPtr()));
@@ -483,10 +390,11 @@ void NotificationService::cancelNotification(WebNotificationIdentifier webNotifi
                     g_warning("Failed to call org.freedesktop.portal.Notification.RemoveNotification: %s", error->message);
             }, nullptr);
     } else {
-        if (!it->value.id)
+        auto dbusID = WebKit::notificationServiceDBusID(webNotificationID.toUInt64());
+        if (!dbusID)
             return;
 
-        g_dbus_proxy_call(m_proxy.get(), "CloseNotification", g_variant_new("(u)", it->value.id), G_DBUS_CALL_FLAGS_NONE, -1, nullptr,
+        g_dbus_proxy_call(m_proxy.get(), "CloseNotification", g_variant_new("(u)", dbusID), G_DBUS_CALL_FLAGS_NONE, -1, nullptr,
             [](GObject* source, GAsyncResult* result, gpointer) {
                 GUniqueOutPtr<GError> error;
                 GRefPtr<GVariant> variant = adoptGRef(g_dbus_proxy_call_finish(G_DBUS_PROXY(source), result, &error.outPtr()));
@@ -496,58 +404,32 @@ void NotificationService::cancelNotification(WebNotificationIdentifier webNotifi
     }
 }
 
-void NotificationService::setNotificationID(WebNotificationIdentifier webNotificationID, uint32_t notificationID)
-{
-    auto it = m_notifications.find(webNotificationID);
-    if (it == m_notifications.end())
-        return;
-
-    it->value.id = notificationID;
-}
-
-std::optional<WebNotificationIdentifier> NotificationService::findNotification(uint32_t notificationID)
-{
-    for (const auto& it : m_notifications) {
-        if (it.value.id == notificationID)
-            return it.key;
-    }
-
-    return std::nullopt;
-}
-
-std::optional<WebNotificationIdentifier> NotificationService::findNotification(const String& notificationID)
-{
-    for (const auto& it : m_notifications) {
-        if (it.value.portalID == notificationID)
-            return it.key;
-    }
-
-    return std::nullopt;
-}
-
 void NotificationService::handleSignal(GDBusProxy* proxy, char*, char* signal, GVariant* parameters, NotificationService* service)
 {
     if (!g_strcmp0(signal, "NotificationClosed")) {
         guint32 id, reason;
         g_variant_get(parameters, "(uu)", &id, &reason);
-        service->didCloseNotification(service->findNotification(id));
+        if (auto rawID = WebKit::notificationServiceFindByID(id))
+            service->didCloseNotification(WebNotificationIdentifier { rawID });
     } else if (!g_strcmp0(signal, "ActionInvoked")) {
         if (!g_strcmp0(g_dbus_proxy_get_interface_name(proxy), "org.freedesktop.portal.Notification")) {
             const char* id;
             const char* action;
             g_variant_get(parameters, "(&s&s@av)", &id, &action, nullptr);
             if (!g_strcmp0(action, "default")) {
-                if (auto notificationID = service->findNotification(String::fromUTF8(id))) {
-                    service->didClickNotification(*notificationID);
-                    service->didCloseNotification(*notificationID);
+                if (auto rawID = WebKit::notificationServiceFindByPortalID(String::fromUTF8(id))) {
+                    service->didClickNotification(WebNotificationIdentifier { rawID });
+                    service->didCloseNotification(WebNotificationIdentifier { rawID });
                 }
             }
         } else {
             guint32 id;
             const char* action;
             g_variant_get(parameters, "(u&s)", &id, &action);
-            if (!g_strcmp0(action, "default"))
-                service->didClickNotification(service->findNotification(id));
+            if (!g_strcmp0(action, "default")) {
+                if (auto rawID = WebKit::notificationServiceFindByID(id))
+                    service->didClickNotification(WebNotificationIdentifier { rawID });
+            }
         }
     }
 }
@@ -569,9 +451,8 @@ void NotificationService::didCloseNotification(std::optional<WebNotificationIden
     for (auto* observer : m_observers)
         observer->didCloseNotification(*notificationID);
 
-    auto notification = m_notifications.take(*notificationID);
-    if (!notification.iconURL.isEmpty())
-        iconCache().unuseIcon(notification.iconURL);
+    if (WebKit::notificationServiceDidClose(notificationID->toUInt64()))
+        iconCache().startCleanupTimer();
 }
 
 void NotificationService::addObserver(Observer& observer)

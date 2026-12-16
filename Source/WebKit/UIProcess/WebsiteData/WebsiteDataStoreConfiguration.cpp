@@ -161,7 +161,7 @@ WebsiteDataStoreConfiguration::Directories WebsiteDataStoreConfiguration::Direct
     };
 }
 
-#if !PLATFORM(COCOA)
+#if !PLATFORM(COCOA) && !PLATFORM(GTK)
 
 TimeBasedEvictionMode WebsiteDataStoreConfiguration::defaultTimeBasedEvictionMode()
 {
@@ -275,6 +275,6 @@ WebPushD::WebPushDaemonConnectionConfiguration WebsiteDataStoreConfiguration::we
     return { { }, { }, m_webPushPartitionString, m_identifier };
 }
 
-#endif // !PLATFORM(COCOA)
+#endif // !PLATFORM(COCOA) && !PLATFORM(GTK)
 
 } // namespace WebKit

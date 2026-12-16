@@ -218,20 +218,8 @@ list(APPEND WebKit_SOURCES
     ${WEBKIT_DIR}/UIProcess/RemoteLayerTree/ios/ScrollingTreeScrollingNodeRemoteIOS.swift
     ${WEBKIT_DIR}/UIProcess/RemoteLayerTree/mac/RemoteScrollingCoordinatorProxyMac.swift
     ${WEBKIT_DIR}/UIProcess/WebPageProxy.swift
-    ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy+Lifecycle.swift
     ${WEBKIT_DIR}/UIProcess/Network/NetworkProcessProxy+XPC.swift
     ${WEBKIT_DIR}/UIProcess/WebsiteData/Cocoa/WebsiteDataStore+Cocoa.swift
-    ${WEBKIT_DIR}/UIProcess/WebsiteData/EnhancedSecuritySitesHolder.swift
-    ${WEBKIT_DIR}/UIProcess/WebsiteData/EnhancedSecuritySitesPersistence.swift
-    ${WEBKIT_DIR}/UIProcess/WebsiteData/IsolatedSitePersistence.swift
-    ${WEBKIT_DIR}/UIProcess/WebsiteData/IsolatedSiteState.swift
-    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebDeviceOrientationAndMotionAccessController.swift
-    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataHandlerHolder.swift
-    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataRecord.swift
-    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+DataManagement.swift
-    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+Network.swift
-    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStore+Statistics.swift
-    ${WEBKIT_DIR}/UIProcess/WebsiteData/WebsiteDataStoreConfiguration.swift
     ${WEBKIT_DIR}/WebProcess/WebPage/MomentumEventDispatcher.swift
     ${WEBKIT_DIR}/WebProcess/WebPage/RemoteLayerTree/RemoteScrollingCoordinator.swift
 

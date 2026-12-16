@@ -61,21 +61,6 @@ UIGamepadProvider::~UIGamepadProvider()
         GamepadProvider::singleton().stopMonitoringGamepads(*this);
 }
 
-void UIGamepadProvider::gamepadSyncTimerFired()
-{
-    RefPtr webPageProxy = platformWebPageProxyForGamepadInput();
-    if (!webPageProxy || !m_processPoolsUsingGamepads.contains(webPageProxy->configuration().processPool()))
-        return;
-
-    webPageProxy->gamepadActivity(snapshotGamepads(), m_shouldMakeGamepadsVisibleOnSync ? EventMakesGamepadsVisible::Yes : EventMakesGamepadsVisible::No);
-
-#if PLATFORM(VISION)
-    webPageProxy->setGamepadsConnected(isAnyGamepadConnected());
-#endif
-
-    m_shouldMakeGamepadsVisibleOnSync = false;
-}
-
 #if PLATFORM(VISION)
 bool UIGamepadProvider::isAnyGamepadConnected() const
 {
@@ -166,82 +151,32 @@ void UIGamepadProvider::platformGamepadInputActivity(EventMakesGamepadsVisible e
     scheduleGamepadStateSync();
 }
 
-void UIGamepadProvider::processPoolStartedUsingGamepads(WebProcessPool& pool)
+bool UIGamepadProvider::containsProcessPoolForPage(WebPageProxy& page) const
 {
-    RELEASE_ASSERT(isMainRunLoop());
-    ASSERT(!m_processPoolsUsingGamepads.contains(pool));
-    m_processPoolsUsingGamepads.add(pool);
-
-    if (!m_isMonitoringGamepads && platformWebPageProxyForGamepadInput())
-        startMonitoringGamepads();
+    return m_processPoolsUsingGamepads.contains(page.configuration().processPool());
 }
 
-void UIGamepadProvider::processPoolStoppedUsingGamepads(WebProcessPool& pool)
+void UIGamepadProvider::setProcessPoolUsingGamepads(WebProcessPool& pool, bool usingGamepads)
 {
-    RELEASE_ASSERT(isMainRunLoop());
-    ASSERT(m_processPoolsUsingGamepads.contains(pool));
-    m_processPoolsUsingGamepads.remove(pool);
-
-    if (m_isMonitoringGamepads && !platformWebPageProxyForGamepadInput())
-        platformStopMonitoringInput();
+    if (usingGamepads) {
+        ASSERT(!m_processPoolsUsingGamepads.contains(pool));
+        m_processPoolsUsingGamepads.add(pool);
+    } else {
+        ASSERT(m_processPoolsUsingGamepads.contains(pool));
+        m_processPoolsUsingGamepads.remove(pool);
+    }
 }
 
-void UIGamepadProvider::viewBecameActive(WebPageProxy& page)
+void UIGamepadProvider::setPlatformMonitoringGamepads(bool monitoring)
 {
-    if (!m_processPoolsUsingGamepads.contains(page.configuration().processPool()))
-        return;
-
-    if (!m_isMonitoringGamepads)
-        startMonitoringGamepads();
-
-#if PLATFORM(VISION)
-    page.setGamepadsConnected(isAnyGamepadConnected());
-#endif
-
-    if (platformWebPageProxyForGamepadInput())
-        platformStartMonitoringInput();
-}
-
-void UIGamepadProvider::viewBecameInactive(WebPageProxy& page)
-{
-#if PLATFORM(VISION)
-    page.setGamepadsConnected(false);
-#endif
-
-    RefPtr pageForGamepadInput = platformWebPageProxyForGamepadInput();
-    if (!pageForGamepadInput || pageForGamepadInput == &page)
-        platformStopMonitoringInput();
-}
-
-void UIGamepadProvider::startMonitoringGamepads()
-{
-    RELEASE_ASSERT(isMainRunLoop());
-
-    if (m_isMonitoringGamepads)
-        return;
-
-    RELEASE_LOG(Gamepad, "UIGamepadProvider::startMonitoringGamepads - Starting gamepad monitoring");
-
-    m_isMonitoringGamepads = true;
-    ASSERT(!m_processPoolsUsingGamepads.computeIsEmpty());
-    GamepadProvider::singleton().startMonitoringGamepads(*this);
-}
-
-void UIGamepadProvider::stopMonitoringGamepads()
-{
-    RELEASE_ASSERT(isMainRunLoop());
-
-    if (!m_isMonitoringGamepads)
-        return;
-
-    RELEASE_LOG(Gamepad, "UIGamepadProvider::stopMonitoringGamepads - Clearing m_gamepads vector of size %zu", m_gamepads.size());
-
-    m_isMonitoringGamepads = false;
-
-    ASSERT(m_processPoolsUsingGamepads.computeIsEmpty());
-    GamepadProvider::singleton().stopMonitoringGamepads(*this);
-
-    m_gamepads.clear();
+    if (monitoring) {
+        ASSERT(!m_processPoolsUsingGamepads.computeIsEmpty());
+        GamepadProvider::singleton().startMonitoringGamepads(*this);
+    } else {
+        ASSERT(m_processPoolsUsingGamepads.computeIsEmpty());
+        GamepadProvider::singleton().stopMonitoringGamepads(*this);
+        m_gamepads.clear();
+    }
 }
 
 Vector<std::optional<GamepadData>> UIGamepadProvider::snapshotGamepads()

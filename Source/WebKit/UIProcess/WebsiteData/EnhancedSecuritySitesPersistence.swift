@@ -22,7 +22,6 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-import Foundation
 @_spi(SQLite) internal import WebCore
 import WebKit_Internal
 import wtf
@@ -135,7 +134,7 @@ final class EnhancedSecuritySitesPersistence {
         }
         // The time is rounded down to the day.
         let secondsPerDay = 86400.0
-        let now = (Date().timeIntervalSince1970 / secondsPerDay).rounded(.down) * secondsPerDay
+        let now = (WTF.WallTime.now().secondsSinceEpoch().value() / secondsPerDay).rounded(.down) * secondsPerDay
         do throws(SQLiteError) {
             var insert = try database.statement(Statement.insertSite)
             try insert.bind(storedName(site), at: 1)
@@ -223,7 +222,7 @@ final class EnhancedSecuritySitesPersistence {
         }
         do throws(SQLiteError) {
             var expiry = try database.prepare("DELETE FROM sites WHERE enhanced_security_state = 0 AND last_modified < ?")
-            try expiry.bind(Date().timeIntervalSince1970 - enhancedSecuritySiteExpiryAge, at: 1)
+            try expiry.bind(WTF.WallTime.now().secondsSinceEpoch().value() - enhancedSecuritySiteExpiryAge, at: 1)
             try expiry.execute()
             log.log("EnhancedSecuritySitesPersistence::openDatabase: Deleted stale disabled sites older than 90 days")
         } catch {

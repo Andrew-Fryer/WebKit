@@ -36,7 +36,8 @@ typedef struct _GSubprocessLauncher GSubprocessLauncher;
 
 namespace WebKit {
 
-GRefPtr<GSubprocess> bubblewrapSpawn(GSubprocessLauncher*, const ProcessLauncher::LaunchOptions&, XDGDBusProxy&, Vector<char*>& argv, GError**);
+LauncherStringVector bubblewrapHostStrings();
+GRefPtr<GSubprocess> bubblewrapSpawn(GSubprocessLauncher*, const ProcessLauncher::LaunchOptions&, XDGDBusProxy&, Vector<const char*>& argv, GError**);
 int argumentsToFileDescriptor(const Vector<UTF8CString>&, const char*);
 
 };

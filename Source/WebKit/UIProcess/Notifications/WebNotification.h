@@ -43,7 +43,7 @@ struct NotificationData;
 
 namespace WebKit {
 
-class WebNotification : public API::ObjectImpl<API::Object::Type::Notification>, public Identified<WebNotificationIdentifier> {
+class SWIFT_PRIVATE_FILEID("WebKit/WebNotification.swift") WebNotification : public API::ObjectImpl<API::Object::Type::Notification>, public Identified<WebNotificationIdentifier> {
 public:
     static Ref<WebNotification> createNonPersistent(const WebCore::NotificationData& data, std::optional<WebPageProxyIdentifier> pageIdentifier, IPC::Connection& sourceConnection)
     {
@@ -69,10 +69,18 @@ public:
 
     const WebCore::NotificationData& data() const LIFETIME_BOUND { return m_data; }
     bool isPersistentNotification() const { return !m_data.serviceWorkerRegistrationURL.isEmpty(); }
+    String serviceWorkerRegistrationURLString() const
+    {
+        return m_data.serviceWorkerRegistrationURL.string();
+    }
 
     API::SecurityOrigin& origin() const LIFETIME_BOUND { return m_origin; }
 
     std::optional<WebPageProxyIdentifier> pageIdentifier() const { return m_pageIdentifier; }
+    WebNotificationIdentifier notificationIdentifier() const
+    {
+        return identifier();
+    }
     RefPtr<IPC::Connection> sourceConnection() const { return m_sourceConnection.get(); }
 
 private:

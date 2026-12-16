@@ -794,7 +794,7 @@ extension WebCore.RenderObject {
 
     @inline(__always)
     private func repaintUsingContainerSwift(
-        _ repaintContainerArg: borrowing WebCore.RenderLayerModelObject?,
+        _ repaintContainerArg: WebCore.RenderLayerModelObject?,
         _ r: WebCore.LayoutRect,
         _ clipRepaintToLayer: WebCore.RenderObject.ClipRepaintToLayer,
         _ rectIsPartial: WebCore.RenderObject.RepaintRectIsPartial,
@@ -907,7 +907,7 @@ extension WebCore.RenderObject {
     @inline(__always)
     func computeRectForRepaintSwift(
         _ rect: WebCore.LayoutRect,
-        _ repaintContainer: borrowing WebCore.RenderLayerModelObject?
+        _ repaintContainer: WebCore.RenderLayerModelObject?
     ) -> WebCore.LayoutRect {
         let result = computeVisibleRectsInContainerBody(
             WebCore.RenderObject.RepaintRects(rect, .init()),
@@ -922,7 +922,7 @@ extension WebCore.RenderObject {
 
     @inline(__always)
     func clippedOverflowRectForRepaintSwift(
-        _ repaintContainer: borrowing WebCore.RenderLayerModelObject?
+        _ repaintContainer: WebCore.RenderLayerModelObject?
     ) -> WebCore.LayoutRect {
         let repaintRects = localRectsForRepaintSwift(.No)
         if repaintRects.clippedOverflowRect.isEmpty() {
@@ -1294,7 +1294,7 @@ extension WebCore.RenderObject {
     @implementation
     public func computeVisibleRectsInContainerBody(
         _ initialRects: WebCore.RenderObject.RepaintRects,
-        _ container: borrowing WebCore.RenderLayerModelObject?,
+        _ container: WebCore.RenderLayerModelObject?,
         _ contextOptions: UInt8,
         _ hasScrollContainerClipRectAdjuster: Bool,
         _ stateArg: WebCore.VisibleRectState
@@ -1727,7 +1727,7 @@ extension WebCore.RenderObject {
     }
 
     func offsetFromContainerSwift(
-        _ container: borrowing WebCore.RenderElement,
+        _ container: WebCore.RenderElement,
         _ point: WebCore.LayoutPoint
     ) -> WebCore.LayoutSize {
         if container.isRenderFragmentedFlow() {
@@ -1825,7 +1825,7 @@ extension WebCore.RenderObject {
 
     @inline(never)
     private func containerSlowSwift(
-        _ repaintContainer: borrowing WebCore.RenderLayerModelObject?,
+        _ repaintContainer: WebCore.RenderLayerModelObject?,
         _ repaintContainerSkipped: inout Bool,
         _ position: WebCore.PositionType
     ) -> WebCore.RenderElement? {
@@ -1888,7 +1888,7 @@ extension WebCore.RenderObject {
 
     @inline(__always)
     func containerSwift(
-        _ repaintContainer: borrowing WebCore.RenderLayerModelObject?,
+        _ repaintContainer: WebCore.RenderLayerModelObject?,
         _ repaintContainerSkipped: inout Bool
     ) -> WebCore.RenderElement? {
         repaintContainerSkipped = false
@@ -2204,7 +2204,7 @@ extension WebCore.RenderBox {
     @inline(__always)
     func applyCachedClipAndScrollPositionSwift(
         _ rects: inout WebCore.RenderObject.RepaintRects,
-        _ container: borrowing WebCore.RenderLayerModelObject?,
+        _ container: WebCore.RenderLayerModelObject?,
         _ contextOptions: UInt8,
         _ hasScrollContainerClipRectAdjuster: Bool
     ) -> Bool {

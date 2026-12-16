@@ -147,6 +147,17 @@
 		3B21A567200C80B47A33E676 /* RemoteAudioHardwareListenerProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8911EBFEE157E4B9BA12AD7 /* RemoteAudioHardwareListenerProxy.swift */; };
 		3ED6F124CB31E46EA3F9CF6A /* BidiSessionAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E9953EBD4CB1B27E836619C /* BidiSessionAgent.swift */; };
 		40B5E21C9D66807BECED3DD9 /* RemoteWebInspectorUIProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFEED63B50DF238BDF2B7F46 /* RemoteWebInspectorUIProxy.swift */; };
+		A5EDCB7C2B9F6CC96E0F2C0C /* DownloadProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9400449D2BAEBE07C6861D9E /* DownloadProxy.swift */; };
+		1CAE826A375D1CDAECD0B45A /* DownloadProxyMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F6A999BD4BA7B1FD5B6926C /* DownloadProxyMap.swift */; };
+		3962B22938AF8DD8DF093B9F /* WebUserContentControllerProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E656DDD3D27E7F60439090E6 /* WebUserContentControllerProxy.swift */; };
+		8413180AA9BF33EAB98D4018 /* ServiceWorkerNotificationHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0961FADE6D8777D3D544413 /* ServiceWorkerNotificationHandler.swift */; };
+		5BB6333039A07ACDE64FDF07 /* WebNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBDF2EE909475B987F55F457 /* WebNotification.swift */; };
+		4225F03070CA076B510E85FC /* WebNotificationManagerMessageHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CC3B557BB1F0DAEE4E5B634 /* WebNotificationManagerMessageHandler.swift */; };
+		3107A758AED9D862AC14117E /* WebNotificationManagerProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90613D5FBA0A3BC2BE15E82A /* WebNotificationManagerProxy.swift */; };
+		3472F0709861C03648F9BED2 /* UIGamepadProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F7E43FFC9994823965D2938 /* UIGamepadProvider.swift */; };
+		58DEF6179735D70833EBBF6D /* RemoteMediaSessionClientProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 360BC5C1FD7CBB0F9EE2CE77 /* RemoteMediaSessionClientProxy.swift */; };
+		FA7FDC833018D2D638D3DF90 /* RemoteMediaSessionManagerProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDC36F638C77C58EE570F4B0 /* RemoteMediaSessionManagerProxy.swift */; };
+		470021752D89913894728DC1 /* RemoteMediaSessionProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67FB709C167E032BA9668C8A /* RemoteMediaSessionProxy.swift */; };
 		7256A4A0E7947C7A21E6B809 /* InspectorBackendSyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856746B56121EC4430923537 /* InspectorBackendSyncState.swift */; };
 		73B971D5366676ED44E2C00F /* WebPageDebuggable.swift in Sources */ = {isa = PBXBuildFile; fileRef = D57DE8EE6EF358B12CA1C388 /* WebPageDebuggable.swift */; };
 		82974D35459487C443CA5084 /* WebInspectorBackendProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0EADEF197A17F79F9F42578 /* WebInspectorBackendProxy.swift */; };
@@ -3993,6 +4004,9 @@
 		E9777161100804EB6E1A0B5B /* WebInspectorUIExtensionControllerProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInspectorUIExtensionControllerProxy.swift; sourceTree = "<group>"; };
 		EACDD744D8A0B1BAF02043F0 /* WebInspectorUIProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebInspectorUIProxy.swift; sourceTree = "<group>"; };
 		EFEED63B50DF238BDF2B7F46 /* RemoteWebInspectorUIProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteWebInspectorUIProxy.swift; sourceTree = "<group>"; };
+		9400449D2BAEBE07C6861D9E /* DownloadProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadProxy.swift; sourceTree = "<group>"; };
+		0F6A999BD4BA7B1FD5B6926C /* DownloadProxyMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadProxyMap.swift; sourceTree = "<group>"; };
+		E656DDD3D27E7F60439090E6 /* WebUserContentControllerProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebUserContentControllerProxy.swift; sourceTree = "<group>"; };
 		F219D7ED8657B078BD1E4917 /* WebAutomationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAutomationSession.swift; sourceTree = "<group>"; };
 		E6AA045DBEF8EF79CE19EA25 /* RemoteGraphicsContextGLShims.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteGraphicsContextGLShims.swift; sourceTree = "<group>"; };
 		F8911EBFEE157E4B9BA12AD7 /* RemoteAudioHardwareListenerProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteAudioHardwareListenerProxy.swift; sourceTree = "<group>"; };
@@ -6059,6 +6073,14 @@
 		31A2EC41148997BE00810D71 /* WebNotification.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WebNotification.cpp; sourceTree = "<group>"; };
 		31A2EC42148997BE00810D71 /* WebNotification.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WebNotification.h; sourceTree = "<group>"; };
 		31A2EC43148997BE00810D71 /* WebNotificationManagerProxy.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WebNotificationManagerProxy.cpp; sourceTree = "<group>"; };
+		F0961FADE6D8777D3D544413 /* ServiceWorkerNotificationHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceWorkerNotificationHandler.swift; sourceTree = "<group>"; };
+		DBDF2EE909475B987F55F457 /* WebNotification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebNotification.swift; sourceTree = "<group>"; };
+		2CC3B557BB1F0DAEE4E5B634 /* WebNotificationManagerMessageHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebNotificationManagerMessageHandler.swift; sourceTree = "<group>"; };
+		90613D5FBA0A3BC2BE15E82A /* WebNotificationManagerProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebNotificationManagerProxy.swift; sourceTree = "<group>"; };
+		7F7E43FFC9994823965D2938 /* UIGamepadProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIGamepadProvider.swift; sourceTree = "<group>"; };
+		360BC5C1FD7CBB0F9EE2CE77 /* RemoteMediaSessionClientProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMediaSessionClientProxy.swift; sourceTree = "<group>"; };
+		CDC36F638C77C58EE570F4B0 /* RemoteMediaSessionManagerProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMediaSessionManagerProxy.swift; sourceTree = "<group>"; };
+		67FB709C167E032BA9668C8A /* RemoteMediaSessionProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMediaSessionProxy.swift; sourceTree = "<group>"; };
 		31A2EC44148997BF00810D71 /* WebNotificationManagerProxy.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WebNotificationManagerProxy.h; sourceTree = "<group>"; };
 		31A2EC46148997C000810D71 /* WebNotificationProvider.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = WebNotificationProvider.cpp; sourceTree = "<group>"; };
 		31A2EC47148997C100810D71 /* WebNotificationProvider.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = WebNotificationProvider.h; sourceTree = "<group>"; };
@@ -11816,6 +11838,7 @@
 				7C361D701927FA360036A59D /* WebScriptMessageHandler.h */,
 				1AAF089F192681D100B6390C /* WebUserContentControllerProxy.cpp */,
 				1AAF08A0192681D100B6390C /* WebUserContentControllerProxy.h */,
+				E656DDD3D27E7F60439090E6 /* WebUserContentControllerProxy.swift */,
 			);
 			path = UserContent;
 			sourceTree = "<group>";
@@ -11938,9 +11961,11 @@
 				1AB7D4C91288AAA700CFD08C /* DownloadProxy.cpp */,
 				1AB7D4C81288AAA700CFD08C /* DownloadProxy.h */,
 				1AB7D5E91288B8C000CFD08C /* DownloadProxy.messages.in */,
+				9400449D2BAEBE07C6861D9E /* DownloadProxy.swift */,
 				E382D57E2C21D500005F7653 /* DownloadProxyCocoa.mm */,
 				1AD25E93167AB08100EA9BCD /* DownloadProxyMap.cpp */,
 				1AD25E94167AB08100EA9BCD /* DownloadProxyMap.h */,
+				0F6A999BD4BA7B1FD5B6926C /* DownloadProxyMap.swift */,
 				E33E8FFC2C7FD2980002BEB3 /* UseDownloadPlaceholder.h */,
 			);
 			path = Downloads;
@@ -13843,6 +13868,10 @@
 				51452707271FBEC1000467B6 /* WebNotificationManagerMessageHandler.h */,
 				31A2EC43148997BE00810D71 /* WebNotificationManagerProxy.cpp */,
 				31A2EC44148997BF00810D71 /* WebNotificationManagerProxy.h */,
+				F0961FADE6D8777D3D544413 /* ServiceWorkerNotificationHandler.swift */,
+				DBDF2EE909475B987F55F457 /* WebNotification.swift */,
+				2CC3B557BB1F0DAEE4E5B634 /* WebNotificationManagerMessageHandler.swift */,
+				90613D5FBA0A3BC2BE15E82A /* WebNotificationManagerProxy.swift */,
 				31A2EC46148997C000810D71 /* WebNotificationProvider.cpp */,
 				31A2EC47148997C100810D71 /* WebNotificationProvider.h */,
 			);
@@ -15703,6 +15732,7 @@
 				515BE1AD1D555C5100DD7C68 /* UIGamepad.h */,
 				515BE1A41D55292800DD7C68 /* UIGamepadProvider.cpp */,
 				515BE1A51D55292800DD7C68 /* UIGamepadProvider.h */,
+				7F7E43FFC9994823965D2938 /* UIGamepadProvider.swift */,
 			);
 			path = Gamepad;
 			sourceTree = "<group>";
@@ -18939,6 +18969,9 @@
 				072939C22E9DA78B001BE8FE /* RemoteMediaSessionManagerProxy.messages.in */,
 				0779D7BC2EA8101800C389D5 /* RemoteMediaSessionProxy.cpp */,
 				0779D7BB2EA8101800C389D5 /* RemoteMediaSessionProxy.h */,
+				360BC5C1FD7CBB0F9EE2CE77 /* RemoteMediaSessionClientProxy.swift */,
+				CDC36F638C77C58EE570F4B0 /* RemoteMediaSessionManagerProxy.swift */,
+				67FB709C167E032BA9668C8A /* RemoteMediaSessionProxy.swift */,
 			);
 			path = Media;
 			sourceTree = "<group>";
@@ -24164,6 +24197,17 @@
 				879D93787D70BB63AECE0390 /* RemoteVideoFrameObjectHeapMessageReceiver.swift in Sources */,
 				C5AD30689BCF34402B1A7302 /* RemoteVideoTrackProxy.swift in Sources */,
 				40B5E21C9D66807BECED3DD9 /* RemoteWebInspectorUIProxy.swift in Sources */,
+				A5EDCB7C2B9F6CC96E0F2C0C /* DownloadProxy.swift in Sources */,
+				1CAE826A375D1CDAECD0B45A /* DownloadProxyMap.swift in Sources */,
+				3962B22938AF8DD8DF093B9F /* WebUserContentControllerProxy.swift in Sources */,
+				8413180AA9BF33EAB98D4018 /* ServiceWorkerNotificationHandler.swift in Sources */,
+				5BB6333039A07ACDE64FDF07 /* WebNotification.swift in Sources */,
+				4225F03070CA076B510E85FC /* WebNotificationManagerMessageHandler.swift in Sources */,
+				3107A758AED9D862AC14117E /* WebNotificationManagerProxy.swift in Sources */,
+				3472F0709861C03648F9BED2 /* UIGamepadProvider.swift in Sources */,
+				58DEF6179735D70833EBBF6D /* RemoteMediaSessionClientProxy.swift in Sources */,
+				FA7FDC833018D2D638D3DF90 /* RemoteMediaSessionManagerProxy.swift in Sources */,
+				470021752D89913894728DC1 /* RemoteMediaSessionProxy.swift in Sources */,
 				50749696CA9B4EB5A41421E6 /* RemoteXRBinding.swift in Sources */,
 				6E172589DB59497E9E8A225B /* RemoteXRBindingMessageReceiver.swift in Sources */,
 				C7449424B87745819FFDF8F4 /* RemoteXRProjectionLayer.swift in Sources */,

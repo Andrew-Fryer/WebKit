@@ -24,6 +24,26 @@
 import Synchronization
 import WebKit_Internal
 import wtf
+#if WTF_PLATFORM_COCOA
+internal import wtf.Core.cocoa.MainThreadBlocks
+#endif
+
+internal func websiteDataCallOnMainRunLoop(_ body: @escaping @Sendable () -> Void) {
+    #if WTF_PLATFORM_COCOA
+    WTF.callOnMainRunLoopWithBlock(body)
+    #else
+    WebKit.callOnMainRunLoopFromSwift(consuming: .init(isolation: nil, body))
+    #endif
+}
+
+// As FileSystem::pathByAppendingComponents: a "/" before each component, except the first when the base ends in one.
+func pathByAppendingComponents(_ base: Swift.String, _ components: Swift.String...) -> Swift.String {
+    var result = base
+    for (index, component) in components.enumerated() {
+        result += index == 0 && base.hasSuffix("/") ? component : "/" + component
+    }
+    return result
+}
 
 // The completion handlers the isolated-site state and the enhanced-security sites holder keep past the return of the
 // entry that received them. C++ hands each entry a CompletionHandlerBox; the entry parks it here and

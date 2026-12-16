@@ -64,7 +64,7 @@ private final class QuotaReply {
         guard var completionHandler = completionHandler.take() else {
             return
         }
-        completionHandler(quota.map { WebKit.OptionalUInt64($0) } ?? WebKit.OptionalUInt64())
+        completionHandler(quota.map { WebKit.makeOptionalUInt64($0) } ?? WebKit.OptionalUInt64())
     }
 }
 
@@ -133,7 +133,7 @@ extension WebKit.NetworkProcessProxy {
             spaceRequired,
             consuming: .init(isolation: nil) { quota in
                 if let quota = Optional(fromCxx: quota) {
-                    reply.complete(quota)
+                    reply.complete(UInt64(quota))
                     return
                 }
                 guard origin.topOrigin == origin.clientOrigin else {
@@ -144,6 +144,7 @@ extension WebKit.NetworkProcessProxy {
                     sessionID,
                     origin.topOrigin,
                     consuming: .init { page in
+                        let page = page.ptr()
                         WebKit.LogChannel.Storage().releaseLog
                             .log("NetworkProcessProxy::requestStorageSpace trying to get a visible page: 1")
                         // The host is ASCII after URL parsing, so the UTF-8 round trip of description loses nothing.
@@ -158,7 +159,7 @@ extension WebKit.NetworkProcessProxy {
                             currentSize,
                             spaceRequired,
                             consuming: .init { quota in
-                                reply.complete(quota)
+                                reply.complete(UInt64(quota))
                             }
                         )
                     },
@@ -172,3 +173,45 @@ extension WebKit.NetworkProcessProxy {
         )
     }
 }
+
+#if compiler(>=6.4) && !canImport(Darwin)
+extension WebKit.MostVisibleWebPageHandler: CxxConsumingCompletionHandler {
+    typealias Argument = WebKit.RefWebPageProxy
+}
+
+extension WebKit.RegistrableDomainHashSetCompletionHandler: CxxConsumingCompletionHandler {
+    typealias Argument = WebKit.RegistrableDomainHashSet
+}
+
+extension WebKit.ProcessIdentifierCompletionHandler: CxxCompletionHandler {
+    typealias Argument = WebCore.ProcessIdentifier
+}
+
+extension WebKit.QuotaRequestCompletionHandler: CxxCompletionHandler {
+    typealias Argument = WebKit.OptionalUInt64
+}
+
+extension WebKit.PermissionStateCompletionHandler: CxxCompletionHandler {
+    typealias Argument = WebCore.PermissionState
+}
+
+extension WebKit.OptionalPermissionStateCompletionHandler: CxxCompletionHandler {
+    typealias Argument = WebKit.OptionalPermissionState
+}
+
+extension WebKit.NavigationResponseProcessSwapHandler: CxxCompletionHandler {
+    typealias Argument = WebKit.NavigationResponseProcessSwapResult
+}
+
+extension WebKit.OptionalPageIdentifierCompletionHandler: CxxCompletionHandler {
+    typealias Argument = WebKit.OptionalPageIdentifier
+}
+
+extension WebKit.NavigateServiceWorkerClientCompletionHandler: CxxCompletionHandler {
+    typealias Argument = WebKit.NavigateServiceWorkerClientResult
+}
+
+extension WebKit.UInt64CompletionHandler: CxxCompletionHandler {
+    typealias Argument = CUnsignedLong
+}
+#endif

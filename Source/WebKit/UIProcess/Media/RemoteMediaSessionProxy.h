@@ -37,7 +37,7 @@ namespace WebKit {
 class RemoteMediaSessionClientProxy;
 class WebProcessProxy;
 
-class RemoteMediaSessionProxy final
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteMediaSessionProxy.swift") RemoteMediaSessionProxy final
     : public WebCore::PlatformMediaSession
     , public IPC::MessageSender {
     WTF_MAKE_TZONE_ALLOCATED(RemoteMediaSessionProxy);
@@ -50,6 +50,15 @@ public:
     WebCore::MediaSessionIdentifier sessionIdentifier() const { return m_sessionState.sessionIdentifier; }
     WebCore::PageIdentifier pageIdentifier() const { return m_sessionState.pageIdentifier; }
     std::optional<WebCore::QualifiedMediaSessionIdentifier> qualifiedSessionIdentifier() const;
+
+    enum class ClientMessageKind : uint8_t {
+        ShouldResumeAutoplaying,
+        MayResumePlayback,
+        ShouldSuspendPlayback,
+        SetShouldPlayToPlaybackTarget
+    };
+
+    void sendClientMessage(ClientMessageKind, WebCore::MediaSessionIdentifier, bool flag = false);
 
 private:
     RemoteMediaSessionProxy(Ref<RemoteMediaSessionClientProxy>&&, const RemoteMediaSessionState&, WebProcessProxy&);

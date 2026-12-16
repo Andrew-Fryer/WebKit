@@ -409,7 +409,7 @@ struct RenderGeometryMapStorage {
 
     private mutating func pushBoxModelOntoGeometryMap(
         _ current: WebCore.RenderElement,
-        _ repaintContainer: borrowing WebCore.RenderLayerModelObject?,
+        _ repaintContainer: WebCore.RenderLayerModelObject?,
         _ container: WebCore.RenderElement,
         _ containerSkipped: Bool,
         appendToEnd: Bool
@@ -465,7 +465,7 @@ struct RenderGeometryMapStorage {
 
     fileprivate mutating func pushNonSVGMappingToContainer(
         _ current: WebCore.RenderElement,
-        _ ancestorRenderer: borrowing WebCore.RenderLayerModelObject?,
+        _ ancestorRenderer: WebCore.RenderLayerModelObject?,
         appendToEnd: Bool
     ) -> WebCore.RenderElement? {
         if current.isRenderView(), let renderView = current.asRenderView() {

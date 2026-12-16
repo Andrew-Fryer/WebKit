@@ -391,6 +391,18 @@ extension WebCore.ResourceMonitorThrottlerHolder {
         destroyedResourceMonitorThrottlerHolderKeys.withLock { $0.contains(swiftKey) }
     }
 
+    // FIXME: Remove @_optimize(none) on Linux once ThinLTO block-descriptor promotion no longer fails.
+    #if os(Linux)
+    @_optimize(none)
+    private static func dispatchBlockOnSharedWorkQueue(_ body: @escaping @Sendable () -> Void) {
+        dispatchOnSharedWorkQueue(body)
+    }
+    #else
+    private static func dispatchBlockOnSharedWorkQueue(_ body: @escaping @Sendable () -> Void) {
+        dispatchOnSharedWorkQueue(body)
+    }
+    #endif
+
     /// Runs `body` on the shared work queue, after the jobs dispatched there before it, and then `reply` with its
     /// result on the main thread, in a `callOnMainThread` job.
     private static func onThrottlerQueue<Result: Sendable>(
@@ -398,7 +410,7 @@ extension WebCore.ResourceMonitorThrottlerHolder {
         reply: @escaping @Sendable (Result) -> Void
     ) {
         // Sends only body and reply, which are Sendable.
-        dispatchOnSharedWorkQueue {
+        dispatchBlockOnSharedWorkQueue {
             let result = body()
             WTF.callOnMainThreadWithBlock { reply(result) }
         }

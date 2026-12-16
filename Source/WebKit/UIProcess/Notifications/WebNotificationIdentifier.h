@@ -26,10 +26,14 @@
 #pragma once
 
 #include <wtf/ObjectIdentifier.h>
+#include <wtf/UUID.h>
+#include <wtf/Vector.h>
 
 namespace WebKit {
 
 enum class WebNotificationIdentifierType { };
 using WebNotificationIdentifier = ObjectIdentifier<WebNotificationIdentifierType>;
+using WebNotificationIdentifierVector = Vector<WebNotificationIdentifier>;
+using NotificationUUIDVector = Vector<WTF::UUID>;
 
 } // namespace WebKit

@@ -43,6 +43,7 @@
 #include <WebCore/PlatformMediaSessionInterface.h>
 #include <WebCore/PlatformMediaSessionManager.h>
 #include <wtf/Borrow.h>
+#include <wtf/SetForScope.h>
 #include <wtf/TZoneMallocInlines.h>
 
 namespace WebKit {
@@ -135,99 +136,9 @@ RemoteMediaSessionManagerProxy::~RemoteMediaSessionManagerProxy()
 {
 }
 
-void RemoteMediaSessionManagerProxy::addMediaSession(IPC::Connection& connection, RemoteMediaSessionState&& state)
+void RemoteMediaSessionManagerProxy::invokeSessionWillBeginPlayback(WebCore::PlatformMediaSessionInterface& session)
 {
-    Ref process = WebProcessProxy::fromConnection(connection);
-
-    auto addResult = m_sessionProxies.ensure({ state.sessionIdentifier, process->coreProcessIdentifier() }, [&] {
-        return RemoteMediaSessionProxy::create(state, process);
-    });
-
-    Ref session = addResult.iterator->value.get();
-    if (!addResult.isNewEntry)
-        session->updateState(state);
-
-    REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS::addSession(session);
-    updateNowPlayingFallbackSession();
-}
-
-void RemoteMediaSessionManagerProxy::removeMediaSession(IPC::Connection& connection, RemoteMediaSessionState&& state)
-{
-    auto processIdentifier = WebProcessProxy::fromConnection(connection)->coreProcessIdentifier();
-    if (RefPtr session = findAndUpdateSession(connection, state))
-        removeSession(*session);
-    m_sessionProxies.remove({ state.sessionIdentifier, processIdentifier });
-    updateNowPlayingFallbackSession();
-}
-
-void RemoteMediaSessionManagerProxy::webProcessWillShutDown(WebCore::ProcessIdentifier processIdentifier)
-{
-    const Vector staleKeys = [&] {
-        Vector<WebCore::QualifiedMediaSessionIdentifier> staleKeys;
-        for (auto& key : m_sessionProxies.keys()) {
-            if (key.processIdentifier() == processIdentifier)
-                staleKeys.append(key);
-        }
-        return staleKeys;
-    }();
-
-    for (auto& key : staleKeys) {
-        if (RefPtr session = m_sessionProxies.get(key))
-            removeSession(*session);
-        m_sessionProxies.remove(key);
-    }
-    updateNowPlayingFallbackSession();
-
-    // Audio-capture-source counts (getUserMedia) are tracked per page outside m_sessionProxies, so drop
-    // this process's entries too; otherwise countActiveAudioCaptureSources() stays inflated and the audio
-    // session keeps a record category on behalf of a process that's gone. Re-derive state if anything changed.
-    if (m_audioCaptureSourceCountsByPage.removeIf([processIdentifier](auto& entry) {
-        return entry.key.processIdentifier() == processIdentifier;
-    }))
-        updateSessionState();
-}
-
-void RemoteMediaSessionManagerProxy::setCurrentMediaSession(IPC::Connection& connection, RemoteMediaSessionState&& state)
-{
-    if (RefPtr session = findAndUpdateSession(connection, state))
-        setCurrentSession(*session);
-}
-
-void RemoteMediaSessionManagerProxy::refreshSessionStates(IPC::Connection& connection, const Vector<RemoteMediaSessionState>& sessions)
-{
-    Ref process = WebProcessProxy::fromConnection(connection);
-    for (auto& state : borrow(sessions)) {
-        if (RefPtr session = m_sessionProxies.get({ state.sessionIdentifier, process->coreProcessIdentifier() }))
-            session->updateState(state);
-    }
-}
-
-void RemoteMediaSessionManagerProxy::updateMediaSessionStates(IPC::Connection& connection, WebCore::PageIdentifier pageIdentifier, Vector<RemoteMediaSessionState>&& sessions, uint64_t audioCaptureSourceCount)
-{
-    refreshSessionStates(connection, sessions);
-
-    auto process = WebProcessProxy::fromConnection(connection)->coreProcessIdentifier();
-    WebCore::ProcessQualified<WebCore::PageIdentifier> key { WTF::move(pageIdentifier), process };
-    if (!audioCaptureSourceCount)
-        m_audioCaptureSourceCountsByPage.remove(key);
-    else
-        m_audioCaptureSourceCountsByPage.set(key, audioCaptureSourceCount);
-
-    updateNowPlayingFallbackSession();
-}
-
-int RemoteMediaSessionManagerProxy::countActiveAudioCaptureSources()
-{
-    uint64_t total = 0;
-    for (auto count : m_audioCaptureSourceCountsByPage.values())
-        total += count;
-    return static_cast<int>(total);
-}
-
-void RemoteMediaSessionManagerProxy::mediaSessionStateChanged(IPC::Connection& connection, WebKit::RemoteMediaSessionState&& state)
-{
-    findAndUpdateSession(connection, state);
-    updateNowPlayingFallbackSession();
+    REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS::sessionWillBeginPlayback(session);
 }
 
 void RemoteMediaSessionManagerProxy::setCurrentSession(WebCore::PlatformMediaSessionInterface& session)
@@ -249,7 +160,7 @@ void RemoteMediaSessionManagerProxy::setCurrentSession(WebCore::PlatformMediaSes
 std::optional<WebCore::QualifiedMediaSessionIdentifier> RemoteMediaSessionManagerProxy::computeNowPlayingFallbackSession() const
 {
     for (auto& weakSession : copySessionsToVector()) {
-        RefPtr proxy = dynamicDowncast<RemoteMediaSessionProxy>(weakSession.get());
+        RefPtr proxy = dynamicDowncast<RemoteMediaSessionProxy>(weakSession);
         if (!proxy || !proxy->canReceiveRemoteControlCommands())
             continue;
 
@@ -274,35 +185,6 @@ void RemoteMediaSessionManagerProxy::updateNowPlayingFallbackSession()
 #endif
 }
 
-void RemoteMediaSessionManagerProxy::mediaSessionWillBeginPlayback(IPC::Connection& connection, RemoteMediaSessionState&& state)
-{
-    // The content process decided whether playback may begin; this runs the part that needs every
-    // process's sessions: making this one current, and the concurrent playback restriction.
-    if (RefPtr session = findAndUpdateSession(connection, state))
-        REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS::sessionWillBeginPlayback(*session);
-}
-
-void RemoteMediaSessionManagerProxy::enforceConcurrentPlaybackRestriction(IPC::Connection& connection, RemoteMediaSessionState&& state)
-{
-    if (RefPtr session = findAndUpdateSession(connection, state))
-        REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS::enforceConcurrentPlaybackRestriction(*session);
-}
-
-void RemoteMediaSessionManagerProxy::addMediaSessionRestriction(WebCore::PlatformMediaSessionMediaType type, WebCore::MediaSessionRestrictions restrictions)
-{
-    REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS::addRestriction(type, restrictions);
-}
-
-void RemoteMediaSessionManagerProxy::removeMediaSessionRestriction(WebCore::PlatformMediaSessionMediaType type, WebCore::MediaSessionRestrictions restrictions)
-{
-    REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS::removeRestriction(type, restrictions);
-}
-
-void RemoteMediaSessionManagerProxy::resetMediaSessionRestrictions()
-{
-    REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS::resetRestrictions();
-}
-
 #if USE(AUDIO_SESSION)
 void RemoteMediaSessionManagerProxy::remoteAudioConfigurationChanged(RemoteAudioSessionConfiguration&& configuration)
 {
@@ -325,8 +207,10 @@ void RemoteMediaSessionManagerProxy::setPreferredBufferSize(size_t size)
 
     m_audioConfiguration.preferredBufferSize = size;
 
-    for (Ref session : m_sessionProxies.values())
-        session->send(Messages::RemoteMediaSessionManager::SetAudioSessionPreferredBufferSize(size));
+    for (auto& weakSession : copySessionsToVector()) {
+        if (RefPtr session = dynamicDowncast<RemoteMediaSessionProxy>(weakSession))
+            session->send(Messages::RemoteMediaSessionManager::SetAudioSessionPreferredBufferSize(size));
+    }
 }
 #endif
 
@@ -363,12 +247,30 @@ Ref<RemoteMediaSessionManagerAudioHardwareListener> RemoteMediaSessionManagerPro
 }
 #endif
 
-RefPtr<WebCore::PlatformMediaSessionInterface> RemoteMediaSessionManagerProxy::findAndUpdateSession(IPC::Connection& connection, const RemoteMediaSessionState& state)
+RemoteMediaSessionProxy* RemoteMediaSessionManagerProxy::lookupSessionProxy(WebCore::ProcessIdentifier processID, WebCore::MediaSessionIdentifier sessionID) const
 {
-    RefPtr session = m_sessionProxies.get({ state.sessionIdentifier, WebProcessProxy::fromConnection(connection)->coreProcessIdentifier() });
-    if (session)
-        session->updateState(state);
-    return session;
+    return m_sessionProxies.get({ sessionID, processID });
+}
+
+bool RemoteMediaSessionManagerProxy::updateSessionProxy(WebCore::ProcessIdentifier processID, WebCore::MediaSessionIdentifier sessionID, RemoteMediaSessionProxy* proxy)
+{
+    if (proxy)
+        return m_sessionProxies.add({ sessionID, processID }, *proxy).isNewEntry;
+    return m_sessionProxies.remove({ sessionID, processID });
+}
+
+RefPtr<RemoteMediaSessionProxy> RemoteMediaSessionManagerProxy::takeNextSessionProxyForProcess(WebCore::ProcessIdentifier processID)
+{
+    auto it = m_sessionProxies.begin();
+    while (it != m_sessionProxies.end()) {
+        if (it->key.processIdentifier() == processID) {
+            Ref<RemoteMediaSessionProxy> proxy = WTF::move(it->value);
+            m_sessionProxies.remove(it);
+            return proxy;
+        }
+        ++it;
+    }
+    return nullptr;
 }
 
 std::optional<SharedPreferencesForWebProcess> RemoteMediaSessionManagerProxy::sharedPreferencesForWebProcess(IPC::Connection& connection) const

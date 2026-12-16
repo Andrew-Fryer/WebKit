@@ -70,7 +70,7 @@ WebUserContentControllerProxy* WebUserContentControllerProxy::get(UserContentCon
 {
     return webUserContentControllerProxies().get(identifier);
 }
-    
+
 WebUserContentControllerProxy::WebUserContentControllerProxy()
     : m_userScripts(API::Array::create())
     , m_userStyleSheets(API::Array::create())
@@ -99,26 +99,21 @@ void WebUserContentControllerProxy::removeNetworkProcess(NetworkProcessProxy& pr
 }
 #endif
 
-IPC::TransferString WebUserContentControllerProxy::cachedTransferString(const String& string) const
-{
 #if PLATFORM(COCOA)
-    if (!linkedOnOrAfterSDKWithBehavior(SDKAlignedBehavior::EnableUserScriptAndUserStyleInterning)) {
-        auto result = IPC::TransferString::create(string);
-        RELEASE_ASSERT(result);
-        return *result;
-    }
+bool WebUserContentControllerProxy::shouldCacheTransferStrings()
+{
+    return linkedOnOrAfterSDKWithBehavior(SDKAlignedBehavior::EnableUserScriptAndUserStyleInterning);
+}
 #endif
 
-    if (auto maybeTransferString = m_transferStringCache.getOptional(string))
-        return *maybeTransferString;
+std::optional<IPC::TransferString> WebUserContentControllerProxy::lookupCachedTransferString(const String& string) const
+{
+    return m_transferStringCache.getOptional(string);
+}
 
-    auto result = IPC::TransferString::create(string);
-    RELEASE_ASSERT(result);
-
-    if (result->shouldCache())
-        m_transferStringCache.set(string, *result);
-
-    return *result;
+void WebUserContentControllerProxy::storeCachedTransferString(const String& string, const IPC::TransferString& transferString) const
+{
+    m_transferStringCache.set(string, transferString);
 }
 
 void WebUserContentControllerProxy::resetTransferStringCache()
@@ -132,22 +127,18 @@ void WebUserContentControllerProxy::resetTransferStringCache()
 WebCoreUserScriptData WebUserContentControllerProxy::dataFromUserScript(const API::UserScript& userScript, WebProcessProxy& process) const
 {
     auto& script = userScript.userScript();
-
     std::optional<WebCore::PageIdentifier> pageID;
     if (RefPtr page = userScript.page())
         pageID = page->webPageIDInProcess(process);
-
     return { cachedTransferString(script.source()), script.url(), script.allowlist(), script.blocklist(), script.injectionTime(), script.injectedFrames(), script.matchParentFrame(), pageID };
 }
 
 WebCoreUserStyleSheetData WebUserContentControllerProxy::dataFromUserStyleSheet(const API::UserStyleSheet& userStyleSheet, WebProcessProxy& process) const
 {
     auto& sheet = userStyleSheet.userStyleSheet();
-
     std::optional<WebCore::PageIdentifier> pageID;
     if (RefPtr page = userStyleSheet.page())
         pageID = page->webPageIDInProcess(process);
-
     return { cachedTransferString(sheet.source()), sheet.url(), sheet.allowlist(), sheet.blocklist(), sheet.injectedFrames(), sheet.matchParentFrame(), sheet.level(), pageID, sheet.persistsAcrossDocuments() };
 }
 
@@ -374,7 +365,7 @@ bool WebUserContentControllerProxy::addUserScriptMessageHandler(WebScriptMessage
 
     for (Ref process : m_processes)
         process->send(Messages::WebUserContentController::AddUserScriptMessageHandlers({ { handler.identifier(), world->worldDataForProcess(process), handler.name() } }), identifier());
-    
+
     return true;
 }
 

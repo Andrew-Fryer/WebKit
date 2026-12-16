@@ -28,12 +28,9 @@
 
 #if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
 
-#include "MessageSenderInlines.h"
-#include "RemoteMediaSessionManagerMessages.h"
 #include "RemoteMediaSessionManagerProxy.h"
 #include "RemoteMediaSessionProxy.h"
 #include "WebProcessProxy.h"
-#include <WebCore/NotImplemented.h>
 
 namespace WebKit {
 
@@ -48,49 +45,21 @@ RemoteMediaSessionClientProxy::RemoteMediaSessionClientProxy(const RemoteMediaSe
 {
 }
 
-void RemoteMediaSessionClientProxy::attachToSession(RemoteMediaSessionProxy& session)
-{
-    ASSERT(!m_session);
-    m_session = session;
-}
-
 RemoteMediaSessionClientProxy::~RemoteMediaSessionClientProxy() = default;
 
-void RemoteMediaSessionClientProxy::resumeAutoplaying()
+RemoteMediaSessionProxy* RemoteMediaSessionClientProxy::session() const
 {
-    if (RefPtr session = m_session.get())
-        session->send(Messages::RemoteMediaSessionManager::ClientShouldResumeAutoplaying(sessionIdentifier()));
+    return m_session.get();
 }
 
-void RemoteMediaSessionClientProxy::mayResumePlayback(bool shouldResume)
+void RemoteMediaSessionClientProxy::setSession(RemoteMediaSessionProxy& session)
 {
-    if (RefPtr session = m_session.get())
-        session->send(Messages::RemoteMediaSessionManager::ClientMayResumePlayback(sessionIdentifier(), shouldResume));
-}
-
-void RemoteMediaSessionClientProxy::suspendPlayback()
-{
-    if (RefPtr session = m_session.get())
-        session->send(Messages::RemoteMediaSessionManager::ClientShouldSuspendPlayback(sessionIdentifier()));
+    m_session = session;
 }
 
 void RemoteMediaSessionClientProxy::didReceiveRemoteControlCommand(WebCore::PlatformMediaSessionRemoteControlCommandType command, const WebCore::PlatformMediaSessionRemoteCommandArgument& argument)
 {
     ASSERT_NOT_REACHED();
-}
-
-bool RemoteMediaSessionClientProxy::shouldOverrideBackgroundPlaybackRestriction(WebCore::PlatformMediaSessionInterruptionType) const
-{
-    // FIXME: Sync XPC?
-    notImplemented();
-
-    return false;
-}
-
-void RemoteMediaSessionClientProxy::setShouldPlayToPlaybackTarget(bool shouldPlay)
-{
-    if (RefPtr session = m_session.get())
-        session->send(Messages::RemoteMediaSessionManager::ClientSetShouldPlayToPlaybackTarget(sessionIdentifier(), shouldPlay));
 }
 
 RefPtr<WebCore::MediaSessionManagerInterface> RemoteMediaSessionClientProxy::sessionManager() const

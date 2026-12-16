@@ -74,7 +74,7 @@ enum class InjectUserScriptImmediately : bool;
 
 using ContentWorldIdentifier = WebCore::ProcessQualified<ObjectIdentifier<ContentWorldIdentifierType>>;
 
-class WebUserContentControllerProxy : public API::ObjectImpl<API::Object::Type::UserContentController>, public CanMakeWeakPtr<WebUserContentControllerProxy>, public Identified<UserContentControllerIdentifier> {
+class SWIFT_PRIVATE_FILEID("WebKit/WebUserContentControllerProxy.swift") WebUserContentControllerProxy : public API::ObjectImpl<API::Object::Type::UserContentController>, public CanMakeWeakPtr<WebUserContentControllerProxy>, public Identified<UserContentControllerIdentifier> {
 public:
 #if ENABLE(WK_WEB_EXTENSIONS)
     enum class RemoveWebExtensions : bool { No, Yes };
@@ -92,7 +92,7 @@ public:
 
     UserContentControllerParameters parametersForProcess(WebProcessProxy&) const;
 
-    IPC::TransferString cachedTransferString(const String&) const;
+    IPC::TransferString cachedTransferString(String) const;
     void resetTransferStringCache();
 
     API::Array& userScripts() LIFETIME_BOUND { return m_userScripts.get(); }
@@ -147,6 +147,12 @@ public:
     void didPostMessage(WebPageProxy&, FrameInfoData&&, ScriptMessageHandlerIdentifier, JavaScriptEvaluationResult&&, CompletionHandler<void(std::expected<JavaScriptEvaluationResult, String>&&)>&&) const;
 
 private:
+#if PLATFORM(COCOA)
+    static bool shouldCacheTransferStrings();
+#endif
+    std::optional<IPC::TransferString> lookupCachedTransferString(const String&) const;
+    void storeCachedTransferString(const String&, const IPC::TransferString&) const;
+
     mutable WeakHashSet<WebProcessProxy> m_processes;
     const Ref<API::Array> m_userScripts;
     const Ref<API::Array> m_userStyleSheets;

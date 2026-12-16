@@ -28,6 +28,15 @@ internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
 
+#if !canImport(Darwin)
+extension ASCIILiteral {
+    fileprivate init(_ literal: StaticString) {
+        precondition(literal.hasPointerRepresentation && literal.isASCII, "ASCIILiteral needs an ASCII string literal")
+        self = unsafe ASCIILiteral.fromStaticUTF8Unsafe(literal.utf8Start, literal.utf8CodeUnitCount)
+    }
+}
+#endif
+
 // MARK: - Decoding
 
 /// TextResourceDecoder::decode's body.

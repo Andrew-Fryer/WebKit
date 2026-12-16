@@ -26,17 +26,19 @@
 #pragma once
 
 #include "NotificationManagerMessageHandler.h"
+#include "WebNotificationIdentifier.h"
+#include <wtf/URL.h>
 
 namespace WebKit {
 
 class WebPageProxy;
 
-class WebNotificationManagerMessageHandler : public NotificationManagerMessageHandler {
+class SWIFT_PRIVATE_FILEID("WebKit/WebNotificationManagerMessageHandler.swift") WebNotificationManagerMessageHandler : public NotificationManagerMessageHandler {
     friend class WebPageProxy;
 
 public:
-    void ref() const final;
-    void deref() const final;
+    SWIFT_UNSAFE void ref() const final;
+    SWIFT_UNSAFE void deref() const final;
 
 private:
     explicit WebNotificationManagerMessageHandler(WebPageProxy&);
@@ -52,8 +54,13 @@ private:
     void getPermissionStateSync(WebCore::SecurityOriginData&&, CompletionHandler<void(WebCore::PushPermissionState)>&&) final;
     std::optional<SharedPreferencesForWebProcess> sharedPreferencesForWebProcess(const IPC::Connection&) const final;
     WebPageProxy& page() const { return m_webPageProxy; }
+    WebPageProxy* pagePtr() const
+    {
+        return m_webPageProxy.ptr();
+    }
+    void handleClear(NotificationUUIDVector);
 
     WeakRef<WebPageProxy> m_webPageProxy;
-};
+} SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 } // namespace WebKit

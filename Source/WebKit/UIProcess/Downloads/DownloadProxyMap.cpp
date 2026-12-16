@@ -58,7 +58,7 @@ DownloadProxyMap::DownloadProxyMap(NetworkProcessProxy& process)
 
 DownloadProxyMap::~DownloadProxyMap()
 {
-    ASSERT(m_downloads.isEmpty());
+    ASSERT(isEmpty());
     platformDestroy();
 }
 
@@ -72,65 +72,50 @@ void DownloadProxyMap::deref() const
     m_process->deref();
 }
 
-#if !PLATFORM(COCOA)
-void DownloadProxyMap::platformCreate()
+void DownloadProxyMap::setMessageReceiver(DownloadID downloadID, DownloadProxy* downloadProxy)
 {
+    if (downloadProxy)
+        protect(process())->addMessageReceiver(Messages::DownloadProxy::messageReceiverName(), downloadID.toUInt64(), *downloadProxy);
+    else
+        protect(process())->removeMessageReceiver(Messages::DownloadProxy::messageReceiverName(), downloadID.toUInt64());
 }
 
-void DownloadProxyMap::platformDestroy()
+bool DownloadProxyMap::setDownloadAssertion(bool active)
 {
+    bool hadAssertion = !!m_downloadUIAssertion;
+    if (active)
+        m_downloadUIAssertion = ProcessAssertion::create(getCurrentProcessID(), "WebKit downloads"_s, ProcessAssertionType::UnboundedNetworking);
+    else
+        m_downloadUIAssertion = nullptr;
+    return hadAssertion;
 }
-#endif
+
+size_t DownloadProxyMap::updateDownload(DownloadID downloadID, DownloadProxy* downloadProxy)
+{
+    if (downloadProxy)
+        m_downloads.add(downloadID, *downloadProxy);
+    else {
+        ASSERT(m_downloads.contains(downloadID));
+        m_downloads.remove(downloadID);
+    }
+    return m_downloads.size();
+}
+
+Vector<Ref<DownloadProxy>> DownloadProxyMap::copyDownloads() const
+{
+    return copyToVector(m_downloads.values());
+}
+
+void DownloadProxyMap::clearDownloads()
+{
+    m_downloads.clear();
+}
 
 Ref<DownloadProxy> DownloadProxyMap::createDownloadProxy(WebsiteDataStore& dataStore, Ref<API::DownloadClient>&& client, const WebCore::ResourceRequest& resourceRequest, const std::optional<FrameInfoData>& frameInfo, WebPageProxy* originatingPage)
 {
     Ref downloadProxy = DownloadProxy::create(*this, dataStore, WTF::move(client), resourceRequest, frameInfo, originatingPage);
-    m_downloads.set(downloadProxy->downloadID(), downloadProxy);
-
-    RELEASE_LOG(Loading, "Adding download %" PRIu64 " to UIProcess DownloadProxyMap", downloadProxy->downloadID().toUInt64());
-
-    if (m_downloads.size() == 1 && m_shouldTakeAssertion) {
-        ASSERT(!m_downloadUIAssertion);
-        m_downloadUIAssertion = ProcessAssertion::create(getCurrentProcessID(), "WebKit downloads"_s, ProcessAssertionType::UnboundedNetworking);
-        RELEASE_LOG(ProcessSuspension, "UIProcess took 'WebKit downloads' assertion for UIProcess");
-    }
-
-    protect(process())->addMessageReceiver(Messages::DownloadProxy::messageReceiverName(), downloadProxy->downloadID().toUInt64(), downloadProxy.get());
-
+    registerDownload(downloadProxy.get());
     return downloadProxy;
-}
-
-void DownloadProxyMap::downloadFinished(DownloadProxy& downloadProxy)
-{
-    auto downloadID = downloadProxy.downloadID();
-
-    RELEASE_LOG(Loading, "Removing download %" PRIu64 " from UIProcess DownloadProxyMap", downloadID.toUInt64());
-
-    ASSERT(m_downloads.contains(downloadID));
-
-    protect(process())->removeMessageReceiver(Messages::DownloadProxy::messageReceiverName(), downloadID.toUInt64());
-    downloadProxy.invalidate();
-    m_downloads.remove(downloadID);
-
-    if (m_downloads.isEmpty() && m_shouldTakeAssertion) {
-        ASSERT(m_downloadUIAssertion);
-        m_downloadUIAssertion = nullptr;
-        RELEASE_LOG(ProcessSuspension, "UIProcess released 'WebKit downloads' assertion for UIProcess");
-    }
-}
-
-void DownloadProxyMap::invalidate()
-{
-    // Invalidate all outstanding downloads.
-    for (const auto& download : m_downloads.values()) {
-        download->processDidClose();
-        download->invalidate();
-        protect(process())->removeMessageReceiver(Messages::DownloadProxy::messageReceiverName(), download->downloadID().toUInt64());
-    }
-
-    m_downloads.clear();
-    m_downloadUIAssertion = nullptr;
-    RELEASE_LOG(ProcessSuspension, "UIProcess DownloadProxyMap invalidated - Released 'WebKit downloads' assertion for UIProcess");
 }
 
 } // namespace WebKit

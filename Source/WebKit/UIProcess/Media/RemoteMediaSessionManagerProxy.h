@@ -67,7 +67,9 @@ class WebProcessProxy;
 struct RemoteMediaSessionState;
 struct SharedPreferencesForWebProcess;
 
-class RemoteMediaSessionManagerProxy
+using RemoteMediaSessionStateVector = Vector<RemoteMediaSessionState>;
+
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteMediaSessionManagerProxy.swift") RemoteMediaSessionManagerProxy
     : public WebCore::REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS
 #if USE(AUDIO_SESSION)
     , public WebCore::AudioSession
@@ -89,8 +91,14 @@ public:
     void webProcessWillShutDown(WebCore::ProcessIdentifier);
 
     // IPC::MessageReceiver, WebCore::AudioSession.
-    void ref() const final { WebCore::REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS::ref(); }
-    void deref() const final { WebCore::REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS::deref(); }
+    SWIFT_UNSAFE void ref() const final
+    {
+        WebCore::REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS::ref();
+    }
+    SWIFT_UNSAFE void deref() const final
+    {
+        WebCore::REMOTE_MEDIA_SESSION_MANAGER_BASE_CLASS::deref();
+    }
 
 #if USE(AUDIO_SESSION)
     // WebCore::AudioSession.
@@ -104,13 +112,13 @@ private:
     RemoteMediaSessionManagerProxy();
 
     // Messages
-    void addMediaSession(IPC::Connection&, RemoteMediaSessionState&&);
-    void removeMediaSession(IPC::Connection&, RemoteMediaSessionState&&);
-    void setCurrentMediaSession(IPC::Connection&, RemoteMediaSessionState&&);
-    void updateMediaSessionStates(IPC::Connection&, WebCore::PageIdentifier, Vector<RemoteMediaSessionState>&&, uint64_t audioCaptureSourceCount);
-    void mediaSessionStateChanged(IPC::Connection&, WebKit::RemoteMediaSessionState&&);
-    void mediaSessionWillBeginPlayback(IPC::Connection&, RemoteMediaSessionState&&);
-    void enforceConcurrentPlaybackRestriction(IPC::Connection&, RemoteMediaSessionState&&);
+    void addMediaSession(IPC::Connection&, RemoteMediaSessionState);
+    void removeMediaSession(IPC::Connection&, RemoteMediaSessionState);
+    void setCurrentMediaSession(IPC::Connection&, RemoteMediaSessionState);
+    void updateMediaSessionStates(IPC::Connection&, WebCore::PageIdentifier, RemoteMediaSessionStateVector, uint64_t audioCaptureSourceCount);
+    void mediaSessionStateChanged(IPC::Connection&, WebKit::RemoteMediaSessionState);
+    void mediaSessionWillBeginPlayback(IPC::Connection&, RemoteMediaSessionState);
+    void enforceConcurrentPlaybackRestriction(IPC::Connection&, RemoteMediaSessionState);
 
     // The audio session category is computed by each content process for its own sessions; the GPU
     // process reconciles them. Nothing is computed here.
@@ -151,9 +159,13 @@ private:
 
 #endif
 
-    RefPtr<WebCore::PlatformMediaSessionInterface> findAndUpdateSession(IPC::Connection&, const RemoteMediaSessionState&);
-    void refreshSessionStates(IPC::Connection&, const Vector<RemoteMediaSessionState>&);
     Ref<RemoteMediaSessionManagerAudioHardwareListener> ensureAudioHardwareListenerProxy(WebCore::AudioHardwareListener::Client&);
+
+    void invokeSessionWillBeginPlayback(WebCore::PlatformMediaSessionInterface&);
+
+    RemoteMediaSessionProxy* lookupSessionProxy(WebCore::ProcessIdentifier, WebCore::MediaSessionIdentifier) const;
+    bool updateSessionProxy(WebCore::ProcessIdentifier, WebCore::MediaSessionIdentifier, RemoteMediaSessionProxy*);
+    RefPtr<RemoteMediaSessionProxy> takeNextSessionProxyForProcess(WebCore::ProcessIdentifier);
 
     std::optional<SharedPreferencesForWebProcess> sharedPreferencesForWebProcess(IPC::Connection&) const;
 
@@ -162,7 +174,7 @@ private:
 #endif
 
     HashMap<WebCore::QualifiedMediaSessionIdentifier, Ref<RemoteMediaSessionProxy>> m_sessionProxies;
-    HashMap<WebCore::ProcessQualified<WebCore::PageIdentifier>, uint64_t> m_audioCaptureSourceCountsByPage;
+
 #if ENABLE(GPU_PROCESS)
     std::optional<WebCore::QualifiedMediaSessionIdentifier> m_nowPlayingFallbackSession;
 #endif

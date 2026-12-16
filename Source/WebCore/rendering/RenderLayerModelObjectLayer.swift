@@ -823,6 +823,7 @@ extension WebCore {
     @cxx
     @implementation
     public static func rendererNeedsPixelSnapping(_ renderer: borrowing WebCore.RenderLayerModelObject) -> Bool {
+        let renderer = copy renderer
         if renderer.document().settings().layerBasedSVGEngineEnabled()
             && renderer.isSVGLayerAwareRenderer()
             && !renderer.isRenderSVGRoot()
@@ -839,6 +840,7 @@ extension WebCore {
         _ rect: WebCore.LayoutRect,
         _ renderer: borrowing WebCore.RenderLayerModelObject
     ) -> WebCore.FloatRect {
+        let renderer = copy renderer
         if !WebCore.rendererNeedsPixelSnapping(renderer) {
             return modelObjectFloatRect(rect)
         }
@@ -852,6 +854,7 @@ extension WebCore {
         _ rect: WebCore.FloatRect,
         _ renderer: borrowing WebCore.RenderLayerModelObject
     ) -> WebCore.FloatRect {
+        let renderer = copy renderer
         if !WebCore.rendererNeedsPixelSnapping(renderer) {
             return rect
         }

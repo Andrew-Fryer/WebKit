@@ -35,11 +35,10 @@
 #include "NetworkProcessMessages.h"
 #include "NetworkProcessProxy.h"
 #include "ProcessAssertion.h"
+#include "WebKit-Swift.h"
 #include "WebPageProxy.h"
 #include "WebProcessMessages.h"
 #include "WebProtectionSpace.h"
-#include <WebCore/MIMETypeRegistry.h>
-#include <WebCore/ResourceResponseBase.h>
 #include <wtf/Borrow.h>
 #include <wtf/FileSystem.h>
 #include <wtf/text/CString.h>
@@ -83,11 +82,49 @@ static RefPtr<API::Data> createData(std::span<const uint8_t> data)
     return API::Data::create(data);
 }
 
+bool DownloadProxy::clearDataStore()
+{
+    return !!std::exchange(m_dataStore, nullptr);
+}
+
+void DownloadProxy::recordDidStart()
+{
+    const auto& url = m_request.url();
+    if (m_redirectChain.isEmpty() || m_redirectChain.last() != url)
+        m_redirectChain.append(url);
+    if (m_didStartCallback)
+        m_didStartCallback(this);
+}
+
+void DownloadProxy::didFail(const WebCore::ResourceError& error, std::span<const uint8_t> resumeData)
+{
+    if (m_downloadIsCancelled)
+        return;
+
+    RefPtr legacyResumeData = createData(resumeData);
+    m_legacyResumeData = legacyResumeData;
+    protect(client())->didFail(*this, error, legacyResumeData.get());
+
+    // This can cause the DownloadProxy object to be deleted.
+    finishInDownloadProxyMap();
+}
+
+WebPageProxy* DownloadProxy::originatingPage() const
+{
+    return m_originatingPage.get();
+}
+
+void DownloadProxy::finishInDownloadProxyMap()
+{
+    if (RefPtr downloadProxyMap = m_downloadProxyMap)
+        downloadProxyMap->downloadFinished(*this);
+}
+
 void DownloadProxy::cancel(CompletionHandler<void(API::Data*)>&& completionHandler)
 {
     m_downloadIsCancelled = true;
     if (m_dataStore) {
-        protect(protect(m_dataStore)->networkProcess())->sendWithAsyncReply(Messages::NetworkProcess::CancelDownload(m_downloadID), [weakThis = WeakPtr { *this }, completionHandler = WTF::move(completionHandler)] (std::span<const uint8_t> resumeData) mutable {
+        protect(protect(m_dataStore)->networkProcess())->sendWithAsyncReply(Messages::NetworkProcess::CancelDownload(m_downloadID), [weakThis = WeakPtr { *this }, completionHandler = WTF::move(completionHandler)](std::span<const uint8_t> resumeData) mutable {
             RefPtr protectedThis = weakThis;
             if (!protectedThis)
                 return completionHandler(nullptr);
@@ -99,35 +136,6 @@ void DownloadProxy::cancel(CompletionHandler<void(API::Data*)>&& completionHandl
         });
     } else
         completionHandler(nullptr);
-}
-
-void DownloadProxy::invalidate()
-{
-    ASSERT(m_dataStore);
-    m_dataStore = nullptr;
-}
-
-void DownloadProxy::processDidClose()
-{
-    protect(client())->processDidCrash(*this);
-}
-
-WebPageProxy* DownloadProxy::originatingPage() const
-{
-    return m_originatingPage.get();
-}
-
-void DownloadProxy::didStart(const ResourceRequest& request, const String& suggestedFilename)
-{
-    m_request = request;
-    m_suggestedFilename = suggestedFilename;
-
-    if (m_redirectChain.isEmpty() || m_redirectChain.last() != request.url())
-        m_redirectChain.append(request.url());
-
-    if (m_didStartCallback)
-        m_didStartCallback(this);
-    protect(client())->legacyDidStart(*this);
 }
 
 void DownloadProxy::didReceiveAuthenticationChallenge(AuthenticationChallenge&& authenticationChallenge, AuthenticationChallengeIdentifier challengeID)
@@ -142,49 +150,17 @@ void DownloadProxy::didReceiveAuthenticationChallenge(AuthenticationChallenge&& 
 
 void DownloadProxy::willSendRequest(ResourceRequest&& proposedRequest, const ResourceResponse& redirectResponse, CompletionHandler<void(ResourceRequest&&)>&& completionHandler)
 {
-    protect(client())->willSendRequest(*this, WTF::move(proposedRequest), redirectResponse, [this, protectedThis = Ref { *this }, completionHandler = WTF::move(completionHandler)] (ResourceRequest&& newRequest) mutable {
+    protect(client())->willSendRequest(*this, WTF::move(proposedRequest), redirectResponse, [this, protectedThis = Ref { *this }, completionHandler = WTF::move(completionHandler)](ResourceRequest&& newRequest) mutable {
         m_redirectChain.append(newRequest.url());
         completionHandler(WTF::move(newRequest));
     });
 }
 
-void DownloadProxy::didReceiveData(uint64_t bytesWritten, uint64_t totalBytesWritten, uint64_t totalBytesExpectedToWrite)
-{
-    protect(client())->didReceiveData(*this, bytesWritten, totalBytesWritten, totalBytesExpectedToWrite);
-}
-
-// https://html.spec.whatwg.org/#getting-the-suggested-filename
-enum class FilenameSource : uint8_t {
-    ContentDisposition, // Content-Disposition header with filename
-    DownloadAttribute, // <a download="name.ext">
-    URLDerived, // Derived from the response URL
-    UserAgent, // UA fallback
-};
-
 void DownloadProxy::decideDestinationWithSuggestedFilename(const WebCore::ResourceResponse& response, String&& suggestedFilename, DecideDestinationCallback&& completionHandler)
 {
-    RELEASE_LOG_INFO_IF(!response.expectedContentLength(), Network, "DownloadProxy::decideDestinationWithSuggestedFilename expectedContentLength is null");
+    auto sanitizedFilename = WebKit::downloadProxyResolveSuggestedFilename(this, response.isAttachmentWithFilename(), response.suggestedFilename(), response.mimeType(), response.expectedContentLength(), WTF::move(suggestedFilename));
 
-    // As per https://html.spec.whatwg.org/#getting-the-suggested-filename, the filename from the
-    // Content-Disposition header should override the suggested filename from the download attribute.
-    auto filenameSource = FilenameSource::URLDerived;
-    if (response.isAttachmentWithFilename()) {
-        suggestedFilename = response.suggestedFilename();
-        filenameSource = FilenameSource::ContentDisposition;
-    } else if (!m_suggestedFilename.isEmpty()) {
-        suggestedFilename = m_suggestedFilename;
-        filenameSource = FilenameSource::DownloadAttribute;
-    } else if (suggestedFilename.isEmpty())
-        suggestedFilename = response.suggestedFilename();
-
-    // Correct the file extension to match the Content-Type for URL-derived filenames (rdar://147183354),
-    // or append an extension if the filename doesn't have one.
-    if (filenameSource == FilenameSource::URLDerived)
-        suggestedFilename = MIMETypeRegistry::correctExtensionForMIMEType(suggestedFilename, response.mimeType());
-    else
-        suggestedFilename = MIMETypeRegistry::appendFileExtensionIfNecessary(suggestedFilename, response.mimeType());
-
-    protect(client())->decideDestinationWithSuggestedFilename(*this, response, ResourceResponseBase::sanitizeSuggestedFilename(suggestedFilename), [this, protectedThis = Ref { *this }, completionHandler = WTF::move(completionHandler)] (AllowOverwrite allowOverwrite, String destination) mutable {
+    protect(client())->decideDestinationWithSuggestedFilename(*this, response, sanitizedFilename, [this, protectedThis = Ref { *this }, completionHandler = WTF::move(completionHandler)](AllowOverwrite allowOverwrite, String destination) mutable {
         SandboxExtension::Handle sandboxExtensionHandle;
         if (!destination.isNull()) {
             if (auto handle = SandboxExtension::createHandle(destination, SandboxExtension::Type::ReadWrite))
@@ -193,7 +169,7 @@ void DownloadProxy::decideDestinationWithSuggestedFilename(const WebCore::Resour
 
         setDestinationFilename(destination);
 
-        protect(client())->decidePlaceholderPolicy(*this, [completionHandler = WTF::move(completionHandler), destination = WTF::move(destination), sandboxExtensionHandle = WTF::move(sandboxExtensionHandle), allowOverwrite] (WebKit::UseDownloadPlaceholder usePlaceholder, const URL& url) mutable {
+        protect(client())->decidePlaceholderPolicy(*this, [completionHandler = WTF::move(completionHandler), destination = WTF::move(destination), sandboxExtensionHandle = WTF::move(sandboxExtensionHandle), allowOverwrite](WebKit::UseDownloadPlaceholder usePlaceholder, const URL& url) mutable {
 
             SandboxExtension::Handle placeHolderSandboxExtensionHandle;
             Vector<uint8_t> bookmarkData;
@@ -208,11 +184,6 @@ void DownloadProxy::decideDestinationWithSuggestedFilename(const WebCore::Resour
             completionHandler(destination, WTF::move(sandboxExtensionHandle), allowOverwrite, usePlaceholder, url, WTF::move(placeHolderSandboxExtensionHandle), borrow(bookmarkData)->span(), borrow(activityTokenData)->span());
         });
     });
-}
-
-void DownloadProxy::didCreateDestination(const String& path)
-{
-    protect(client())->didCreateDestination(*this, path);
 }
 
 #if PLATFORM(MAC)
@@ -240,39 +211,9 @@ void DownloadProxy::updateQuarantinePropertiesIfPossible()
 }
 #endif
 
-void DownloadProxy::didFinish()
-{
-#if PLATFORM(MAC)
-    updateQuarantinePropertiesIfPossible();
-#endif
-    protect(client())->didFinish(*this);
-    if (m_downloadIsCancelled)
-        return;
-
-    // This can cause the DownloadProxy object to be deleted.
-    if (RefPtr downloadProxyMap = m_downloadProxyMap)
-        downloadProxyMap->downloadFinished(*this);
-}
-
-void DownloadProxy::didFail(const ResourceError& error, std::span<const uint8_t> resumeData)
-{
-    if (m_downloadIsCancelled)
-        return;
-
-    RefPtr legacyResumeData = createData(resumeData);
-    m_legacyResumeData = legacyResumeData;
-
-    protect(client())->didFail(*this, error, legacyResumeData);
-
-    // This can cause the DownloadProxy object to be deleted.
-    if (RefPtr downloadProxyMap = m_downloadProxyMap)
-        downloadProxyMap->downloadFinished(*this);
-}
-
 void DownloadProxy::setClient(Ref<API::DownloadClient>&& client)
 {
     m_client = WTF::move(client);
 }
 
 } // namespace WebKit
-

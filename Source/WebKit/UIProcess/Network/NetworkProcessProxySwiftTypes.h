@@ -40,13 +40,16 @@
 #include "WebFrameProxy.h"
 #include "WebPageProxy.h"
 #include "WebPageProxyTesting.h"
-#include "WebPrivacyHelpers.h"
 #include "WebProcessMessages.h"
 #include "WebProcessProxy.h"
 #include "WebsiteDataStore.h"
 #include "WebsiteDataStoreClient.h"
 #include <string>
 #include <wtf/StdLibExtras.h>
+
+#if PLATFORM(COCOA)
+#include "WebPrivacyHelpers.h"
+#endif
 
 namespace WebKit {
 using WeakPtrNetworkProcessProxy = WeakPtr<NetworkProcessProxy>;
@@ -62,6 +65,21 @@ using RemoteWorkerTypeOptionSet = OptionSet<RemoteWorkerType>;
 using OptionalWebPageProxyIdentifier = std::optional<WebPageProxyIdentifier>;
 using OptionalMessageName = std::optional<IPC::MessageName>;
 using OptionalFrameIdentifier = std::optional<WebCore::FrameIdentifier>;
+using RefWebPageProxy = Ref<WebPageProxy>;
+using MostVisibleWebPageHandler = CompletionHandler<void(RefWebPageProxy&&)>;
+using RegistrableDomainHashSet = HashSet<WebCore::RegistrableDomain>;
+using RegistrableDomainHashSetCompletionHandler = CompletionHandler<void(RegistrableDomainHashSet&&)>;
+using ProcessIdentifierCompletionHandler = CompletionHandler<void(WebCore::ProcessIdentifier)>;
+using PermissionStateCompletionHandler = CompletionHandler<void(WebCore::PermissionState)>;
+using OptionalPermissionState = std::optional<WebCore::PermissionState>;
+using OptionalPermissionStateCompletionHandler = CompletionHandler<void(OptionalPermissionState)>;
+using NavigationResponseProcessSwapHandler = CompletionHandler<void(NavigationResponseProcessSwapResult)>;
+using OptionalPageIdentifier = std::optional<WebCore::PageIdentifier>;
+using OptionalPageIdentifierCompletionHandler = CompletionHandler<void(OptionalPageIdentifier)>;
+using NavigateServiceWorkerClientResult = std::pair<std::optional<WebCore::PageIdentifier>, std::optional<WebCore::FrameIdentifier>>;
+using NavigateServiceWorkerClientCompletionHandler = CompletionHandler<void(NavigateServiceWorkerClientResult)>;
+using UInt64CompletionHandler = CompletionHandler<void(uint64_t)>;
+inline std::optional<uint64_t> makeOptionalUInt64(uint64_t value) { return value; }
 
 // What Swift's handlers (NetworkProcessProxy+Messages.swift) call for what it cannot: a pointer's address as RELEASE_LOG's %p prints it, and
 // the sends, encoders and callbacks whose C++ parameters Swift cannot build.
@@ -108,11 +126,11 @@ inline Vector<Ref<WebProcessProxy>> remoteProcesses(const WebPageProxy& page)
     return processes;
 }
 
-inline void withMostVisibleWebPage(PAL::SessionID sessionID, const WebCore::SecurityOriginData& topOrigin, CompletionHandler<void(WebPageProxy*)>&& found, CompletionHandler<void()>&& notFound)
+inline void withMostVisibleWebPage(PAL::SessionID sessionID, const WebCore::SecurityOriginData& topOrigin, CompletionHandler<void(RefWebPageProxy&&)>&& found, CompletionHandler<void()>&& notFound)
 {
     WebPageProxy::forMostVisibleWebPageIfAny(sessionID, topOrigin, [found = WTF::move(found), notFound = WTF::move(notFound)](WebPageProxy* page) mutable {
         if (page)
-            found(page);
+            found(*page);
         else
             notFound();
     });

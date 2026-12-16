@@ -302,20 +302,6 @@ void NetworkProcessProxy::getLaunchOptions(ProcessLauncher::LaunchOptions& launc
         launchOptions.shouldMakeProcessLaunchFailForTesting = true;
 }
 
-void NetworkProcessProxy::connectionWillOpen(IPC::Connection& connection)
-{
-#if ENABLE(SEC_ITEM_SHIM)
-    SecItemShimProxy::singleton().initializeConnection(connection);
-#else
-    UNUSED_PARAM(connection);
-#endif
-}
-
-void NetworkProcessProxy::processWillShutDown(IPC::Connection& connection)
-{
-    ASSERT_UNUSED(connection, &this->connection() == &connection);
-}
-
 void NetworkProcessProxy::getNetworkProcessConnection(WebProcessProxy& webProcessProxy, CompletionHandler<void(NetworkProcessConnectionInfo&&)>&& reply)
 {
     RELEASE_LOG(ProcessSuspension, "%p - NetworkProcessProxy::getNetworkProcessConnection: Taking a background assertion because web process pid %i (core identifier %" PRIu64 ") is requesting a connection", this, webProcessProxy.processID(), webProcessProxy.coreProcessIdentifier().toUInt64());
@@ -1446,24 +1432,11 @@ void NetworkProcessProxy::preconnectTo(PAL::SessionID sessionID, WebPageProxyIde
     send(Messages::NetworkProcess::PreconnectTo(sessionID, webPageProxyID, webPageID, WTF::move(request), storedCredentialsPolicy, isNavigatingToAppBoundDomain, advancedPrivacyProtections, cookiesVersion), 0);
 }
 
-void NetworkProcessProxy::updateProcessAssertion()
+void NetworkProcessProxy::setActivityFromWebProcesses(bool foreground)
 {
-    if (anyProcessPoolHasForegroundWebProcesses()) {
-        if (!ProcessThrottler::isValidForegroundActivity(m_activityFromWebProcesses.get())) {
-            m_activityFromWebProcesses = protect(throttler())->foregroundActivity("Networking for foreground view(s)"_s);
-        }
-        return;
-    }
-    if (anyProcessPoolHasBackgroundWebProcesses()) {
-        if (!ProcessThrottler::isValidBackgroundActivity(m_activityFromWebProcesses.get())) {
-            m_activityFromWebProcesses = protect(throttler())->backgroundActivity("Networking for background view(s)"_s);
-        }
-        return;
-    }
-    // Use std::exchange() instead of a simple nullptr assignment to avoid re-entering this
-    // function during the destructor of the ProcessThrottler activity, before setting
-    // m_activityFromWebProcesses.
-    std::exchange(m_activityFromWebProcesses, nullptr);
+    m_activityFromWebProcesses = foreground
+        ? protect(throttler())->foregroundActivity("Networking for foreground view(s)"_s)
+        : protect(throttler())->backgroundActivity("Networking for background view(s)"_s);
 }
 
 void NetworkProcessProxy::resetQuota(PAL::SessionID sessionID, CompletionHandler<void()>&& completionHandler)
@@ -1519,15 +1492,6 @@ void NetworkProcessProxy::clearBundleIdentifier(CompletionHandler<void()>&& comp
 {
     sendWithAsyncReply(Messages::NetworkProcess::ClearBundleIdentifier(), WTF::move(completionHandler));
 }
-
-#if USE(SOUP)
-void NetworkProcessProxy::didExceedMemoryLimit()
-{
-    AuxiliaryProcessProxy::terminate();
-    connection().invalidate();
-    networkProcessDidTerminate(ProcessTerminationReason::ExceededMemoryLimit);
-}
-#endif
 
 void NetworkProcessProxy::getPendingPushMessage(PAL::SessionID sessionID, CompletionHandler<void(const std::optional<WebPushMessage>&)>&& completionHandler)
 {
@@ -1686,16 +1650,6 @@ void NetworkProcessProxy::addAllowedFilePaths(WebProcessProxy& webProcessProxy, 
         pathSet.add(path);
 }
 
-#if USE(RUNNINGBOARD)
-void NetworkProcessProxy::wakeUpWebProcessForIPC(WebCore::ProcessIdentifier processIdentifier)
-{
-    auto webProcess = WebProcessProxy::processForIdentifier(processIdentifier);
-    RELEASE_LOG(Process, "%p - NetworkProcessProxy::wakeUpWebProcessForIPC processIdentifier=%" PRIu64 ", webProcess=%p", this, processIdentifier.toUInt64(), webProcess.get());
-    if (webProcess)
-        webProcess->wakeUpTemporarilyForIPC();
-}
-#endif
-
 #if ENABLE(NETWORK_ISSUE_REPORTING)
 
 #endif // ENABLE(NETWORK_ISSUE_REPORTING)
@@ -1733,11 +1687,6 @@ void NetworkProcessProxy::platformLoadTrackingPreventionContentRuleList(Completi
 {
     notImplemented();
     completionHandler(nullptr);
-}
-
-void NetworkProcessProxy::platformObserveTrackingPreventionContentRuleListUpdates()
-{
-    notImplemented();
 }
 #endif // !PLATFORM(COCOA)
 #endif // ENABLE(CONTENT_EXTENSIONS)

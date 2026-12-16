@@ -22,10 +22,13 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
-#if WTF_PLATFORM_COCOA
-
-import Foundation
 import WebKit_Internal
+#if WTF_PLATFORM_COCOA
+import Foundation
+#endif
+#if canImport(Glibc)
+internal import Glibc
+#endif
 
 extension WebKit.ProcessLauncher {
     @cxx
@@ -48,6 +51,7 @@ extension WebKit.ProcessLauncher {
         #endif
     }
 
+    #if WTF_PLATFORM_COCOA
     @cxx
     @implementation
     func terminateProcess(_ reason: WTF.String) {
@@ -102,6 +106,31 @@ extension WebKit.ProcessLauncher {
         unsafe WebKit.terminateWithReason(connection, .Invalidation, "ProcessLauncher::platformInvalidate", .init())
     }
     #endif
-}
+    #elseif USE_GLIB
+    @cxx
+    @implementation
+    func terminateProcess(_ reason: WTF.String) {
+        if m_isLaunching {
+            invalidate()
+            return
+        }
 
-#endif
+        if m_processID == 0 {
+            return
+        }
+
+        #if os(Android) || (USE_LIBWPE && !ENABLE_BUBBLEWRAP_SANDBOX) || ENABLE_LLVM_PROFILE_GENERATION
+        platformTerminateProcess()
+        #elseif canImport(Glibc)
+        kill(m_processID, SIGKILL)
+        #endif
+
+        m_processID = 0
+    }
+
+    @cxx
+    @implementation
+    func platformInvalidate() {
+    }
+    #endif
+}

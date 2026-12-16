@@ -5688,12 +5688,16 @@ else ()
         css/StylePropertiesInlines.h
         css/StylePropertyShorthand.h
         css/StyleRule.h
-        css/StyleRuleImport.h
         css/StyleSheetContents.h
         css/values/CSSSerializationContext.h
         platform/graphics/ColorSerialization.h
         platform/graphics/FontPaletteValues.h
         platform/text/WritingMode.h)
+    set(_webcore_swift_core_submodule_headers_StyleSheetContents
+        css/StyleRuleImport.h
+
+        loader/cache/CachedCSSStyleSheet.h
+    )
     list(REMOVE_DUPLICATES _webcore_swift_core_submodules)
 
     # The DOM headers TextEncodingDOM.swift imports.
@@ -5736,6 +5740,9 @@ else ()
         "        requires cplusplus\n"
         "        export *\n"
         "    }\n")
+    if (ENABLE_MODEL_ELEMENT)
+        webkit_target_add_swift_options(WebCore "-D ENABLE_MODEL_ELEMENT")
+    endif ()
     webkit_target_add_swift_options(WebCore
         "-library-level spi"
         # For the vendored SIMD operations in SIMD*.swift, until the standard library has them.

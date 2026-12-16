@@ -27,6 +27,7 @@
 
 #include <JavaScriptCore/CommonIdentifiers.h>
 #include <JavaScriptCore/Identifier.h>
+#include <JavaScriptCore/IdentifierInlines.h>
 #include <JavaScriptCore/MathCommon.h>
 #include <array>
 #include <type_traits>

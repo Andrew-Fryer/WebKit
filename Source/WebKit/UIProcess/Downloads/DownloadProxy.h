@@ -32,6 +32,7 @@
 #include "SandboxExtension.h"
 #include "UseDownloadPlaceholder.h"
 #include "WebsiteDataStore.h"
+#include <WebCore/ResourceError.h>
 #include <WebCore/ResourceRequest.h>
 #include <wtf/Forward.h>
 #include <wtf/Ref.h>
@@ -63,7 +64,7 @@ enum class AllowOverwrite : bool;
 
 struct FrameInfoData;
 
-class DownloadProxy : public API::ObjectImpl<API::Object::Type::Download>, public IPC::MessageReceiver {
+class SWIFT_PRIVATE_FILEID("WebKit/DownloadProxy.swift") DownloadProxy : public API::ObjectImpl<API::Object::Type::Download>, public IPC::MessageReceiver {
 public:
     using DecideDestinationCallback = CompletionHandler<void(String, SandboxExtension::Handle, AllowOverwrite, WebKit::UseDownloadPlaceholder, const URL&, SandboxExtension::Handle, std::span<const uint8_t>, std::span<const uint8_t>)>;
 
@@ -73,8 +74,14 @@ public:
     }
     ~DownloadProxy();
 
-    void ref() const final { API::ObjectImpl<API::Object::Type::Download>::ref(); }
-    void deref() const final { API::ObjectImpl<API::Object::Type::Download>::deref(); }
+    SWIFT_UNSAFE void ref() const final
+    {
+        API::ObjectImpl<API::Object::Type::Download>::ref();
+    }
+    SWIFT_UNSAFE void deref() const final
+    {
+        API::ObjectImpl<API::Object::Type::Download>::deref();
+    }
 
     DownloadID downloadID() const { return m_downloadID; }
     const WebCore::ResourceRequest& request() const LIFETIME_BOUND { return m_request; }
@@ -116,11 +123,11 @@ public:
     void setSuggestedFilename(const String& suggestedFilename) { m_suggestedFilename = suggestedFilename; }
 
     // Message handlers.
-    void didStart(const WebCore::ResourceRequest&, const String& suggestedFilename);
+    void didStart(WebCore::ResourceRequest, String suggestedFilename);
     void didReceiveAuthenticationChallenge(WebCore::AuthenticationChallenge&&, AuthenticationChallengeIdentifier);
     void didReceiveData(uint64_t bytesWritten, uint64_t totalBytesWritten, uint64_t totalBytesExpectedToWrite);
     void shouldDecodeSourceDataOfMIMEType(const String& mimeType, bool& result);
-    void didCreateDestination(const String& path);
+    void didCreateDestination(String path);
     void didFinish();
     void didFail(const WebCore::ResourceError&, std::span<const uint8_t> resumeData);
 #if HAVE(MODERN_DOWNLOADPROGRESS)
@@ -145,6 +152,10 @@ private:
 #if HAVE(MODERN_DOWNLOADPROGRESS)
     static Vector<uint8_t> bookmarkDataForURL(const URL&);
 #endif
+
+    bool clearDataStore();
+    void recordDidStart();
+    void finishInDownloadProxyMap();
 
     WeakPtr<DownloadProxyMap> m_downloadProxyMap;
     RefPtr<WebsiteDataStore> m_dataStore;

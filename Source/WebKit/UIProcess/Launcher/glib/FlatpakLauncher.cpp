@@ -29,15 +29,13 @@
 #if OS(LINUX)
 
 #include "Logging.h"
+#include "WebKit-Swift.h"
 #include <fcntl.h>
 #include <gio/gio.h>
 #include <gio/gunixfdlist.h>
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include <wtf/HashMap.h>
-#include <wtf/NeverDestroyed.h>
-#include <wtf/OptionSet.h>
 #include <wtf/glib/GSpanExtras.h>
 #include <wtf/glib/GUniquePtr.h>
 #include <wtf/glib/Sandbox.h>
@@ -45,40 +43,12 @@
 
 namespace WebKit {
 
-// See org.freedesktop.portal.Flatpak.xml in the flatpak sources.
-enum class FlatpakSpawnFlags : uint32_t {
-    Sandbox = 1 << 2,
-    NoNetwork = 1 << 3,
-    WatchBus = 1 << 4,
-    ExposePids = 1 << 5,
-};
-
-enum class FlatpakSpawnSandboxFlags : uint32_t {
-    ShareDisplay = 1 << 0,
-    ShareSound = 1 << 1,
-    ShareGPU = 1 << 2,
-    AllowDBus = 1 << 3,
-    AllowA11y = 1 << 4,
-};
-
 bool isFlatpakSpawnUsable()
 {
-    ASSERT(isInsideFlatpak());
-    static bool usable = [] {
-        // Version 3 (flatpak 1.6.0) added sandbox flags, exposing paths by fd and exposing pids.
-        // We need the latter to get the pid of the child from its IPC socket.
-        bool usable = checkFlatpakPortalVersion(3) && flatpakPortalSupportsExposePids();
-        if (!usable)
-            g_warning("The Flatpak portal cannot spawn sandboxed processes. Sandboxed processes will be spawned without a sandbox.");
-        return usable;
-    }();
-    return usable;
-}
-
-static bool canPossiblyExposePath(std::span<const char> path)
-{
-    // The child process's /app and /usr will both be identical to the parent process's.
-    return !spanHasPrefix(path, "/app"_span) && !spanHasPrefix(path, "/usr"_span);
+    int32_t result = flatpakIsSpawnUsable();
+    if (result == -1)
+        g_warning("The Flatpak portal cannot spawn sandboxed processes. Sandboxed processes will be spawned without a sandbox.");
+    return result == 1;
 }
 
 static UnixFileDescriptor openPath(const char* path)
@@ -106,12 +76,12 @@ static UnixFileDescriptor openPathToExpose(const char* path, const char* flatpak
     if (!realPath)
         return fd;
 
-    auto home = unsafeSpan(homeRealPath);
-    auto real = unsafeSpan(realPath.get());
-    if (!spanHasPrefix(real, home) || (real.size() > home.size() && real[home.size()] != '/'))
+    auto realSpan = unsafeSpan(realPath.get());
+    int64_t subpathOffset = flatpakHomeVarSubpathOffset(byteCast<uint8_t>(realSpan), byteCast<uint8_t>(unsafeSpan(homeRealPath)));
+    if (subpathOffset < 0)
         return fd;
 
-    GUniquePtr<char> varPath(g_build_filename(homeRealPath, ".var", "app", flatpakID, real.subspan(home.size()).data(), nullptr));
+    GUniquePtr<char> varPath(g_build_filename(homeRealPath, ".var", "app", flatpakID, realSpan.subspan(static_cast<size_t>(subpathOffset)).data(), nullptr));
     auto varFD = openPath(varPath.get());
     struct stat buffer;
     struct stat varBuffer;
@@ -120,41 +90,19 @@ static UnixFileDescriptor openPathToExpose(const char* path, const char* flatpak
     return fd;
 }
 
-// Spawned processes by their pid in the portal's namespace, which SpawnExited reports.
-static HashMap<uint32_t, WebCore::ProcessIdentifier>& spawnedProcesses()
-{
-    static NeverDestroyed<HashMap<uint32_t, WebCore::ProcessIdentifier>> processes;
-    return processes;
-}
-
 static void spawnExited(GDBusConnection*, const char*, const char*, const char*, const char*, GVariant* parameters, gpointer)
 {
     uint32_t pid;
     uint32_t waitStatus;
     g_variant_get(parameters, "(uu)", &pid, &waitStatus);
-    auto identifier = spawnedProcesses().takeOptional(pid);
-    if (!identifier)
-        return;
-
-    if (WIFEXITED(waitStatus)) {
-        if (int status = WEXITSTATUS(waitStatus))
-            g_warning("Sandboxed process %" PRIu64 " exited with status %d", identifier->toUInt64(), status);
-        else
-            RELEASE_LOG(Process, "Sandboxed process %" PRIu64 " exited", identifier->toUInt64());
-        return;
-    }
-
-    if (WIFSIGNALED(waitStatus)) {
-        int signal = WTERMSIG(waitStatus);
-        // These are how ProcessLauncher terminates its children.
-        if (signal == SIGKILL || signal == SIGTERM)
-            RELEASE_LOG(Process, "Sandboxed process %" PRIu64 " was terminated by signal %d", identifier->toUInt64(), signal);
-        else
-            g_warning("Sandboxed process %" PRIu64 " was killed by signal %d (%s)%s", identifier->toUInt64(), signal, g_strsignal(signal), WCOREDUMP(waitStatus) ? ", core dumped" : "");
-    }
+    auto action = flatpakHandleSpawnExited(pid, waitStatus);
+    if (action.warningKind() == 1)
+        g_warning("Sandboxed process %" PRIu64 " exited with status %d", action.processIdentifier(), action.code());
+    else if (action.warningKind() == 2)
+        g_warning("Sandboxed process %" PRIu64 " was killed by signal %d (%s)%s", action.processIdentifier(), action.code(), g_strsignal(action.code()), action.coreDumped() ? ", core dumped" : "");
 }
 
-void flatpakSpawn(const WebKit::ProcessLauncher::LaunchOptions& launchOptions, Vector<char*>& argv, std::span<const int> inheritedFDs)
+void flatpakSpawn(const WebKit::ProcessLauncher::LaunchOptions& launchOptions, Vector<const char*>& argv, std::span<const int> inheritedFDs)
 {
     // When we are running inside of flatpak's sandbox we do not have permissions to use the same
     // bubblewrap sandbox we do outside but flatpak offers the ability to create new sandboxes
@@ -201,20 +149,18 @@ void flatpakSpawn(const WebKit::ProcessLauncher::LaunchOptions& launchOptions, V
         g_variant_builder_add(&envsBuilder, "{ss}", name, value);
     }
 
-    OptionSet<FlatpakSpawnFlags> flags { FlatpakSpawnFlags::WatchBus, FlatpakSpawnFlags::ExposePids };
+    bool isWebProcess = launchOptions.processType == ProcessLauncher::ProcessType::Web;
+    uint64_t combinedFlags = flatpakComputeFlags(isWebProcess);
+    uint32_t flags = static_cast<uint32_t>(combinedFlags);
     GVariantBuilder optionsBuilder;
     g_variant_builder_init(&optionsBuilder, G_VARIANT_TYPE_VARDICT);
     GUniquePtr<char> workingDirectory;
 
-    if (launchOptions.processType == ProcessLauncher::ProcessType::Web) {
-        flags.add({ FlatpakSpawnFlags::Sandbox, FlatpakSpawnFlags::NoNetwork });
+    if (isWebProcess) {
         // The current working directory might not be visible in the sub-sandbox.
         workingDirectory.reset(g_strdup("/"));
 
-        // Note that allowing D-Bus only allows portals and $appid.Sandbox.* access.
-        OptionSet<FlatpakSpawnSandboxFlags> sandboxFlags { FlatpakSpawnSandboxFlags::ShareGPU, FlatpakSpawnSandboxFlags::ShareDisplay,
-            FlatpakSpawnSandboxFlags::ShareSound, FlatpakSpawnSandboxFlags::AllowA11y, FlatpakSpawnSandboxFlags::AllowDBus };
-        g_variant_builder_add(&optionsBuilder, "{sv}", "sandbox-flags", g_variant_new_uint32(sandboxFlags.toRaw()));
+        g_variant_builder_add(&optionsBuilder, "{sv}", "sandbox-flags", g_variant_new_uint32(static_cast<uint32_t>(combinedFlags >> 32)));
 
         const char* flatpakID = g_getenv("FLATPAK_ID");
         GUniquePtr<char> homeRealPath(flatpakID ? realpath(g_get_home_dir(), nullptr) : nullptr);
@@ -223,7 +169,7 @@ void flatpakSpawn(const WebKit::ProcessLauncher::LaunchOptions& launchOptions, V
         GVariantBuilder exposeReadOnlyBuilder;
         g_variant_builder_init(&exposeReadOnlyBuilder, G_VARIANT_TYPE("ah"));
         auto expose = [&](const char* path, SandboxPermission permission) {
-            if (!canPossiblyExposePath(unsafeSpan(path)))
+            if (!flatpakCanPossiblyExposePath(byteCast<uint8_t>(unsafeSpan(path))))
                 return;
             if (auto fd = openPathToExpose(path, flatpakID, homeRealPath.get())) {
                 if (int handle = g_unix_fd_list_append(fdList.get(), fd.value(), nullptr); handle != -1)
@@ -258,7 +204,7 @@ void flatpakSpawn(const WebKit::ProcessLauncher::LaunchOptions& launchOptions, V
 
     g_dbus_connection_call_with_unix_fd_list(sessionBus.get(), "org.freedesktop.portal.Flatpak", "/org/freedesktop/portal/Flatpak", "org.freedesktop.portal.Flatpak", "Spawn",
         g_variant_new("(^ay^aay@a{uh}@a{ss}u@a{sv})", workingDirectory.get(), argv.span().data(), g_variant_builder_end(&fdsBuilder),
-            g_variant_builder_end(&envsBuilder), flags.toRaw(), g_variant_builder_end(&optionsBuilder)),
+            g_variant_builder_end(&envsBuilder), flags, g_variant_builder_end(&optionsBuilder)),
         G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, -1, fdList.get(), nullptr, [](GObject* connection, GAsyncResult* result, gpointer userData) {
             std::unique_ptr<WebCore::ProcessIdentifier> identifier(static_cast<WebCore::ProcessIdentifier*>(userData));
             GUniqueOutPtr<GError> error;
@@ -271,7 +217,7 @@ void flatpakSpawn(const WebKit::ProcessLauncher::LaunchOptions& launchOptions, V
 
             uint32_t pid;
             g_variant_get(reply.get(), "(u)", &pid);
-            spawnedProcesses().set(pid, *identifier);
+            flatpakRegisterSpawnedProcess(pid, identifier->toUInt64());
         }, makeUniqueWithoutFastMallocCheck<WebCore::ProcessIdentifier>(launchOptions.processIdentifier).release());
 }
 

@@ -154,15 +154,6 @@ private func path(of url: URL, appending name: Swift.String, creating: Bool) -> 
     return makeWTFString(url.absoluteURL.path)
 }
 
-// As FileSystem::pathByAppendingComponents: a "/" before each component, except the first when the base ends in one.
-func pathByAppendingComponents(_ base: Swift.String, _ components: Swift.String...) -> Swift.String {
-    var result = base
-    for (index, component) in components.enumerated() {
-        result += index == 0 && base.hasSuffix("/") ? component : "/" + component
-    }
-    return result
-}
-
 private func tempDirectory(_ name: Swift.String, creating: Bool = true) -> WTF.String {
     path(of: tempDirectoryURL, appending: name, creating: creating)
 }

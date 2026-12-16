@@ -123,7 +123,7 @@ extension WebKit.NetworkProcessProxy {
                     return
                 }
                 withExtendedLifetime(protectedThis) {
-                    page.didReceiveAuthenticationChallengeProxy(consuming: authenticationChallenge, negotiatedLegacyTLS ? .Yes : .No)
+                    page.ptr().didReceiveAuthenticationChallengeProxy(consuming: authenticationChallenge, negotiatedLegacyTLS ? .Yes : .No)
                 }
             },
             consuming: .init {
@@ -960,6 +960,7 @@ extension WebKit.NetworkProcessProxy {
         }
     }
 
+    #if ENABLE_NETWORK_ISSUE_REPORTING
     func reportNetworkIssue(
         connection: IPC.Connection,
         webPageProxyIdentifier: CxxDecodedArguments.NetworkProcessProxy.ReportNetworkIssueWebPageProxyIdentifier,
@@ -970,6 +971,7 @@ extension WebKit.NetworkProcessProxy {
             page.reportNetworkIssue(requestURL)
         }
     }
+    #endif
 
     func receivedQualifiedServerTrust(
         connection: IPC.Connection,

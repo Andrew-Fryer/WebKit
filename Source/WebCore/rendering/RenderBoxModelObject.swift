@@ -936,7 +936,7 @@ extension WebCore.RenderBoxModelObject {
         _ point: WebCore.LayoutPoint
     ) -> WebCore.LayoutSize {
         let obj = self as WebCore.RenderObject
-        let containerObj = container as WebCore.RenderObject
+        let containerObj = (copy container) as WebCore.RenderObject
         assert(WebCore.RenderObject.isSameRenderer(containerObj, obj.containerSwift()) || containerObj.isRenderFragmentContainer())
 
         var offset = WebCore.LayoutSize()
