@@ -29,7 +29,6 @@
 
 #include "DisplayBufferDisplayDelegate.h"
 #include "RemoteGraphicsContextGLProxy.h"
-#include "WebGPUIdentifier.h"
 #include <array>
 
 // The proxy of the WebGL context the GPU process runs for the Cocoa ports (RemoteGraphicsContextGLProxyCocoa.mm),
@@ -37,7 +36,7 @@
 
 namespace WebKit {
 
-class WK_GPU_PROXY_FILEID("RemoteGraphicsContextGLProxyCocoa.swift") RemoteGraphicsContextGLProxyCocoa final : public RemoteGraphicsContextGLProxy {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteGraphicsContextGLProxyCocoa.swift") RemoteGraphicsContextGLProxyCocoa final : public RemoteGraphicsContextGLProxy {
     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(RemoteGraphicsContextGLProxyCocoa);
     WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(RemoteGraphicsContextGLProxyCocoa);
 public:

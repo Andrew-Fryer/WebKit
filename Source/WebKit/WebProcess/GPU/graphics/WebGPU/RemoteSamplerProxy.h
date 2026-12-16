@@ -34,7 +34,7 @@
 
 namespace WebKit::WebGPU {
 
-class WK_GPU_PROXY_FILEID("RemoteSamplerProxy.swift") RemoteSamplerProxy final : public ::WebGPU::Sampler {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteSamplerProxy.swift") RemoteSamplerProxy final : public ::WebGPU::Sampler {
     WTF_MAKE_TZONE_ALLOCATED(RemoteSamplerProxy);
 public:
     static Ref<RemoteSamplerProxy> create(RemoteDeviceProxy& parent, WebGPUSamplerIdentifier identifier)

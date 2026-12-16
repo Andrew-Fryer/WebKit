@@ -35,7 +35,7 @@
 
 namespace WebKit::WebGPU {
 
-class WK_GPU_PROXY_FILEID("RemoteXRProjectionLayerProxy.swift") RemoteXRProjectionLayerProxy final : public ::WebGPU::XRProjectionLayer {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteXRProjectionLayerProxy.swift") RemoteXRProjectionLayerProxy final : public ::WebGPU::XRProjectionLayer {
     WTF_MAKE_TZONE_ALLOCATED(RemoteXRProjectionLayerProxy);
 public:
     static Ref<RemoteXRProjectionLayerProxy> create(Ref<RemoteGPUProxy>&& parent, WebGPUXRProjectionLayerIdentifier identifier)

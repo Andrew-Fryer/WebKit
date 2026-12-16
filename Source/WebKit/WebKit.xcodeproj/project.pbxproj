@@ -95,18 +95,6 @@
 			name = "Derived Sources";
 			productName = "Derived Sources";
 		};
-		4D1C7E0A5B9F3A6200C1D001 /* WebKit Migrated Headers */ = {
-			isa = PBXAggregateTarget;
-			buildConfigurationList = 4D1C7E0A5B9F3A6200C1D002 /* Build configuration list for PBXAggregateTarget "WebKit Migrated Headers" */;
-			buildPhases = (
-				DDC907B5298B2DE800ECA4D6 /* Migrate WebCore and WebKitLegacy Headers */,
-			);
-			dependencies = (
-				4D1C7E0A5B9F3A6200C1D008 /* PBXTargetDependency */,
-			);
-			name = "WebKit Migrated Headers";
-			productName = "WebKit Migrated Headers";
-		};
 		CD0C36D52639D39A004E35D8 /* Everything */ = {
 			isa = PBXAggregateTarget;
 			buildConfigurationList = CD0C36D62639D39A004E35D8 /* Build configuration list for PBXAggregateTarget "Everything" */;
@@ -3806,41 +3794,6 @@
 			remoteInfo = WebKit;
 		};
 		EB4E56612B16547200CDB9C6 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0867D690FE84028FC02AAC07 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = C0CE72851247E66800BC0EC4;
-			remoteInfo = "Derived Sources";
-		};
-		E026E2E5FF172CCA07A181A5 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0867D690FE84028FC02AAC07 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 0BB6A6619B0FC1B666D1E506;
-			remoteInfo = WebKitGPUProxySwift;
-		};
-		67F29D34D5B044CD1A636CC0 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0867D690FE84028FC02AAC07 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = C0CE72851247E66800BC0EC4;
-			remoteInfo = "Derived Sources";
-		};
-		4D1C7E0A5B9F3A6200C1D009 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0867D690FE84028FC02AAC07 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 4D1C7E0A5B9F3A6200C1D001;
-			remoteInfo = "WebKit Migrated Headers";
-		};
-		4D1C7E0A5B9F3A6200C1D00A /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0867D690FE84028FC02AAC07 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 4D1C7E0A5B9F3A6200C1D001;
-			remoteInfo = "WebKit Migrated Headers";
-		};
-		4D1C7E0A5B9F3A6200C1D00B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 0867D690FE84028FC02AAC07 /* Project object */;
 			proxyType = 1;
@@ -10373,9 +10326,6 @@
 		7AE7C43D8CC29A08F7022DD2 /* RemoteXRProjectionLayerProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteXRProjectionLayerProxy.swift; sourceTree = "<group>"; };
 		C2ACB797FE65BAD7344DE1EA /* RemoteXRSubImageProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteXRSubImageProxy.swift; sourceTree = "<group>"; };
 		234039BBE04769FF4F9D7E61 /* RemoteXRViewProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteXRViewProxy.swift; sourceTree = "<group>"; };
-		65E499EE37EEC4FE0734A877 /* libWebKitGPUProxySwift.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libWebKitGPUProxySwift.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		38288FFD741EA9786C0CFAE0 /* WebKitGPUProxySwift.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WebKitGPUProxySwift.xcconfig; sourceTree = "<group>"; };
-		4D1C7E0A5B9F3A6200C1D00C /* WebKitMigratedHeaders.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WebKitMigratedHeaders.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10566,7 +10516,6 @@
 				BC3DE46615A91763008D26FC /* com.apple.WebKit.WebContent.xpc */,
 				5CE4B62029CF877F0038F565 /* GPUExtension.appex */,
 				7B9FC59D28A28F88007570E7 /* libWebKitPlatform.a */,
-				65E499EE37EEC4FE0734A877 /* libWebKitGPUProxySwift.a */,
 				E37A5E0221D6197E629627A7 /* libWebKitCocoaEntries.a */,
 				CD95493526159004008372D9 /* libWebKitSwift.dylib */,
 				5CE4B61329CF87680038F565 /* NetworkingExtension.appex */,
@@ -11273,9 +11222,7 @@
 				58E7CD7A2E7861B500338ED0 /* WebContentService.EnhancedSecurity.xcconfig */,
 				BCACC40E16B0B8A800B6E092 /* WebContentService.xcconfig */,
 				BCB86F4B116AAACD00CE20B7 /* WebKit.xcconfig */,
-				38288FFD741EA9786C0CFAE0 /* WebKitGPUProxySwift.xcconfig */,
 				22DEE0F582D0D20521B4481F /* WebKitCocoaEntries.xcconfig */,
-				4D1C7E0A5B9F3A6200C1D00C /* WebKitMigratedHeaders.xcconfig */,
 				7B9FC5A228A2A0B5007570E7 /* WebKitPlatform.xcconfig */,
 				CD09FD0A26152E2300E4ACF1 /* WebKitSwift.xcconfig */,
 				5C1579DD27165BE500ED5280 /* webpushd.xcconfig */,
@@ -21863,6 +21810,7 @@
 				DDE992F2278D05FA00F60D26 /* Product Dependencies */,
 				1A07D2F51919AA8A00ECDA16 /* Make Frameworks Symbolic Link */,
 				8DC2EF500486A6940098B216 /* Headers */,
+				DDC907B5298B2DE800ECA4D6 /* Migrate WebCore and WebKitLegacy Headers */,
 				84AF2C7A2952366300563FA5 /* Copy Private Module Map */,
 				2E16B6F42019BC25008996D6 /* Copy Additional Resources */,
 				8DC2EF520486A6940098B216 /* Resources */,
@@ -21898,8 +21846,6 @@
 				7B9FC5BD28A5233B007570E7 /* PBXTargetDependency */,
 				7DA60361D66D9C25716B58B2 /* PBXTargetDependency */,
 				DDFE17060000000000000001 /* PBXTargetDependency */,
-				4D1C7E0A5B9F3A6200C1D006 /* PBXTargetDependency */,
-				B8DE1C5BF3765550433E662B /* PBXTargetDependency */,
 			);
 			name = WebKit;
 			productInstallPath = "$(HOME)/Library/Frameworks";
@@ -21973,24 +21919,6 @@
 			productReference = CD95493526159004008372D9 /* libWebKitSwift.dylib */;
 			productType = "com.apple.product-type.library.dynamic";
 		};
-		0BB6A6619B0FC1B666D1E506 /* WebKitGPUProxySwift */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = FC52296C3BD1BD9713765BD2 /* Build configuration list for PBXNativeTarget "WebKitGPUProxySwift" */;
-			buildPhases = (
-				B6E3B44779094062B2402CB0 /* Wait for WebKit Headers */,
-				E73920DDE19B4F77D0496626 /* Sources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				81AEDAF9D7B19F637F662AEB /* PBXTargetDependency */,
-				4D1C7E0A5B9F3A6200C1D007 /* PBXTargetDependency */,
-			);
-			name = WebKitGPUProxySwift;
-			productName = WebKitGPUProxySwift;
-			productReference = 65E499EE37EEC4FE0734A877 /* libWebKitGPUProxySwift.a */;
-			productType = "com.apple.product-type.library.static";
-		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -22025,9 +21953,6 @@
 					};
 					7B9FC59C28A28F87007570E7 = {
 						CreatedOnToolsVersion = 13.0;
-					};
-					0BB6A6619B0FC1B666D1E506 = {
-						LastSwiftMigration = 1300;
 					};
 					8DC2EF4F0486A6940098B216 = {
 						LastSwiftMigration = 1300;
@@ -22065,11 +21990,9 @@
 				8DC2EF4F0486A6940098B216 /* WebKit */,
 				CD95493426159004008372D9 /* WebKitSwift */,
 				7B9FC59C28A28F87007570E7 /* WebKitPlatform */,
-				0BB6A6619B0FC1B666D1E506 /* WebKitGPUProxySwift */,
 				3155F0E45B5824E98ACAE85E /* WebKitCocoaEntries */,
 				2D7DEBD821269C6B00B9F73C /* Generate Unified Sources */,
 				C0CE72851247E66800BC0EC4 /* Derived Sources */,
-				4D1C7E0A5B9F3A6200C1D001 /* WebKit Migrated Headers */,
 				BC3DE46515A91763008D26FC /* WebContent */,
 				7A7E8DE12748392500DCC97A /* WebContent.CaptivePortal */,
 				372EBB382017E64300085064 /* WebContent.Development */,
@@ -23188,27 +23111,6 @@
 			shellPath = /bin/sh;
 			shellScript = "if [ -f \"${SCRIPT_INPUT_FILE_0}\" ]\nthen \"${SCRIPT_INPUT_FILE_0}\" \"${BUILT_PRODUCTS_DIR}/WebKit.framework/WebKit\" \"${BUILT_PRODUCTS_DIR}/WebKit.framework/${WK_FRAMEWORK_VERSION_PREFIX}Frameworks/libWebKitSwift.dylib\" \"${BUILT_PRODUCTS_DIR}/_WebKit_SwiftUI.framework/_WebKit_SwiftUI\" -L \"${BUILT_PRODUCTS_DIR}/WebKit.framework/${WK_FRAMEWORK_VERSION_PREFIX}Frameworks\" -framework WebKit -framework WebCore -framework WebGPU -framework JavaScriptCore -lwebrtc -lWebKitSwift\nfi && touch \"${DERIVED_FILES_DIR}/audit-spi.d\"\n";
 		};
-		B6E3B44779094062B2402CB0 /* Wait for WebKit Headers */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-				"$(SRCROOT)/MigratedHeaders-output.xcfilelist",
-			);
-			inputPaths = (
-				"$(BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/MigratedHeaders.stamp",
-			);
-			name = "Wait for WebKit Headers";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "exit 0\n";
-		};
 		DDC907B5298B2DE800ECA4D6 /* Migrate WebCore and WebKitLegacy Headers */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -23226,7 +23128,6 @@
 				"$(SRCROOT)/MigratedHeaders-output.xcfilelist",
 			);
 			outputPaths = (
-				"$(BUILT_PRODUCTS_DIR)/DerivedSources/WebKit/MigratedHeaders.stamp",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -24051,6 +23952,7 @@
 				1C8B6FF3F665497CA3F7C5E3 /* RelatedOriginsValidator.swift in Sources */,
 				6DAE1F965DD7CAE4D530D40E /* RemoteAdapter.swift in Sources */,
 				F22096AAC6CB39F166D57453 /* RemoteAdapterMessageReceiver.swift in Sources */,
+				8C56B4CF500DFD8B0DD998C3 /* RemoteAdapterProxy.swift in Sources */,
 				3592DEBDFAC2733BD1784AED /* RemoteAudioDestinationManager.swift in Sources */,
 				E35DB5B58EE56E795DC83725 /* RemoteAudioDestinationManagerMessageReceiver.swift in Sources */,
 				3B21A567200C80B47A33E676 /* RemoteAudioHardwareListenerProxy.swift in Sources */,
@@ -24066,9 +23968,12 @@
 				1D81557F1BA06B31D988096A /* RemoteBindGroup.swift in Sources */,
 				65BEDE451252218AE2900A92 /* RemoteBindGroupLayout.swift in Sources */,
 				EAEF590B294B438799A8E7A0 /* RemoteBindGroupLayoutMessageReceiver.swift in Sources */,
+				879E6E0BC309DCDDBAAD1741 /* RemoteBindGroupLayoutProxy.swift in Sources */,
 				57B6EEC5DD4A9E8DCD8FB27B /* RemoteBindGroupMessageReceiver.swift in Sources */,
+				2E5B81BB5E00579F9A2CB8CD /* RemoteBindGroupProxy.swift in Sources */,
 				AE99AD0995545A2AB4299F04 /* RemoteBuffer.swift in Sources */,
 				FEFDCBB5F2A312734D4E9F92 /* RemoteBufferMessageReceiver.swift in Sources */,
+				9DBAF1BEFB2BE757DEBC0AE0 /* RemoteBufferProxy.swift in Sources */,
 				BDF984687F78F9AEAFFC464E /* RemoteCDMBackends.swift in Sources */,
 				6C90A0A1D672DE5E289862A3 /* RemoteCDMFactoryProxy.swift in Sources */,
 				F50B56AC6615BC9A9822B44F /* RemoteCDMFactoryProxyMessageReceiver.swift in Sources */,
@@ -24086,20 +23991,25 @@
 				F7C6E0034AD59DB6B87E3D5F /* RemoteCGRendererResources.swift in Sources */,
 				09EC92B83A015B1046A1E4D1 /* RemoteCommandBuffer.swift in Sources */,
 				9FE00196C18CBAD266AC9430 /* RemoteCommandBufferMessageReceiver.swift in Sources */,
+				797A77FD5124AAC024F783A5 /* RemoteCommandBufferProxy.swift in Sources */,
 				EE565FE77B9B43E660B85F5B /* RemoteCommandEncoder.swift in Sources */,
 				81FBAB03ACCC134B5E82841C /* RemoteCommandEncoderMessageReceiver.swift in Sources */,
+				12FE5F0E15346C170F060BDF /* RemoteCommandEncoderProxy.swift in Sources */,
 				4928735FACD840DFCA032BAB /* RemoteCompositorIntegration.swift in Sources */,
 				B73E0F9A8815DC7A9F44FB31 /* RemoteCompositorIntegrationMessageReceiver.swift in Sources */,
 				386164D67B4677321AE380C8 /* RemoteCompositorIntegrationProxy.swift in Sources */,
 				0CC061041EEDEC74CC214BBD /* RemoteComputePassEncoder.swift in Sources */,
 				DC9FEDA4A25AD12B0AF24DC2 /* RemoteComputePassEncoderMessageReceiver.swift in Sources */,
+				391354283A329006A6914D42 /* RemoteComputePassEncoderProxy.swift in Sources */,
 				BE22598C2BC56871FAC5DD15 /* RemoteComputePipeline.swift in Sources */,
 				FAD325277E58617AFAF44F92 /* RemoteComputePipelineMessageReceiver.swift in Sources */,
+				20EC8E78898481BA2650C918 /* RemoteComputePipelineProxy.swift in Sources */,
 				DAA55F58ABA980BD43A21E7E /* RemoteDevice.swift in Sources */,
 				08F0A5958B3F528889BEB721 /* RemoteDeviceMessageReceiver.swift in Sources */,
 				4412B60E87649C51289474BE /* RemoteDeviceProxy.swift in Sources */,
 				47440A2759D15B9B514B54C0 /* RemoteExternalTexture.swift in Sources */,
 				4EB298F5BC108D2C96205FEF /* RemoteExternalTextureMessageReceiver.swift in Sources */,
+				43819E6B537CCD4A2321D831 /* RemoteExternalTextureProxy.swift in Sources */,
 				6C666A6AA907427995EE3688 /* RemoteFaceDetectorMessageReceiver.swift in Sources */,
 				7FDE9360F9FB484D854BE3F9 /* RemoteGPU.swift in Sources */,
 				958DB16BF77E484586CBFE6C /* RemoteGPUMessageReceiver.swift in Sources */,
@@ -24111,6 +24021,8 @@
 				AFB0321E8D617EF936DC2651 /* RemoteGraphicsContextGL.swift in Sources */,
 				ECA02C19728F92852198F01F /* RemoteGraphicsContextGLFunctionsGenerated.swift in Sources */,
 				44BA5474555233023B0DFBE8 /* RemoteGraphicsContextGLMessageReceiver.swift in Sources */,
+				616B4896A8ED9A0A502F8E11 /* RemoteGraphicsContextGLProxy.swift in Sources */,
+				F156AB1336277BDE7DBE1E3E /* RemoteGraphicsContextGLProxyCocoa.swift in Sources */,
 				9D58461745F52AEA9F0E880B /* RemoteGraphicsContextGLShims.swift in Sources */,
 				C4C87E469CD7577EA70907C4 /* RemoteImageBuffer.swift in Sources */,
 				BC11B55BC1A7C3A27D37071D /* RemoteImageBufferMessageReceiver.swift in Sources */,
@@ -24138,29 +24050,37 @@
 				0D653B282F4A11C00022454D /* WebModelPlayer.swift in Sources */,
 				DB7D4E2D5DFF32569EFF777A /* RemotePipelineLayout.swift in Sources */,
 				298C2DAA4C908BC16A129704 /* RemotePipelineLayoutMessageReceiver.swift in Sources */,
+				DA60C63C0B77E41F514E7F17 /* RemotePipelineLayoutProxy.swift in Sources */,
 				E5AC67233BBC9373B29BFD70 /* RemotePresentationContext.swift in Sources */,
 				34EA92CCA45892F34BDCBF45 /* RemotePresentationContextMessageReceiver.swift in Sources */,
+				F3F31E1450A3971BFC49E61C /* RemotePresentationContextProxy.swift in Sources */,
 				19707119721D983DD12B50CD /* RemoteQuerySet.swift in Sources */,
 				D9797CECC457AFEC6D777023 /* RemoteQuerySetMessageReceiver.swift in Sources */,
+				0A9F9EBB2A9AB01A2AA1D3D9 /* RemoteQuerySetProxy.swift in Sources */,
 				24AE5FCD34AC780B3D1CF291 /* RemoteQueue.swift in Sources */,
 				4959D5CEDD7B3371B5BE952B /* RemoteQueueMessageReceiver.swift in Sources */,
 				B90249391EC34512CF2C4AF0 /* RemoteQueueProxy.swift in Sources */,
 				DD663F9A1853FC844E8A25AA /* RemoteRenderBundle.swift in Sources */,
 				65517E291F9B93AC2BA18766 /* RemoteRenderBundleEncoder.swift in Sources */,
 				8C34F27914EE28E5D10EBB14 /* RemoteRenderBundleEncoderMessageReceiver.swift in Sources */,
+				1C91AC6EAD3D475AA1488913 /* RemoteRenderBundleEncoderProxy.swift in Sources */,
 				C51A6A54FF93206D16C06AC9 /* RemoteRenderBundleMessageReceiver.swift in Sources */,
+				554B7A6992035B6C1DD54F16 /* RemoteRenderBundleProxy.swift in Sources */,
 				4FBAE4262FD21E1A73D858E8 /* RemoteRenderingBackend.swift in Sources */,
 				1EC4316D0D4D4273A87A6EEC /* RemoteRenderingBackendMessageReceiver.swift in Sources */,
 				B5287D27CA6057AB0BDC45A7 /* RemoteRenderPassEncoder.swift in Sources */,
 				AE068C1B7529B6B326A9E0A3 /* RemoteRenderPassEncoderMessageReceiver.swift in Sources */,
+				885C122E928613DE7B13DA05 /* RemoteRenderPassEncoderProxy.swift in Sources */,
 				95350091F683CDE5D234B818 /* RemoteRenderPipeline.swift in Sources */,
 				341158B326284441995DA83B /* RemoteRenderPipelineMessageReceiver.swift in Sources */,
+				22265D166320A80BE66564DF /* RemoteRenderPipelineProxy.swift in Sources */,
 				0583096F9B91CD2A718E59B1 /* RemoteResourceCache.swift in Sources */,
 				D15B0A1F2026111800000001 /* RemoteSampleBufferDisplayLayerManager.swift in Sources */,
 				D15B0A1F2026111800000003 /* RemoteSampleBufferDisplayLayerManagerMessageReceiver.swift in Sources */,
 				D15B0A1F2026111800000005 /* RemoteSampleBufferDisplayLayerMessageReceiver.swift in Sources */,
 				63CAB87C31D7746E018E693A /* RemoteSampler.swift in Sources */,
 				B63648AB4046B9937840A98A /* RemoteSamplerMessageReceiver.swift in Sources */,
+				4CAC5BDB6AFBED949E02A1F3 /* RemoteSamplerProxy.swift in Sources */,
 				18772EF8BB8046AF8CEA0E0B /* RemoteScrollingCoordinator.swift in Sources */,
 				15F91CB834EE4CD8B8B66EC5 /* RemoteScrollingCoordinatorProxy.swift in Sources */,
 				4E79AA3F624B73AADC57FE26 /* RemoteScrollingCoordinatorProxyIOS.swift in Sources */,
@@ -24184,6 +24104,7 @@
 				BE4A0C50606DB8E203DBE130 /* RemoteScrollingTreeMac.swift in Sources */,
 				E9B359F98E993DCAE216EA11 /* RemoteShaderModule.swift in Sources */,
 				7255C2D17E57B8B386EC3848 /* RemoteShaderModuleMessageReceiver.swift in Sources */,
+				1270231ACF3F2D2327824C77 /* RemoteShaderModuleProxy.swift in Sources */,
 				D0B380CB197443E79AC83409 /* RemoteShapeDetectors.swift in Sources */,
 				6719A0EB25BA848555879A11 /* RemoteSharedResourceCache.swift in Sources */,
 				5C0E2A1B9F3D4E6A8B7C1D01 /* RemoteSnapshot.swift in Sources */,
@@ -24191,8 +24112,10 @@
 				23BB53D52E890D3EEE4D2987 /* RemoteTextTrackProxy.swift in Sources */,
 				B33B524D3B64E1BB70B85BB2 /* RemoteTexture.swift in Sources */,
 				4742D0A58ABE0CB657481F11 /* RemoteTextureMessageReceiver.swift in Sources */,
+				D08A5E13DA5997D1AA061159 /* RemoteTextureProxy.swift in Sources */,
 				379146836CCA4BEADCA52CE3 /* RemoteTextureView.swift in Sources */,
 				DC60AE892E479AE960486993 /* RemoteTextureViewMessageReceiver.swift in Sources */,
+				A95DB13BC650D3B87ADDFCA4 /* RemoteTextureViewProxy.swift in Sources */,
 				8333770672D9F3C1E3284F29 /* RemoteVideoFrameObjectHeap.swift in Sources */,
 				879D93787D70BB63AECE0390 /* RemoteVideoFrameObjectHeapMessageReceiver.swift in Sources */,
 				C5AD30689BCF34402B1A7302 /* RemoteVideoTrackProxy.swift in Sources */,
@@ -24210,12 +24133,16 @@
 				470021752D89913894728DC1 /* RemoteMediaSessionProxy.swift in Sources */,
 				50749696CA9B4EB5A41421E6 /* RemoteXRBinding.swift in Sources */,
 				6E172589DB59497E9E8A225B /* RemoteXRBindingMessageReceiver.swift in Sources */,
+				ED88C54334A461066E898FB8 /* RemoteXRBindingProxy.swift in Sources */,
 				C7449424B87745819FFDF8F4 /* RemoteXRProjectionLayer.swift in Sources */,
 				B8D8E30207CE43A8B37A4F70 /* RemoteXRProjectionLayerMessageReceiver.swift in Sources */,
+				372CE475B983BCE55D62BAF7 /* RemoteXRProjectionLayerProxy.swift in Sources */,
 				8ACAA5B13F8B4B1286A06B1C /* RemoteXRSubImage.swift in Sources */,
 				1FF4AA60F957403FB37DD314 /* RemoteXRSubImageMessageReceiver.swift in Sources */,
+				0B2E134A58B4ED6985E1E547 /* RemoteXRSubImageProxy.swift in Sources */,
 				EB57C99445F845F5B0BE21C5 /* RemoteXRView.swift in Sources */,
 				D0BCC1BF4CC341B99CD2C0EA /* RemoteXRViewMessageReceiver.swift in Sources */,
+				2E5081A2FE474DE6AF661412 /* RemoteXRViewProxy.swift in Sources */,
 				4F723CF78DC040AE98532353 /* ResourceLoadStatisticsStore.swift in Sources */,
 				0738ABBD304BD9CA00987FFB /* RunJavaScriptParameters.swift in Sources */,
 				0782B70C304680930011880F /* RunJavaScriptResult.swift in Sources */,
@@ -24569,6 +24496,7 @@
 				BBC4E40C171C43729ABF1EEC /* WebExtensionRegisteredScriptsSQLiteStore.swift in Sources */,
 				2E9047845E094133A2AE534A /* WebExtensionSQLiteStore.swift in Sources */,
 				E1F5C1BF5EA94B37A7772AC1 /* WebExtensionStorageSQLiteStore.swift in Sources */,
+				6467D2B6FDBF1E2806595F4D /* WebGPUDescriptorSerializers.swift in Sources */,
 				5EA9E78A285873CF0B909BDE /* WebGPUSwiftSupport.swift in Sources */,
 				82974D35459487C443CA5084 /* WebInspectorBackendProxy.swift in Sources */,
 				C18F3A152563334300797E66 /* WebInspectorPreferenceObserver.mm in Sources */,
@@ -24760,40 +24688,6 @@
 				440DB5B72C1914DC0021639B /* WKTextAnimationManagerIOS.swift in Sources */,
 				F9E52DA831AFA8F48259C878 /* WKWebXRImmersiveSpaceHost.swift in Sources */,
 				BCECECA37C51FC41C8F84A2C /* WKWebXRImmersiveSpaceHostVision.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		E73920DDE19B4F77D0496626 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				8C56B4CF500DFD8B0DD998C3 /* RemoteAdapterProxy.swift in Sources */,
-				879E6E0BC309DCDDBAAD1741 /* RemoteBindGroupLayoutProxy.swift in Sources */,
-				2E5B81BB5E00579F9A2CB8CD /* RemoteBindGroupProxy.swift in Sources */,
-				9DBAF1BEFB2BE757DEBC0AE0 /* RemoteBufferProxy.swift in Sources */,
-				797A77FD5124AAC024F783A5 /* RemoteCommandBufferProxy.swift in Sources */,
-				12FE5F0E15346C170F060BDF /* RemoteCommandEncoderProxy.swift in Sources */,
-				391354283A329006A6914D42 /* RemoteComputePassEncoderProxy.swift in Sources */,
-				20EC8E78898481BA2650C918 /* RemoteComputePipelineProxy.swift in Sources */,
-				43819E6B537CCD4A2321D831 /* RemoteExternalTextureProxy.swift in Sources */,
-				616B4896A8ED9A0A502F8E11 /* RemoteGraphicsContextGLProxy.swift in Sources */,
-				F156AB1336277BDE7DBE1E3E /* RemoteGraphicsContextGLProxyCocoa.swift in Sources */,
-				DA60C63C0B77E41F514E7F17 /* RemotePipelineLayoutProxy.swift in Sources */,
-				F3F31E1450A3971BFC49E61C /* RemotePresentationContextProxy.swift in Sources */,
-				0A9F9EBB2A9AB01A2AA1D3D9 /* RemoteQuerySetProxy.swift in Sources */,
-				1C91AC6EAD3D475AA1488913 /* RemoteRenderBundleEncoderProxy.swift in Sources */,
-				554B7A6992035B6C1DD54F16 /* RemoteRenderBundleProxy.swift in Sources */,
-				885C122E928613DE7B13DA05 /* RemoteRenderPassEncoderProxy.swift in Sources */,
-				22265D166320A80BE66564DF /* RemoteRenderPipelineProxy.swift in Sources */,
-				4CAC5BDB6AFBED949E02A1F3 /* RemoteSamplerProxy.swift in Sources */,
-				1270231ACF3F2D2327824C77 /* RemoteShaderModuleProxy.swift in Sources */,
-				D08A5E13DA5997D1AA061159 /* RemoteTextureProxy.swift in Sources */,
-				A95DB13BC650D3B87ADDFCA4 /* RemoteTextureViewProxy.swift in Sources */,
-				ED88C54334A461066E898FB8 /* RemoteXRBindingProxy.swift in Sources */,
-				372CE475B983BCE55D62BAF7 /* RemoteXRProjectionLayerProxy.swift in Sources */,
-				0B2E134A58B4ED6985E1E547 /* RemoteXRSubImageProxy.swift in Sources */,
-				2E5081A2FE474DE6AF661412 /* RemoteXRViewProxy.swift in Sources */,
-				6467D2B6FDBF1E2806595F4D /* WebGPUDescriptorSerializers.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -25074,31 +24968,6 @@
 			isa = PBXTargetDependency;
 			target = C0CE72851247E66800BC0EC4 /* Derived Sources */;
 			targetProxy = EB4E56612B16547200CDB9C6 /* PBXContainerItemProxy */;
-		};
-		B8DE1C5BF3765550433E662B /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 0BB6A6619B0FC1B666D1E506 /* WebKitGPUProxySwift */;
-			targetProxy = E026E2E5FF172CCA07A181A5 /* PBXContainerItemProxy */;
-		};
-		81AEDAF9D7B19F637F662AEB /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = C0CE72851247E66800BC0EC4 /* Derived Sources */;
-			targetProxy = 67F29D34D5B044CD1A636CC0 /* PBXContainerItemProxy */;
-		};
-		4D1C7E0A5B9F3A6200C1D006 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 4D1C7E0A5B9F3A6200C1D001 /* WebKit Migrated Headers */;
-			targetProxy = 4D1C7E0A5B9F3A6200C1D009 /* PBXContainerItemProxy */;
-		};
-		4D1C7E0A5B9F3A6200C1D007 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 4D1C7E0A5B9F3A6200C1D001 /* WebKit Migrated Headers */;
-			targetProxy = 4D1C7E0A5B9F3A6200C1D00A /* PBXContainerItemProxy */;
-		};
-		4D1C7E0A5B9F3A6200C1D008 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = C0CE72851247E66800BC0EC4 /* Derived Sources */;
-			targetProxy = 4D1C7E0A5B9F3A6200C1D00B /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -25761,48 +25630,6 @@
 			};
 			name = Production;
 		};
-		75E80F1B909977C927BCEE3C /* Debug */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 38288FFD741EA9786C0CFAE0 /* WebKitGPUProxySwift.xcconfig */;
-			buildSettings = {
-			};
-			name = Debug;
-		};
-		F6BDF3931ECE2FF118E81B3A /* Release */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 38288FFD741EA9786C0CFAE0 /* WebKitGPUProxySwift.xcconfig */;
-			buildSettings = {
-			};
-			name = Release;
-		};
-		FAA15686A555B2296B138A75 /* Production */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 38288FFD741EA9786C0CFAE0 /* WebKitGPUProxySwift.xcconfig */;
-			buildSettings = {
-			};
-			name = Production;
-		};
-		4D1C7E0A5B9F3A6200C1D003 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 4D1C7E0A5B9F3A6200C1D00C /* WebKitMigratedHeaders.xcconfig */;
-			buildSettings = {
-			};
-			name = Debug;
-		};
-		4D1C7E0A5B9F3A6200C1D004 /* Release */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 4D1C7E0A5B9F3A6200C1D00C /* WebKitMigratedHeaders.xcconfig */;
-			buildSettings = {
-			};
-			name = Release;
-		};
-		4D1C7E0A5B9F3A6200C1D005 /* Production */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 4D1C7E0A5B9F3A6200C1D00C /* WebKitMigratedHeaders.xcconfig */;
-			buildSettings = {
-			};
-			name = Production;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -26066,16 +25893,6 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Production;
 		};
-		4D1C7E0A5B9F3A6200C1D002 /* Build configuration list for PBXAggregateTarget "WebKit Migrated Headers" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				4D1C7E0A5B9F3A6200C1D003 /* Debug */,
-				4D1C7E0A5B9F3A6200C1D004 /* Release */,
-				4D1C7E0A5B9F3A6200C1D005 /* Production */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Production;
-		};
 		CD0C36D62639D39A004E35D8 /* Build configuration list for PBXAggregateTarget "Everything" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -26102,16 +25919,6 @@
 				E1AC2E2820F7B94C00B0897D /* Debug */,
 				E1AC2E2920F7B94C00B0897D /* Release */,
 				E1AC2E2A20F7B94C00B0897D /* Production */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Production;
-		};
-		FC52296C3BD1BD9713765BD2 /* Build configuration list for PBXNativeTarget "WebKitGPUProxySwift" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				75E80F1B909977C927BCEE3C /* Debug */,
-				F6BDF3931ECE2FF118E81B3A /* Release */,
-				FAA15686A555B2296B138A75 /* Production */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Production;

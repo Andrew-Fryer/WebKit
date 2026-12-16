@@ -30,16 +30,6 @@
 #include <wtf/ObjectIdentifier.h>
 #include <wtf/Variant.h>
 
-// The proxies' SWIFT_PRIVATE_FILEID, which names the Swift module they are built in: WebKitGPUProxySwift on Xcode,
-// WebKit elsewhere. They are here because every proxy includes this header.
-// FIXME: Remove these when the proxies' Swift is built in WebKit's Swift module.
-#ifndef WK_GPU_PROXY_SWIFT_MODULE
-#define WK_GPU_PROXY_SWIFT_MODULE WebKit
-#endif
-#define WK_GPU_PROXY_MODULE_NAME_(module) #module
-#define WK_GPU_PROXY_MODULE_NAME(module) WK_GPU_PROXY_MODULE_NAME_(module)
-#define WK_GPU_PROXY_FILEID(file) SWIFT_PRIVATE_FILEID(WK_GPU_PROXY_MODULE_NAME(WK_GPU_PROXY_SWIFT_MODULE) "/" file)
-
 namespace WebKit {
 
 struct RemoteGPUIdentifierType;

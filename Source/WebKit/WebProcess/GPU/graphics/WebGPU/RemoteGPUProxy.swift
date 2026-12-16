@@ -29,10 +29,6 @@ internal import WebKit_Internal
 internal import WebCore_Private
 internal import WebGPU_Private
 internal import wtf
-#if canImport(WebKitGPUProxySwift)
-// The Xcode build puts the serialize overloads in this sibling module; CMake builds them in WebKit.
-internal import WebKitGPUProxySwift
-#endif
 
 extension WebKit.RemoteGPUProxy {
     @cxx

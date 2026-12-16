@@ -34,7 +34,7 @@
 
 namespace WebKit::WebGPU {
 
-class WK_GPU_PROXY_FILEID("RemoteTextureViewProxy.swift") RemoteTextureViewProxy final : public ::WebGPU::TextureView {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteTextureViewProxy.swift") RemoteTextureViewProxy final : public ::WebGPU::TextureView {
     WTF_MAKE_TZONE_ALLOCATED(RemoteTextureViewProxy);
 public:
     static Ref<RemoteTextureViewProxy> create(RemoteTextureProxy& parent, WebGPUTextureViewIdentifier identifier)

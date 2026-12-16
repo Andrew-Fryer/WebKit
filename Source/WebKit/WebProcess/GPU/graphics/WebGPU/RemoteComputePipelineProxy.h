@@ -38,7 +38,7 @@ namespace WebKit::WebGPU {
 
 class RemoteBindGroupLayoutProxy;
 
-class WK_GPU_PROXY_FILEID("RemoteComputePipelineProxy.swift") RemoteComputePipelineProxy final : public ::WebGPU::ComputePipeline {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteComputePipelineProxy.swift") RemoteComputePipelineProxy final : public ::WebGPU::ComputePipeline {
     WTF_MAKE_TZONE_ALLOCATED(RemoteComputePipelineProxy);
 public:
     static Ref<RemoteComputePipelineProxy> create(RemoteDeviceProxy& parent, WebGPUComputePipelineIdentifier identifier)

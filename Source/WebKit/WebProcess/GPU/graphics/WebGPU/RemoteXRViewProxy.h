@@ -36,7 +36,7 @@
 
 namespace WebKit::WebGPU {
 
-class WK_GPU_PROXY_FILEID("RemoteXRViewProxy.swift") RemoteXRViewProxy final : public ::WebGPU::XRView {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteXRViewProxy.swift") RemoteXRViewProxy final : public ::WebGPU::XRView {
     WTF_MAKE_TZONE_ALLOCATED(RemoteXRViewProxy);
 public:
     static Ref<RemoteXRViewProxy> create(RemoteDeviceProxy& parent, WebGPUXRViewIdentifier identifier)

@@ -36,7 +36,7 @@
 
 namespace WebKit::WebGPU {
 
-class WK_GPU_PROXY_FILEID("RemoteCommandEncoderProxy.swift") RemoteCommandEncoderProxy final : public ::WebGPU::CommandEncoder {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteCommandEncoderProxy.swift") RemoteCommandEncoderProxy final : public ::WebGPU::CommandEncoder {
     WTF_MAKE_TZONE_ALLOCATED(RemoteCommandEncoderProxy);
 public:
     static Ref<RemoteCommandEncoderProxy> create(RemoteGPUProxy& root, WebGPUCommandEncoderIdentifier identifier)

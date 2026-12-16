@@ -29,9 +29,6 @@ internal import WebKit_Internal
 internal import WebCore_Private
 internal import WebGPU_Private
 internal import wtf
-#if canImport(WebKitGPUProxySwift)
-internal import WebKitGPUProxySwift
-#endif
 
 extension WebKit.WebGPU.RemoteDeviceProxy {
     @cxx

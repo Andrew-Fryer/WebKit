@@ -40,7 +40,7 @@
 
 namespace WebKit::WebGPU {
 
-class WK_GPU_PROXY_FILEID("RemoteRenderPassEncoderProxy.swift") RemoteRenderPassEncoderProxy final : public ::WebGPU::RenderPassEncoder {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteRenderPassEncoderProxy.swift") RemoteRenderPassEncoderProxy final : public ::WebGPU::RenderPassEncoder {
     WTF_MAKE_TZONE_ALLOCATED(RemoteRenderPassEncoderProxy);
 public:
     static Ref<RemoteRenderPassEncoderProxy> create(RemoteCommandEncoderProxy& parent, WebGPURenderPassEncoderIdentifier identifier)

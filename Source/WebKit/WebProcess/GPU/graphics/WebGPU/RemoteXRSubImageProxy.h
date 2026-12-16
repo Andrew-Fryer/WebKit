@@ -38,7 +38,7 @@ namespace WebKit::WebGPU {
 
 class RemoteTextureProxy;
 
-class WK_GPU_PROXY_FILEID("RemoteXRSubImageProxy.swift") RemoteXRSubImageProxy final : public ::WebGPU::XRSubImage {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteXRSubImageProxy.swift") RemoteXRSubImageProxy final : public ::WebGPU::XRSubImage {
     WTF_MAKE_TZONE_ALLOCATED(RemoteXRSubImageProxy);
 public:
     // The device is the one of the XR binding, which creates the textures of the sub-image.

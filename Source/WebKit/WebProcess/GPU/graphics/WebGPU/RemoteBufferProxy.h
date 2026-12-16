@@ -36,7 +36,7 @@ namespace WebKit::WebGPU {
 
 static constexpr size_t maxCrossProcessResourceCopySize = 16 * MB;
 
-class WK_GPU_PROXY_FILEID("RemoteBufferProxy.swift") RemoteBufferProxy final : public ::WebGPU::Buffer {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteBufferProxy.swift") RemoteBufferProxy final : public ::WebGPU::Buffer {
     WTF_MAKE_TZONE_ALLOCATED(RemoteBufferProxy);
 public:
     static Ref<RemoteBufferProxy> create(RemoteDeviceProxy& parent, WebGPUBufferIdentifier identifier, const ::WebGPU::BufferDescriptor& descriptor)

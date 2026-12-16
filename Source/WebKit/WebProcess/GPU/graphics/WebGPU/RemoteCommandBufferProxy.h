@@ -35,7 +35,7 @@
 
 namespace WebKit::WebGPU {
 
-class WK_GPU_PROXY_FILEID("RemoteCommandBufferProxy.swift") RemoteCommandBufferProxy final : public ::WebGPU::CommandBuffer {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteCommandBufferProxy.swift") RemoteCommandBufferProxy final : public ::WebGPU::CommandBuffer {
     WTF_MAKE_TZONE_ALLOCATED(RemoteCommandBufferProxy);
 public:
     static Ref<RemoteCommandBufferProxy> create(RemoteGPUProxy& root, WebGPUCommandBufferIdentifier identifier)

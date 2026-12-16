@@ -34,7 +34,7 @@
 
 namespace WebKit::WebGPU {
 
-class WK_GPU_PROXY_FILEID("RemoteBindGroupProxy.swift") RemoteBindGroupProxy final : public ::WebGPU::BindGroup {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteBindGroupProxy.swift") RemoteBindGroupProxy final : public ::WebGPU::BindGroup {
     WTF_MAKE_TZONE_ALLOCATED(RemoteBindGroupProxy);
 public:
     static Ref<RemoteBindGroupProxy> create(RemoteDeviceProxy& parent, WebGPUBindGroupIdentifier identifier)

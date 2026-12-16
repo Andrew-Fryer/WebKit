@@ -34,7 +34,7 @@
 
 namespace WebKit::WebGPU {
 
-class WK_GPU_PROXY_FILEID("RemoteShaderModuleProxy.swift") RemoteShaderModuleProxy final : public ::WebGPU::ShaderModule {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteShaderModuleProxy.swift") RemoteShaderModuleProxy final : public ::WebGPU::ShaderModule {
     WTF_MAKE_TZONE_ALLOCATED(RemoteShaderModuleProxy);
 public:
     static Ref<RemoteShaderModuleProxy> create(RemoteDeviceProxy& parent, WebGPUShaderModuleIdentifier identifier)

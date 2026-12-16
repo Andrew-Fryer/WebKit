@@ -46,7 +46,7 @@ struct RemoteTextureProxyProperties {
     OptionSet<::WebGPU::TextureUsage> usage;
 };
 
-class WK_GPU_PROXY_FILEID("RemoteTextureProxy.swift") RemoteTextureProxy final : public ::WebGPU::Texture {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteTextureProxy.swift") RemoteTextureProxy final : public ::WebGPU::Texture {
     WTF_MAKE_TZONE_ALLOCATED(RemoteTextureProxy);
 public:
     using Properties = RemoteTextureProxyProperties;

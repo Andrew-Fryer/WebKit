@@ -39,7 +39,7 @@
 
 namespace WebKit::WebGPU {
 
-class WK_GPU_PROXY_FILEID("RemoteRenderBundleEncoderProxy.swift") RemoteRenderBundleEncoderProxy final : public ::WebGPU::RenderBundleEncoder {
+class SWIFT_PRIVATE_FILEID("WebKit/RemoteRenderBundleEncoderProxy.swift") RemoteRenderBundleEncoderProxy final : public ::WebGPU::RenderBundleEncoder {
     WTF_MAKE_TZONE_ALLOCATED(RemoteRenderBundleEncoderProxy);
 public:
     static Ref<RemoteRenderBundleEncoderProxy> create(RemoteDeviceProxy& parent, WebGPURenderBundleEncoderIdentifier identifier)

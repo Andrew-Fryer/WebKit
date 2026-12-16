@@ -42,7 +42,7 @@ namespace WebKit::WebGPU {
 
 class RemoteTextureProxy;
 
-class WK_GPU_PROXY_FILEID("RemotePresentationContextProxy.swift") RemotePresentationContextProxy final : public ::WebGPU::PresentationContext {
+class SWIFT_PRIVATE_FILEID("WebKit/RemotePresentationContextProxy.swift") RemotePresentationContextProxy final : public ::WebGPU::PresentationContext {
     WTF_MAKE_TZONE_ALLOCATED(RemotePresentationContextProxy);
 public:
     static Ref<RemotePresentationContextProxy> create(RemoteGPUProxy& parent, WebGPUPresentationContextIdentifier identifier)
