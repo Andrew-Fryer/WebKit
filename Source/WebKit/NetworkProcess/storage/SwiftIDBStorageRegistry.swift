@@ -44,12 +44,13 @@ final class IDBStorageEndpoint {
     }
 }
 
-// The C++ handlers read a route's databaseIdentifier() as a swift::Optional, which needs the identifier's metadata
-// accessor; nothing else in the module references it, so -O -wmo would drop it: rdar://179098545.
+// The C++ handlers hold routes and read a route's databaseIdentifier() as swift::Optionals, which need the metadata
+// accessors of the routes and the identifier; nothing else in the module references them, so -wmo would drop them:
+// rdar://179098545.
 @used
 @_expose(!Cxx)
 func idbStorageMetadataKeptForCxx() -> [Any.Type] {
-    [WebCore.IDBDatabaseIdentifier.self]
+    [IDBTransactionRoute.self, IDBDatabaseConnectionRoute.self, WebCore.IDBDatabaseIdentifier.self]
 }
 
 /// What a lookup of an identifier from IPC found.
