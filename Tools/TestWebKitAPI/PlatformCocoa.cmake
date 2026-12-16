@@ -204,7 +204,6 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/ScrollingCoordinationBench.cpp
     Tests/WebCore/SecurityPoliciesBench.cpp
     Tests/WebCore/StringUtilities.mm
-    Tests/WebCore/TestIDBBackingStore.swift
     Tests/WebCore/TextBoundaries.cpp
     Tests/WebCore/UserAgentStringParser.cpp
     Tests/WebCore/YouTubePluginReplacement.cpp
@@ -877,8 +876,44 @@ add_library(TestWebKitAPILibrary OBJECT
     ${TESTWEBKITAPI_DIR}/Helpers/cocoa/WKWebView+Extras.swift
 
     ${TESTWEBKITAPI_DIR}/InjectedBundle/cocoa/WebProcessPlugIn/WebProcessPlugInWithInternals.mm
+
+    ${TESTWEBKITAPI_DIR}/Tests/WebCore/TestIDBBackingStore.swift
 )
 WEBKIT_TEST_SWIFT_HELPER_LIBRARY(TestWebKitAPILibrary TestWebKit)
+
+webkit_target_add_swift_options(TestWebKitAPILibrary "-I${CMAKE_BINARY_DIR}/Source/WebCore")
+if (TARGET WebCoreSwiftSupport)
+    webkit_target_add_swift_options(TestWebKitAPILibrary "-I${WebCoreSwiftSupport_SWIFT_MODULE_DIR}")
+endif ()
+if (TARGET WebCoreImageCodecLibraries)
+    webkit_target_add_swift_options(TestWebKitAPILibrary "-I${WebCoreImageCodecLibraries_SWIFT_MODULE_DIR}")
+endif ()
+if (TARGET WebCoreEME)
+    webkit_target_add_swift_options(TestWebKitAPILibrary
+        "-I${WebCoreEME_SWIFT_MODULE_DIR}"
+        "-Xcc -I${WebCoreEME_INTEROP_MODULE_DIR}")
+endif ()
+if (TARGET WebCoreWebGL)
+    webkit_target_add_swift_options(TestWebKitAPILibrary
+        "-I${WebCoreWebGL_SWIFT_MODULE_DIR}"
+        "-Xcc -I${WebCoreWebGL_INTEROP_MODULE_DIR}"
+        "-Xcc -I${ANGLE_FRAMEWORK_HEADERS_DIR}")
+endif ()
+set(_testwebkitapilibrary_header_dir "${CMAKE_CURRENT_BINARY_DIR}/TestWebKitAPILibrary/include")
+set(_testwebkitapilibrary_header "${_testwebkitapilibrary_header_dir}/TestWebKitAPILibrary-Swift.h")
+set(_testwebkitapilibrary_header_tmp "${CMAKE_CURRENT_BINARY_DIR}/TestWebKitAPILibrary-Swift.h.tmp")
+webkit_target_add_swift_options(TestWebKitAPILibrary "-emit-clang-header-path ${_testwebkitapilibrary_header_tmp}")
+add_custom_command(
+    OUTPUT "${_testwebkitapilibrary_header}.stamp"
+    BYPRODUCTS "${_testwebkitapilibrary_header}"
+    DEPENDS "${_testwebkitapi_swiftmodule_dir}/TestWebKitAPILibrary.swiftmodule"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_testwebkitapilibrary_header_tmp}" "${_testwebkitapilibrary_header}"
+    COMMAND ${CMAKE_COMMAND} -E touch "${_testwebkitapilibrary_header}.stamp"
+    COMMENT "Generating TestWebKitAPILibrary Swift-C++ header"
+    VERBATIM)
+add_custom_target(TestWebKitAPILibrary_SwiftCxxHeader DEPENDS "${_testwebkitapilibrary_header}.stamp")
+add_dependencies(TestWebKit TestWebKitAPILibrary_SwiftCxxHeader)
+target_include_directories(TestWebKit PRIVATE "${_testwebkitapilibrary_header_dir}")
 # The helpers import the WebKit framework built here for its @_spi declarations.
 # WebKit_StageSwiftModule is deliberately kept out of WebKit_DEPENDENCIES, so
 # without naming it the Swift importer can run before the swiftmodule is staged
