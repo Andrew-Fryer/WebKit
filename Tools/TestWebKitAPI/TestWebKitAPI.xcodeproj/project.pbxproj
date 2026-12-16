@@ -898,6 +898,7 @@
 				WebCore/cocoa/AudioVideoRendererAVFObjCTests.mm,
 				WebCore/cocoa/AVFoundationSoftLinkTest.mm,
 				WebCore/cocoa/AVFoundationPlayerBench.mm,
+				WebCore/cocoa/MediaSourcePlayerBench.mm,
 				WebCore/cocoa/BifurcatedGraphicsContextTestsCG.cpp,
 				WebCore/cocoa/CaptionPreferencesTests.mm,
 				WebCore/cocoa/CDMFairPlayStreamingTests.cpp,

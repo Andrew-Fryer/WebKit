@@ -233,6 +233,7 @@ list(APPEND TestWebCore_SOURCES
     Tests/WebCore/cocoa/MediaPlayerPrivateAVFoundationObjCTests.mm
     Tests/WebCore/cocoa/MediaRecorderPrivateWriterTests.cpp
     Tests/WebCore/cocoa/MediaSamplesDecoderTests.mm
+    Tests/WebCore/cocoa/MediaSourcePlayerBench.mm
     Tests/WebCore/cocoa/PaymentSummaryItemsCocoa.mm
     Tests/WebCore/cocoa/PlanarImageConverterCVTests.mm
     Tests/WebCore/cocoa/PrivateClickMeasurementCocoa.mm
