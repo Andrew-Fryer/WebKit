@@ -168,9 +168,16 @@ def cxx_encoded_reply_messages(receiver):
     return [message for message in receiver.messages if receiver.takes_swift_types(message) and message.has_attribute(CXX_ENCODED_REPLY_ATTRIBUTE) and message.reply_parameters]
 
 
+# The encoder takes a reply of a type that must be moved by rvalue reference, and moves it into the encoder.
 def cxx_encoded_reply_function(message, named_parameters):
     assert len(message.reply_parameters) == 1, 'ERROR: Message %s has several reply parameters, which an encoder of a CxxEncodedReply reply does not take' % message.name
-    return 'encode%sReply(IPC::SwiftReplyEncoder&%s, const %s&%s)' % (message.name, ' encoder' if named_parameters else '', message.reply_parameters[0].type, ' reply' if named_parameters else '')
+    type = message.reply_parameters[0].type
+    parameter_type = '%s&&' % type if type_must_be_moved(type) else 'const %s&' % type
+    return 'encode%sReply(IPC::SwiftReplyEncoder&%s, %s%s)' % (message.name, ' encoder' if named_parameters else '', parameter_type, ' reply' if named_parameters else '')
+
+
+def cxx_encoded_reply_argument(message):
+    return 'WTF::move(reply)' if type_must_be_moved(message.reply_parameters[0].type) else 'reply'
 
 
 def surround_in_conditions(string, conditions):
@@ -275,6 +282,7 @@ def types_that_must_be_moved():
         'Win32Handle',
         'std::optional<MachSendRight>',
         'std::optional<WebCore::ShareableBitmapHandle>',
+        'std::optional<WebCore::SharedTimebaseHandle>',
         'std::optional<WebKit::ShareableResource::Handle>',
         'std::optional<WebCore::SharedMemory::Handle>',
         'std::optional<WebKit::SharedVideoFrame::Buffer>',
@@ -3441,7 +3449,7 @@ def generate_message_handler(receiver):
         if cxx_encoded_reply_messages(receiver):
             result.append('\nnamespace CxxEncodedReplies {\nnamespace %s {\n\n' % receiver.name)
             for message in cxx_encoded_reply_messages(receiver):
-                result.append(surround_in_condition('void %s\n{\n    encoder.encodeWithArgumentCoder(reply);\n}\n' % cxx_encoded_reply_function(message, True), message.condition))
+                result.append(surround_in_condition('void %s\n{\n    encoder.encodeWithArgumentCoder(%s);\n}\n' % (cxx_encoded_reply_function(message, True), cxx_encoded_reply_argument(message)), message.condition))
             result.append('\n} // namespace %s\n} // namespace CxxEncodedReplies\n' % receiver.name)
         if taker_condition:
             result.append('\n#endif // ENABLE(%s)\n' % taker_condition)

@@ -685,6 +685,11 @@ messages -> TestReceiver %s {
         self.assertEqual(1, implementation.count('WebKit::NoSwiftForm takeDecoded(CxxDecodedArgument<WebKit::NoSwiftForm>& argument)\n{\n    auto value = argument.take();\n    RELEASE_ASSERT(value);\n    return WTF::move(*value);\n}\n'))
         self.assertIn('void encodeReplyReply(IPC::SwiftReplyEncoder& encoder, const WebKit::ReplyForm& reply)\n{\n    encoder.encodeWithArgumentCoder(reply);\n}\n', implementation)
 
+        # The encoder of a reply that must be moved takes it by rvalue reference and moves it into the encoder.
+        moved = parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftImplementation', 'SwiftTypes', 'CxxDecodedTakers'], '    Moved(uint32_t value) -> (MachSendRight sendRight) SwiftTypes CxxEncodedReply\n')
+        self.assertIn('void encodeMovedReply(IPC::SwiftReplyEncoder&, MachSendRight&&);\n', messages.generate_messages_header(moved))
+        self.assertIn('void encodeMovedReply(IPC::SwiftReplyEncoder& encoder, MachSendRight&& reply)\n{\n    encoder.encodeWithArgumentCoder(WTF::move(reply));\n}\n', messages.generate_message_handler(moved))
+
         # Without it, neither is generated.
         plain = parse_swift_receiver(['ExceptionForEnabledBy', 'SwiftImplementation', 'SwiftTypes'], text)
         for output in (messages.generate_messages_header(plain), messages.generate_message_handler(plain)):
