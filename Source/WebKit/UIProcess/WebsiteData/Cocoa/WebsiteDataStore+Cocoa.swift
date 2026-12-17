@@ -54,11 +54,6 @@ extension WebKit.WebsiteDataStore {
         .Standard
     }
 
-    @cxx
-    @implementation
-    func platformDestroy() {
-    }
-
     // The cache is not synchronised.
     @cxx
     @implementation

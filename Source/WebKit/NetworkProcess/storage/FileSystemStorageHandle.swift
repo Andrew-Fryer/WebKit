@@ -77,8 +77,14 @@ extension WebKit.FileSystemStorageHandle {
 
     @cxx
     @implementation
-    func destroyState() {
-        fileSystemStorageHandleStates.remove(for: swiftKey())
+    static func destroyState(_ key: UInt64) {
+        fileSystemStorageHandleStates.remove(for: key)
+    }
+
+    static func activeResourceIdentifiersForClose(for key: UInt64) -> (accessHandle: UInt64?, writables: [UInt64])? {
+        fileSystemStorageHandleStates.withStateIfPresent(for: key) { state in
+            (state.activeSyncAccessHandle?.identifier.rawValue, state.writables.keys.map(\.rawValue))
+        }
     }
 
     var pathUnits: [UInt16] {

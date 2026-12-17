@@ -340,17 +340,19 @@ extension WebKit.WebModelPlayer {
         guard let hosted = state.hostedModels.removeValue(forKey: nodeID.toUInt64()) else {
             return
         }
-        m_hostedModelKeys.remove(nodeID)
-        removeHostedModelResources(nodeID, hosted)
-        if state.hostedModels.isEmpty && !hasPromotedDOMContent() {
-            releaseModelResources()
-            return
+        withProtectedSelf(self) {
+            m_hostedModelKeys.remove(nodeID)
+            removeHostedModelResources(nodeID, hosted)
+            if state.hostedModels.isEmpty && !hasPromotedDOMContent() {
+                releaseModelResources()
+                return
+            }
+            #if ENABLE_SPATIAL_PORTAL
+            pushAnchoredPortalChildTransforms(nodeID)
+            #endif
+            notifyEntityTransformUpdated()
+            startUpdateLoopIfNeeded()
         }
-        #if ENABLE_SPATIAL_PORTAL
-        pushAnchoredPortalChildTransforms(nodeID)
-        #endif
-        notifyEntityTransformUpdated()
-        startUpdateLoopIfNeeded()
     }
 
     @cxx
@@ -395,42 +397,44 @@ extension WebKit.WebModelPlayer {
     @implementation
     @MainActor
     func loadHostedModel(_ nodeID: WebCore.NodeIdentifier, _ modelSource: WebCore.Model, _ size: WebCore.LayoutSize) {
-        guard ensureModelBacking(size) else {
-            return
-        }
-        let hosted = ensureHostedModel(nodeID)
-        removeHostedModelResources(nodeID, hosted)
-        hosted.didFinishLoading = false
-        hosted.pendingClientFinishLoadingNotification = false
-        hosted.pauseState = .none
-
-        #if HAVE_SUPPORT_HDR_DISPLAY && ENABLE_PIXEL_FORMAT_RGBA16F
-        hosted.cachedModelSource = modelSource
-        #endif
-
-        let loader = WKBridgeModelLoader(gpuFamily: MTLGPUFamily.apple7)
-        hosted.loader = loader
-        setLoaderCallbacks(nodeID, loader)
-
-        #if ENABLE_SPATIAL_PORTAL
-        if hosted.childTransform != nil || hosted.anchorNode != nil {
-            pushPortalChildTransform(nodeID)
-        }
-        #endif
-
-        let data = modelSource.data().ptr().createNSData().get() as Foundation.Data? ?? Foundation.Data()
-        hosted.retainedData = data
-        let mimeType = WebKit.WebModelPlayer.modelMIMEType(modelSource).createNSString().get() as Swift.String? ?? ""
-        if loader.loadModel(data, mimeType: mimeType) {
-            #if ENABLE_SPATIAL_PORTAL
-            for dependent in state.hostedModels.values where dependent.anchorNode?.toUInt64() == nodeID.toUInt64() {
-                dependent.anchorCorrection = nil
+        withProtectedSelf(self) {
+            guard ensureModelBacking(size) else {
+                return
             }
-            pushAnchoredPortalChildTransforms(nodeID)
+            let hosted = ensureHostedModel(nodeID)
+            removeHostedModelResources(nodeID, hosted)
+            hosted.didFinishLoading = false
+            hosted.pendingClientFinishLoadingNotification = false
+            hosted.pauseState = .none
+
+            #if HAVE_SUPPORT_HDR_DISPLAY && ENABLE_PIXEL_FORMAT_RGBA16F
+            hosted.cachedModelSource = modelSource
             #endif
-            startUpdateLoopIfNeeded()
-        } else if let client = m_client.get() {
-            client.didFailLoading(self, nodeID, WebCore.ResourceError())
+
+            let loader = WKBridgeModelLoader(gpuFamily: MTLGPUFamily.apple7)
+            hosted.loader = loader
+            setLoaderCallbacks(nodeID, loader)
+
+            #if ENABLE_SPATIAL_PORTAL
+            if hosted.childTransform != nil || hosted.anchorNode != nil {
+                pushPortalChildTransform(nodeID)
+            }
+            #endif
+
+            let data = modelSource.data().ptr().createNSData().get() as Foundation.Data? ?? Foundation.Data()
+            hosted.retainedData = data
+            let mimeType = WebKit.WebModelPlayer.modelMIMEType(modelSource).createNSString().get() as Swift.String? ?? ""
+            if loader.loadModel(data, mimeType: mimeType) {
+                #if ENABLE_SPATIAL_PORTAL
+                for dependent in state.hostedModels.values where dependent.anchorNode?.toUInt64() == nodeID.toUInt64() {
+                    dependent.anchorCorrection = nil
+                }
+                pushAnchoredPortalChildTransforms(nodeID)
+                #endif
+                startUpdateLoopIfNeeded()
+            } else if let client = m_client.get() {
+                client.didFailLoading(self, nodeID, WebCore.ResourceError())
+            }
         }
     }
 
@@ -712,9 +716,11 @@ extension WebKit.WebModelPlayer {
     override func setStageMode(_ stageMode: WebCore.StageModeOperation) {
         m_stageMode = stageMode
         if let model = m_currentModel.get() {
-            model.setStageMode(effectiveStageMode())
-            notifyEntityTransformUpdated()
-            startUpdateLoopIfNeeded()
+            withProtectedSelf(self) {
+                model.setStageMode(effectiveStageMode())
+                notifyEntityTransformUpdated()
+                startUpdateLoopIfNeeded()
+            }
         }
     }
 
@@ -847,38 +853,40 @@ extension WebKit.WebModelPlayer {
     @implementation
     @MainActor
     override func sizeDidChange(_ size: WebCore.LayoutSize) {
-        #if ENABLE_SPATIAL_PORTAL
-        if isSpatialPortal() {
-            m_portalLayoutSize = .init(size)
-            if m_currentModel.get() == nil {
-                _ = ensurePortalContentBacking()
+        withProtectedSelf(self) {
+            #if ENABLE_SPATIAL_PORTAL
+            if isSpatialPortal() {
+                m_portalLayoutSize = .init(size)
+                if m_currentModel.get() == nil {
+                    _ = ensurePortalContentBacking()
+                    return
+                }
+            }
+            #endif
+
+            guard let currentModel = m_currentModel.get() else {
                 return
             }
-        }
-        #endif
+            guard let corePage = m_page.get(), let document = corePage.localTopDocument() else {
+                return
+            }
 
-        guard let currentModel = m_currentModel.get() else {
-            return
-        }
-        guard let corePage = m_page.get(), let document = corePage.localTopDocument() else {
-            return
-        }
+            let newPixelSize = pixelSize(size, document.deviceScaleFactor())
+            if newPixelSize.width() == m_currentPixelSize.width() && newPixelSize.height() == m_currentPixelSize.height() {
+                return
+            }
+            m_currentPixelSize = newPixelSize
+            #if HAVE_SUPPORT_HDR_DISPLAY && ENABLE_PIXEL_FORMAT_RGBA16F
+            m_lastLayoutSize = size
+            #endif
 
-        let newPixelSize = pixelSize(size, document.deviceScaleFactor())
-        if newPixelSize.width() == m_currentPixelSize.width() && newPixelSize.height() == m_currentPixelSize.height() {
-            return
-        }
-        m_currentPixelSize = newPixelSize
-        #if HAVE_SUPPORT_HDR_DISPLAY && ENABLE_PIXEL_FORMAT_RGBA16F
-        m_lastLayoutSize = size
-        #endif
+            resizeModel(currentModel, UInt32(bitPattern: newPixelSize.width()), UInt32(bitPattern: newPixelSize.height()))
 
-        resizeModel(currentModel, UInt32(bitPattern: newPixelSize.width()), UInt32(bitPattern: newPixelSize.height()))
-
-        if let model = m_currentModel.get() {
-            model.setViewportSize(size.width().toFloat(), size.height().toFloat())
+            if let model = m_currentModel.get() {
+                model.setViewportSize(size.width().toFloat(), size.height().toFloat())
+            }
+            notifyEntityTransformUpdated()
         }
-        notifyEntityTransformUpdated()
     }
 
     // MARK: Snapshots and mouse input
@@ -990,9 +998,11 @@ extension WebKit.WebModelPlayer {
         #endif
 
         if let model = m_currentModel.get() {
-            model.setEntityTransform(WebModel.Float4x4(WebKit.RemoteMeshProxy.matrixOf(transform)))
-            notifyEntityTransformUpdated()
-            startUpdateLoopIfNeeded()
+            withProtectedSelf(self) {
+                model.setEntityTransform(WebModel.Float4x4(WebKit.RemoteMeshProxy.matrixOf(transform)))
+                notifyEntityTransformUpdated()
+                startUpdateLoopIfNeeded()
+            }
         }
     }
 
@@ -1073,13 +1083,15 @@ extension WebKit.WebModelPlayer {
         if !limitChanged && !headroomChanged {
             return
         }
-        m_dynamicRangeLimit = dynamicRangeLimit
-        m_currentEDRHeadroom = currentEDRHeadroom
-        m_suppressEDR = suppressEDR
+        withProtectedSelf(self) {
+            m_dynamicRangeLimit = dynamicRangeLimit
+            m_currentEDRHeadroom = currentEDRHeadroom
+            m_suppressEDR = suppressEDR
 
-        dynamicRangeLimitDidChange()
-        updateContentsHeadroom()
-        startUpdateLoopIfNeeded()
+            dynamicRangeLimitDidChange()
+            updateContentsHeadroom()
+            startUpdateLoopIfNeeded()
+        }
     }
 
     @cxx
@@ -1155,7 +1167,9 @@ extension WebKit.WebModelPlayer {
         guard m_page.get() != nil else {
             return
         }
-        client.didUnload(self)
+        withProtectedSelf(self) {
+            client.didUnload(self)
+        }
     }
 
     @MainActor
@@ -1163,27 +1177,29 @@ extension WebKit.WebModelPlayer {
         guard let client = m_client.get() else {
             return
         }
-        var notifiedAnyone = false
-        for nodeID in Array(m_hostedModelKeys) {
-            guard let hosted = state.hostedModel(nodeID), hosted.pendingClientFinishLoadingNotification else {
-                continue
-            }
-            hosted.pendingClientFinishLoadingNotification = false
-            notifiedAnyone = true
+        withProtectedSelf(self) {
+            var notifiedAnyone = false
+            for nodeID in Array(m_hostedModelKeys) {
+                guard let hosted = state.hostedModel(nodeID), hosted.pendingClientFinishLoadingNotification else {
+                    continue
+                }
+                hosted.pendingClientFinishLoadingNotification = false
+                notifiedAnyone = true
 
-            client.didFinishLoading(self, nodeID)
+                client.didFinishLoading(self, nodeID)
 
-            if m_currentModel.get() != nil {
-                let bounds = boundingBoxCenterAndExtents(nodeID)
-                client.didUpdateBoundingBox(self, nodeID, bounds.first, bounds.second)
+                if m_currentModel.get() != nil {
+                    let bounds = boundingBoxCenterAndExtents(nodeID)
+                    client.didUpdateBoundingBox(self, nodeID, bounds.first, bounds.second)
+                }
             }
-        }
-        if !notifiedAnyone {
-            return
-        }
-        notifyEntityTransformUpdated()
-        if !m_environmentMapPushedToCurrentModel {
-            pushEnvironmentMapToModel()
+            if !notifiedAnyone {
+                return
+            }
+            notifyEntityTransformUpdated()
+            if !m_environmentMapPushedToCurrentModel {
+                pushEnvironmentMapToModel()
+            }
         }
     }
 
@@ -1203,8 +1219,10 @@ extension WebKit.WebModelPlayer {
         }
         m_needsEntityTransformNotification = false
         let transform = WebCore.TransformationMatrix(entityTransform.v)
-        for nodeID in Array(m_hostedModelKeys) {
-            client.didUpdateEntityTransform(self, nodeID, transform)
+        withProtectedSelf(self) {
+            for nodeID in Array(m_hostedModelKeys) {
+                client.didUpdateEntityTransform(self, nodeID, transform)
+            }
         }
     }
 
@@ -1253,7 +1271,9 @@ extension WebKit.WebModelPlayer {
         startUpdateLoopIfNeeded()
 
         if let client = m_client.get() {
-            client.didFinishEnvironmentMapLoading(self, environmentMap != nil)
+            withProtectedSelf(self) {
+                client.didFinishEnvironmentMapLoading(self, environmentMap != nil)
+            }
         }
     }
 }
@@ -1271,9 +1291,11 @@ extension WebKit.WebModelPlayer {
     func setPortalTransformValue(_ portalTransform: WebCore.UsedPortalTransform) {
         m_portalTransform = .init(portalTransform)
         if let model = m_currentModel.get() {
-            model.setPortalTransform(portalTransform)
-            notifyPortalTransformUpdated()
-            startUpdateLoopIfNeeded()
+            withProtectedSelf(self) {
+                model.setPortalTransform(portalTransform)
+                notifyPortalTransformUpdated()
+                startUpdateLoopIfNeeded()
+            }
         }
     }
 
@@ -1290,9 +1312,11 @@ extension WebKit.WebModelPlayer {
             m_initialPoint = .init()
         }
         if let model = m_currentModel.get() {
-            model.setStageMode(effectiveStageMode())
-            notifyPortalTransformUpdated()
-            startUpdateLoopIfNeeded()
+            withProtectedSelf(self) {
+                model.setStageMode(effectiveStageMode())
+                notifyPortalTransformUpdated()
+                startUpdateLoopIfNeeded()
+            }
         }
     }
 
@@ -1314,8 +1338,10 @@ extension WebKit.WebModelPlayer {
     @implementation
     @MainActor
     func setPortalPromotedChildrenValue(_ children: WebKit.WebModelPlayer.PortalPromotedChildVector) {
-        m_portalPromotedChildren = children
-        resolvePortalPromotedChildren()
+        withProtectedSelf(self) {
+            m_portalPromotedChildren = children
+            resolvePortalPromotedChildren()
+        }
     }
 
     @cxx
@@ -1438,7 +1464,9 @@ extension WebKit.WebModelPlayer {
         }
         m_displayedPortalChildren = displayed
         if let client = m_client.get() {
-            client.didUpdateHostedPortalChildren(self)
+            withProtectedSelf(self) {
+                client.didUpdateHostedPortalChildren(self)
+            }
         }
     }
 
@@ -1448,81 +1476,85 @@ extension WebKit.WebModelPlayer {
             return
         }
         if let transform = Optional(fromCxx: model.resolvedPortalTransform()) {
-            client.didUpdatePortalTransform(self, WebCore.TransformationMatrix(transform.v))
+            withProtectedSelf(self) {
+                client.didUpdatePortalTransform(self, WebCore.TransformationMatrix(transform.v))
+            }
         }
     }
 
     @MainActor
     private func resolvePortalPromotedChildren() {
-        if state.hostedModels.isEmpty && !hasPromotedDOMContent() {
-            m_portalChildQuads = .init()
-            m_portalPromotedChildrenNeedResolution = false
-            releaseModelResources()
-            m_contentsDisplayDelegate.get()?.setDisplayBuffer(WTF.MachSendRight())
-            scheduleDisplayUpdate()
-            return
-        }
+        withProtectedSelf(self) {
+            if state.hostedModels.isEmpty && !hasPromotedDOMContent() {
+                m_portalChildQuads = .init()
+                m_portalPromotedChildrenNeedResolution = false
+                releaseModelResources()
+                m_contentsDisplayDelegate.get()?.setDisplayBuffer(WTF.MachSendRight())
+                scheduleDisplayUpdate()
+                return
+            }
 
-        _ = ensurePortalContentBacking()
+            _ = ensurePortalContentBacking()
 
-        var quads = WebKit.WebModelPlayer.PortalChildQuadVector()
-        quads.reserveCapacity(m_portalPromotedChildren.size())
-        var unresolvedRoots = WebKit.WebModelPlayer.NodeIdentifierVector()
-        for index in 0..<m_portalPromotedChildren.size() {
-            let rootNodeID = m_portalPromotedChildren[index].rootNodeID
-            let layer = m_portalPromotedChildren[index].layer.get()
-            guard let backing = Optional(fromCxx: WebKit.WebModelPlayer.portalLayerBacking(layer)) else {
-                if !unresolvedRoots.contains(rootNodeID) {
-                    unresolvedRoots.append(consuming: rootNodeID)
+            var quads = WebKit.WebModelPlayer.PortalChildQuadVector()
+            quads.reserveCapacity(m_portalPromotedChildren.size())
+            var unresolvedRoots = WebKit.WebModelPlayer.NodeIdentifierVector()
+            for index in 0..<m_portalPromotedChildren.size() {
+                let rootNodeID = m_portalPromotedChildren[index].rootNodeID
+                let layer = m_portalPromotedChildren[index].layer.get()
+                guard let backing = Optional(fromCxx: WebKit.WebModelPlayer.portalLayerBacking(layer)) else {
+                    if !unresolvedRoots.contains(rootNodeID) {
+                        unresolvedRoots.append(consuming: rootNodeID)
+                    }
+                    continue
                 }
-                continue
-            }
-            quads.append(
-                consuming: WebKit.PortalChildQuad(
-                    nodeID: m_portalPromotedChildren[index].nodeID,
-                    rootNodeID: rootNodeID,
-                    bufferSet: backing.bufferSet,
-                    isOpaque: backing.isOpaque,
-                    quadRectInChildSpace: m_portalPromotedChildren[index].quadRectInChildSpace,
-                    childOriginInPortal: m_portalPromotedChildren[index].childOriginInPortal,
-                    transform: m_portalPromotedChildren[index].transform
+                quads.append(
+                    consuming: WebKit.PortalChildQuad(
+                        nodeID: m_portalPromotedChildren[index].nodeID,
+                        rootNodeID: rootNodeID,
+                        bufferSet: backing.bufferSet,
+                        isOpaque: backing.isOpaque,
+                        quadRectInChildSpace: m_portalPromotedChildren[index].quadRectInChildSpace,
+                        childOriginInPortal: m_portalPromotedChildren[index].childOriginInPortal,
+                        transform: m_portalPromotedChildren[index].transform
+                    )
                 )
-            )
-        }
-
-        if !unresolvedRoots.isEmpty() {
-            var resolved = WebKit.WebModelPlayer.PortalChildQuadVector()
-            for index in 0..<quads.size() where !unresolvedRoots.contains(quads[index].rootNodeID) {
-                resolved.append(consuming: quads[index])
             }
-            quads = resolved
-        }
 
-        m_portalPromotedChildrenNeedResolution = !unresolvedRoots.isEmpty()
-
-        let limit = Int(WebModel.maximumPortalContentSources)
-        if quads.size() > limit {
-            let firstRootOverLimit = quads[limit].rootNodeID.toUInt64()
-            let firstQuadOfThatRoot = (0..<limit).first { quads[$0].rootNodeID.toUInt64() == firstRootOverLimit } ?? limit
-            quads.shrink(firstQuadOfThatRoot)
-        }
-
-        if portalChildQuadsAreEqual(quads, m_portalChildQuads) {
-            if m_portalPromotedChildrenNeedResolution {
-                startUpdateLoopIfNeeded()
+            if !unresolvedRoots.isEmpty() {
+                var resolved = WebKit.WebModelPlayer.PortalChildQuadVector()
+                for index in 0..<quads.size() where !unresolvedRoots.contains(quads[index].rootNodeID) {
+                    resolved.append(consuming: quads[index])
+                }
+                quads = resolved
             }
-            return
+
+            m_portalPromotedChildrenNeedResolution = !unresolvedRoots.isEmpty()
+
+            let limit = Int(WebModel.maximumPortalContentSources)
+            if quads.size() > limit {
+                let firstRootOverLimit = quads[limit].rootNodeID.toUInt64()
+                let firstQuadOfThatRoot = (0..<limit).first { quads[$0].rootNodeID.toUInt64() == firstRootOverLimit } ?? limit
+                quads.shrink(firstQuadOfThatRoot)
+            }
+
+            if portalChildQuadsAreEqual(quads, m_portalChildQuads) {
+                if m_portalPromotedChildrenNeedResolution {
+                    startUpdateLoopIfNeeded()
+                }
+                return
+            }
+
+            m_portalChildQuads = quads
+            m_portalContentBufferFrames = Self.portalContentBufferFrameCount
+            setDisplayedPortalChildren(m_displayedPortalChildren)
+
+            if let model = m_currentModel.get() {
+                model.setPortalChildQuads(consuming: quads)
+            }
+
+            startUpdateLoopIfNeeded()
         }
-
-        m_portalChildQuads = quads
-        m_portalContentBufferFrames = Self.portalContentBufferFrameCount
-        setDisplayedPortalChildren(m_displayedPortalChildren)
-
-        if let model = m_currentModel.get() {
-            model.setPortalChildQuads(consuming: quads)
-        }
-
-        startUpdateLoopIfNeeded()
     }
 
     @MainActor
@@ -1692,6 +1724,15 @@ private func pixelSize(_ size: WebCore.LayoutSize, _ deviceScaleFactor: Float) -
 private func dragToRotationFactor() -> Float {
     let factor = UserDefaults.standard.float(forKey: "WebKitModelDragToRotationMultiplier")
     return factor > 0 ? factor : 1
+}
+
+// Retains the player across re-entrant ModelPlayerClient callbacks so the client dropping its RefPtr<ModelPlayer> cannot UAF self.
+@inline(never)
+@MainActor
+private func withProtectedSelf<R>(_ protectedSelf: consuming WebKit.WebModelPlayer, _ body: @MainActor () -> R) -> R {
+    withExtendedLifetime(protectedSelf) {
+        body()
+    }
 }
 
 // Keeps v when it equals a bound, so -0.0 stays -0.0 against a +0.0 bound, which min(max(v, lo), hi) does not; NaN passes through

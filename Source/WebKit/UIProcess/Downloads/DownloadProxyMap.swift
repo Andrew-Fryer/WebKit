@@ -25,18 +25,6 @@ internal import WebKit_Internal
 internal import wtf
 
 extension WebKit.DownloadProxyMap {
-    #if !WTF_PLATFORM_COCOA
-    @cxx
-    @implementation
-    func platformCreate() {
-    }
-
-    @cxx
-    @implementation
-    func platformDestroy() {
-    }
-    #endif
-
     @cxx
     @implementation
     func downloadFinished(_ downloadProxy: WebKit.DownloadProxy) {

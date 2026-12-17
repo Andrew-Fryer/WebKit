@@ -464,22 +464,26 @@ extension WebKit.RemoteGraphicsContextGLProxy {
         let alignmentMask = UInt32(bitPattern: alignment) &- 1
         let dataRowBytes = (dataWidth &* bytesPerGroup &+ alignmentMask) & ~alignmentMask
         var rect = rect
-        var outOfBoundsWidth: Int32 = 0
-        var outOfBoundsHeight: Int32 = 0
+        var outOfBoundsWidth: UInt32 = 0
+        var outOfBoundsHeight: UInt32 = 0
         if rect.x() < 0 {
-            outOfBoundsWidth = -rect.x()
-            rect.shiftXEdgeTo(0)
+            outOfBoundsWidth = 0 &- UInt32(bitPattern: rect.x())
+            let remainingWidth = Int64(rect.width()) + Int64(rect.x())
+            rect.setX(0)
+            rect.setWidth(remainingWidth > 0 ? Int32(remainingWidth) : 0)
         }
         if rect.y() < 0 {
-            outOfBoundsHeight = -rect.y()
-            rect.shiftYEdgeTo(0)
+            outOfBoundsHeight = 0 &- UInt32(bitPattern: rect.y())
+            let remainingHeight = Int64(rect.height()) + Int64(rect.y())
+            rect.setY(0)
+            rect.setHeight(remainingHeight > 0 ? Int32(remainingHeight) : 0)
         }
         let replyRowBytes = UInt32(bitPattern: rect.width()) &* bytesPerGroup
         let replyImageBytes = UInt32(bitPattern: rect.height()) &* replyRowBytes
         var dataOffset = 0
         if !rect.isEmpty() && (outOfBoundsWidth != 0 || outOfBoundsHeight != 0) {
-            let skipRowBytes = UInt32(bitPattern: outOfBoundsWidth) &* bytesPerGroup
-            dataOffset = Int(dataRowBytes &* UInt32(bitPattern: outOfBoundsHeight) &+ skipRowBytes)
+            let skipRowBytes = outOfBoundsWidth &* bytesPerGroup
+            dataOffset = Int(dataRowBytes &* outOfBoundsHeight &+ skipRowBytes)
             precondition(dataOffset <= destination.count)
         }
         // When changing the inline limit, change the value in RemoteGraphicsContextGL too.

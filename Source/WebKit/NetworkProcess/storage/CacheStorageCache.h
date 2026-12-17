@@ -81,7 +81,7 @@ public:
 private:
     CacheStorageCache(CacheStorageManager&, const String& name, const String& uniqueName, const String& path, Ref<WorkQueue>&&);
     void initializeState();
-    void destroyState();
+    static void destroyState(uint64_t swiftKey);
     // An @implementation cannot take open()'s CompletionHandler.
     void readRecordsForPendingOpens();
     void answerPendingOpens(bool opened);

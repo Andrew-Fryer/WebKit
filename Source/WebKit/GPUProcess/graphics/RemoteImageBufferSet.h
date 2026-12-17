@@ -136,8 +136,8 @@ public:
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
-    void ref() const { IPC::StreamMessageReceiver::ref(); }
-    void deref() const { IPC::StreamMessageReceiver::deref(); }
+    SWIFT_UNSAFE void ref() const { IPC::StreamMessageReceiver::ref(); }
+    SWIFT_UNSAFE void deref() const { IPC::StreamMessageReceiver::deref(); }
 #endif
 
 private:

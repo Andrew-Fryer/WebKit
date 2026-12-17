@@ -150,15 +150,6 @@ extension WebKit.WebViewImpl {
 
     @cxx
     @implementation
-    func closeDocumentPictureInPictureWindowController() {
-        if let controller = documentPictureInPictureWindowController {
-            documentPictureInPictureWindowController = nil
-            controller.close()
-        }
-    }
-
-    @cxx
-    @implementation
     func documentPictureInPictureWindowControllerDidClose(_ controller: WebKit.RetainPtrWKDocumentPictureInPictureWindowController) {
         if documentPictureInPictureWindowController === controller.get() {
             documentPictureInPictureWindowController = nil

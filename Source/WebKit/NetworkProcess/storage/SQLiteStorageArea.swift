@@ -127,7 +127,7 @@ private func matches(_ sql: Swift.String, _ statement: StaticString) -> Bool {
 extension WebKit.SQLiteStorageArea {
     private var database: SQLiteDatabase { SQLiteDatabase(sqliteConnection()) }
 
-    private func prepared(
+    private static func prepared(
         _ database: SQLiteDatabase,
         _ key: Statement,
         _ failureMessage: Swift.String,
@@ -149,6 +149,96 @@ extension WebKit.SQLiteStorageArea {
         }
     }
 
+    private func prepared(
+        _ database: SQLiteDatabase,
+        _ key: Statement,
+        _ failureMessage: Swift.String,
+        _ bind: (inout SQLiteStatement) throws(SQLiteError) -> Void = { _ in }
+    ) -> SQLiteStatement? {
+        Self.prepared(database, key, failureMessage, bind)
+    }
+
+    private static func queryDatabaseIsEmpty(_ database: SQLiteDatabase) -> Bool {
+        guard var statement = prepared(database, .countItems, "isEmpty failed on executing statement") else {
+            return true
+        }
+        guard let count = try? statement.firstRow({ $0.int32(0) }) else {
+            logDatabaseError("isEmpty failed on executing statement", database)
+            return true
+        }
+
+        return count == 0
+    }
+
+    private static func closeDatabase(_ database: SQLiteDatabase, transaction: inout WebCore.SQLiteTransactionHandle) {
+        if transaction.id != 0 {
+            let activeTransaction = exchange(&transaction, with: WebCore.SQLiteTransactionHandle())
+            _ = try? database.commitKeptTransaction(activeTransaction)
+        }
+        if database.isOpen {
+            _ = try? database.close()
+        }
+    }
+
+    @cxx
+    @implementation
+    static func closeForDestruction(
+        _ connection: WebCore.SQLiteConnection,
+        _ transactionHandle: WebCore.SQLiteTransactionHandle,
+        _ path: WTF.String,
+        _ hasCache: Bool,
+        _ cacheIsEmpty: Bool
+    ) -> Bool {
+        let database = SQLiteDatabase(connection)
+        var transaction = transactionHandle
+        let databaseIsEmpty: Bool
+        if hasCache {
+            databaseIsEmpty = cacheIsEmpty
+        } else {
+            databaseIsEmpty = isDatabaseEmptyForDestruction(database, transaction: &transaction, path: path)
+        }
+        closeDatabase(database, transaction: &transaction)
+        return databaseIsEmpty
+    }
+
+    private static func isDatabaseEmptyForDestruction(
+        _ database: SQLiteDatabase,
+        transaction: inout WebCore.SQLiteTransactionHandle,
+        path: WTF.String
+    ) -> Bool {
+        if !database.isOpen {
+            guard FileSystem.fileExists(path) else {
+                return true
+            }
+            if let error = open(database, path: path, creatingParentDirectory: true) {
+                let code = error.extendedCode
+                if (code & 0xFF) == SQLITE_IOERR {
+                    closeDatabase(database, transaction: &transaction)
+                } else if code == SQLITE_CORRUPT || code == SQLITE_NOTADB {
+                    closeDatabase(database, transaction: &transaction)
+                    WebKit.LogChannel.Storage().releaseLog
+                        .error(
+                            "SQLiteStorageArea::handleDatabaseCorruption deletes corrupted database file '\(path.description, privacy: .private)'"
+                        )
+                    _ = WebCore.SQLiteFileSystem.deleteDatabaseFile(path)
+                    return true
+                }
+                WebKit.LogChannel.Storage().releaseLog
+                    .error("SQLiteStorageArea::prepareDatabase failed to open database at '\(path.description, privacy: .private)'")
+                return true
+            }
+            if !createTableIfNecessary(database) {
+                _ = try? database.close()
+                return true
+            }
+        }
+
+        guard database.isOpen else {
+            return true
+        }
+        return queryDatabaseIsEmpty(database)
+    }
+
     @cxx
     @implementation
     func isEmpty() -> Bool {
@@ -163,15 +253,7 @@ extension WebKit.SQLiteStorageArea {
             return true
         }
 
-        guard var statement = prepared(database, .countItems, "isEmpty failed on executing statement") else {
-            return true
-        }
-        guard let count = try? statement.firstRow({ $0.int32(0) }) else {
-            logDatabaseError("isEmpty failed on executing statement", database)
-            return true
-        }
-
-        return count == 0
+        return Self.queryDatabaseIsEmpty(database)
     }
 
     @cxx
@@ -603,19 +685,23 @@ extension WebKit.SQLiteStorageArea {
         return true
     }
 
-    private func open(_ database: SQLiteDatabase, creatingParentDirectory: Bool) -> SQLiteError? {
+    private static func open(_ database: SQLiteDatabase, path: WTF.String, creatingParentDirectory: Bool) -> SQLiteError? {
         if creatingParentDirectory {
-            _ = FileSystem.makeAllDirectories(FileSystem.parentPath(m_path))
+            _ = FileSystem.makeAllDirectories(FileSystem.parentPath(path))
         }
         do throws(SQLiteError) {
-            try database.open(path: m_path.description, mode: .readWriteCreate, options: [.canSuspendWhileLocked])
+            try database.open(path: path.description, mode: .readWriteCreate, options: [.canSuspendWhileLocked])
             return nil
         } catch {
             return error
         }
     }
 
-    private func createTableIfNecessary(_ database: SQLiteDatabase) -> Bool {
+    private func open(_ database: SQLiteDatabase, creatingParentDirectory: Bool) -> SQLiteError? {
+        Self.open(database, path: m_path, creatingParentDirectory: creatingParentDirectory)
+    }
+
+    private static func createTableIfNecessary(_ database: SQLiteDatabase) -> Bool {
         let statement = database.tableSQL("ItemTable")
         if matches(statement, createItemTableStatement) || matches(statement, createItemTableStatementAlternative) {
             return true
@@ -640,6 +726,10 @@ extension WebKit.SQLiteStorageArea {
         }
 
         return true
+    }
+
+    private func createTableIfNecessary(_ database: SQLiteDatabase) -> Bool {
+        Self.createTableIfNecessary(database)
     }
 
     @inline(always)

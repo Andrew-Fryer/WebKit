@@ -72,9 +72,11 @@ final class RemoteCGRendererFont: @unchecked Sendable {
         guard let address = unsafe UnsafeRawPointer(bitPattern: ctFontAddress) else {
             return false
         }
-        // Sound: the address is ctFont's, a constant of this font, which keeps the CTFont for as long as this font, which the caller
-        // keeps for the call.
-        unsafe Unmanaged<CTFont>.fromOpaque(address)._withUnsafeGuaranteedRef(body)
+        // Sound: the address is ctFont's, a constant of this font, which keeps the CTFont for as long as this font, which
+        // withExtendedLifetime(self) keeps alive for the call.
+        withExtendedLifetime(self) {
+            unsafe Unmanaged<CTFont>.fromOpaque(address)._withUnsafeGuaranteedRef(body)
+        }
         return true
     }
 

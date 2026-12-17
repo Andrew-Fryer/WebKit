@@ -85,7 +85,7 @@ private:
 
     void initializeState();
     // Calls each kept callback with an empty backend, as the manager is destroyed on the network process's main thread.
-    SWIFT_MAIN_ACTOR void destroyState();
+    SWIFT_MAIN_ACTOR static void destroyState(uint64_t swiftKey);
     void requestContentExtensionRules(UserContentControllerIdentifier);
 
     WeakRef<NetworkProcess> m_networkProcess;

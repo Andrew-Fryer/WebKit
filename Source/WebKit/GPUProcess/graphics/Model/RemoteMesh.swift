@@ -338,8 +338,8 @@ final class RemoteMesh {
         descriptor: consuming WebModel.VectorUpdateMeshDescriptor
     ) throws(InvalidMessage) {
         let newDescriptors = try messageChecked(checkedNewDescriptors(descriptor))
+        try backing.updateModel(nodeID: nodeIdentifier, descriptors: descriptor)
         addMeshDescriptors(descriptor, newDescriptors: newDescriptors)
-        backing.updateModel(nodeID: nodeIdentifier, descriptors: descriptor)
     }
 
     // The index in the updates of the descriptor of each mesh resource they declare, or nil if one fails a check.
@@ -427,9 +427,9 @@ final class RemoteMesh {
         meshRemovals: consuming WebModel.VectorTypedResourceId,
         materialRemovals: consuming WebModel.VectorTypedResourceId,
         textureRemovals: consuming WebModel.VectorTypedResourceId
-    ) -> Bool {
+    ) throws(InvalidMessage) -> Bool {
         let removedIdentifiers = hashValues(meshRemovals)
-        let success = backing.processRemovals(mesh: meshRemovals, material: materialRemovals, texture: textureRemovals)
+        let success = try backing.processRemovals(mesh: meshRemovals, material: materialRemovals, texture: textureRemovals)
         if success {
             for identifier in removedIdentifiers {
                 meshDescriptors.removeValue(forKey: identifier)
@@ -448,14 +448,18 @@ final class RemoteMesh {
         return identifiers
     }
 
-    func updateTexture(connection: IPC.StreamServerConnection, descriptor: consuming WebModel.VectorUpdateTextureDescriptor) -> Bool {
-        backing.updateTexture(descriptor)
-        return true
+    func updateTexture(
+        connection: IPC.StreamServerConnection,
+        descriptor: consuming WebModel.VectorUpdateTextureDescriptor
+    ) throws(InvalidMessage) -> Bool {
+        try backing.updateTexture(descriptor)
     }
 
-    func updateMaterial(connection: IPC.StreamServerConnection, descriptor: consuming WebModel.VectorUpdateMaterialDescriptor) -> Bool {
-        backing.updateMaterial(descriptor)
-        return true
+    func updateMaterial(
+        connection: IPC.StreamServerConnection,
+        descriptor: consuming WebModel.VectorUpdateMaterialDescriptor
+    ) throws(InvalidMessage) -> Bool {
+        try backing.updateMaterial(descriptor)
     }
 
     func updateTransform(connection: IPC.StreamServerConnection, transform: WebModel.Float4x4) {
@@ -477,6 +481,11 @@ final class RemoteMesh {
     ) throws(InvalidMessage) -> Bool {
         let sourceCount = sources.size()
         try messageCheck(orReply: false) { sourceCount <= WebModel.maximumPortalContentSources }
+        let sourceSpan: Span<WebModel.PortalContentSource> = sources.span()
+        for i in sourceSpan.indices {
+            let isValidIdentifier = convert(sourceSpan[i].textureIdentifier) != nil
+            try messageCheck(orReply: false) { isValidIdentifier }
+        }
 
         if WebModel.portalContentSourcesEqual(sources, portalContentSources) {
             return true
@@ -575,8 +584,8 @@ final class RemoteMesh {
         backing.play(playing)
     }
 
-    func setEnvironmentMap(connection: IPC.StreamServerConnection, imageAsset: consuming WebModel.UpdateTextureDescriptor) {
-        backing.setEnvironmentMap(imageAsset)
+    func setEnvironmentMap(connection: IPC.StreamServerConnection, imageAsset: consuming WebModel.UpdateTextureDescriptor) throws(InvalidMessage) {
+        try backing.setEnvironmentMap(imageAsset)
     }
 
     func updateContentsHeadroom(connection: IPC.StreamServerConnection, headroom: Float) {
@@ -585,7 +594,14 @@ final class RemoteMesh {
         #endif
     }
 
-    func updateRenderBuffers(connection: IPC.StreamServerConnection, width: UInt32, height: UInt32) -> WTF.VectorMachSendRight {
+    func updateRenderBuffers(
+        connection: IPC.StreamServerConnection,
+        width: UInt32,
+        height: UInt32
+    ) throws(InvalidMessage) -> WTF.VectorMachSendRight {
+        try messageCheck {
+            Int(width) <= WKBridgeMaximumTextureDimension && Int(height) <= WKBridgeMaximumTextureDimension
+        }
         // An empty reply once the GPU connection has gone.
         guard let ownerIdentity = model.memoryOwner() else {
             return WTF.VectorMachSendRight()

@@ -43,7 +43,7 @@ NetworkContentRuleListManager::NetworkContentRuleListManager(NetworkProcess& net
 
 NetworkContentRuleListManager::~NetworkContentRuleListManager()
 {
-    destroyState();
+    destroyState(swiftKey());
 }
 
 void NetworkContentRuleListManager::ref() const

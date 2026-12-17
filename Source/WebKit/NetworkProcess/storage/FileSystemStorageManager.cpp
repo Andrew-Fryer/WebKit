@@ -53,9 +53,14 @@ FileSystemStorageManager::FileSystemStorageManager(WorkQueue& queue, String&& pa
 FileSystemStorageManager::~FileSystemStorageManager()
 {
     assertIsCurrent(m_queue);
+    weakPtrFactory().revokeAll();
 
-    close();
-    destroyState();
+    auto handles = std::exchange(m_handles, { });
+    if (RefPtr registry = m_registry) {
+        for (auto& identifier : handles.keys())
+            registry->unregisterHandle(identifier);
+    }
+    closeAndDestroyState(swiftKey());
 }
 
 bool FileSystemStorageManager::isActive() const

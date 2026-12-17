@@ -28,6 +28,13 @@
 
 import WebKit_Internal
 
+@inline(never)
+private func withProtectedSelf(_ protectedThis: consuming WebKit.GPUProcessConnection, _ body: () -> Void) {
+    withExtendedLifetime(protectedThis) {
+        body()
+    }
+}
+
 extension WebKit.GPUProcessConnection {
     @cxx
     @implementation
@@ -87,16 +94,18 @@ extension WebKit.GPUProcessConnection {
     }
 
     private func closeConnection() {
-        WebKit.LogChannel.Process().releaseLog
-            .error("\(self.logIdentifier().description, privacy: .public) - GPUProcessConnection::didClose")
-        let webProcess = WebKit.WebProcess.singleton()
-        assert(WTF.isMainRunLoop())
-        if webProcess.existingGPUProcessConnection()?.identifier().toUInt64() != identifier().toUInt64() {
-            return
+        withProtectedSelf(self) {
+            WebKit.LogChannel.Process().releaseLog
+                .error("\(self.logIdentifier().description, privacy: .public) - GPUProcessConnection::didClose")
+            let webProcess = WebKit.WebProcess.singleton()
+            assert(WTF.isMainRunLoop())
+            if webProcess.existingGPUProcessConnection()?.identifier().toUInt64() != identifier().toUInt64() {
+                return
+            }
+            invalidate()
+            webProcess.gpuProcessConnectionClosed()
+            notifyClientsOfClose()
         }
-        invalidate()
-        webProcess.gpuProcessConnectionClosed()
-        notifyClientsOfClose()
     }
 
     // The connection was closed from outside (the web process is shutting it down).

@@ -58,8 +58,8 @@ public:
     static Ref<RemoteVideoFrameObjectHeap> create(Ref<IPC::Connection>&&);
     ~RemoteVideoFrameObjectHeap() { destroySwiftState(m_swiftState); }
 
-    void ref() const { ThreadSafeRefCounted::ref(); }
-    void deref() const { ThreadSafeRefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const { ThreadSafeRefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const { ThreadSafeRefCounted::deref(); }
 
     // Stops the heap's messages and writing frames for the web process, and releases the frames. Clients might hold on to
     // the heap after this. They should also stop themselves, but if they do not, releasing the frames avoids big memory

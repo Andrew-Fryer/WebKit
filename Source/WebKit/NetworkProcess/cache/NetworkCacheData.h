@@ -57,7 +57,7 @@ namespace WebKit {
 
 namespace NetworkCache {
 
-class SWIFT_SAFE Data { // Safely encapsulates the dispatch_data_t that Cocoa holds; Swift never sees the raw pointer.
+class SWIFT_SAFE SWIFT_NONSENDABLE Data { // Safely encapsulates the dispatch_data_t that Cocoa holds; Swift never sees the raw pointer. Not Sendable: span() lazily mutates mutable members unsynchronized.
 public:
     Data() { }
     Data(NOESCAPE std::span<const uint8_t>); // NOESCAPE: Swift passes a Span.

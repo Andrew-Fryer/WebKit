@@ -175,11 +175,12 @@ CacheStorageManager::CacheStorageManager(const String& path, CacheStorageRegistr
 
 CacheStorageManager::~CacheStorageManager()
 {
-    reset();
-    destroyState();
+    weakPtrFactory().revokeAll();
+    clearCachesAndPendingRequests();
+    destroyState(swiftKey());
 }
 
-void CacheStorageManager::reset()
+void CacheStorageManager::clearCachesAndPendingRequests()
 {
     while (!m_pendingSpaceRequests.isEmpty()) {
         auto request = m_pendingSpaceRequests.takeFirst();
@@ -195,6 +196,11 @@ void CacheStorageManager::reset()
     m_removedCaches.clear();
 
     m_isInitialized = false;
+}
+
+void CacheStorageManager::reset()
+{
+    clearCachesAndPendingRequests();
     resetState();
 }
 

@@ -406,8 +406,8 @@ extension WebKit.WebViewImpl {
 
     @cxx
     @implementation
-    func didDestroyTouchBars() {
-        touchBarState.textTouchBarItemController?.didDestroyView()
+    static func didDestroyTouchBars(_ touchBarStateStorage: WebKit.RetainPtrNSObject) {
+        (touchBarStateStorage.get() as? WebViewImplTouchBarState)?.textTouchBarItemController?.didDestroyView()
     }
 
     // MARK: - The Touch Bar

@@ -61,9 +61,14 @@ SQLiteStorageArea::SQLiteStorageArea(unsigned quota, const WebCore::ClientOrigin
 SQLiteStorageArea::~SQLiteStorageArea()
 {
     assertIsCurrent(m_queue.get());
+    weakPtrFactory().revokeAll();
 
-    bool databaseIsEmpty = isEmpty();
-    close();
+    bool hasCache = m_cache.has_value();
+    bool cacheIsEmpty = hasCache && m_cache->values.isEmpty();
+    m_cache.reset();
+
+    auto transaction = std::exchange(m_transaction, { });
+    bool databaseIsEmpty = closeForDestruction(m_connection.get(), transaction, m_path, hasCache, cacheIsEmpty);
     if (databaseIsEmpty) {
         RELEASE_LOG(Storage, "SQLiteStorageArea::~SQLiteStorageArea deletes empty database file %" PRIVATE_LOG_STRING, makeUTF8CString(m_path));
         WebCore::SQLiteFileSystem::deleteDatabaseFile(m_path);

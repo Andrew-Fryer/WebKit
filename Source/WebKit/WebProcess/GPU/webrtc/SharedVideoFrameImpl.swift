@@ -111,7 +111,7 @@ final class SharedVideoFrameWriterImpl {
     private func write(_ pixelBuffer: CVPixelBuffer, _ context: inout WebKit.SharedVideoFrameWriterContext) -> Bool {
         var pixelBufferToWrite = pixelBuffer
         if CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_Lossless_420YpCbCr8BiPlanarVideoRange {
-            guard let converted = context.convertCompressedPixelBuffer(pixelBuffer) else {
+            guard let converted = WebKit.convertCompressedSharedVideoFramePixelBuffer(&context, pixelBuffer) else {
                 releaseLog.error("SharedVideoFrameWriter::writeBuffer cannot convert pixel buffer")
                 return false
             }

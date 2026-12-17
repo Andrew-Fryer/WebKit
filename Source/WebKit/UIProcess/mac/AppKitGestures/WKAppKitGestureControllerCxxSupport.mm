@@ -96,6 +96,11 @@ public:
     {
     }
 
+    ~AppKitGestureMomentumEventGenerator()
+    {
+        stopDisplayDidRefreshCallbacks(m_displayID);
+    }
+
     bool isActive() const { return m_isActive; }
 
     void start(WebPageProxy& page, const NativeWebWheelEvent& event)

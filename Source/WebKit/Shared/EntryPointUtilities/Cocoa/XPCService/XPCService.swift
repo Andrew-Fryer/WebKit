@@ -38,22 +38,27 @@ private func sameBytes(_ a: String, _ b: String) -> Bool {
     a.utf8.elementsEqual(b.utf8)
 }
 
-// Safety: each XPC string is NUL-terminated and String copies it at once, each key is a Swift string
-// bridged for the call, and the event is held by the caller.
+// Safety: each XPC string is NUL-terminated and String copies it at once while withExtendedLifetime(dictionary)
+// keeps the backing dictionary alive, and each key is a Swift string bridged for the call.
 private func dictionaryString(_ dictionary: xpc_object_t, _ key: String) -> String? {
-    // Safety: see the comment above the function.
-    guard let characters = unsafe xpc_dictionary_get_string(dictionary, key) else { return nil }
-    // Safety: see above.
-    return unsafe String(validatingCString: characters)
+    withExtendedLifetime(dictionary) {
+        // Safety: see the comment above the function.
+        guard let characters = unsafe xpc_dictionary_get_string(dictionary, key) else { return nil }
+        // Safety: see above.
+        return unsafe String(validatingCString: characters)
+    }
 }
 
-// Safety: the pointer is a NUL-terminated string that String copies at once, and `value` outlives the call.
+// Safety: the pointer is a NUL-terminated string that String copies at once while withExtendedLifetime(value)
+// keeps `value` alive.
 // Nil, as xpcStringGetString's null String is, for a value that is not a string and for bytes that are not valid UTF-8.
 private func stringValue(_ value: xpc_object_t) -> String? {
-    // Safety: see the comment above the function.
-    guard let characters = unsafe xpc_string_get_string_ptr(value) else { return nil }
-    // Safety: see above.
-    return unsafe String(validatingCString: characters)
+    withExtendedLifetime(value) {
+        // Safety: see the comment above the function.
+        guard let characters = unsafe xpc_string_get_string_ptr(value) else { return nil }
+        // Safety: see above.
+        return unsafe String(validatingCString: characters)
+    }
 }
 
 // Safety: the key is a Swift string bridged to a C string for the call.
@@ -183,8 +188,13 @@ private func setUserDirSuffix(_ suffix: String?) {
 private func setEnvironmentVariables(_ variables: xpc_object_t) {
     // Safety: see the comment above the function.
     unsafe xpc_dictionary_apply(variables) { key, value in
-        // Safety: key is the NUL-terminated string that the apply passes, and the value is a string object.
-        unsafe setenv(key, xpc_string_get_string_ptr(value), 1)
+        withExtendedLifetime(value) {
+            // Safety: key is the NUL-terminated string that the apply passes, and withExtendedLifetime(value) keeps
+            // the string object alive across setenv().
+            if let valueString = unsafe xpc_string_get_string_ptr(value) {
+                unsafe setenv(key, valueString, 1)
+            }
+        }
         return true
     }
 }

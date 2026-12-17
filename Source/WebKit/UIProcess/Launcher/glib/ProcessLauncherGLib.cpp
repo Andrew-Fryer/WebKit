@@ -285,7 +285,6 @@ void ProcessLauncher::launchProcess()
     });
 }
 
-#if OS(ANDROID) || (USE(LIBWPE) && !ENABLE(BUBBLEWRAP_SANDBOX)) || ENABLE(LLVM_PROFILE_GENERATION)
 void ProcessLauncher::platformTerminateProcess()
 {
 #if OS(ANDROID)
@@ -311,6 +310,5 @@ void ProcessLauncher::platformTerminateProcess()
     kill(m_processID, SIGKILL);
 #endif
 }
-#endif
 
 } // namespace WebKit

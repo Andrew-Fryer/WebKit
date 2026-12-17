@@ -171,7 +171,7 @@ final class WebAuthenticatorCoordinatorProxySwift {
         // Checked below against the origins this frame's ancestors committed, which the UI process derives itself, but
         // only where one of them is HTTP-family.
         // FIXME: https://bugs.webkit.org/show_bug.cgi?id=325604 Add a new validator to strengthen this check
-        let parentOrigin = WebKit.extractValidatedElsewhere(untrustedParentOrigin)
+        let parentOrigin = unsafe WebKit.extractValidatedElsewhere(untrustedParentOrigin)
         let data: WebKit.WebAuthenticationRequestData
         do {
             // The page and the frames stay in this scope, before the first await.

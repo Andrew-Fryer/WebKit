@@ -78,8 +78,9 @@ public:
 private:
     CacheStorageManager(const String& path, CacheStorageRegistry&, const WebCore::ClientOrigin&, ShouldWriteOriginFile, QuotaCheckFunction&&, Ref<WorkQueue>&&);
     void initializeState();
-    void destroyState();
+    static void destroyState(uint64_t swiftKey);
     void resetState();
+    void clearCachesAndPendingRequests();
     bool initializeCaches();
     static String saltFilePath(String saltDirectory);
 

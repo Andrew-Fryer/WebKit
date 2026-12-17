@@ -188,7 +188,7 @@ private:
 
     void platformInvalidate();
     void platformDestroy();
-#if USE(GLIB) && (OS(ANDROID) || (USE(LIBWPE) && !ENABLE(BUBBLEWRAP_SANDBOX)) || ENABLE(LLVM_PROFILE_GENERATION))
+#if USE(GLIB)
     void platformTerminateProcess();
 #endif
 

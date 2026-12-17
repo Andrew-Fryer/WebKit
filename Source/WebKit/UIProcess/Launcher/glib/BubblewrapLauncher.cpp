@@ -177,6 +177,35 @@ static UTF8CString seccompErrorMessage(int negativeErrno)
     return message.isNull() ? UTF8CString::unsafeFromUTF8(g_strerror(-negativeErrno)) : makeUTF8CString(message);
 }
 
+static int resolveSeccompSyscall(const String& name)
+{
+    auto nameUTF8 = makeUTF8CString(name);
+    int scall = seccomp_syscall_resolve_name(nameUTF8.legacyCStringPointer());
+    if (scall != __NR_SCMP_ERROR)
+        return scall;
+
+    // Older libseccomp versions may not recognize newer mount/namespace syscalls by name;
+    // fall back to the architecture-specific numbers defined in Syscalls.h.
+    if (name == "clone3"_s)
+        return SCMP_SYS(clone3);
+    if (name == "open_tree"_s)
+        return SCMP_SYS(open_tree);
+    if (name == "move_mount"_s)
+        return SCMP_SYS(move_mount);
+    if (name == "fsopen"_s)
+        return SCMP_SYS(fsopen);
+    if (name == "fsconfig"_s)
+        return SCMP_SYS(fsconfig);
+    if (name == "fsmount"_s)
+        return SCMP_SYS(fsmount);
+    if (name == "fspick"_s)
+        return SCMP_SYS(fspick);
+    if (name == "mount_setattr"_s)
+        return SCMP_SYS(mount_setattr);
+
+    return __NR_SCMP_ERROR;
+}
+
 static int setupSeccomp()
 {
 #if defined(__s390__) || defined(__s390x__) || defined(__CRIS__)
@@ -193,9 +222,9 @@ static int setupSeccomp()
 
     auto rules = bubblewrapSeccompRules();
     for (size_t i = 0; i + 2 < rules.size(); i += 3) {
-        auto name = makeUTF8CString(rules[i]);
-        int scall = seccomp_syscall_resolve_name(name.legacyCStringPointer());
+        int scall = resolveSeccompSyscall(rules[i]);
         if (scall == __NR_SCMP_ERROR) {
+            auto name = makeUTF8CString(rules[i]);
             g_info("Unable to block syscall %s: syscall not known to libseccomp?", name.legacyCStringPointer());
             continue;
         }

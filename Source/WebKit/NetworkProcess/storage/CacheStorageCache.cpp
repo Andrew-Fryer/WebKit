@@ -69,8 +69,15 @@ CacheStorageCache::CacheStorageCache(CacheStorageManager& manager, const String&
 CacheStorageCache::~CacheStorageCache()
 {
     assertIsOnCorrectQueue();
+    weakPtrFactory().revokeAll();
     answerPendingOpens(false);
-    destroyState();
+    destroyState(swiftKey());
+}
+
+void CacheStorageCache::answerPendingOpens(bool opened)
+{
+    for (auto& callback : std::exchange(m_pendingOpens, { }))
+        callback(opened);
 }
 
 RefPtr<CacheStorageManager> CacheStorageCache::manager() const

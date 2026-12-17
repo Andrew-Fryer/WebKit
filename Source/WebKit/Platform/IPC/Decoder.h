@@ -140,16 +140,17 @@ public:
 
     SWIFT_UNSAFE static RefPtr<Decoder> unwrapForTesting(Decoder&);
 
-    SWIFT_UNSAFE std::span<const uint8_t> span() const { return m_buffer; }
-    SWIFT_UNSAFE size_t currentBufferOffset() const { return std::distance(m_buffer.begin(), m_bufferPosition); }
+    SWIFT_UNSAFE std::span<const uint8_t> span() const { return m_isValid ? m_buffer : std::span<const uint8_t> { }; }
+    SWIFT_UNSAFE size_t currentBufferOffset() const { return m_isValid ? static_cast<size_t>(std::distance(m_buffer.begin(), m_bufferPosition)) : 0; }
 
-    [[nodiscard]] SWIFT_UNSAFE bool isValid() const { return !!m_buffer.data(); }
+    [[nodiscard]] SWIFT_UNSAFE bool isValid() const { return m_isValid; }
     SWIFT_UNSAFE void markInvalid()
     {
-        auto buffer = std::exchange(m_buffer, { });
-        m_bufferPosition = m_buffer.begin();
-        if (m_bufferDeallocator && !buffer.empty())
-            m_bufferDeallocator(WTF::move(buffer));
+        // Defer m_bufferDeallocator to ~Decoder() so any live span lent from this Decoder
+        // (e.g. via SwiftDecoder::lentBytes() or decodeSpan()) cannot observe a use-after-free
+        // while the Decoder itself is still alive.
+        m_isValid = false;
+        m_bufferPosition = m_buffer.end();
     }
 
     template<typename T>
@@ -213,6 +214,7 @@ private:
     ASCIILiteral m_errorString;
 #endif
     bool m_wasHandled { false };
+    bool m_isValid { false };
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 
 // FIXME: (rdar://170854276) Swift cannot spell a C++ class template instantiation, so it hands a decoder to C++ through this.
@@ -236,7 +238,7 @@ inline bool alignedBufferIsLargeEnoughToContain(size_t bufferSize, const size_t 
 template<typename T>
 inline std::span<const T> Decoder::decodeSpan(size_t size)
 {
-    if (size > std::numeric_limits<size_t>::max() / sizeof(T))
+    if (!m_isValid || size > std::numeric_limits<size_t>::max() / sizeof(T)) [[unlikely]]
         return { };
 
     const size_t alignedBufferPosition = static_cast<size_t>(std::distance(m_buffer.data(), roundUpToMultipleOf<alignof(T)>(std::to_address(m_bufferPosition))));

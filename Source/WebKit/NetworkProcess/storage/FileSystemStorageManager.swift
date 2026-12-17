@@ -108,8 +108,31 @@ extension WebKit.FileSystemStorageManager {
 
     @cxx
     @implementation
-    func destroyState() {
-        _ = fileSystemStorageManagerStates.take(for: swiftKey())
+    static func closeAndDestroyState(_ key: UInt64) {
+        guard let state = fileSystemStorageManagerStates.take(for: key) else {
+            return
+        }
+        for (connection, identifiers) in state.handlesByConnection {
+            for identifier in identifiers {
+                guard let resources = WebKit.FileSystemStorageHandle.activeResourceIdentifiersForClose(for: identifier.rawValue) else {
+                    continue
+                }
+
+                // Send messages to web process to invalidate active sync access handle and writables.
+                if let accessHandleIdentifier = resources.accessHandle {
+                    WebKit.FileSystemStorageManager.sendInvalidateAccessHandle(
+                        IPC.Connection.UniqueID(connection),
+                        WebCore.FileSystemSyncAccessHandleIdentifier(accessHandleIdentifier)
+                    )
+                }
+                for writableIdentifier in resources.writables {
+                    WebKit.FileSystemStorageManager.sendInvalidateWritable(
+                        IPC.Connection.UniqueID(connection),
+                        WebCore.FileSystemWritableFileStreamIdentifier(writableIdentifier)
+                    )
+                }
+            }
+        }
     }
 
     var clientOrigin: WebCore.ClientOrigin {
@@ -294,42 +317,6 @@ extension WebKit.FileSystemStorageManager {
         return fileSystemStorageManagerStates.withState(for: swiftKey()) { state in
             state.lockMap.keys.contains { $0 == path || $0.starts(with: prefix) }
         }
-    }
-
-    @cxx
-    @implementation
-    func close() {
-        precondition(workQueue().isCurrent())
-
-        let handlesByConnection = fileSystemStorageManagerStates.withState(for: swiftKey()) {
-            exchange(&$0.handlesByConnection, with: [:])
-        }
-        for (connection, identifiers) in handlesByConnection {
-            for identifier in identifiers {
-                let takenHandle = takeHandle(identifier)
-                withExtendedLifetime(takenHandle) {
-                    guard let handle = takenHandle else {
-                        return
-                    }
-
-                    // Send messages to web process to invalidate active sync access handle and writables.
-                    if let accessHandleIdentifier = handle.activeSyncAccessHandleIdentifier {
-                        WebKit.FileSystemStorageManager.sendInvalidateAccessHandle(
-                            IPC.Connection.UniqueID(connection),
-                            WebCore.FileSystemSyncAccessHandleIdentifier(accessHandleIdentifier.rawValue)
-                        )
-                    }
-                    for writableIdentifier in handle.writables {
-                        WebKit.FileSystemStorageManager.sendInvalidateWritable(
-                            IPC.Connection.UniqueID(connection),
-                            WebCore.FileSystemWritableFileStreamIdentifier(writableIdentifier.rawValue)
-                        )
-                    }
-                }
-            }
-        }
-        assert(!isActive())
-        fileSystemStorageManagerStates.withState(for: swiftKey()) { $0.lockMap = [:] }
     }
 
     func requestSpace(_ size: UInt64, _ completionHandler: @escaping (Bool) -> Void) {

@@ -75,17 +75,23 @@ static const CGFloat swipeOverlayShadowWidth = 81;
 namespace WebKit {
 using namespace WebCore;
 
-void resetSwipeProgressTracker(ViewGestureController& controller)
-{
-    if (auto* tracker = controller.swipeProgressTracker())
-        protect(*tracker)->reset();
-}
-
 void ViewGestureController::platformInitialize()
 {
     RefPtr page = m_webPageProxy.get();
     if (page)
         m_swipeProgressTracker = makeUnique<SwipeProgressTracker>(*page, *this);
+}
+
+void ViewGestureController::platformTeardown()
+{
+    if (m_swipeProgressTracker)
+        protect(*m_swipeProgressTracker)->reset();
+
+    if (m_swipeCancellationTracker)
+        [m_swipeCancellationTracker setIsCancelled:YES];
+
+    if (m_activeGestureType == ViewGestureType::Swipe)
+        removeSwipeSnapshot();
 }
 
 double ViewGestureController::resistanceForDelta(double deltaScale, double currentScale, double minMagnification, double maxMagnification)
@@ -565,6 +571,51 @@ void ViewGestureController::removeSwipeSnapshot()
     }
 
     resetState();
+}
+
+void ViewGestureController::resetState()
+{
+    if (m_activeGestureType == ViewGestureType::Swipe) {
+        if (RefPtr page = m_webPageProxy.get())
+            page->interruptSyntheticMomentumScrolling();
+    }
+
+    if (m_swipeProgressTracker)
+        protect(*m_swipeProgressTracker)->reset();
+
+    if (RefPtr currentSwipeSnapshot = m_currentSwipeSnapshot)
+        currentSwipeSnapshot->setVolatile(true);
+    m_currentSwipeSnapshot = nullptr;
+
+    if (m_swipeCancellationTracker)
+        [m_swipeCancellationTracker setIsCancelled:YES];
+    m_swipeCancellationTracker = nil;
+
+    for (const auto& layer : borrow(m_currentSwipeLiveLayers))
+        [layer setTransform:CATransform3DIdentity];
+
+    [m_swipeSnapshotLayer removeFromSuperlayer];
+    m_swipeSnapshotLayer = nullptr;
+
+    [m_swipeLayer removeFromSuperlayer];
+    m_swipeLayer = nullptr;
+
+    [m_swipeShadowLayer removeFromSuperlayer];
+    m_swipeShadowLayer = nullptr;
+
+    [m_swipeDimmingLayer removeFromSuperlayer];
+    m_swipeDimmingLayer = nullptr;
+
+    m_currentSwipeLiveLayers.clear();
+
+    if (RefPtr page = m_webPageProxy.get())
+        page->navigationGestureSnapshotWasRemoved();
+
+    m_backgroundColorForCurrentSnapshot = Color();
+
+    m_pendingNavigation = nullptr;
+
+    didEndGesture();
 }
 
 std::optional<WebBackForwardList> ViewGestureController::backForwardListForNavigation() const

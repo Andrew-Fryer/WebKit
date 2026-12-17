@@ -68,7 +68,8 @@ FileSystemStorageHandle::FileSystemStorageHandle(FileSystemStorageManager& manag
 
 FileSystemStorageHandle::~FileSystemStorageHandle()
 {
-    destroyState();
+    weakPtrFactory().revokeAll();
+    destroyState(swiftKey());
 }
 
 std::expected<FileSystemSyncAccessHandleInfo, FileSystemStorageError> FileSystemStorageHandle::createSyncAccessHandle()

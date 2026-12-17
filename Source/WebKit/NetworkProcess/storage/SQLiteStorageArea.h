@@ -92,6 +92,7 @@ private:
     SQLiteStorageAreaError deleteAllItems();
     void updateCacheIfNeeded(String key, String value);
     void scheduleTransactionCommit();
+    static bool closeForDestruction(WebCore::SQLiteConnection&, WebCore::SQLiteTransactionHandle, String path, bool hasCache, bool cacheIsEmpty);
 
     // For Swift, which cannot call HashMap's member templates that take forwarding references, and which would copy m_cache
     // to call a member of it. All but hasCache, resetCache and deleteCache need the cache.

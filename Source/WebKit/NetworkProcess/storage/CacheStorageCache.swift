@@ -165,8 +165,8 @@ extension WebKit.CacheStorageCache {
 
     @cxx
     @implementation
-    func destroyState() {
-        _ = cacheStorageCacheStates.take(for: swiftKey())
+    static func destroyState(_ key: UInt64) {
+        _ = cacheStorageCacheStates.take(for: key)
     }
 
     @cxx
@@ -397,15 +397,6 @@ extension WebKit.CacheStorageCache {
                     cache.answerPendingOpens(true)
                 }
             )
-    }
-
-    @cxx
-    @implementation
-    func answerPendingOpens(_ opened: Bool) {
-        for index in 0..<m_pendingOpens.size() {
-            m_pendingOpens[index](opened)
-        }
-        m_pendingOpens.clear()
     }
 
     func getSize(_ completion: @escaping (UInt64) -> Void) {

@@ -26,9 +26,6 @@ import WebKit_Internal
 #if WTF_PLATFORM_COCOA
 import Foundation
 #endif
-#if canImport(Glibc)
-internal import Glibc
-#endif
 
 extension WebKit.ProcessLauncher {
     @cxx
@@ -41,14 +38,6 @@ extension WebKit.ProcessLauncher {
     private func clearClient() {
         // Safety: stores null in the launcher's own CheckedPtr, and reads no client.
         unsafe m_client = .init()
-    }
-
-    @cxx
-    @implementation
-    func platformDestroy() {
-        #if USE_EXTENSIONKIT
-        m_process.value?.invalidate()
-        #endif
     }
 
     #if WTF_PLATFORM_COCOA
@@ -119,11 +108,7 @@ extension WebKit.ProcessLauncher {
             return
         }
 
-        #if os(Android) || (USE_LIBWPE && !ENABLE_BUBBLEWRAP_SANDBOX) || ENABLE_LLVM_PROFILE_GENERATION
         platformTerminateProcess()
-        #elseif canImport(Glibc)
-        kill(m_processID, SIGKILL)
-        #endif
 
         m_processID = 0
     }

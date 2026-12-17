@@ -73,9 +73,10 @@ extension WebKit.NetworkContentRuleListManager {
     @cxx
     @implementation
     @MainActor
-    func destroyState() {
+    static func destroyState(_ key: UInt64) {
+        let state = networkContentRuleListManagerStates.withState(for: key) { $0 }
         let pendingCallbacks = state.pendingCallbacks
-        networkContentRuleListManagerStates.remove(for: swiftKey())
+        networkContentRuleListManagerStates.remove(for: key)
         for callbackBox in pendingCallbacks.values.joined() {
             Self.call(callbackBox, with: nil)
         }

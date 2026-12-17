@@ -41,11 +41,4 @@
 
 @end
 
-namespace WebKit {
-
-// FIXME: Move this to Swift when Swift can reset a std::unique_ptr of a type its module only forward-declares.
-void resetSwipeProgressTracker(ViewGestureController&);
-
-} // namespace WebKit
-
 #endif // PLATFORM(MAC)

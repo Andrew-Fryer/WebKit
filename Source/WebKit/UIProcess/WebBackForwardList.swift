@@ -1070,6 +1070,14 @@ final class WebBackForwardList {
         if mainFrameItem.childItemForFrameID(navigatedFrameID) == nil {
             return navigatedFrameState
         }
+        #if compiler(>=6.4)
+        let hasItemID = Bool(fromCxx: navigatedFrameState.itemID)
+        #else
+        let hasItemID = navigatedFrameState.itemID.__convertToBool()
+        #endif
+        guard hasItemID else {
+            return navigatedFrameState
+        }
         let frameStateRef = currentItem.copyMainFrameStateWithChildren()
         let frameState = frameStateRef.ptr()
         setBackForwardItemIdentifier(frameState: frameState, itemID: navigatedFrameState.itemID.pointee)

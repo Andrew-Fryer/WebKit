@@ -126,12 +126,17 @@ std::span<uint8_t> SharedVideoFrameWriterContext::storageBytes()
     return spanWithNonNullBase(m_writer.m_storage->mutableSpan());
 }
 
-CVPixelBufferRef SharedVideoFrameWriterContext::convertCompressedPixelBuffer(CVPixelBufferRef pixelBuffer) const
+RetainPtr<CVPixelBufferRef> SharedVideoFrameWriterContext::convertCompressedPixelBuffer(CVPixelBufferRef pixelBuffer) const
 {
     auto& conformer = m_writer.m_compressedPixelBufferConformer;
     if (!conformer)
         conformer = makeUnique<WebCore::PixelBufferConformerCV>(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
-    return conformer->convert(pixelBuffer).leakRef();
+    return conformer->convert(pixelBuffer);
+}
+
+CVPixelBufferRef convertCompressedSharedVideoFramePixelBuffer(SharedVideoFrameWriterContext& context, CVPixelBufferRef pixelBuffer)
+{
+    return context.convertCompressedPixelBuffer(pixelBuffer).leakRef();
 }
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(SharedVideoFrameWriter);

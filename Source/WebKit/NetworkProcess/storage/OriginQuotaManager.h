@@ -65,7 +65,7 @@ private:
     OriginQuotaManager(Parameters&&, GetUsageFunction&&);
     void initializeState(uint64_t quota, uint64_t standardReportedQuota);
     void updateQuotaForTesting(uint64_t quota, uint64_t standardReportedQuota);
-    void destroyState();
+    static void destroyState(uint64_t swiftKey);
 
     GetUsageFunction m_getUsageFunction;
     IncreaseQuotaFunction m_increaseQuotaFunction;

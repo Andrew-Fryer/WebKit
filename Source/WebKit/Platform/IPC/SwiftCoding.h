@@ -455,9 +455,10 @@ inline LentBytes SwiftDecoder::lentBytes(const LentBytesPosition& position) cons
 
 // An argument of a message whose Swift receiver takes Swift types, which has no Swift form yet, so its own ArgumentCoder
 // decodes it into this holder. Generated Swift passes the holder to the receiver, which passes it on to the C++ that
-// takes the value, once. It has its own Swift annotation, not RefCounted's, so that Swift calls its deref().
+// takes the value, once. It uses ThreadSafeRefCounted because decode() returns it as `sending` across concurrency domains,
+// and has its own Swift annotation, not ThreadSafeRefCounted's, so that Swift calls its swiftDeref().
 template<typename T>
-class CxxDecodedArgument final : public RefCounted<CxxDecodedArgument<T>> {
+class CxxDecodedArgument final : public ThreadSafeRefCounted<CxxDecodedArgument<T>> {
 public:
     // Null if the argument is malformed. Sending: the holder is new, and Swift has its only reference, so dispatch can send
     // it to a handler that runs in a Task.
@@ -466,9 +467,9 @@ public:
         auto value = decoder.borrowed().template decode<T>();
         if (!value)
             return nullptr;
-        // Swift emits decode() and deref(), and some Swift compilers don't emit RefCounted's inline operator delete,
-        // which a new-expression or a delete-expression would reference, so these allocate and free with fastMalloc()
-        // and fastFree(), as that operator delete does.
+        // Swift emits decode() and swiftDeref(), and some Swift compilers don't emit ThreadSafeRefCounted's inline
+        // operator delete, which a new-expression or a delete-expression would reference, so these allocate and free
+        // with fastMalloc() and fastFree(), as that operator delete does.
         auto* argument = ::new (WTF::fastMalloc(sizeof(CxxDecodedArgument))) CxxDecodedArgument(WTF::move(*value));
         return &adoptRef(*argument).leakRef();
     }

@@ -57,4 +57,15 @@ struct StateTable<State>: ~Copyable, Sendable {
             body(&states[key]!)
         }
     }
+
+    /// Calls `body` with the state stored for `key`, in place, while the lock is held, if present.
+    func withStateIfPresent<Result: Sendable>(for key: UInt64, _ body: (inout State) -> Result) -> Result? {
+        states.withLock { states in
+            guard states.index(forKey: key) != nil else {
+                return nil
+            }
+            // swift-format-ignore: NeverForceUnwrap
+            return body(&states[key]!)
+        }
+    }
 }

@@ -504,9 +504,12 @@ extension WebKit.RemoteVideoFrameObjectHeap {
     }
 
     var state: VideoFrameHeap {
-        // Safety: m_swiftState is a retained VideoFrameHeap from the constructor to the destructor, and
-        // nothing changes it.
-        unsafe Unmanaged<VideoFrameHeap>.fromOpaque(Self.stateAddress(m_swiftState)).takeUnretainedValue()
+        let swiftState = m_swiftState
+        return withExtendedLifetime(self) {
+            // Safety: m_swiftState is a retained VideoFrameHeap from the constructor to the destructor, and
+            // nothing changes it; withExtendedLifetime(self) keeps self alive until the object is retained.
+            unsafe Unmanaged<VideoFrameHeap>.fromOpaque(Self.stateAddress(swiftState)).takeUnretainedValue()
+        }
     }
 
     #if WTF_PLATFORM_COCOA

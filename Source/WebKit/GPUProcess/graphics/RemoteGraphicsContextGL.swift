@@ -829,9 +829,12 @@ extension WebKit.RemoteGraphicsContextGLResources {
 
     // Only reached while the receivers receive messages, between createSwiftState() and destroySwiftState().
     private var receiver: RemoteGraphicsContextGL {
-        // Safety: m_swiftState is 0 or a retained RemoteGraphicsContextGL that only destroySwiftState() releases, once the
-        // receivers no longer receive messages.
-        unsafe Unmanaged<RemoteGraphicsContextGL>.fromOpaque(Self.stateAddress(swiftState())).takeUnretainedValue()
+        let swiftState = swiftState()
+        return withExtendedLifetime(self) {
+            // Safety: m_swiftState is 0 or a retained RemoteGraphicsContextGL that only destroySwiftState() releases, once the
+            // receivers no longer receive messages; withExtendedLifetime(self) keeps self alive until the object is retained.
+            unsafe Unmanaged<RemoteGraphicsContextGL>.fromOpaque(Self.stateAddress(swiftState)).takeUnretainedValue()
+        }
     }
 
     // The names, for the messages that C++ handles.

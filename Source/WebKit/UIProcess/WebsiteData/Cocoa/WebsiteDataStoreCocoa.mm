@@ -180,6 +180,10 @@ void WebsiteDataStore::platformInitialize()
 #endif
 }
 
+void WebsiteDataStore::platformDestroy()
+{
+}
+
 void WebsiteDataStore::fetchAllDataStoreIdentifiers(CompletionHandler<void(Vector<WTF::UUID>&&)>&& completionHandler)
 {
     ASSERT(isMainRunLoop());

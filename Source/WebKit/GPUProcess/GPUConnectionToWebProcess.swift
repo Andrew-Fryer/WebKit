@@ -411,9 +411,12 @@ extension WebKit.GPUConnectionToWebProcess {
     }
 
     var state: GPUConnectionState {
-        // Safety: m_swiftState is a retained GPUConnectionState from the constructor to the destructor, and nothing else
-        // changes it.
-        unsafe Unmanaged<GPUConnectionState>.fromOpaque(Self.stateAddress(swiftState())).takeUnretainedValue()
+        let swiftState = swiftState()
+        return withExtendedLifetime(self) {
+            // Safety: m_swiftState is a retained GPUConnectionState from the constructor to the destructor, and nothing else
+            // changes it; withExtendedLifetime(self) keeps self alive until the object is retained.
+            unsafe Unmanaged<GPUConnectionState>.fromOpaque(Self.stateAddress(swiftState)).takeUnretainedValue()
+        }
     }
 
     #if USE_LIBWEBRTC && WTF_PLATFORM_COCOA

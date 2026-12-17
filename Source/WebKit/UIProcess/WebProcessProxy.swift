@@ -29,17 +29,26 @@ import WebKit_Internal
 import Foundation
 #endif
 
+@inline(never)
+private func withProtectedSelf(_ protectedThis: consuming WebKit.WebProcessProxy, _ body: () -> Void) {
+    withExtendedLifetime(protectedThis) {
+        body()
+    }
+}
+
 extension WebKit.WebProcessProxy {
     @cxx
     @implementation
     func didClose(_ connection: IPC.Connection) {
-        #if WTF_PLATFORM_COCOA
-        logError("didClose: (web process \(connection.remoteProcessID()) crash)")
-        #else
-        logError("didClose (web process crash)")
-        #endif
+        withProtectedSelf(self) {
+            #if WTF_PLATFORM_COCOA
+            logError("didClose: (web process \(connection.remoteProcessID()) crash)")
+            #else
+            logError("didClose (web process crash)")
+            #endif
 
-        processDidTerminateOrFailedToLaunch(terminationReason())
+            processDidTerminateOrFailedToLaunch(terminationReason())
+        }
     }
 
     @cxx
@@ -52,11 +61,13 @@ extension WebKit.WebProcessProxy {
             return
         }
 
-        logError("requestTermination: reason=\(WTF.String(WebKit.processTerminationReasonToString(reason)).description)")
+        withProtectedSelf(self) {
+            logError("requestTermination: reason=\(WTF.String(WebKit.processTerminationReasonToString(reason)).description)")
 
-        super.terminate(invalidMessageName)
+            super.terminate(invalidMessageName)
 
-        processDidTerminateOrFailedToLaunch(reason)
+            processDidTerminateOrFailedToLaunch(reason)
+        }
     }
 
     @cxx

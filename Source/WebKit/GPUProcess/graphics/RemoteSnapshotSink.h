@@ -198,8 +198,8 @@ public:
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
-    void ref() const { RefCounted<RemoteSnapshotPrintDataBuilder>::ref(); }
-    void deref() const { RefCounted<RemoteSnapshotPrintDataBuilder>::deref(); }
+    SWIFT_UNSAFE void ref() const { RefCounted<RemoteSnapshotPrintDataBuilder>::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted<RemoteSnapshotPrintDataBuilder>::deref(); }
 #endif
 
 private:

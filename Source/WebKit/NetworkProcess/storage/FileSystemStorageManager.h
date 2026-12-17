@@ -60,11 +60,10 @@ public:
 private:
     FileSystemStorageManager(WorkQueue&, String&& path, FileSystemStorageHandleRegistry&, const WebCore::ClientOrigin&, QuotaCheckFunction&&);
     void initializeState();
-    void destroyState();
+    static void closeAndDestroyState(uint64_t swiftKey);
     // Swift does not reach the queue through m_queue's Ref; it checks the queue is current with this.
     WorkQueue& workQueue() const WTF_RETURNS_CAPABILITY(m_queue.get()) { return m_queue; }
 
-    void close();
     // Swift does not import HashMap's add, a template.
     void addHandle(FileSystemStorageHandle&);
     // Swift infers m_handles' HashMap unsafe in some builds and safe in others, so it reaches the map only through these.

@@ -85,8 +85,11 @@ extension WebKit.RemoteWebInspectorUIProxy {
     @cxx
     @implementation
     func frontendDidClose() {
-        notifyClientCloseFromFrontend()
-        closeFrontendPageAndWindow()
+        let protectedSelf = self
+        withExtendedLifetime(protectedSelf) {
+            notifyClientCloseFromFrontend()
+            closeFrontendPageAndWindow()
+        }
     }
 
     @cxx

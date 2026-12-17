@@ -743,7 +743,7 @@ public:
 #if HAVE(TOUCH_BAR)
     RetainPtrNSTouchBar makeTouchBar();
     void updateTouchBar();
-    void didDestroyTouchBars();
+    static void didDestroyTouchBars(RetainPtrNSObject touchBarStateStorage);
 
     // FIXME: (rdar://193738426) A LIFETIME_BOUND accessor that returns a reference imports into Swift as an unsafe pointer.
     struct TouchBarEditorState {

@@ -93,8 +93,8 @@ extension WebKit.OriginQuotaManager {
     /// storage queue.
     @cxx
     @implementation
-    func destroyState() {
-        guard var state = originQuotaManagerStates.take(for: swiftKey()) else {
+    static func destroyState(_ key: UInt64) {
+        guard var state = originQuotaManagerStates.take(for: key) else {
             return
         }
         _ = state.currentRequest.take()

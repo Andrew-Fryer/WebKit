@@ -76,19 +76,21 @@ private func makeOptionalData(_ elements: Span<WebModel.Float3>) -> Data? {
     return data
 }
 
-func convert(_ identifier: borrowing WebModel.TypedResourceId) -> WKBridgeTypedResourceId {
-    // A malformed string traps, as an identifier the backend cannot use.
+func convert(_ identifier: borrowing WebModel.TypedResourceId) -> WKBridgeTypedResourceId? {
     guard let value = UUID(uuidString: identifier.value.description) else {
-        preconditionFailure("A resource identifier that is not a UUID")
+        return nil
     }
     return WKBridgeTypedResourceId(value: value, path: identifier.path.description, hashValue: Int(identifier.hashValue))
 }
 
-func convert(_ identifiers: borrowing WebModel.VectorTypedResourceId) -> [WKBridgeTypedResourceId] {
+func convert(_ identifiers: borrowing WebModel.VectorTypedResourceId) -> [WKBridgeTypedResourceId]? {
     var result: [WKBridgeTypedResourceId] = []
     result.reserveCapacity(Int(identifiers.size()))
     for identifier in identifiers {
-        result.append(convert(identifier))
+        guard let converted = convert(identifier) else {
+            return nil
+        }
+        result.append(converted)
     }
     return result
 }
@@ -519,7 +521,18 @@ private func convertDeformationData(_ input: borrowing WebModel.UpdateMeshDescri
     )
 }
 
-func convert(_ input: borrowing WebModel.UpdateMeshDescriptor) -> WKBridgeUpdateMesh {
+func convert(_ input: borrowing WebModel.UpdateMeshDescriptor) -> WKBridgeUpdateMesh? {
+    guard let identifier = convert(input.identifier) else {
+        return nil
+    }
+    var assignedMaterials: [WKBridgeTypedResourceId] = []
+    assignedMaterials.reserveCapacity(Int(input.assignedMaterials.size()))
+    for material in input.assignedMaterials {
+        guard let converted = convert(material) else {
+            return nil
+        }
+        assignedMaterials.append(converted)
+    }
     var parts: [WKBridgeMeshPart] = []
     for part in input.parts {
         parts.append(
@@ -539,14 +552,10 @@ func convert(_ input: borrowing WebModel.UpdateMeshDescriptor) -> WKBridgeUpdate
             vertexData.append(bytes)
         }
     }
-    var assignedMaterials: [WKBridgeTypedResourceId] = []
-    for material in input.assignedMaterials {
-        assignedMaterials.append(convert(material))
-    }
     // The backend reads any update type other than .initial as a delta.
     let updateType = WKBridgeDataUpdateType(rawValue: input.updateType) ?? .delta
     return WKBridgeUpdateMesh(
-        identifier: convert(input.identifier),
+        identifier: identifier,
         updateType: updateType,
         descriptor: convert(input.descriptor),
         parts: parts,
@@ -569,8 +578,7 @@ private func convert(_ swizzle: WebModel.ImageAssetSwizzle) -> MTLTextureSwizzle
 }
 
 func convert(_ imageAsset: borrowing WebModel.ImageAsset) -> WKBridgeImageAsset {
-    let mapped = WebModel.MappedImageAssetBytes(imageAsset)
-    let data: Data? = mapped.nsData()
+    let data: Data? = WebModel.createMappedImageAssetNSData(imageAsset)
     return WKBridgeImageAsset(
         data: data,
         width: imageAsset.width,
@@ -585,7 +593,10 @@ func convert(_ imageAsset: borrowing WebModel.ImageAsset) -> WKBridgeImageAsset 
     )
 }
 
-func convert(_ input: borrowing WebModel.UpdateTextureDescriptor) -> WKBridgeUpdateTexture {
+func convert(_ input: borrowing WebModel.UpdateTextureDescriptor) -> WKBridgeUpdateTexture? {
+    guard let identifier = convert(input.identifier) else {
+        return nil
+    }
     var layout: [WKBridgeTextureLevelInfo] = []
     for level in input.layout {
         layout.append(
@@ -598,7 +609,7 @@ func convert(_ input: borrowing WebModel.UpdateTextureDescriptor) -> WKBridgeUpd
     }
     return WKBridgeUpdateTexture(
         imageAsset: convert(input.imageAsset),
-        identifier: convert(input.identifier),
+        identifier: identifier,
         hashString: input.hashString.description,
         layout: layout
     )
@@ -683,14 +694,22 @@ private func convert(_ material: borrowing WebModel.MaterialGraph) -> WKBridgeMa
     )
 }
 
-func convert(_ input: borrowing WebModel.UpdateMaterialDescriptor) -> WKBridgeUpdateMaterial {
+func convert(_ input: borrowing WebModel.UpdateMaterialDescriptor) -> WKBridgeUpdateMaterial? {
+    guard let identifier = convert(input.identifier) else {
+        return nil
+    }
     var portalContentTextureIdentifier: WKBridgeTypedResourceId?
     #if ENABLE_SPATIAL_PORTAL
-    portalContentTextureIdentifier = input.portalContentTextureIdentifier.value.map { convert($0) }
+    if let portalIdentifier = input.portalContentTextureIdentifier.value {
+        guard let converted = convert(portalIdentifier) else {
+            return nil
+        }
+        portalContentTextureIdentifier = converted
+    }
     #endif
     return WKBridgeUpdateMaterial(
         materialGraph: convert(input.materialGraph),
-        identifier: convert(input.identifier),
+        identifier: identifier,
         portalContentTextureIdentifier: portalContentTextureIdentifier
     )
 }

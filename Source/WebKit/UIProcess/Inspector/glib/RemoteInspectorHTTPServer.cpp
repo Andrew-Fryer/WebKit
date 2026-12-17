@@ -202,6 +202,8 @@ void RemoteInspectorHTTPServer::didCloseWebSocket(SoupWebsocketConnection* conne
     uint64_t socketHandle = m_handleBySocket.take(connection);
     if (!socketHandle)
         return;
+
+    g_signal_handlers_disconnect_by_data(connection, this);
     m_socketsByHandle.remove(socketHandle);
 
     uint64_t connectionID = 0;
@@ -209,7 +211,6 @@ void RemoteInspectorHTTPServer::didCloseWebSocket(SoupWebsocketConnection* conne
     if (!m_swiftState->unregisterSocketHandle(socketHandle, connectionID, targetID) || !connectionID || !targetID)
         return;
 
-    g_signal_handlers_disconnect_by_data(connection, this);
     m_client->closeFromFrontend(connectionID, targetID);
 }
 

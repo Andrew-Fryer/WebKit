@@ -65,8 +65,10 @@ extension WTF.String {
         self = contiguous.withUTF8 { utf8 in
             // Safety: only reinterprets the UTF-8 bytes as CChar, which has the same size, inside the closure.
             unsafe utf8.withMemoryRebound(to: CChar.self) { ptr in
-                // swift-format-ignore: NeverForceUnwrap
-                let cppspan = unsafe SpanConstChar(UnsafeBufferPointer(start: ptr.baseAddress!, count: ptr.count))
+                guard let baseAddress = ptr.baseAddress else {
+                    return WTF.String()
+                }
+                let cppspan = unsafe SpanConstChar(UnsafeBufferPointer(start: baseAddress, count: ptr.count))
                 // Safety: the span covers the buffer, valid for the closure, and fromUTF8 copies it, as above.
                 return unsafe WTF.String.fromUTF8(cppspan)
             }
@@ -76,8 +78,10 @@ extension WTF.String {
         self = unsafe contiguous.withUTF8 { utf8 in
             // Safety: see above.
             unsafe utf8.withMemoryRebound(to: CChar.self) { ptr in
-                // swift-format-ignore: NeverForceUnwrap
-                let cppspan = unsafe SpanConstChar(UnsafeBufferPointer(start: ptr.baseAddress!, count: ptr.count))
+                guard let baseAddress = ptr.baseAddress else {
+                    return WTF.String()
+                }
+                let cppspan = unsafe SpanConstChar(UnsafeBufferPointer(start: baseAddress, count: ptr.count))
                 // Safety: see above.
                 return unsafe WTF.String.fromUTF8(cppspan)
             }

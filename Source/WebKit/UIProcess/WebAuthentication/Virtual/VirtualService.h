@@ -31,6 +31,7 @@
 #include "VirtualAuthenticatorConfiguration.h"
 #include "VirtualCredential.h"
 #include <wtf/RefCounted.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebKit {
@@ -44,8 +45,8 @@ public:
 
     static Ref<AuthenticatorTransportService> createVirtual(WebCore::AuthenticatorTransport, AuthenticatorTransportServiceObserver&, Vector<std::pair<String, VirtualAuthenticatorConfiguration>>&);
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
 private:
     explicit VirtualService(AuthenticatorTransportServiceObserver&, Vector<std::pair<String, VirtualAuthenticatorConfiguration>>&);

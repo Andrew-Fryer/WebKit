@@ -27,6 +27,13 @@
 
 import WebKit_Internal
 
+@inline(never)
+private func withProtectedSelf(_ protectedThis: consuming WebKit.NetworkProcessConnection, _ body: () -> Void) {
+    withExtendedLifetime(protectedThis) {
+        body()
+    }
+}
+
 extension WebKit.NetworkProcessConnection {
     @cxx
     @implementation
@@ -74,14 +81,16 @@ extension WebKit.NetworkProcessConnection {
     @implementation
     func didClose(_ connection: IPC.Connection) {
         // The NetworkProcess probably crashed.
-        WebKit.WebProcess.singleton().networkProcessConnectionClosed(self)
-        if let idbConnection = m_webIDBConnection.get() {
-            m_webIDBConnection = .init()
-            idbConnection.connectionToServerLost()
-        }
-        if let swConnection = m_swConnection.get() {
-            m_swConnection = .init()
-            swConnection.connectionToServerLost()
+        withProtectedSelf(self) {
+            WebKit.WebProcess.singleton().networkProcessConnectionClosed(self)
+            if let idbConnection = m_webIDBConnection.get() {
+                m_webIDBConnection = .init()
+                idbConnection.connectionToServerLost()
+            }
+            if let swConnection = m_swConnection.get() {
+                m_swConnection = .init()
+                swConnection.connectionToServerLost()
+            }
         }
     }
 }

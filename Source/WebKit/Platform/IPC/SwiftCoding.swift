@@ -1375,10 +1375,15 @@ extension IPCTypes {
         let size: UInt64
 
         fileprivate init?(_ handle: borrowing SharedMemoryHandle) {
+            guard handle.size > 0, Int(exactly: handle.size) != nil else {
+                return nil
+            }
             var mappedAddress: mach_vm_address_t = 0
             // Safety: mach_task_self_ is set before any Swift code runs, and never changes.
             let task = unsafe mach_task_self_
-            // Safety: mach_vm_map() writes the address before it returns.
+            // Safety: mach_vm_map() writes the address before it returns. `copy = 0` shares the backing pages with
+            // the sending process (read-only here, potentially writable there), so callers must treat the bytes as
+            // untrusted and concurrently mutable (TOCTOU-safe copy-then-validate).
             let result = unsafe mach_vm_map(
                 task,
                 &mappedAddress,
@@ -1398,6 +1403,10 @@ extension IPCTypes {
                 #endif
                 return nil
             }
+            guard mappedAddress != 0, UInt(exactly: mappedAddress) != nil else {
+                mach_vm_deallocate(task, mappedAddress, handle.size)
+                return nil
+            }
             self.task = task
             address = mappedAddress
             size = handle.size
@@ -1415,16 +1424,24 @@ extension IPCTypes {
         }
 
         /// The `size` bytes of the mapping.
+        ///
+        /// Note: because the mapping is shared (`copy = 0`), the sending process may concurrently mutate its bytes.
+        /// Callers must not assume immutability across repeated reads and must copy-then-validate untrusted fields.
         func withBytes<R>(_ body: (RawSpan) -> R) -> R {
-            guard let byteCount = Int(exactly: size), byteCount > 0 else {
-                return body(RawSpan())
+            withExtendedLifetime(self) {
+                guard let byteCount = Int(exactly: size), byteCount > 0,
+                    let baseAddress = UInt(exactly: address)
+                else {
+                    return body(RawSpan())
+                }
+                // Safety: mach_vm_map() mapped `size` readable bytes at `address`, and withExtendedLifetime(self)
+                // keeps the mapping alive across `body(bytes)`.
+                let bytes = unsafe RawSpan(
+                    _unsafeStart: UnsafeRawPointer(bitPattern: baseAddress) ?? mappingAtAddressZero(),
+                    byteCount: byteCount
+                )
+                return body(bytes)
             }
-            // Safety: mach_vm_map() mapped `size` readable bytes at `address`, which stay mapped until the deinit.
-            let bytes = unsafe RawSpan(
-                _unsafeStart: UnsafeRawPointer(bitPattern: UInt(address)) ?? mappingAtAddressZero(),
-                byteCount: byteCount
-            )
-            return body(bytes)
         }
     }
 }
@@ -1673,14 +1690,16 @@ struct IPCRecordedGlyphRun: @unchecked Sendable {
     /// Calls body with the font that the recorder found for the run, without retaining it, and with the run's glyphs and advances,
     /// which last only for the call, unless the run has no font.
     func withFontGlyphsAndAdvances(_ body: (CTFont, Span<CGGlyph>, Span<CGSize>) -> Void) {
-        // Safety: only converts the stored address, which is 0 or the header's font's.
-        guard let address = unsafe UnsafeRawPointer(bitPattern: buffer.header.fontAddress) else {
-            return
-        }
-        withGlyphsAndAdvances { glyphs, advances in
-            // Sound: the address is the header's font's, which the run keeps until it goes, and which nothing outside this file can
-            // change; the caller keeps the run for the call.
-            unsafe Unmanaged<CTFont>.fromOpaque(address)._withUnsafeGuaranteedRef { body($0, glyphs, advances) }
+        withExtendedLifetime(buffer) {
+            // Safety: only converts the stored address, which is 0 or the header's font's.
+            guard let address = unsafe UnsafeRawPointer(bitPattern: buffer.header.fontAddress) else {
+                return
+            }
+            withGlyphsAndAdvances { glyphs, advances in
+                // Sound: the address is the header's font's, kept alive by withExtendedLifetime(buffer) even when
+                // count == 0, and nothing outside this file can change it.
+                unsafe Unmanaged<CTFont>.fromOpaque(address)._withUnsafeGuaranteedRef { body($0, glyphs, advances) }
+            }
         }
     }
 

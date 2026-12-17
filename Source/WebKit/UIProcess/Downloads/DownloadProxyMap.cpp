@@ -72,6 +72,16 @@ void DownloadProxyMap::deref() const
     m_process->deref();
 }
 
+#if !PLATFORM(COCOA)
+void DownloadProxyMap::platformCreate()
+{
+}
+
+void DownloadProxyMap::platformDestroy()
+{
+}
+#endif
+
 void DownloadProxyMap::setMessageReceiver(DownloadID downloadID, DownloadProxy* downloadProxy)
 {
     if (downloadProxy)

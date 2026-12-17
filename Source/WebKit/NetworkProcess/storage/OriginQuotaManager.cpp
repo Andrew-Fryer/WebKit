@@ -48,7 +48,7 @@ OriginQuotaManager::OriginQuotaManager(Parameters&& parameters, GetUsageFunction
 
 OriginQuotaManager::~OriginQuotaManager()
 {
-    destroyState();
+    destroyState(swiftKey());
 }
 
 void OriginQuotaManager::updateParametersForTesting(Parameters&& parameters)

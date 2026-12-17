@@ -131,49 +131,60 @@ final class WebMesh {
         }
     }
 
-    private func requiredReceiver(_ operation: StaticString) -> WKBridgeReceiver {
-        guard let receiver else {
-            preconditionFailure("\(operation) without a receiver")
-        }
-        return receiver
-    }
-
     func setLabel(_ label: WTF.String) {
         // FIXME: Implement this.
     }
 
-    func updateModel(nodeID: WebCore.NodeIdentifier, descriptors: consuming WebModel.VectorUpdateMeshDescriptor) {
+    func updateModel(nodeID: WebCore.NodeIdentifier, descriptors: borrowing WebModel.VectorUpdateMeshDescriptor) throws(InvalidMessage) {
         guard descriptors.size() != 0 else {
             return
         }
-        let receiver = requiredReceiver("updateModel")
         var updates: [WKBridgeUpdateMesh] = []
         updates.reserveCapacity(Int(descriptors.size()))
         for descriptor in descriptors {
-            updates.append(convert(descriptor))
+            updates.append(try messageChecked(convert(descriptor)))
+        }
+        guard let receiver else {
+            return
         }
         receiver.updateMesh(updates, forNode: nodeID.toUInt64())
         meshDataExists = true
     }
 
-    func updateTexture(_ descriptors: consuming WebModel.VectorUpdateTextureDescriptor) {
-        let receiver = requiredReceiver("updateTexture")
+    func updateTexture(_ descriptors: consuming WebModel.VectorUpdateTextureDescriptor) throws(InvalidMessage) -> Bool {
         var updates: [WKBridgeUpdateTexture] = []
         updates.reserveCapacity(Int(descriptors.size()))
         for descriptor in descriptors {
-            updates.append(convert(descriptor))
+            let converted = convert(descriptor)
+            try messageCheck(orReply: false) { converted != nil }
+            guard let converted else {
+                return false
+            }
+            updates.append(converted)
+        }
+        guard let receiver else {
+            return false
         }
         receiver.updateTexture(updates)
+        return true
     }
 
-    func updateMaterial(_ descriptors: consuming WebModel.VectorUpdateMaterialDescriptor) {
-        let receiver = requiredReceiver("updateMaterial")
+    func updateMaterial(_ descriptors: consuming WebModel.VectorUpdateMaterialDescriptor) throws(InvalidMessage) -> Bool {
         var updates: [WKBridgeUpdateMaterial] = []
         updates.reserveCapacity(Int(descriptors.size()))
         for descriptor in descriptors {
-            updates.append(convert(descriptor))
+            let converted = convert(descriptor)
+            try messageCheck(orReply: false) { converted != nil }
+            guard let converted else {
+                return false
+            }
+            updates.append(converted)
+        }
+        guard let receiver else {
+            return false
         }
         receiver.updateMaterial(updates)
+        return true
     }
 
     func render(textureIndex: UInt32, completion: @escaping @Sendable (Bool) -> Void) {
@@ -211,7 +222,9 @@ final class WebMesh {
         isOpaque: Bool,
         bufferIdentifier: UInt64
     ) -> Bool {
-        let receiver = requiredReceiver("updatePortalContentTexture")
+        guard let receiver, let convertedIdentifier = convert(identifier) else {
+            return false
+        }
         let texture: any MTLTexture
         if let existing = portalContentTextures[bufferIdentifier] {
             texture = existing
@@ -240,7 +253,7 @@ final class WebMesh {
             portalContentTextures[bufferIdentifier] = made
             texture = made
         }
-        return receiver.updatePortalContentTexture(convert(identifier), texture: texture, forceOpaque: isOpaque)
+        return receiver.updatePortalContentTexture(convertedIdentifier, texture: texture, forceOpaque: isOpaque)
     }
 
     func removePortalContentTexture(_ bufferIdentifier: UInt64) {
@@ -264,8 +277,8 @@ final class WebMesh {
         receiver?.setPlaying(playing)
     }
 
-    func setEnvironmentMap(_ descriptor: consuming WebModel.UpdateTextureDescriptor) {
-        let converted = convert(descriptor)
+    func setEnvironmentMap(_ descriptor: consuming WebModel.UpdateTextureDescriptor) throws(InvalidMessage) {
+        let converted = try messageChecked(convert(descriptor))
         guard let receiver else {
             return
         }
@@ -313,11 +326,12 @@ final class WebMesh {
         mesh meshRemovals: consuming WebModel.VectorTypedResourceId,
         material materialRemovals: consuming WebModel.VectorTypedResourceId,
         texture textureRemovals: consuming WebModel.VectorTypedResourceId
-    ) -> Bool {
+    ) throws(InvalidMessage) -> Bool {
         let meshes = convert(meshRemovals)
         let materials = convert(materialRemovals)
         let textures = convert(textureRemovals)
-        guard let receiver else {
+        try messageCheck(orReply: false) { meshes != nil && materials != nil && textures != nil }
+        guard let receiver, let meshes, let materials, let textures else {
             return false
         }
         return receiver.processRemovals(meshes, materialRemovals: materials, textureRemovals: textures)
@@ -334,11 +348,12 @@ final class WebMesh {
         height: UInt32,
         pixelFormat: MTLPixelFormat
     ) -> [any MTLTexture] {
-        guard !renderBuffers.isEmpty else {
+        guard !renderBuffers.isEmpty, let device,
+            width != 0, height != 0,
+            Int(width) <= WKBridgeMaximumTextureDimension,
+            Int(height) <= WKBridgeMaximumTextureDimension
+        else {
             return []
-        }
-        guard let device else {
-            preconditionFailure("No Metal device to make the render textures")
         }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: pixelFormat,
@@ -346,11 +361,8 @@ final class WebMesh {
             height: Int(height),
             mipmapped: false
         )
-        return renderBuffers.map { renderBuffer in
-            guard let texture = device.makeTexture(descriptor: descriptor, iosurface: renderBuffer.surface, plane: 0) else {
-                preconditionFailure("Could not make a Metal texture from a render buffer")
-            }
-            return texture
+        return renderBuffers.compactMap { renderBuffer in
+            device.makeTexture(descriptor: descriptor, iosurface: renderBuffer.surface, plane: 0)
         }
     }
 }

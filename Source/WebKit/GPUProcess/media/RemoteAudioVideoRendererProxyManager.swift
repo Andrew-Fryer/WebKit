@@ -292,9 +292,12 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
     }
 
     private var state: RemoteAudioVideoRendererProxyManagerState {
-        // Safety: m_swiftState is a retained RemoteAudioVideoRendererProxyManagerState from create() to the destructor,
-        // and nothing else changes it.
-        unsafe Unmanaged<RemoteAudioVideoRendererProxyManagerState>.fromOpaque(Self.stateAddress(swiftState())).takeUnretainedValue()
+        let swiftState = swiftState()
+        return withExtendedLifetime(self) {
+            // Safety: m_swiftState is a retained RemoteAudioVideoRendererProxyManagerState from create() to the destructor,
+            // and nothing else changes it; withExtendedLifetime(self) keeps self alive until the object is retained.
+            unsafe Unmanaged<RemoteAudioVideoRendererProxyManagerState>.fromOpaque(Self.stateAddress(swiftState)).takeUnretainedValue()
+        }
     }
 
     @cxx

@@ -345,10 +345,12 @@ extension WebKit.RemoteRenderingBackend {
         precondition(swiftState != 0, "RemoteRenderingBackend has no Swift state")
         // Each draw of an image buffer looks it up, so the state is borrowed for the lookup rather than retained.
         // Safety: m_swiftState is a retained RemoteRenderingBackendState from initializeSwiftState() to the destructor, which
-        // doesn't run during the call.
-        return unsafe Unmanaged<RemoteRenderingBackendState>
-            .fromOpaque(UnsafeRawPointer(bitPattern: swiftState) ?? noSwiftState())
-            ._withUnsafeGuaranteedRef { state in WebKit.RefPtrImageBuffer(state.imageBuffer(key: key)) }
+        // withExtendedLifetime(self) keeps from running during the call.
+        return withExtendedLifetime(self) {
+            unsafe Unmanaged<RemoteRenderingBackendState>
+                .fromOpaque(UnsafeRawPointer(bitPattern: swiftState) ?? noSwiftState())
+                ._withUnsafeGuaranteedRef { state in WebKit.RefPtrImageBuffer(state.imageBuffer(key: key)) }
+        }
     }
 
     #if ENABLE_GPU_PROCESS_IMAGE_BUFFER_SET_SWIFT
@@ -671,10 +673,13 @@ extension WebKit.RemoteRenderingBackend {
     var state: RemoteRenderingBackendState {
         let swiftState = swiftState()
         precondition(swiftState != 0, "RemoteRenderingBackend has no Swift state")
-        // Safety: m_swiftState is a retained RemoteRenderingBackendState from initializeSwiftState() to the destructor.
-        return unsafe Unmanaged<RemoteRenderingBackendState>
-            .fromOpaque(UnsafeRawPointer(bitPattern: swiftState) ?? noSwiftState())
-            .takeUnretainedValue()
+        // Safety: m_swiftState is a retained RemoteRenderingBackendState from initializeSwiftState() to the destructor;
+        // withExtendedLifetime(self) keeps self alive until the object is retained.
+        return withExtendedLifetime(self) {
+            unsafe Unmanaged<RemoteRenderingBackendState>
+                .fromOpaque(UnsafeRawPointer(bitPattern: swiftState) ?? noSwiftState())
+                .takeUnretainedValue()
+        }
     }
 }
 

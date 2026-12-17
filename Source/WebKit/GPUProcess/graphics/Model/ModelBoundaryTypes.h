@@ -99,28 +99,20 @@ inline size_t blendShapeNormalOffsetCount(const BlendShapeData& data) { return d
 inline Vector<Float3> blendShapeNormalOffsets(const BlendShapeData& data, size_t index) { return data.normalOffsets.at(index); }
 inline size_t vertexDataCount(const UpdateMeshDescriptor& descriptor) { return descriptor.vertexData.size(); }
 
-// The mapping of an image asset's bytes, which stays mapped while the span of it is read.
-class MappedImageAssetBytes {
-public:
-    explicit MappedImageAssetBytes(const ImageAsset& asset)
-        : m_memory(asset.dataHandle ? WebCore::SharedMemory::map(WebCore::SharedMemory::Handle(*asset.dataHandle), WebCore::SharedMemory::Protection::ReadOnly) : nullptr)
-    {
-    }
-
 #ifdef __OBJC__
-    // The mapping as an NSData around it without a copy: it keeps the mapping until it is released.
-    NSData * WTF_NULLABLE nsData() const
-    {
-        if (!m_memory)
-            return nil;
-        auto bytes = m_memory->mutableSpan();
-        return adoptNS([[NSData alloc] initWithBytesNoCopy:bytes.data() length:bytes.size() deallocator:makeBlockPtr([memory = m_memory](void*, NSUInteger) { }).get()]).autorelease();
-    }
+// The mapping of an image asset's bytes as a retained NSData without a copy: it keeps the mapping until it is released.
+inline NSData * WTF_NULLABLE createMappedImageAssetNSData(const ImageAsset&) NS_RETURNS_RETAINED;
+inline NSData * WTF_NULLABLE createMappedImageAssetNSData(const ImageAsset& asset)
+{
+    if (!asset.dataHandle)
+        return nil;
+    RefPtr memory = WebCore::SharedMemory::map(WebCore::SharedMemory::Handle(*asset.dataHandle), WebCore::SharedMemory::Protection::ReadOnly);
+    if (!memory)
+        return nil;
+    auto bytes = memory->mutableSpan();
+    return adoptNS([[NSData alloc] initWithBytesNoCopy:bytes.data() length:bytes.size() deallocator:makeBlockPtr([memory = WTF::move(memory)](void*, NSUInteger) { }).get()]).leakRef();
+}
 #endif
-
-private:
-    RefPtr<WebCore::SharedMemory> m_memory;
-};
 
 // What RemoteMesh's checks read of an update without copying its optional deformation data.
 // FIXME: Swift copies an imported std::optional's payload to read it.

@@ -582,8 +582,10 @@ extension WebKit.RemoteSnapshotSink {
             return nil
         }
         // Safety: m_swiftState is a retained RemoteSnapshotSinkState from swiftTakeSnapshotWhenComplete() to the destructor,
-        // and nothing else changes it.
-        return unsafe Unmanaged<RemoteSnapshotSinkState>.fromOpaque(Self.stateAddress(swiftState)).takeUnretainedValue()
+        // and nothing else changes it; withExtendedLifetime(self) keeps self alive until the object is retained.
+        return withExtendedLifetime(self) {
+            unsafe Unmanaged<RemoteSnapshotSinkState>.fromOpaque(Self.stateAddress(swiftState)).takeUnretainedValue()
+        }
     }
 
     #if ENABLE_GPU_PROCESS_CG_RENDERER_SWIFT

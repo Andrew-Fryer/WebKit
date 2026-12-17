@@ -67,7 +67,7 @@ public:
 private:
     FileSystemStorageHandle(FileSystemStorageManager&, Type, String&& path);
     void initializeState(String path);
-    void destroyState();
+    static void destroyState(uint64_t swiftKey);
     // The parts of createSyncAccessHandle() that read or change the Swift state.
     std::optional<FileSystemStorageError> lockForSyncAccessHandle();
     void unlockForSyncAccessHandle();

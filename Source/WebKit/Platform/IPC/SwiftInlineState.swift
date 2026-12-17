@@ -45,9 +45,11 @@ extension SwiftInlineStateHolder {
     var swiftState: SwiftState {
         @inline(always)
         get {
-            // Safety: the slot's +1 keeps the object alive while the holder is, and the caller's reference to the
-            // holder keeps the holder alive for this read; the copy retains the object.
-            unsafe checkedStateObject().takeUnretainedValue()
+            // Safety: the slot's +1 keeps the object alive while the holder is, and withExtendedLifetime(self)
+            // keeps the holder alive across pointer extraction, type verification, and takeUnretainedValue().
+            withExtendedLifetime(self) {
+                unsafe checkedStateObject().takeUnretainedValue()
+            }
         }
     }
 

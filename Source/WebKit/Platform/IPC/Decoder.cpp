@@ -103,6 +103,7 @@ Decoder::Decoder(std::span<const uint8_t> buffer, BufferDeallocator&& bufferDeal
     , m_bufferDeallocator { WTF::move(bufferDeallocator) }
     , m_attachments { WTF::move(attachments) }
     , m_header { parseHeader(buffer, false, 0) }
+    , m_isValid { !!m_buffer.data() }
 {
     if (!m_header.isValid) [[unlikely]] {
         markInvalid();
@@ -116,6 +117,7 @@ Decoder::Decoder(std::span<const uint8_t> stream, uint64_t destinationID)
     , m_bufferPosition { m_buffer.begin() }
     , m_bufferDeallocator { nullptr }
     , m_header { parseHeader(stream, true, destinationID) }
+    , m_isValid { !!m_buffer.data() }
 {
     if (!m_header.isValid) [[unlikely]] {
         markInvalid();
@@ -126,8 +128,11 @@ Decoder::Decoder(std::span<const uint8_t> stream, uint64_t destinationID)
 
 Decoder::~Decoder()
 {
-    if (isValid())
-        markInvalid();
+    auto buffer = std::exchange(m_buffer, { });
+    m_bufferPosition = m_buffer.begin();
+    m_isValid = false;
+    if (m_bufferDeallocator && !buffer.empty())
+        m_bufferDeallocator(WTF::move(buffer));
 }
 
 ShouldDispatchWhenWaitingForSyncReply Decoder::shouldDispatchMessageWhenWaitingForSyncReply() const

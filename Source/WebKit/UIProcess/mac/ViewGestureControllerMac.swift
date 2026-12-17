@@ -35,18 +35,6 @@ extension WebKit.ViewGestureController {
     private static let smartMagnificationElementPadding: Float = 0.05
     private static let smartMagnificationPanScrollThreshold: Float = 100
 
-    @cxx
-    @implementation
-    func platformTeardown() {
-        WebKit.resetSwipeProgressTracker(self)
-
-        m_swipeCancellationTracker.get()?.isCancelled = true
-
-        if m_activeGestureType == .Swipe {
-            removeSwipeSnapshot()
-        }
-    }
-
     private static func maximumRectangleComponentDelta(_ a: WebCore.FloatRect, _ b: WebCore.FloatRect) -> Float {
         max(abs(a.x() - b.x()), max(abs(a.y() - b.y()), max(abs(a.width() - b.width()), abs(a.height() - b.height()))))
     }
@@ -214,54 +202,6 @@ extension WebKit.ViewGestureController {
 
         // We insert our snapshot into the first shared superlayer of the custom views' layer, above the frontmost or below the bottommost layer.
         return WebKit.RetainPtrCALayer(Self.leastCommonAncestorLayer(liveLayers))
-    }
-
-    @cxx
-    @implementation
-    func resetState() {
-        if m_activeGestureType == .Swipe {
-            if let page = m_webPageProxy.get() {
-                page.interruptSyntheticMomentumScrolling()
-            }
-        }
-
-        WebKit.resetSwipeProgressTracker(self)
-
-        if let currentSwipeSnapshot = m_currentSwipeSnapshot.get() {
-            _ = currentSwipeSnapshot.setVolatile(true)
-        }
-        m_currentSwipeSnapshot = .init()
-
-        m_swipeCancellationTracker.get()?.isCancelled = true
-        m_swipeCancellationTracker = .init(nil)
-
-        for layer in m_currentSwipeLiveLayers {
-            layer.get()?.transform = CATransform3DIdentity
-        }
-
-        m_swipeSnapshotLayer.get()?.removeFromSuperlayer()
-        m_swipeSnapshotLayer = .init(nil)
-
-        m_swipeLayer.get()?.removeFromSuperlayer()
-        m_swipeLayer = .init(nil)
-
-        m_swipeShadowLayer.get()?.removeFromSuperlayer()
-        m_swipeShadowLayer = .init(nil)
-
-        m_swipeDimmingLayer.get()?.removeFromSuperlayer()
-        m_swipeDimmingLayer = .init(nil)
-
-        m_currentSwipeLiveLayers.clear()
-
-        if let page = m_webPageProxy.get() {
-            page.navigationGestureSnapshotWasRemoved()
-        }
-
-        m_backgroundColorForCurrentSnapshot = WebCore.Color()
-
-        m_pendingNavigation = .init()
-
-        didEndGesture()
     }
 
     @cxx

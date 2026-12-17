@@ -564,7 +564,8 @@ WebViewImpl::~WebViewImpl()
     [m_immediateActionController willDestroyView:m_view.get().get()];
 
 #if HAVE(TOUCH_BAR)
-    didDestroyTouchBars();
+    if (m_touchBarStateStorage)
+        didDestroyTouchBars(m_touchBarStateStorage);
 #if ENABLE(WEB_PLAYBACK_CONTROLS_MANAGER)
     [m_mediaTouchBarProvider setPlaybackControlsController:nil];
     [m_mediaPlaybackControlsView setPlaybackControlsController:nil];
@@ -574,9 +575,19 @@ WebViewImpl::~WebViewImpl()
     [m_windowVisibilityObserver stopObserving];
     m_targetWindowForMovePreparation = nil;
 
+    if (RetainPtr remoteAccessibilityChild = std::exchange(m_remoteAccessibilityChild, nil)) {
+        if (pid_t pid = [remoteAccessibilityChild processIdentifier]) {
+            [NSAccessibilityRemoteUIElement unregisterRemoteUIProcessIdentifier:pid];
+            m_registeredRemoteAccessibilityPids.remove(pid);
+        }
+    }
+    m_remoteAccessibilityChildToken = nil;
+
 #if ENABLE(DOCUMENT_PIP)
     closeDocumentPictureInPictureWindowController();
 #endif
+
+    weakPtrFactory().revokeAll();
 
     m_page->close();
 
@@ -1207,6 +1218,12 @@ void WebViewImpl::createDocumentPictureInPicturePage(Ref<API::PageConfiguration>
 
     m_documentPictureInPictureWindowController = WTF::move(controller);
     completionHandler(WTF::move(page));
+}
+
+void WebViewImpl::closeDocumentPictureInPictureWindowController()
+{
+    if (RetainPtr controller = std::exchange(m_documentPictureInPictureWindowController, nil))
+        [controller close];
 }
 #endif
 

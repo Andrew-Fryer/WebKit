@@ -84,8 +84,8 @@ extension WebKit.CacheStorageManager {
 
     @cxx
     @implementation
-    func destroyState() {
-        _ = cacheStorageManagerStates.take(for: swiftKey())
+    static func destroyState(_ key: UInt64) {
+        _ = cacheStorageManagerStates.take(for: key)
     }
 
     @cxx

@@ -226,7 +226,8 @@ bool PageClientImpl::isViewVisible(NSView *view, NSWindow *viewWindow) const
 
 void PageClientImpl::pageClosed()
 {
-    protect(m_impl)->pageClosed();
+    if (CheckedPtr impl = m_impl.get())
+        impl->pageClosed();
     PageClientImplCocoa::pageClosed();
 }
 

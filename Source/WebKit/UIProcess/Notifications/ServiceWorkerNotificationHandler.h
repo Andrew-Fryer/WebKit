@@ -62,6 +62,6 @@ private:
     explicit ServiceWorkerNotificationHandler() = default;
     void handleShowNotification(IPC::Connection*, WebCore::NotificationData);
     void handleClearNotifications(NotificationUUIDVector);
-} SWIFT_SHARED_REFERENCE(.ref, .deref);
+} SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT;
 
 } // namespace WebKit

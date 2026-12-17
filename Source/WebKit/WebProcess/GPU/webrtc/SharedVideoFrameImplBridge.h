@@ -35,6 +35,7 @@
 #include <span>
 #include <wtf/Compiler.h>
 #include <wtf/Function.h>
+#include <wtf/RetainPtr.h>
 #include <wtf/SwiftBridging.h>
 
 namespace IPC {
@@ -66,7 +67,9 @@ public:
     bool allocateStorage(size_t);
     std::span<uint8_t> storageBytes() LIFETIME_BOUND;
 
-    CVPixelBufferRef convertCompressedPixelBuffer(CVPixelBufferRef) const CF_RETURNS_RETAINED;
+#ifndef __swift__
+    RetainPtr<CVPixelBufferRef> convertCompressedPixelBuffer(CVPixelBufferRef) const;
+#endif
 
 private:
     SharedVideoFrameWriter& m_writer;
@@ -103,6 +106,10 @@ struct SharedVideoFrameColorSpace {
     bool hasChromaLocation { false };
     WebCore::PlatformVideoChromaLocation chromaLocation { };
 };
+
+// Converts a compressed pixel buffer through the writer's conformer. A free function, since Swift takes what a C++ method
+// returns as unretained whatever its annotation.
+CVPixelBufferRef convertCompressedSharedVideoFramePixelBuffer(SharedVideoFrameWriterContext&, CVPixelBufferRef) CF_RETURNS_RETAINED;
 
 // Attaches a frame's colour space to its pixel buffer, as WebCore::VideoFrameCV::create does for the frame it makes.
 void attachSharedVideoFrameColorSpace(CVPixelBufferRef, SharedVideoFrameColorSpace);

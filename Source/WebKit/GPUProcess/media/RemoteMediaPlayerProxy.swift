@@ -1014,9 +1014,12 @@ extension WebKit.RemoteMediaPlayerProxy {
     }
 
     private var swiftState: RemoteMediaPlayerSwiftState {
-        // Safety: m_swiftTracks is a retained RemoteMediaPlayerSwiftState from the constructor to the destructor, and
-        // nothing else changes it.
-        unsafe Unmanaged<RemoteMediaPlayerSwiftState>.fromOpaque(Self.tracksAddress(swiftTracks())).takeUnretainedValue()
+        let swiftTracks = swiftTracks()
+        return withExtendedLifetime(self) {
+            // Safety: m_swiftTracks is a retained RemoteMediaPlayerSwiftState from the constructor to the destructor, and
+            // nothing else changes it; withExtendedLifetime(self) keeps self alive until the object is retained.
+            unsafe Unmanaged<RemoteMediaPlayerSwiftState>.fromOpaque(Self.tracksAddress(swiftTracks)).takeUnretainedValue()
+        }
     }
 
     private var tracks: RemoteMediaPlayerTracks {
