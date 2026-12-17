@@ -347,13 +347,6 @@ private func isPreferred(_ candidate: IPCTypes.NowPlayingCandidateState, over in
 let nowPlayingArbiter = NowPlayingArbiter()
 
 extension WebKit.GPUProcess {
-    @cxx
-    @implementation
-    @MainActor
-    func swiftInitializeNowPlayingFallbackSession(_ sessionIdentifier: UInt64, _ processIdentifier: UInt64) {
-        nowPlayingArbiter.fallbackSession = NowPlayingArbiter.QualifiedSession(session: sessionIdentifier, process: processIdentifier)
-    }
-
     @MainActor
     func setNowPlayingFallbackSession(connection: IPC.Connection, session: IPCTypes.QualifiedMediaSessionIdentifier?) {
         nowPlayingArbiter.setFallbackSession(
@@ -633,6 +626,20 @@ extension WebKit.GPUProcess {
     // Safety: unsafe because C++ lends the parameters for the call, and the function only reads values from them.
     @unsafe
     func swiftInitializeGPUProcess(_ parameters: borrowing WebKit.GPUProcessCreationParameters) {
+        #if ENABLE_MEDIA_STREAM && WTF_PLATFORM_MAC
+        WebKit.SandboxExtension.consumePermanently(parameters.microphoneSandboxExtensionHandle)
+        #endif
+        #if WTF_PLATFORM_COCOA && ENABLE_REMOTE_INSPECTOR
+        WebKit.SandboxExtension.consumePermanently(parameters.gpuToolsExtensionHandles)
+        #endif
+        #if ENABLE_VIDEO || ENABLE_WEB_AUDIO
+        if let session = Optional(fromCxx: parameters.nowPlayingFallbackSession) {
+            nowPlayingArbiter.fallbackSession = NowPlayingArbiter.QualifiedSession(
+                session: session.objectValue().toUInt64(),
+                process: session.processIdentifier().toUInt64()
+            )
+        }
+        #endif
         WebKit.LogChannel.Process().releaseLog.log("GPUProcess::initializeGPUProcess:")
         WTF.Thread.setCurrentThreadIsUserInitiated(0)
         WebCore.initializeCommonAtomStrings()
@@ -1037,6 +1044,26 @@ extension WebKit.GPUProcess {
     func handOverTransferredImageBuffer(_ identifier: WTF.UUID, _ destinationProcess: WebCore.ProcessIdentifier) {
         transferredImageBuffers.handOver(TransferredImageBufferKey(identifier), to: destinationProcess.toUInt64())
     }
+
+    @cxx
+    @implementation
+    func handOverTransferredImageBuffers(
+        _ identifiers: WebKit.ImageBufferTransferIdentifiers,
+        _ destinationProcess: WebCore.ProcessIdentifier
+    ) {
+        // Not waited for, so the destination may already have claimed some of them.
+        for index in 0..<identifiers.size() {
+            handOverTransferredImageBuffer(identifiers[index], destinationProcess)
+        }
+    }
+
+    @cxx
+    @implementation
+    func releaseTransferredImageBuffers(_ identifiers: WebKit.ImageBufferTransferIdentifiers) {
+        for index in 0..<identifiers.size() {
+            releaseTransferredImageBuffer(identifiers[index])
+        }
+    }
 }
 
 // A transferred image buffer's identifier, an unguessable UUID that the GPU process minted.
@@ -1416,6 +1443,24 @@ extension WebKit.GPUProcess {
         #if ENABLE_ROUTING_ARBITRATION && USE_AUDIO_SESSION
         singleton().swiftEndCapturePreviewAudioSession()
         #endif
+    }
+    #endif
+
+    #if USE_OS_STATE
+    @cxx
+    @implementation
+    @MainActor
+    func additionalStateForDiagnosticReport() -> WebKit.RetainPtrNSDictionary {
+        let backendStates = NSMutableDictionary()
+        for connection in webProcessConnections.all.values where connection.swiftRenderingBackendCount() != 0 {
+            // The identifier's loggingString(), its decimal value.
+            backendStates.setObject(NSMutableDictionary(), forKey: Swift.String(connection.webProcessIdentifier().toUInt64()) as NSString)
+        }
+        // RetainPtr's constructor takes a Swift dictionary, which Swift bridges to an NSDictionary of the same entries.
+        if backendStates.count == 0 {
+            return WebKit.RetainPtrNSDictionary([:])
+        }
+        return WebKit.RetainPtrNSDictionary(["RemoteRenderingBackend states": backendStates])
     }
     #endif
 }

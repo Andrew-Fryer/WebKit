@@ -1040,7 +1040,7 @@ extension WebKit.RemoteMediaPlayerProxy {
         let player = player()
         let taskTime = WTF.MediaTime(mediaTime.timeValue, mediaTime.timeScale, mediaTime.timeFlags)
         let currentTime = player.currentTime()
-        if WebKit.mediaTimeIsLessThanOrEqual(taskTime, currentTime) {
+        if WebCore.isMediaTimeLessThan(taskTime, currentTime) || taskTime == currentTime {
             return IPCTypes.MediaTime(currentTime)
         }
 

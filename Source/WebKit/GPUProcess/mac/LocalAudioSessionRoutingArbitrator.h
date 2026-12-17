@@ -34,17 +34,13 @@
 namespace WebKit {
 
 // The routing arbitration of the GPU process's audio session, which a web process's connection does for it
-// (RemoteAudioSessionProxyManager.swift), goes to the web process with these, since Swift can't send a message with a reply.
+// (RemoteAudioSessionProxyManager.swift), begins in the web process with this, since the Swift sender's reply handler is
+// @Sendable and the callback box is not.
 inline void sendBeginRoutingArbitration(IPC::Connection& connection, WebCore::AudioSessionCategory category, WebCore::AudioSessionRoutingArbitrationCallbacks::CallbackBox& callback)
 {
     connection.sendWithAsyncReply(Messages::GPUProcessConnection::BeginRoutingArbitrationWithCategory(category), [callback = Ref { callback }](auto error, auto defaultRouteChanged) {
         (*callback.get())(error, defaultRouteChanged);
     }, 0);
-}
-
-inline void sendEndRoutingArbitration(IPC::Connection& connection)
-{
-    connection.send(Messages::GPUProcessConnection::EndRoutingArbitration(), 0);
 }
 
 } // namespace WebKit

@@ -130,9 +130,6 @@ void GPUProcess::initializeGPUProcess(GPUProcessCreationParameters&& parameters,
             process->lowMemoryHandler(critical, synchronous);
     });
     memoryPressureHandler.install();
-#if ENABLE(MEDIA_STREAM) && PLATFORM(MAC)
-    SandboxExtension::consumePermanently(parameters.microphoneSandboxExtensionHandle);
-#endif
 #if PLATFORM(IOS_FAMILY) && ENABLE(MEDIA_STREAM)
     CoreAudioCaptureUnit::defaultSingleton().setStatusBarWasTappedCallback([weakProcess = WeakPtr { *this }] (auto completionHandler) {
         if (RefPtr process = weakProcess.get())
@@ -149,15 +146,8 @@ void GPUProcess::initializeGPUProcess(GPUProcessCreationParameters&& parameters,
 #endif
 #endif
     populateMobileGestaltCache(WTF::move(parameters.mobileGestaltExtensionHandle));
-#if ENABLE(REMOTE_INSPECTOR)
-    SandboxExtension::consumePermanently(parameters.gpuToolsExtensionHandles);
-#endif
     m_applicationVisibleName = WTF::move(parameters.applicationVisibleName);
     WebCore::setImageSourceAllowableTypes({ });
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    if (auto& session = parameters.nowPlayingFallbackSession)
-        swiftInitializeNowPlayingFallbackSession(session->object().toUInt64(), session->processIdentifier().toUInt64());
-#endif
     registerWithStateDumper("GPUProcess state"_s);
     swiftInitializeGPUProcess(parameters);
 #if PLATFORM(MAC)
@@ -183,18 +173,6 @@ void GPUProcess::initializeGPUProcess(GPUProcessCreationParameters&& parameters,
 #endif
     increaseFileDescriptorLimit();
     completionHandler();
-}
-
-RetainPtr<NSDictionary> GPUProcess::additionalStateForDiagnosticReport() const
-{
-    RetainPtr backendStates = adoptNS([[NSMutableDictionary alloc] init]);
-    forEachWebProcessConnection(GPUConnectionToWebProcessVisitor::create([&](GPUConnectionToWebProcess& connection) {
-        if (connection.swiftRenderingBackendCount())
-            [backendStates setObject:adoptNS([[NSMutableDictionary alloc] init]).get() forKey:connection.webProcessIdentifier().loggingString().createNSString().get()];
-    }));
-    if (![backendStates count])
-        return adoptNS([[NSDictionary alloc] init]);
-    return @{ @"RemoteRenderingBackend states": backendStates.get() };
 }
 
 void GPUProcess::sinkCompletedSnapshotToPDF(RemoteSnapshotIdentifier identifier, FrameIdentifier rootFrameIdentifier, std::optional<ProcessIdentifier> printProcessIdentifier, CompletionHandler<void(RefPtr<WebCore::SharedBuffer>&&)>&& completionHandler)

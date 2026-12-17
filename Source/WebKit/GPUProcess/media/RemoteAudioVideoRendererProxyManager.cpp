@@ -47,12 +47,8 @@
 
 #include <wtf/LoggerHelper.h>
 #include <wtf/MachSendRightAnnotated.h>
-#include <wtf/Markable.h>
 #include <wtf/TZoneMallocInlines.h>
 #include <wtf/UniqueRef.h>
-
-#define MESSAGE_CHECK(assertion) MESSAGE_CHECK_BASE(assertion, m_gpuConnectionToWebProcess.get()->connection())
-#define MESSAGE_CHECK_COMPLETION(assertion, completion) MESSAGE_CHECK_COMPLETION_BASE(assertion, m_gpuConnectionToWebProcess.get()->connection(), completion)
 
 namespace WebKit {
 
@@ -60,19 +56,19 @@ using namespace WebCore;
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(RemoteAudioVideoRendererProxyManager);
 
-template<typename Message>
-void RemoteAudioVideoRendererProxyManager::publishAndSend(RemoteAudioVideoRendererIdentifier identifier, Message&& message)
+// AudioVideoRendererAVFObjC's overrides are final, so a call on the renderer as that type binds to them directly, and
+// WebCore exports only the ones the handlers call on it. The others, some of them private there, go through the
+// AudioVideoRenderer interface, a virtual call, as the C++ handlers did.
+static AudioVideoRenderer& audioVideoRendererInterface(AudioVideoRendererAVFObjC& renderer)
 {
-    auto iterator = m_renderers.find(identifier);
-    if (iterator == m_renderers.end())
-        return;
-    m_gpuConnectionToWebProcess.get()->connection().send(std::forward<Message>(message), identifier);
+    return renderer;
 }
 
 Ref<RemoteAudioVideoRendererProxyManager> RemoteAudioVideoRendererProxyManager::create(GPUConnectionToWebProcess& connection)
 {
     Ref manager = adoptRef(*new RemoteAudioVideoRendererProxyManager(connection));
     manager->m_swiftState = manager->createSwiftState(connection.connection());
+    manager->setGPUConnection(connection);
     return manager;
 }
 
@@ -106,192 +102,18 @@ void RemoteAudioVideoRendererProxyManager::connectionToWebProcessClosed()
     }
 }
 
-std::optional<SharedPreferencesForWebProcess> RemoteAudioVideoRendererProxyManager::sharedPreferencesForWebProcess() const
+void RemoteAudioVideoRendererProxyManager::addRenderer(uint64_t identifier, AudioVideoRendererAVFObjC& renderer, HTMLMediaElementIdentifier mediaElementIdentifier, MediaPlayerIdentifier playerIdentifier)
 {
-    return m_gpuConnectionToWebProcess.get()->sharedPreferencesForWebProcess();
-}
-
-bool RemoteAudioVideoRendererProxyManager::isVideoSoftwareDecodingInContentProcessEnabled() const
-{
-    return m_gpuConnectionToWebProcess.get()->sharedPreferencesForWebProcessValue().videoSoftwareDecodingInContentProcessEnabled;
-}
-
-void RemoteAudioVideoRendererProxyManager::createManager(RemoteAudioVideoRendererIdentifier identifier, WebCore::HTMLMediaElementIdentifier mediaElementIdentifier, WebCore::MediaPlayerIdentifier playerIdentifier, CompletionHandler<void(std::optional<WebCore::SharedTimebaseHandle>)>&& completionHandler)
-{
-    MESSAGE_CHECK(!m_renderers.contains(identifier));
-
-    auto sharedTimebase = SharedTimebase::create();
-    if (!sharedTimebase) {
-        completionHandler(std::nullopt);
-        return;
-    }
-    auto handle = sharedTimebase->createHandle();
-    if (!handle) {
-        completionHandler(std::nullopt);
-        return;
-    }
-
-    Ref rendererAVFObjC = AudioVideoRendererAVFObjC::create(Ref { m_gpuConnectionToWebProcess.get()->logger() }, LoggerHelper::uniqueLogIdentifier(), makeUniqueRefFromNonNullUniquePtr(WTF::move(sharedTimebase)));
-    auto token = rendererAVFObjC->swiftToken();
-    Ref<AudioVideoRenderer> renderer = rendererAVFObjC.copyRef();
-
-    if (isVideoSoftwareDecodingInContentProcessEnabled())
-        renderer->setPreferences({ VideoRendererPreference::RequiresHardwareDecoder });
-
-    renderer->notifyFirstFrameAvailable([weakThis = ThreadSafeWeakPtr { *this }, identifier] {
-        RefPtr protectedThis = weakThis.get();
-        if (!protectedThis || !protectedThis->m_renderers.contains(identifier))
-            return;
-        protectedThis->contextFor(identifier).layerHostingContextManager.setVideoLayerSizeIfPossible();
-        protectedThis->publishAndSend(identifier, Messages::AudioVideoRendererRemoteMessageReceiver::FirstFrameAvailable(protectedThis->stateFor(identifier)));
-    });
-
-    renderer->notifyRenderingModeChanged([weakThis = ThreadSafeWeakPtr { *this }, identifier] {
-        if (RefPtr protectedThis = weakThis.get(); protectedThis && protectedThis->m_renderers.contains(identifier))
-            protectedThis->rendereringModeChanged(identifier);
-    });
-
-    // The Swift state hears the core's other notifications. These make the renderer listen to its synchronizer's rate and
-    // read the size of the video samples it gets.
-    renderer->notifyEffectiveRateChanged([](double) { });
-    renderer->notifySizeChanged([](const MediaTime&, FloatSize) { });
-
-#if ENABLE(LINEAR_MEDIA_PLAYER)
-    RetainPtr videoTarget = m_gpuConnectionToWebProcess.get()->videoReceiverEndpointManager().takeVideoTargetForMediaElementIdentifier(mediaElementIdentifier, playerIdentifier);
-    renderer->setVideoTarget(videoTarget.get());
-#else
+#if !ENABLE(LINEAR_MEDIA_PLAYER)
     UNUSED_PARAM(playerIdentifier);
 #endif
-
-    m_renderers.set(identifier, RendererContext {
-        .renderer = WTF::move(renderer),
+    m_renderers.set(RemoteAudioVideoRendererIdentifier(identifier), RendererContext {
+        .renderer = &renderer,
         .mediaElementIdentifier = mediaElementIdentifier,
 #if ENABLE(LINEAR_MEDIA_PLAYER)
         .playerIdentifier = playerIdentifier,
 #endif
     });
-    addRenderer(identifier.toUInt64(), token, rendererAVFObjC);
-
-    publishAndSend(identifier, Messages::AudioVideoRendererRemoteMessageReceiver::StateUpdate(stateFor(identifier)));
-    completionHandler(WTF::move(handle));
-}
-
-#if PLATFORM(IOS_FAMILY)
-void RemoteAudioVideoRendererProxyManager::setCanShowWhileLocked(uint64_t identifier, bool canShowWhileLocked)
-{
-    if (auto iterator = m_renderers.find(RemoteAudioVideoRendererIdentifier(identifier)); iterator != m_renderers.end())
-        iterator->value.canShowWhileLocked = canShowWhileLocked;
-}
-#endif
-
-void RemoteAudioVideoRendererProxyManager::destroyRenderer(uint64_t identifier)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, identifier);
-    if (auto iterator = m_renderers.find(RemoteAudioVideoRendererIdentifier(identifier)); iterator != m_renderers.end()) {
-        if (RefPtr renderer = iterator->value.renderer)
-            renderer->shutdown();
-        m_renderers.remove(iterator);
-    }
-}
-
-RefPtr<WebCore::AudioVideoRenderer> RemoteAudioVideoRendererProxyManager::rendererFor(RemoteAudioVideoRendererIdentifier identifier) const
-{
-    auto iterator = m_renderers.find(identifier);
-    MESSAGE_CHECK_WITH_RETURN_VALUE_BASE(iterator != m_renderers.end(), m_gpuConnectionToWebProcess.get()->connection(), nullptr);
-    return iterator->value.renderer.copyRef();
-}
-
-#if ENABLE(LINEAR_MEDIA_PLAYER)
-RefPtr<WebCore::AudioVideoRenderer> RemoteAudioVideoRendererProxyManager::rendererFor(std::optional<MediaPlayerIdentifier> playerIdentifier) const
-{
-    if (!playerIdentifier)
-        return nullptr;
-
-    for (auto& context : m_renderers.values()) {
-        if (context.playerIdentifier == playerIdentifier)
-            return context.renderer.copyRef();
-    }
-    return nullptr;
-}
-#endif
-
-RemoteAudioVideoRendererProxyManager::RendererContext& RemoteAudioVideoRendererProxyManager::contextFor(RemoteAudioVideoRendererIdentifier identifier) LIFETIME_BOUND
-{
-    auto iterator = m_renderers.find(identifier);
-    RELEASE_ASSERT(iterator != m_renderers.end());
-    return iterator->value;
-}
-
-MediaSampleConverter& RemoteAudioVideoRendererProxyManager::converterFor(RendererContext& context, TrackIdentifier trackIdentifier)
-{
-    return context.converters.ensure(trackIdentifier, [] {
-        return WebCore::MediaSampleConverter { };
-    }).iterator->value;
-}
-
-void RemoteAudioVideoRendererProxyManager::newTrackInfoForTrack(RemoteAudioVideoRendererIdentifier identifier, TrackIdentifier trackIdentifier, Ref<const WebCore::TrackInfo>&& info)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, identifier.loggingString());
-
-    MESSAGE_CHECK(m_renderers.contains(identifier));
-    converterFor(contextFor(identifier), trackIdentifier).setTrackInfo(WTF::move(info));
-}
-
-void RemoteAudioVideoRendererProxyManager::enqueueSample(RemoteAudioVideoRendererIdentifier identifier, TrackIdentifier trackIdentifier, WebCore::MediaSamplesBlock&& samplesBlock, std::optional<MediaTime> minimumPresentationTime, CompletionHandler<void(bool)>&& completionHandler)
-{
-    auto iterator = m_renderers.find(identifier);
-    MESSAGE_CHECK_COMPLETION(iterator != m_renderers.end(), completionHandler(false));
-
-    auto& converter = converterFor(iterator->value, trackIdentifier);
-    MESSAGE_CHECK_COMPLETION(!!converter.currentTrackInfo(), completionHandler(false));
-    if (RefPtr mediaSample = converter.convert(WTF::move(samplesBlock))) {
-        iterator->value.renderer->enqueueSample(trackIdentifier, mediaSample.releaseNonNull(), minimumPresentationTime);
-        completionHandler(iterator->value.renderer->isReadyForMoreSamples(trackIdentifier));
-        return;
-    }
-    completionHandler(false);
-}
-
-void RemoteAudioVideoRendererProxyManager::currentVideoFrame(RemoteAudioVideoRendererIdentifier identifier, RemoteVideoFrameReference reference, CompletionHandler<void(std::optional<RemoteVideoFrameProxy::Properties>)>&& completionHandler) const
-{
-    RefPtr renderer = rendererFor(identifier);
-    if (!renderer) {
-        completionHandler(std::nullopt);
-        return;
-    }
-    std::optional<RemoteVideoFrameProxy::Properties> result;
-    if (RefPtr videoFrame = renderer->currentVideoFrame()) {
-        result = RemoteVideoFrameProxy::properties(*videoFrame);
-        m_videoFrameObjectHeap->add(reference, videoFrame.releaseNonNull());
-    }
-    completionHandler(WTF::move(result));
-}
-
-void RemoteAudioVideoRendererProxyManager::currentBitmapImage(RemoteAudioVideoRendererIdentifier identifier, CompletionHandler<void(std::optional<WebCore::ShareableBitmap::Handle>&&)>&& completionHandler) const
-{
-    RefPtr renderer = rendererFor(identifier);
-    if (!renderer) {
-        completionHandler(std::nullopt);
-        return;
-    }
-    renderer->currentBitmapImage()->whenSettled(RunLoop::mainSingleton(), [completionHandler = WTF::move(completionHandler)](auto&& result) mutable {
-        if (!result) {
-            completionHandler(std::nullopt);
-            return;
-        }
-        completionHandler(protect(*result)->createHandle());
-    });
-}
-
-
-RemoteAudioVideoRendererState RemoteAudioVideoRendererProxyManager::stateFor(RemoteAudioVideoRendererIdentifier identifier) const
-{
-    auto iterator = m_renderers.find(identifier);
-    if (iterator == m_renderers.end())
-        return { };
-    return {
-        .paused = iterator->value.renderer->paused(),
-    };
 }
 
 std::optional<FloatRect> RemoteAudioVideoRendererProxyManager::hostedVideoLayerBoundsForTesting(HTMLMediaElementIdentifier mediaElementIdentifier) const
@@ -305,118 +127,197 @@ std::optional<FloatRect> RemoteAudioVideoRendererProxyManager::hostedVideoLayerB
     return std::nullopt;
 }
 
-void RemoteAudioVideoRendererProxyManager::rendereringModeChanged(RemoteAudioVideoRendererIdentifier identifier)
+RemoteAudioVideoRendererProxyManager::RendererContext& RemoteAudioVideoRendererProxyManager::contextFor(uint64_t identifier) LIFETIME_BOUND
 {
-    ALWAYS_LOG(LOGIDENTIFIER, identifier.loggingString());
+    auto iterator = m_renderers.find(RemoteAudioVideoRendererIdentifier(identifier));
+    RELEASE_ASSERT(iterator != m_renderers.end());
+    return iterator->value;
+}
 
-    MESSAGE_CHECK(m_renderers.contains(identifier));
+AudioVideoRendererAVFObjC* RemoteAudioVideoRendererProxyManager::createRenderer(IPC::SwiftReplyEncoder& encoder)
+{
+    auto sharedTimebase = SharedTimebase::create();
+    std::optional<SharedTimebaseHandle> handle = sharedTimebase ? sharedTimebase->createHandle() : std::nullopt;
+    bool hasHandle = !!handle;
+    encoder.encodeWithArgumentCoder(WTF::move(handle));
+    if (!hasHandle)
+        return nullptr;
+    Ref rendererAVFObjC = AudioVideoRendererAVFObjC::create(Ref { m_gpuConnectionToWebProcess.get()->logger() }, LoggerHelper::uniqueLogIdentifier(), makeUniqueRefFromNonNullUniquePtr(WTF::move(sharedTimebase)));
+    Ref<AudioVideoRenderer> renderer = rendererAVFObjC.copyRef();
 
-    auto state = stateFor(identifier);
+    if (m_gpuConnectionToWebProcess.get()->sharedPreferencesForWebProcessValue().videoSoftwareDecodingInContentProcessEnabled)
+        renderer->setPreferences({ VideoRendererPreference::RequiresHardwareDecoder });
+    return &rendererAVFObjC.leakRef();
+}
 
-    auto& context = contextFor(identifier);
+void RemoteAudioVideoRendererProxyManager::registerNotifications(AudioVideoRendererAVFObjC& rendererAVFObjC, uint64_t identifier)
+{
+    auto& renderer = audioVideoRendererInterface(rendererAVFObjC);
+    renderer.notifyFirstFrameAvailable([weakThis = ThreadSafeWeakPtr { *this }, identifier] {
+        if (RefPtr protectedThis = weakThis)
+            protectedThis->firstFrameAvailable(identifier);
+    });
 
-    bool canShowWhileLocked = false;
-#if PLATFORM(IOS_FAMILY)
-    canShowWhileLocked = context.canShowWhileLocked;
+    renderer.notifyRenderingModeChanged([weakThis = ThreadSafeWeakPtr { *this }, identifier] {
+        if (RefPtr protectedThis = weakThis)
+            protectedThis->rendereringModeChanged(identifier);
+    });
+
+    // The Swift state hears the core's other notifications. These make the renderer listen to its synchronizer's rate and
+    // read the size of the video samples it gets.
+    renderer.notifyEffectiveRateChanged([](double) { });
+    renderer.notifySizeChanged([](const MediaTime&, FloatSize) { });
+}
+
+#if ENABLE(LINEAR_MEDIA_PLAYER)
+void RemoteAudioVideoRendererProxyManager::setVideoTarget(AudioVideoRendererAVFObjC& renderer, HTMLMediaElementIdentifier mediaElementIdentifier, MediaPlayerIdentifier playerIdentifier)
+{
+    RetainPtr videoTarget = m_gpuConnectionToWebProcess.get()->videoReceiverEndpointManager().takeVideoTargetForMediaElementIdentifier(mediaElementIdentifier, playerIdentifier);
+    audioVideoRendererInterface(renderer).setVideoTarget(videoTarget.get());
+}
+
+RefPtr<WebCore::AudioVideoRenderer> RemoteAudioVideoRendererProxyManager::rendererFor(std::optional<MediaPlayerIdentifier> playerIdentifier) const
+{
+    if (!playerIdentifier)
+        return nullptr;
+
+    for (auto& context : m_renderers.values()) {
+        if (context.playerIdentifier == playerIdentifier)
+            return context.renderer.copyRef();
+    }
+    return nullptr;
+}
 #endif
 
+void RemoteAudioVideoRendererProxyManager::sendLayerHostingContextIfNeeded(uint64_t identifier, bool paused, AudioVideoRendererAVFObjC& renderer, bool canShowWhileLocked)
+{
+    auto& manager = contextFor(identifier).layerHostingContextManager;
     // See webkit.org/b/299655
-    SUPPRESS_FORWARD_DECL_ARG if (auto maybeHostingContext = context.layerHostingContextManager.createHostingContextIfNeeded(context.renderer->platformVideoLayer(), canShowWhileLocked))
-        publishAndSend(identifier, Messages::AudioVideoRendererRemoteMessageReceiver::LayerHostingContextChanged(state, *maybeHostingContext, context.layerHostingContextManager.videoLayerSize()));
-    publishAndSend(identifier, Messages::AudioVideoRendererRemoteMessageReceiver::RenderingModeChanged(state));
+    SUPPRESS_FORWARD_DECL_ARG if (auto maybeHostingContext = manager.createHostingContextIfNeeded(audioVideoRendererInterface(renderer).platformVideoLayer(), canShowWhileLocked))
+        m_gpuConnectionToWebProcess.get()->connection().send(Messages::AudioVideoRendererRemoteMessageReceiver::LayerHostingContextChanged({ .paused = paused }, *maybeHostingContext, manager.videoLayerSize()), RemoteAudioVideoRendererIdentifier(identifier));
 }
 
-void RemoteAudioVideoRendererProxyManager::setVideoLayerSize(RemoteAudioVideoRendererIdentifier identifier, const WebCore::FloatSize& size)
+void RemoteAudioVideoRendererProxyManager::setVideoLayerSizeFenced(uint64_t identifier, AudioVideoRendererAVFObjC& renderer, const FloatSize& size, IPC::CxxDecodedArgument<MachSendRightAnnotated>& argument)
 {
-    ALWAYS_LOG(LOGIDENTIFIER, identifier.loggingString(), ", size: ", size.width(), "x", size.height());
-
-    MESSAGE_CHECK(m_renderers.contains(identifier));
-
-    auto& context = contextFor(identifier);
-    context.layerHostingContextManager.setVideoLayerSize(size);
-}
-
-void RemoteAudioVideoRendererProxyManager::setVideoLayerSizeFenced(RemoteAudioVideoRendererIdentifier identifier, const WebCore::FloatSize& size, WTF::MachSendRightAnnotated&& sendRightAnnotated)
-{
-    ALWAYS_LOG(LOGIDENTIFIER, identifier.loggingString(), size.width(), "x", size.height());
-
-    MESSAGE_CHECK(m_renderers.contains(identifier));
-
-    auto& context = contextFor(identifier);
-    context.layerHostingContextManager.setVideoLayerSizeFenced(size, WTF::MachSendRightAnnotated { sendRightAnnotated }, [&] {
-        context.renderer->setVideoLayerSizeFenced(size, WTF::move(sendRightAnnotated));
+    auto sendRightAnnotated = argument.take();
+    if (!sendRightAnnotated)
+        return;
+    contextFor(identifier).layerHostingContextManager.setVideoLayerSizeFenced(size, MachSendRightAnnotated { *sendRightAnnotated }, [&] {
+        renderer.setVideoLayerSizeFenced(size, WTF::move(*sendRightAnnotated));
     });
 }
 
-void RemoteAudioVideoRendererProxyManager::requestHostingContext(RemoteAudioVideoRendererIdentifier identifier, LayerHostingContextCallback&& completionHandler)
+bool RemoteAudioVideoRendererProxyManager::hasTrackInfo(const MediaSampleConverter& converter)
 {
-    ALWAYS_LOG(LOGIDENTIFIER, identifier.loggingString());
-    MESSAGE_CHECK_COMPLETION(m_renderers.contains(identifier), completionHandler({ }));
-    contextFor(identifier).layerHostingContextManager.requestHostingContext()->whenSettled(RunLoop::mainSingleton(), [completionHandler = WTF::move(completionHandler)](auto&& result) mutable {
-        if (!result) {
-            completionHandler({ });
-            return;
-        }
-        completionHandler(WTF::move(*result));
-    });
+    return !!converter.currentTrackInfo();
+}
+
+// In C++, since Swift could make the converted sample's RefPtr a Ref only with no null check in release builds.
+bool RemoteAudioVideoRendererProxyManager::enqueueSample(AudioVideoRendererAVFObjC& renderer, MediaSampleConverter& converter, uint64_t trackIdentifier, IPC::CxxDecodedArgument<MediaSamplesBlock>& block, IPC::CxxDecodedArgument<std::optional<MediaTime>>& minimumPresentationTime)
+{
+    auto samplesBlock = block.take();
+    if (!samplesBlock)
+        return false;
+    RefPtr mediaSample = converter.convert(WTF::move(*samplesBlock));
+    if (!mediaSample)
+        return false;
+    AudioVideoRenderer::TrackIdentifier track { trackIdentifier };
+    renderer.enqueueSample(track, mediaSample.releaseNonNull(), minimumPresentationTime.take().value_or(std::nullopt));
+    return audioVideoRendererInterface(renderer).isReadyForMoreSamples(track);
+}
+
+std::optional<RemoteVideoFrameProxy::Properties> RemoteAudioVideoRendererProxyManager::takeCurrentVideoFrame(AudioVideoRendererAVFObjC& renderer, IPC::CxxDecodedArgument<RemoteVideoFrameReference>& reference) const
+{
+    auto frameReference = reference.take();
+    RefPtr videoFrame = renderer.currentVideoFrame();
+    if (!frameReference || !videoFrame)
+        return std::nullopt;
+    auto result = RemoteVideoFrameProxy::properties(*videoFrame);
+    m_videoFrameObjectHeap->add(WTF::move(*frameReference), videoFrame.releaseNonNull());
+    return result;
+}
+
+void RemoteAudioVideoRendererProxyManager::encodeCurrentBitmapImageReply(IPC::SwiftReplyEncoder& encoder, const BitmapImageResult& result)
+{
+    encoder.encodeWithArgumentCoder(result ? protect(*result)->createHandle() : std::nullopt);
 }
 
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
-void RemoteAudioVideoRendererProxyManager::setLegacyCDMSession(RemoteAudioVideoRendererIdentifier identifier, std::optional<RemoteLegacyCDMSessionIdentifier> instanceId)
+void RemoteAudioVideoRendererProxyManager::setLegacyCDMSession(AudioVideoRendererAVFObjC& renderer, IPC::CxxDecodedArgument<std::optional<RemoteLegacyCDMSessionIdentifier>>& argument)
 {
-    ALWAYS_LOG(LOGIDENTIFIER, identifier.loggingString());
-
-    RefPtr renderer = rendererFor(identifier);
-    if (!renderer)
+    auto takenInstanceId = argument.take();
+    if (!takenInstanceId)
         return;
-
+    auto& instanceId = *takenInstanceId;
     if (!instanceId) {
-        renderer->setCDMSession(nullptr);
+        audioVideoRendererInterface(renderer).setCDMSession(nullptr);
         return;
     }
     if (RefPtr cdmSession = m_gpuConnectionToWebProcess.get()->legacyCDMSession(instanceId->toUInt64()))
-        renderer->setCDMSession(protect(cdmSession->session()).get());
+        audioVideoRendererInterface(renderer).setCDMSession(protect(cdmSession->session()).get());
     else
         ALWAYS_LOG(LOGIDENTIFIER, "Unable to find LegacyCDMSession: ", instanceId->loggingString());
 }
 #endif
 
 #if ENABLE(ENCRYPTED_MEDIA)
-void RemoteAudioVideoRendererProxyManager::setCDMInstance(RemoteAudioVideoRendererIdentifier identifier, std::optional<RemoteCDMInstanceIdentifier> instanceId)
+void RemoteAudioVideoRendererProxyManager::setCDMInstance(AudioVideoRendererAVFObjC& renderer, IPC::CxxDecodedArgument<std::optional<RemoteCDMInstanceIdentifier>>& argument)
 {
-    ALWAYS_LOG(LOGIDENTIFIER, identifier.loggingString());
-
-    RefPtr renderer = rendererFor(identifier);
-    if (!renderer)
+    auto takenInstanceId = argument.take();
+    if (!takenInstanceId)
         return;
-
+    auto& instanceId = *takenInstanceId;
     if (!instanceId) {
-        renderer->setCDMInstance(nullptr);
+        audioVideoRendererInterface(renderer).setCDMInstance(nullptr);
         return;
     }
 #if ENABLE(GPU_PROCESS_CDM_SWIFT)
     Ref connection = m_gpuConnectionToWebProcess.get();
     if (RefPtr instance = connection->cdmInstance(instanceId->toUInt64())) {
-        renderer->setCDMInstance(instance.get());
+        audioVideoRendererInterface(renderer).setCDMInstance(instance.get());
         return;
     }
     // A ClearKey instance, which has no C++ instance: the renderers only decrypt with FairPlay Streaming's.
     if (connection->hasCDMInstance(instanceId->toUInt64())) {
-        renderer->setCDMInstance(nullptr);
+        audioVideoRendererInterface(renderer).setCDMInstance(nullptr);
         return;
     }
 #endif
     ALWAYS_LOG(LOGIDENTIFIER, "Unable to find CDMInstance: ", instanceId->loggingString());
 }
+#endif
 
-void RemoteAudioVideoRendererProxyManager::setInitData(RemoteAudioVideoRendererIdentifier identifier, Ref<WebCore::SharedBuffer> initData, CompletionHandler<void(std::expected<void, WebCore::PlatformMediaError>)>&& completionHandler)
+// The C++ handlers' ALWAYS_LOG arguments, which Swift's log lines pass on unchanged.
+template<typename... Arguments>
+void RemoteAudioVideoRendererProxyManager::logAlwaysFor(const String& function, const Arguments&... arguments) const
 {
-    ALWAYS_LOG(LOGIDENTIFIER, identifier.loggingString());
-    if (RefPtr renderer = rendererFor(identifier))
-        renderer->setInitData(initData)->whenSettled(RunLoop::mainSingleton(), WTF::move(completionHandler));
+#if !RELEASE_LOG_DISABLED
+    m_logger->logAlways(logChannel(), Logger::LogSiteIdentifier(logClassName(), function.ascii().data(), logIdentifier()), arguments...);
+#else
+    UNUSED_PARAM(function);
+    (UNUSED_PARAM(arguments), ...);
+#endif
 }
 
-#endif
+void RemoteAudioVideoRendererProxyManager::logAlways(const String& function, const String& identifier) const
+{
+    logAlwaysFor(function, identifier);
+}
+
+void RemoteAudioVideoRendererProxyManager::logAlways(const String& function, uint64_t identifier) const
+{
+    logAlwaysFor(function, identifier);
+}
+
+void RemoteAudioVideoRendererProxyManager::logAlways(const String& function, const String& identifier, const FloatSize& size) const
+{
+    logAlwaysFor(function, identifier, size.width(), "x", size.height());
+}
+
+void RemoteAudioVideoRendererProxyManager::logAlwaysWithSizeLabel(const String& function, const String& identifier, const FloatSize& size) const
+{
+    logAlwaysFor(function, identifier, ", size: ", size.width(), "x", size.height());
+}
 
 #if !RELEASE_LOG_DISABLED
 WTFLogChannel& RemoteAudioVideoRendererProxyManager::logChannel() const
@@ -426,8 +327,5 @@ WTFLogChannel& RemoteAudioVideoRendererProxyManager::logChannel() const
 #endif
 
 } // namespace WebKit
-
-#undef MESSAGE_CHECK
-#undef MESSAGE_CHECK_COMPLETION
 
 #endif

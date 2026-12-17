@@ -92,10 +92,6 @@ void GPUProcess::initializeGPUProcess(GPUProcessCreationParameters&& parameters,
             process->lowMemoryHandler(critical, synchronous);
     });
     memoryPressureHandler.install();
-#if ENABLE(VIDEO) || ENABLE(WEB_AUDIO)
-    if (auto& session = parameters.nowPlayingFallbackSession)
-        swiftInitializeNowPlayingFallbackSession(session->object().toUInt64(), session->processIdentifier().toUInt64());
-#endif
     swiftInitializeGPUProcess(parameters);
     platformInitializeGPUProcess(parameters);
     completionHandler();

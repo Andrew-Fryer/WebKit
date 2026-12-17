@@ -43,11 +43,6 @@ Ref<RemoteVideoFrameObjectHeap> RemoteVideoFrameObjectHeap::create(Ref<IPC::Conn
     return heap;
 }
 
-void RemoteVideoFrameObjectHeap::stopReceivingMessages()
-{
-    protect(m_connection)->removeWorkQueueMessageReceiver(Messages::RemoteVideoFrameObjectHeap::messageReceiverName());
-}
-
 }
 
 #endif

@@ -91,13 +91,6 @@ void setImageDecoderAVFData(ImageDecoderAVFObjC& decoder, const IPC::SharedBuffe
     decoder.setData(sharedBuffer(data), allDataReceived);
 }
 
-std::optional<Vector<ImageDecoderFrameInfo>> imageDecoderAVFFrameInfos(ImageDecoderAVFObjC& decoder)
-{
-    if (!decoder.frameCount())
-        return std::nullopt;
-    return decoder.frameInfos();
-}
-
 std::optional<ShareableBitmapHandle> createImageDecoderAVFFrameBitmap(ImageDecoderAVFObjC& decoder, uint64_t index)
 {
     RefPtr nativeImage = NativeImage::createTransient(decoder.createFrameImageAtIndex(index));

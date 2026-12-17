@@ -73,9 +73,6 @@ class GPUConnectionToWebProcess;
 // What the GPU process's Swift media receivers need of WebCore's C++ media objects that Swift can't do itself: reach a
 // connection's logger and media players, and make C++ values that have no Swift form.
 
-// MediaTime's ordering, as Swift can't call operator<=>.
-inline bool mediaTimeIsLessThanOrEqual(const MediaTime& a, const MediaTime& b) { return a <= b; }
-
 using RemoteCDMBytes = Vector<uint8_t>;
 
 inline RemoteCDMBytes remoteCDMBufferBytes(const WebCore::SharedBuffer& buffer)
@@ -101,15 +98,12 @@ using ImageDecoderAVFStatusCallback = Function<void(WebCore::EncodedDataStatus)>
 // Null if the decoder can't be made.
 WebCore::ImageDecoderAVFObjC* WTF_NULLABLE createImageDecoderAVF(IPC::CxxDecodedArgument<IPC::SharedBufferReference>&, const String& mimeType, const GPUConnectionToWebProcess&) SWIFT_RETURNS_RETAINED;
 void setImageDecoderAVFData(WebCore::ImageDecoderAVFObjC&, const IPC::SharedBufferReference&, bool allDataReceived);
-// The frames' infos, if it has frames.
-std::optional<Vector<WebCore::ImageDecoderFrameInfo>> imageDecoderAVFFrameInfos(WebCore::ImageDecoderAVFObjC&);
 // A bitmap the frame is drawn into, if it decodes.
 std::optional<WebCore::ShareableBitmapHandle> createImageDecoderAVFFrameBitmap(WebCore::ImageDecoderAVFObjC&, uint64_t index);
 
 #endif // HAVE(AVASSETREADER)
 
 #if ENABLE(VIDEO)
-using MediaPlayerCallback = Function<void(WebCore::MediaPlayer&)>;
 // The player's performTaskAtTime(), with a task that Swift can make (Swift can't make one that takes a const MediaTime&).
 using MediaPlayerTimeTask = Function<void(MediaTime)>;
 bool performMediaPlayerTaskAtTime(WebCore::MediaPlayer&, MediaPlayerTimeTask&&, const MediaTime&);

@@ -89,9 +89,13 @@ using GPUProcessSessionParametersArgument = WTF::MoveOnlyArgument<GPUProcessSess
 using GPUProcessSandboxExtensionsArgument = WTF::MoveOnlyArgument<Vector<SandboxExtension::Handle>>;
 
 using RefPtrTransferredImageBuffer = RefPtr<WebCore::ImageBuffer>;
+using ImageBufferTransferIdentifiers = Vector<WebCore::ImageBufferTransferIdentifier>;
 using RefPtrGPUConnectionToWebProcess = RefPtr<GPUConnectionToWebProcess>;
 #if HAVE(AUDIT_TOKEN)
 using OptionalCoreIPCAuditToken = std::optional<CoreIPCAuditToken>;
+#endif
+#if USE(OS_STATE)
+using RetainPtrNSDictionary = RetainPtr<NSDictionary>;
 #endif
 // The replies of messages that Swift handles, as IPC makes their completion handlers reference-counted for it.
 using GPUProcessVoidReply = WTF::RefCountable<CompletionHandler<void()>>;
@@ -217,7 +221,7 @@ private:
     Thread::QOS connectionReceiveQueueQOS() const override { return Thread::QOS::UserInteractive; }
     bool shouldTerminate() override { return !hasWebProcessConnections(); }
 #if USE(OS_STATE)
-    RetainPtr<NSDictionary> additionalStateForDiagnosticReport() const final;
+    SWIFT_MAIN_ACTOR RetainPtrNSDictionary additionalStateForDiagnosticReport() const final;
 #endif
 #if ENABLE(CFPREFS_DIRECT_MODE)
     void dispatchSimulatedNotificationsForPreferenceChange(const String&) final { }
@@ -233,7 +237,6 @@ private:
 
     // Message handlers. Those that Swift implements take their arguments by value.
     void initializeGPUProcess(GPUProcessCreationParameters&&, CompletionHandler<void()>&&);
-    SWIFT_MAIN_ACTOR void swiftInitializeNowPlayingFallbackSession(uint64_t sessionIdentifier, uint64_t processIdentifier);
     // Unsafe: Swift borrows the parameters for the call, and only reads their values.
     SWIFT_UNSAFE SWIFT_MAIN_ACTOR void swiftInitializeGPUProcess(const GPUProcessCreationParameters&);
     SWIFT_MAIN_ACTOR void createGPUConnectionToWebProcess(WebCore::ProcessIdentifier, PAL::SessionID, IPC::ConnectionHandleArgument, GPUProcessConnectionParametersArgument, GPUProcessVoidReply* WTF_NONNULL);
@@ -321,18 +324,9 @@ private:
 #endif
     SWIFT_MAIN_ACTOR void postWillTakeSnapshotNotification(GPUProcessVoidReply* WTF_NONNULL);
     void registerFonts(Vector<SandboxExtension::Handle>&& sandboxExtensions) { SandboxExtension::consumePermanently(sandboxExtensions); }
-    void handOverTransferredImageBuffers(Vector<WebCore::ImageBufferTransferIdentifier>&& identifiers, WebCore::ProcessIdentifier destinationProcess)
-    {
-        // Not waited for, so the destination may already have claimed some of them.
-        for (auto identifier : identifiers)
-            handOverTransferredImageBuffer(identifier, destinationProcess);
-    }
+    void handOverTransferredImageBuffers(ImageBufferTransferIdentifiers, WebCore::ProcessIdentifier destinationProcess);
     void handOverTransferredImageBuffer(WebCore::ImageBufferTransferIdentifier, WebCore::ProcessIdentifier destinationProcess);
-    void releaseTransferredImageBuffers(Vector<WebCore::ImageBufferTransferIdentifier>&& identifiers)
-    {
-        for (auto identifier : identifiers)
-            releaseTransferredImageBuffer(identifier);
-    }
+    void releaseTransferredImageBuffers(ImageBufferTransferIdentifiers);
 
     String m_applicationVisibleName;
 #if PLATFORM(MAC)

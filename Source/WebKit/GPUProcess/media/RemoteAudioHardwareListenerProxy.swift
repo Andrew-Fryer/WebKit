@@ -23,7 +23,7 @@
  * THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#if ENABLE_GPU_PROCESS_CORE_SWIFT
+#if ENABLE_GPU_PROCESS
 
 import WebKit_Internal
 #if hasFeature(Embedded)
@@ -111,4 +111,4 @@ extension GPUConnectionState {
     }
 }
 
-#endif // ENABLE_GPU_PROCESS_CORE_SWIFT
+#endif // ENABLE_GPU_PROCESS

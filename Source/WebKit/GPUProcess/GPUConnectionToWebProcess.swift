@@ -106,10 +106,8 @@ final class GPUConnectionState {
     // From before the connection opens: the C++ connection registers its forwarder on the codecs queue.
     fileprivate var libWebRTCCodecsProxy: LibWebRTCCodecsProxy?
     #endif
-    #if ENABLE_GPU_PROCESS_CORE_SWIFT
     // The web process's audio hardware listeners, by identifier, until it releases them.
     var audioHardwareListeners: [UInt64: RemoteAudioHardwareListenerProxy] = [:]
-    #endif
     #if ENABLE_MEDIA_STREAM && WTF_PLATFORM_COCOA
     // From before the connection opens: the C++ connection registers its forwarders on the layers' queue.
     var sampleBufferDisplayLayerManager: RemoteSampleBufferDisplayLayerManager?
@@ -322,7 +320,9 @@ final class GPUConnectionState {
     func allowCapture(_ access: CaptureAccess, willUseEchoCancellation: Bool) {
         if willUseEchoCancellation {
             assert(access.audio)
-            WebKit.GPUConnectionToWebProcess.prewarmEchoCancellingAudioCapture()
+            #if WTF_PLATFORM_MAC
+            WebCore.CoreAudioCaptureUnit.defaultSingleton().prewarmAudioUnitCreation()
+            #endif
         }
         captureAccess.formUnion(access)
     }
@@ -553,21 +553,15 @@ extension WebKit.GPUConnectionToWebProcess {
         nowPlayingArbiter.isActive(process: state.processIdentifier, session: identifier.rawValue)
     }
 
-    #if ENABLE_GPU_PROCESS_CORE_SWIFT
-    @cxx
-    @implementation
     @MainActor
-    func createAudioHardwareListener(_ identifier: WebKit.RemoteAudioHardwareListenerIdentifier) {
-        state.createAudioHardwareListener(identifier.toUInt64(), connection: connection())
+    func createAudioHardwareListener(connection: IPC.Connection, identifier: IPCTypes.RemoteAudioHardwareListenerIdentifier) {
+        state.createAudioHardwareListener(identifier.rawValue, connection: connection)
     }
 
-    @cxx
-    @implementation
     @MainActor
-    func releaseAudioHardwareListener(_ identifier: WebKit.RemoteAudioHardwareListenerIdentifier) {
-        state.releaseAudioHardwareListener(identifier.toUInt64())
+    func releaseAudioHardwareListener(connection: IPC.Connection, identifier: IPCTypes.RemoteAudioHardwareListenerIdentifier) {
+        state.releaseAudioHardwareListener(identifier.rawValue)
     }
-    #endif
 
     @MainActor
     func createRemoteCommandListener(connection: IPC.Connection, identifier: IPCTypes.RemoteRemoteCommandListenerIdentifier) {
@@ -607,6 +601,54 @@ extension WebKit.GPUConnectionToWebProcess {
     @MainActor
     func isRemoteCommandTargetSessionForTesting(connection: IPC.Connection, identifier: IPCTypes.MediaSessionIdentifier) -> Bool {
         nowPlayingArbiter.isRemoteCommandTarget(process: state.processIdentifier, session: identifier.rawValue)
+    }
+
+    @MainActor
+    func releaseRenderingBackend(connection: IPC.Connection, renderingBackendIdentifier: IPCTypes.RemoteRenderingBackendIdentifier) {
+        let found = state.releaseRenderingBackend(renderingBackendIdentifier.rawValue)
+        assert(found, "The rendering backend has not been added")
+        process.tryExitIfUnusedAndUnderMemoryPressure()
+    }
+
+    #if ENABLE_WEBGL
+    @MainActor
+    func releaseGraphicsContextGL(connection: IPC.Connection, identifier: IPCTypes.RemoteGraphicsContextGLIdentifier) {
+        releaseGraphicsContextGL(identifier.rawValue, on: connection)
+    }
+    #endif
+
+    @MainActor
+    func releaseGPU(connection: IPC.Connection, identifier: IPCTypes.RemoteGPUIdentifier) {
+        #if ENABLE_GPU_PROCESS_WEBGPU_SWIFT
+        let owner = state.gpuOwners.removeValue(forKey: identifier.rawValue)
+        assert(owner != nil, "The GPU has not been added")
+        owner?.stopListeningForIPC()
+        if state.gpuOwners.isEmpty {
+            process.tryExitIfUnusedAndUnderMemoryPressure()
+        }
+        #endif
+    }
+
+    @MainActor
+    func configureLoggingChannel(
+        connection: IPC.Connection,
+        channelName: String?,
+        state channelState: WTFLogChannelState,
+        level: IPCTypes.WTFLogLevel
+    ) {
+        let name = channelName.map { WTF.String($0) } ?? WTF.String()
+        let channelLevel: WTFLogLevel =
+            switch level {
+            case .always: .Always
+            case .error: .Error
+            case .warning: .Warning
+            case .info: .Info
+            case .debug: .Debug
+            }
+        for channel in [WebCore.getLogChannel(name), WebKit.getLogChannel(name)] {
+            channel?.state = channelState
+            channel?.level = channelLevel
+        }
     }
 }
 
@@ -804,12 +846,58 @@ extension WebKit.GPUConnectionToWebProcess {
         gpuProcess()
     }
 
+    // The cache if it exists. Reading it never creates it: sharedResourceCache() would.
+    @MainActor
+    private var existingSharedResourceCache: WebKit.RemoteSharedResourceCache? {
+        // Safety: the connection holds its cache in a const RefPtr for its lifetime, and Swift retains the reference it returns.
+        unsafe m_sharedResourceCache.get()
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    func lowMemoryHandler(_ critical: WTF.Critical, _ synchronous: WTF.Synchronous) {
+        existingSharedResourceCache?.lowMemoryHandler()
+        #if ENABLE_VIDEO
+        videoFrameObjectHeap().lowMemoryHandler()
+        #endif
+    }
+
     #if ENABLE_VIDEO && WTF_PLATFORM_COCOA
     @MainActor
     private var audioVideoRendererProxyManager: WebKit.RemoteAudioVideoRendererProxyManager? {
         // Safety: the connection holds its renderer proxy manager in a const RefPtr for its lifetime, and Swift retains
         // the reference it returns.
         unsafe m_remoteAudioVideoRendererProxyManager.get()
+    }
+
+    // The bounds of the media element's hosted video layer: its media player's, else its renderer's.
+    @cxx
+    @implementation
+    @MainActor
+    func swiftHostedVideoLayerBoundsForTesting(_ mediaElementIdentifier: WebCore.MediaPlayerClientIdentifier) -> WebKit.OptionalFloatRect {
+        let bounds = self[.PlayerManager].hostedVideoLayerBoundsForTesting(mediaElementIdentifier)
+        if bounds.value != nil {
+            return bounds
+        }
+        if let rendererManager = audioVideoRendererProxyManager {
+            return rendererManager.hostedVideoLayerBoundsForTesting(mediaElementIdentifier)
+        }
+        return WebKit.OptionalFloatRect()
+    }
+    #endif
+
+    #if ENABLE_VIDEO
+    // Whether a media engine of the GPU process supports the type.
+    @cxx
+    @implementation
+    func swiftCanDecodeExtendedType(_ platformType: WebCore.PlatformMediaDecodingType, _ contentType: WebCore.ContentType) -> Bool {
+        var parameters = WebCore.MediaEngineSupportParameters()
+        parameters.platformType = platformType
+        parameters.type = contentType
+        var selection = WebCore.MediaPlayerEngineSelection()
+        selection.scope = .init(.Supports)
+        return WebCore.MediaPlayer.supportsType(parameters, selection) != .IsNotSupported
     }
     #endif
 
@@ -882,6 +970,52 @@ extension WebKit.GPUConnectionToWebProcess {
         #endif
     }
 
+    // The connection's client callback for a message the web process sent that failed to decode or was refused: it logs the
+    // fault and terminates the web process.
+    @cxx
+    @implementation
+    @MainActor
+    func swiftDidReceiveInvalidMessage(_ messageName: IPC.MessageName) {
+        let name = IPCCoding.WTFString.swiftString(WTF.String(IPC.description(messageName))) ?? ""
+        let identifier = webProcessIdentifier().toUInt64()
+        WebKit.LogChannel.IPC()
+            .releaseLogFaultWithPayload(
+                "Received an invalid message \(name) from WebContent process \(identifier), requesting for it to be terminated."
+            ) {
+                $0.error("Received an invalid message \(name) from WebContent process \(identifier), requesting for it to be terminated.")
+            }
+        terminateWebProcess(messageName)
+    }
+
+    // The capabilities the UI process gave this connection, else this process's own.
+    @cxx
+    @implementation
+    static func swiftMediaCodecCapabilities(
+        _ provided: WebKit.GPUConnectionToWebProcess.OptionalMediaCodecCapabilities
+    )
+        -> WebKit.GPUProcessMediaCodecCapabilities
+    {
+        if let provided = provided.value {
+            return provided
+        }
+        var capabilities = WebKit.GPUProcessMediaCodecCapabilities()
+        #if ENABLE_VP9
+        capabilities.hasVP9HardwareDecoder = WebCore.vp9HardwareDecoderAvailableInProcess()
+        #endif
+        #if ENABLE_AV1
+        capabilities.hasAV1HardwareDecoder = WebCore.av1HardwareDecoderAvailableInProcess()
+        #endif
+        #if WTF_PLATFORM_COCOA
+        #if ENABLE_OPUS
+        capabilities.hasOpusDecoder = WebCore.isOpusDecoderAvailable()
+        #endif
+        #if ENABLE_VORBIS
+        capabilities.hasVorbisDecoder = WebCore.isVorbisDecoderAvailable()
+        #endif
+        #endif
+        return capabilities
+    }
+
     @cxx
     @implementation
     @MainActor
@@ -923,37 +1057,16 @@ extension WebKit.GPUConnectionToWebProcess {
     }
     #endif
 
-    @cxx
-    @implementation
-    @MainActor
-    func configureLoggingChannel(_ channelName: WTF.String, _ channelState: WTFLogChannelState, _ level: WTFLogLevel) {
-        for channel in [WebCore.getLogChannel(channelName), WebKit.getLogChannel(channelName)] {
-            channel?.state = channelState
-            channel?.level = level
-        }
-    }
-
-    @cxx
-    @implementation
-    @MainActor
-    func releaseRenderingBackend(_ identifier: WebKit.RemoteRenderingBackendIdentifier) {
-        let found = state.releaseRenderingBackend(identifier.toUInt64())
-        assert(found, "The rendering backend has not been added")
-        process.tryExitIfUnusedAndUnderMemoryPressure()
-    }
-
     #if ENABLE_WEBGL
-    @cxx
-    @implementation
     @MainActor
-    func releaseGraphicsContextGL(_ identifier: WebKit.RemoteGraphicsContextGLIdentifier) {
+    fileprivate func releaseGraphicsContextGL(_ identifier: UInt64, on connection: IPC.Connection) {
         do {
             try messageCheck { !isLockdownModeEnabled() }
         } catch {
-            markMessageInvalid(error, on: connection())
+            markMessageInvalid(error, on: connection)
             return
         }
-        let owner: IPC.SwiftReceiverOwner? = state.graphicsContextGLOwners.removeValue(forKey: identifier.toUInt64())
+        let owner: IPC.SwiftReceiverOwner? = state.graphicsContextGLOwners.removeValue(forKey: identifier)
         owner?.stopListeningForIPC()
         if state.graphicsContextGLOwners.isEmpty {
             process.tryExitIfUnusedAndUnderMemoryPressure()
@@ -964,7 +1077,7 @@ extension WebKit.GPUConnectionToWebProcess {
     @implementation
     @MainActor
     func releaseGraphicsContextGLForTesting(_ identifier: WebKit.RemoteGraphicsContextGLIdentifier) {
-        releaseGraphicsContextGL(identifier)
+        releaseGraphicsContextGL(identifier.toUInt64(), on: connection())
     }
     #endif
 
@@ -1014,18 +1127,6 @@ extension WebKit.GPUConnectionToWebProcess {
             return false
         }
         return true
-    }
-
-    @cxx
-    @implementation
-    @MainActor
-    func releaseGPU(_ identifier: WebKit.RemoteGPUIdentifier) {
-        let owner = state.gpuOwners.removeValue(forKey: identifier.toUInt64())
-        assert(owner != nil, "The GPU has not been added")
-        owner?.stopListeningForIPC()
-        if state.gpuOwners.isEmpty {
-            process.tryExitIfUnusedAndUnderMemoryPressure()
-        }
     }
     #endif
 
@@ -1265,5 +1366,14 @@ extension WebKit.GPUConnectionToWebProcess {
     #endif
 }
 #endif // ENABLE_GPU_PROCESS_CORE_SWIFT
+
+#if ENABLE_VIDEO
+extension WebKit.GPUConnectionToWebProcess {
+    // The connection's media player of the identifier, if it has one. On the main thread, which the players are on.
+    func mediaPlayer(_ identifier: WebCore.MediaPlayerIdentifier) -> WebCore.MediaPlayer? {
+        self[.PlayerManager].mediaPlayer(.init(identifier)).get()
+    }
+}
+#endif
 
 #endif // ENABLE_GPU_PROCESS

@@ -85,10 +85,6 @@
 #include <WebCore/WebMAudioUtilitiesCocoa.h>
 #endif
 
-#if PLATFORM(MAC) && ENABLE(MEDIA_STREAM)
-#include <WebCore/CoreAudioCaptureUnit.h>
-#endif
-
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
 #include <WebCore/AudioMediaStreamTrackRenderer.h>
 #include <WebCore/AudioSession.h>
@@ -198,22 +194,7 @@ GPUConnectionToWebProcess::GPUConnectionToWebProcess(GPUProcess& gpuProcess, Web
     connection->setOnlySendMessagesAsDispatchWhenWaitingForSyncReplyWhenProcessingSuchAMessage(true);
     connection->open(*this);
 
-    auto capabilities = parameters.mediaCodecCapabilities.value_or(GPUProcessMediaCodecCapabilities {
-#if ENABLE(VP9)
-        .hasVP9HardwareDecoder = WebCore::vp9HardwareDecoderAvailableInProcess(),
-#endif
-#if ENABLE(AV1)
-        .hasAV1HardwareDecoder = WebCore::av1HardwareDecoderAvailableInProcess(),
-#endif
-#if PLATFORM(COCOA)
-#if ENABLE(OPUS)
-        .hasOpusDecoder = WebCore::isOpusDecoderAvailable(),
-#endif
-#if ENABLE(VORBIS)
-        .hasVorbisDecoder = WebCore::isVorbisDecoderAvailable()
-#endif
-#endif
-    });
+    auto capabilities = swiftMediaCodecCapabilities(parameters.mediaCodecCapabilities);
 
     if (!parameters.mediaCodecCapabilities)
         gpuProcess.send(Messages::GPUProcessProxy::SetMediaCodecCapabilities(capabilities));
@@ -314,17 +295,7 @@ Logger& GPUConnectionToWebProcess::logger()
 
 void GPUConnectionToWebProcess::didReceiveInvalidMessage(IPC::Connection&, IPC::MessageName messageName, const Vector<uint32_t>&)
 {
-    RELEASE_LOG_FAULT_WITH_PAYLOAD(IPC, "Received an invalid message %s from WebContent process %" PRIu64 ", requesting for it to be terminated.", description(messageName), m_webProcessIdentifier.toUInt64());
-    terminateWebProcess(messageName);
-}
-
-void GPUConnectionToWebProcess::lowMemoryHandler(Critical critical, Synchronous synchronous)
-{
-    if (m_sharedResourceCache)
-        m_sharedResourceCache->lowMemoryHandler();
-#if ENABLE(VIDEO)
-    protect(videoFrameObjectHeap())->lowMemoryHandler();
-#endif
+    swiftDidReceiveInvalidMessage(messageName);
 }
 
 bool GPUConnectionToWebProcess::addSwiftReceiver(IPC::ReceiverName receiverName, uint64_t identifier, IPC::MessageReceiver& receiver)
@@ -396,14 +367,7 @@ RemoteAudioVideoRendererProxyManager& GPUConnectionToWebProcess::remoteAudioVide
 #if ENABLE(VIDEO)
 void GPUConnectionToWebProcess::canDecodeExtendedType(PlatformMediaDecodingType platformType, ContentType contentType, CompletionHandler<void(bool)>&& completionHandler) const
 {
-    MediaEngineSupportParameters parameters {
-        .platformType = platformType,
-        .type = contentType,
-    };
-    MediaPlayerEngineSelection selection {
-        .scope = MediaPlayerScope::Supports,
-    };
-    completionHandler(MediaPlayer::supportsType(parameters, selection) != MediaPlayer::SupportsType::IsNotSupported);
+    completionHandler(swiftCanDecodeExtendedType(platformType, WTF::move(contentType)));
 }
 #endif
 
@@ -485,16 +449,6 @@ void GPUConnectionToWebProcess::createGraphicsContextGLResources(WebCore::Graphi
 
 #endif
 
-#if ENABLE(VIDEO)
-void GPUConnectionToWebProcess::performWithMediaPlayerOnMainThread(MediaPlayerIdentifier identifier, Function<void(MediaPlayer&)>&& callback)
-{
-    callOnMainRunLoopAndWait([&, gpuConnectionToWebProcess = Ref { *this }, identifier] {
-        if (auto player = protect(gpuConnectionToWebProcess->remoteMediaPlayerManagerProxy())->mediaPlayer(identifier))
-            callback(*player);
-    });
-}
-#endif
-
 #if ENABLE(LINEAR_MEDIA_PLAYER)
 VideoReceiverEndpointManager& GPUConnectionToWebProcess::videoReceiverEndpointManager() LIFETIME_BOUND
 {
@@ -568,17 +522,7 @@ void GPUConnectionToWebProcess::postNowPlayingRemoteControlCommandForTesting(Web
 #if PLATFORM(COCOA) && ENABLE(VIDEO)
 void GPUConnectionToWebProcess::hostedVideoLayerBoundsForTesting(WebCore::MediaPlayerClientIdentifier mediaElementIdentifier, CompletionHandler<void(std::optional<WebCore::FloatRect>)>&& completionHandler)
 {
-    if (auto bounds = protect(remoteMediaPlayerManagerProxy())->hostedVideoLayerBoundsForTesting(mediaElementIdentifier)) {
-        completionHandler(WTF::move(bounds));
-        return;
-    }
-
-    if (RefPtr rendererManager = m_remoteAudioVideoRendererProxyManager) {
-        completionHandler(rendererManager->hostedVideoLayerBoundsForTesting(mediaElementIdentifier));
-        return;
-    }
-
-    completionHandler(std::nullopt);
+    completionHandler(swiftHostedVideoLayerBoundsForTesting(mediaElementIdentifier));
 }
 #endif
 
@@ -673,14 +617,6 @@ bool GPUConnectionToWebProcess::dispatchSyncMessage(IPC::Connection& connection,
 }
 
 #if ENABLE(MEDIA_STREAM)
-void GPUConnectionToWebProcess::prewarmEchoCancellingAudioCapture()
-{
-#if PLATFORM(MAC) && ENABLE(MEDIA_STREAM)
-    CoreAudioCaptureUnit::defaultSingleton().prewarmAudioUnitCreation();
-#endif
-}
-
-
 bool GPUConnectionToWebProcess::setCaptureAttributionString()
 {
 #if PLATFORM(COCOA)

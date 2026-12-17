@@ -31,13 +31,13 @@
 ]
 messages -> GPUConnectionToWebProcess WantsDispatchMessage {
     void CreateRenderingBackend(WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnectionHandle connectionHandle) AllowedWhenWaitingForSyncReply SentFromCxx
-    void ReleaseRenderingBackend(WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier) AllowedWhenWaitingForSyncReply
+    void ReleaseRenderingBackend(WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier) AllowedWhenWaitingForSyncReply SwiftTypes
 #if ENABLE(WEBGL)
     [EnabledBy=WebGLEnabled] void CreateGraphicsContextGL(WebKit::RemoteGraphicsContextGLIdentifier identifier, struct WebCore::GraphicsContextGLAttributes attributes, WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnectionHandle serverConnection) AllowedWhenWaitingForSyncReply SentFromCxx
-    [EnabledBy=WebGLEnabled] void ReleaseGraphicsContextGL(WebKit::RemoteGraphicsContextGLIdentifier identifier) AllowedWhenWaitingForSyncReply
+    [EnabledBy=WebGLEnabled] void ReleaseGraphicsContextGL(WebKit::RemoteGraphicsContextGLIdentifier identifier) AllowedWhenWaitingForSyncReply SwiftTypes
 #endif
     [EnabledBy=WebGPUEnabled] void CreateGPU(WebKit::RemoteGPUIdentifier identifier, WebKit::RemoteRenderingBackendIdentifier renderingBackendIdentifier, IPC::StreamServerConnectionHandle serverConnection) AllowedWhenWaitingForSyncReply SentFromCxx
-    [EnabledBy=WebGPUEnabled] void ReleaseGPU(WebKit::RemoteGPUIdentifier identifier) AllowedWhenWaitingForSyncReply
+    [EnabledBy=WebGPUEnabled] void ReleaseGPU(WebKit::RemoteGPUIdentifier identifier) AllowedWhenWaitingForSyncReply SwiftTypes
     void ClearNowPlayingInfoForPage(std::optional<WebCore::PageIdentifier> pageIdentifier) SwiftTypes
     void AbandonSnapshotFrame(WebKit::RemoteSnapshotIdentifier snapshotIdentifier, WebCore::FrameIdentifier frameIdentifier) SentFromCxx
     void FailSnapshot(WebKit::RemoteSnapshotIdentifier snapshotIdentifier) SentFromCxx
@@ -62,13 +62,13 @@ messages -> GPUConnectionToWebProcess WantsDispatchMessage {
     DestroyVisibilityPropagationContextForPage(WebKit::WebPageProxyIdentifier pageProxyID, WebCore::PageIdentifier pageID);
 #endif
     SetMediaOverridesForTesting(struct WebKit::MediaOverridesForTesting configuration) SentFromCxx
-    CreateAudioHardwareListener(WebKit::RemoteAudioHardwareListenerIdentifier identifier)
-    ReleaseAudioHardwareListener(WebKit::RemoteAudioHardwareListenerIdentifier identifier)
+    CreateAudioHardwareListener(WebKit::RemoteAudioHardwareListenerIdentifier identifier) SwiftTypes
+    ReleaseAudioHardwareListener(WebKit::RemoteAudioHardwareListenerIdentifier identifier) SwiftTypes
     CreateRemoteCommandListener(WebKit::RemoteRemoteCommandListenerIdentifier identifier) SwiftTypes
     ReleaseRemoteCommandListener(WebKit::RemoteRemoteCommandListenerIdentifier identifier) SwiftTypes
     [EnabledBy=UseGPUProcessForMediaEnabled] SetSupportedRemoteCommands(Vector<WebCore::PlatformMediaSessionRemoteControlCommandType> commands, bool supportsSeeking) SwiftTypes
     ReleaseTransferredImageBuffer(WebCore::ImageBufferTransferIdentifier identifier) SentFromCxx
-    ConfigureLoggingChannel(String channelName, enum:uint8_t WTFLogChannelState state, enum:uint8_t WTFLogLevel level)
+    ConfigureLoggingChannel(String channelName, enum:uint8_t WTFLogChannelState state, enum:uint8_t WTFLogLevel level) SwiftTypes
 #if USE(GRAPHICS_LAYER_WC)
     CreateWCLayerTreeHost(WebKit::WCLayerTreeHostIdentifier identifier, uint64_t nativeWindow, bool usesOffscreenRendering) AllowedWhenWaitingForSyncReply
     ReleaseWCLayerTreeHost(WebKit::WCLayerTreeHostIdentifier identifier) AllowedWhenWaitingForSyncReply

@@ -35,14 +35,19 @@
 #include "RemoteCDMInstanceIdentifier.h"
 #include "RemoteLegacyCDMSessionIdentifier.h"
 #include "RemoteVideoFrameProxy.h"
+#include "SwiftCoding.h"
 #include <WebCore/AudioVideoRendererAVFObjC.h>
 #include <WebCore/HTMLMediaElementIdentifier.h>
 #include <WebCore/MediaPlayerIdentifier.h>
 #include <WebCore/MediaSampleConverter.h>
+#include <WebCore/MediaSamplesBlock.h>
 #include <WebCore/ShareableBitmapHandle.h>
 #include <WebCore/SharedTimebase.h>
 #include <wtf/Logger.h>
+#include <wtf/MachSendRightAnnotated.h>
+#include <wtf/Markable.h>
 #include <wtf/MediaTime.h>
+#include <wtf/NativePromiseSettler.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 #include <wtf/ThreadSafeWeakPtr.h>
@@ -55,10 +60,9 @@ struct SharedPreferencesForWebProcess;
 
 // Receives the audio and video renderer messages of one web process's connection to the GPU process. The renderers are
 // AudioVideoRendererAVFObjC, whose Swift cores do the work: its Swift state (RemoteAudioVideoRendererProxyManager.swift),
-// which m_swiftState holds, is each core's client, and handles the messages that the cores or the renderer act on, sending
-// what the cores tell it. The renderers' creation, their samples (one message per sample block), their layers and hosting,
-// content keys and frames are handled here, as are the first frame's and the rendering mode's notifications, which reach
-// the layers.
+// which m_swiftState holds, keeps the renderers with their layer hosting and sample converters, is each core's client,
+// and handles every message. What Swift can't hold or reach of the renderers, their timebases, frames, layers and
+// content keys is done here, for it.
 // Destroyed on the main thread like the GPUConnectionToWebProcess that owns it, since it holds media objects that
 // expect to be torn down there.
 class SWIFT_PRIVATE_FILEID("WebKit/RemoteAudioVideoRendererProxyManager.swift") RemoteAudioVideoRendererProxyManager final : public IPC::MessageReceiver, public ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr<RemoteAudioVideoRendererProxyManager, WTF::DestructionThread::Main> {
@@ -76,9 +80,8 @@ public:
     void didReceiveMessage(IPC::Connection&, IPC::Decoder&) final;
     void didReceiveSyncMessage(IPC::Connection&, IPC::Decoder&, UniqueRef<IPC::Encoder>&) final;
 
-    bool allowsExitUnderMemoryPressure() { return m_renderers.isEmpty(); }
-
-    std::optional<SharedPreferencesForWebProcess> sharedPreferencesForWebProcess() const;
+    // Implemented in Swift: the connection's shared preferences, which the Swift state holds the connection for.
+    SWIFT_MAIN_ACTOR std::optional<SharedPreferencesForWebProcess> sharedPreferencesForWebProcess() const;
 
 #if ENABLE(LINEAR_MEDIA_PLAYER)
     RefPtr<WebCore::AudioVideoRenderer> rendererFor(std::optional<WebCore::MediaPlayerIdentifier>) const;
@@ -86,53 +89,54 @@ public:
 
     std::optional<WebCore::FloatRect> hostedVideoLayerBoundsForTesting(WebCore::HTMLMediaElementIdentifier) const;
 
+    // What the Swift state waits for, and calls back with.
+    using BitmapImagePromiseSettler = WTF::NativePromiseSettler<WebCore::AudioVideoRenderer::BitmapImagePromise>;
+    using BitmapImageResult = BitmapImagePromiseSettler::Result;
+    using HostingContextPromiseSettler = WTF::NativePromiseSettler<LayerHostingContextManager::HostingContextPromise>;
+    using HostingContextResult = HostingContextPromiseSettler::Result;
+    using MediaPromiseSettler = WTF::NativePromiseSettler<WebCore::MediaPromise>;
+
 private:
     explicit RemoteAudioVideoRendererProxyManager(GPUConnectionToWebProcess&);
 
-    // Messages
-    void createManager(RemoteAudioVideoRendererIdentifier, WebCore::HTMLMediaElementIdentifier, WebCore::MediaPlayerIdentifier, CompletionHandler<void(std::optional<WebCore::SharedTimebaseHandle>)>&&);
-
-    // TracksRendererInterface
-    using TrackIdentifier = WebCore::AudioVideoRenderer::TrackIdentifier;
-
-    void newTrackInfoForTrack(RemoteAudioVideoRendererIdentifier, TrackIdentifier, Ref<const WebCore::TrackInfo>&&);
-    void enqueueSample(RemoteAudioVideoRendererIdentifier, TrackIdentifier, WebCore::MediaSamplesBlock&&, std::optional<MediaTime>, CompletionHandler<void(bool)>&&);
-
-    // VideoInterface
-    void currentVideoFrame(RemoteAudioVideoRendererIdentifier, RemoteVideoFrameReference, CompletionHandler<void(std::optional<RemoteVideoFrameProxy::Properties>)>&&) const;
-    void currentBitmapImage(RemoteAudioVideoRendererIdentifier, CompletionHandler<void(std::optional<WebCore::ShareableBitmap::Handle>&&)>&&) const;
-
+    // For the Swift state, which keeps the renderers. CreateManager's renderer and its timebase, whose handle, or nullopt
+    // without a timebase, it encodes as the reply: Swift can't hold the handle.
+    WebCore::AudioVideoRendererAVFObjC* createRenderer(IPC::SwiftReplyEncoder&) SWIFT_RETURNS_RETAINED;
+    void registerNotifications(WebCore::AudioVideoRendererAVFObjC&, uint64_t identifier);
+#if ENABLE(LINEAR_MEDIA_PLAYER)
+    void setVideoTarget(WebCore::AudioVideoRendererAVFObjC&, WebCore::HTMLMediaElementIdentifier, WebCore::MediaPlayerIdentifier);
+#endif
+    // The renderer's layer hosting, which the C++ renderer context keeps.
+    void sendLayerHostingContextIfNeeded(uint64_t identifier, bool paused, WebCore::AudioVideoRendererAVFObjC&, bool canShowWhileLocked);
+    void setVideoLayerSizeFenced(uint64_t identifier, WebCore::AudioVideoRendererAVFObjC&, const WebCore::FloatSize&, IPC::CxxDecodedArgument<WTF::MachSendRightAnnotated>&);
+    void setLayerSize(uint64_t identifier, const WebCore::FloatSize& size) { contextFor(identifier).layerHostingContextManager.setVideoLayerSize(size); }
+    void setLayerSizeIfPossible(uint64_t identifier) { contextFor(identifier).layerHostingContextManager.setVideoLayerSizeIfPossible(); }
+    Ref<LayerHostingContextManager::HostingContextPromise> hostingContextRequest(uint64_t identifier) { return contextFor(identifier).layerHostingContextManager.requestHostingContext(); }
+    static bool hasTrackInfo(const WebCore::MediaSampleConverter&);
+    static bool enqueueSample(WebCore::AudioVideoRendererAVFObjC&, WebCore::MediaSampleConverter&, uint64_t trackIdentifier, IPC::CxxDecodedArgument<WebCore::MediaSamplesBlock>&, IPC::CxxDecodedArgument<std::optional<MediaTime>>&);
+    std::optional<RemoteVideoFrameProxy::Properties> takeCurrentVideoFrame(WebCore::AudioVideoRendererAVFObjC&, IPC::CxxDecodedArgument<RemoteVideoFrameReference>&) const;
+    static void encodeCurrentBitmapImageReply(IPC::SwiftReplyEncoder&, const BitmapImageResult&);
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
-    void setLegacyCDMSession(RemoteAudioVideoRendererIdentifier, std::optional<RemoteLegacyCDMSessionIdentifier>);
+    void setLegacyCDMSession(WebCore::AudioVideoRendererAVFObjC&, IPC::CxxDecodedArgument<std::optional<RemoteLegacyCDMSessionIdentifier>>&);
 #endif
 #if ENABLE(ENCRYPTED_MEDIA)
-    void setCDMInstance(RemoteAudioVideoRendererIdentifier, std::optional<RemoteCDMInstanceIdentifier>);
-    void setInitData(RemoteAudioVideoRendererIdentifier, Ref<WebCore::SharedBuffer>, CompletionHandler<void(std::expected<void, WebCore::PlatformMediaError>)>&&);
+    void setCDMInstance(WebCore::AudioVideoRendererAVFObjC&, IPC::CxxDecodedArgument<std::optional<RemoteCDMInstanceIdentifier>>&);
 #endif
+    // The manager's ALWAYS_LOG lines, with the values the C++ handlers logged.
+    void logAlways(const String& function, const String& identifier) const;
+    void logAlways(const String& function, uint64_t identifier) const;
+    void logAlways(const String& function, const String& identifier, const WebCore::FloatSize&) const;
+    void logAlwaysWithSizeLabel(const String& function, const String& identifier, const WebCore::FloatSize&) const;
+    template<typename... Arguments> void logAlwaysFor(const String& function, const Arguments&...) const;
 
-    using LayerHostingContextCallback = CompletionHandler<void(WebCore::HostingContext)>;
-    void requestHostingContext(RemoteAudioVideoRendererIdentifier, LayerHostingContextCallback&&);
-    void setVideoLayerSize(RemoteAudioVideoRendererIdentifier, const WebCore::FloatSize&);
-    void setVideoLayerSizeFenced(RemoteAudioVideoRendererIdentifier, const WebCore::FloatSize&, WTF::MachSendRightAnnotated&&);
+    // Implemented in Swift: what the renderer's notifications do, if the identifier is still a renderer's.
+    SWIFT_MAIN_ACTOR void firstFrameAvailable(uint64_t identifier);
+    SWIFT_MAIN_ACTOR void rendereringModeChanged(uint64_t identifier);
 
-    // For the Swift state, by the renderer's identifier.
-    void destroyRenderer(uint64_t identifier);
-#if PLATFORM(IOS_FAMILY)
-    void setCanShowWhileLocked(uint64_t identifier, bool);
-#endif
-
-    // Implemented in Swift: the renderer, and the core whose token its swiftToken() is, become the identifier's.
-    void addRenderer(uint64_t identifier, uint64_t token, WebCore::AudioVideoRendererAVFObjC&);
-    // Implemented in Swift: the Swift state forgets every renderer.
-    void clear();
-
-    // Implemented in Swift: the state sends the renderers' notifications on the connection.
-    uintptr_t createSwiftState(IPC::Connection&);
-    // Unsafe: the state must be the one createSwiftState() made, which only the destructor releases.
-    SWIFT_UNSAFE static void destroySwiftState(uintptr_t);
-    // m_swiftState, for Swift, which can only read it.
-    uintptr_t swiftState() const { return m_swiftState; }
-
+    // The Swift state's renderers, with what the C++ looks them up by and their layer hosting, in the order the C++
+    // walked them: Swift adds and removes each as it adds it to its table and removes it.
+    void addRenderer(uint64_t identifier, WebCore::AudioVideoRendererAVFObjC&, WebCore::HTMLMediaElementIdentifier, WebCore::MediaPlayerIdentifier);
+    void removeRenderer(uint64_t identifier) { m_renderers.remove(RemoteAudioVideoRendererIdentifier(identifier)); }
     struct RendererContext {
         RefPtr<WebCore::AudioVideoRenderer> renderer;
         Markable<WebCore::HTMLMediaElementIdentifier> mediaElementIdentifier;
@@ -140,18 +144,20 @@ private:
         Markable<WebCore::MediaPlayerIdentifier> playerIdentifier;
 #endif
         LayerHostingContextManager layerHostingContextManager;
-        HashMap<TrackIdentifier, WebCore::MediaSampleConverter> converters { };
-#if PLATFORM(IOS_FAMILY)
-        bool canShowWhileLocked { false };
-#endif
     };
-    RefPtr<WebCore::AudioVideoRenderer> rendererFor(RemoteAudioVideoRendererIdentifier) const;
-    RemoteAudioVideoRendererState stateFor(RemoteAudioVideoRendererIdentifier) const;
-    NODELETE RendererContext& contextFor(RemoteAudioVideoRendererIdentifier) LIFETIME_BOUND;
-    void rendereringModeChanged(RemoteAudioVideoRendererIdentifier);
-    WebCore::MediaSampleConverter& converterFor(RendererContext&, TrackIdentifier);
-    bool isVideoSoftwareDecodingInContentProcessEnabled() const;
-    template<typename Message> void publishAndSend(RemoteAudioVideoRendererIdentifier, Message&&);
+    RendererContext& contextFor(uint64_t identifier) LIFETIME_BOUND;
+
+    // Implemented in Swift: the Swift state rejects what each renderer has pending.
+    void clear();
+
+    // Implemented in Swift: the state sends the renderers' notifications on the connection, and reads the shared
+    // preferences of the GPU connection, which setGPUConnection() gives it and it holds until clear().
+    uintptr_t createSwiftState(IPC::Connection&);
+    SWIFT_MAIN_ACTOR void setGPUConnection(GPUConnectionToWebProcess&);
+    // Unsafe: the state must be the one createSwiftState() made, which only the destructor releases.
+    SWIFT_UNSAFE static void destroySwiftState(uintptr_t);
+    // m_swiftState, for Swift, which can only read it.
+    uintptr_t swiftState() const { return m_swiftState; }
 
 #if !RELEASE_LOG_DISABLED
     Logger& logger() LIFETIME_BOUND { return m_logger; }
@@ -160,10 +166,10 @@ private:
     uint64_t logIdentifier() const { return m_logIdentifier; }
 #endif
 
-    HashMap<RemoteAudioVideoRendererIdentifier, RendererContext> m_renderers;
     const Ref<RemoteVideoFrameObjectHeap> m_videoFrameObjectHeap;
 
     ThreadSafeWeakRef<GPUConnectionToWebProcess> m_gpuConnectionToWebProcess;
+    HashMap<RemoteAudioVideoRendererIdentifier, RendererContext> m_renderers;
 #if !RELEASE_LOG_DISABLED
     uint64_t m_logIdentifier { 0 };
     const Ref<Logger> m_logger;

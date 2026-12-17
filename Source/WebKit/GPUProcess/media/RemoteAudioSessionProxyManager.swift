@@ -507,7 +507,7 @@ extension WebKit.GPUConnectionToWebProcess {
                 WebKit.sendBeginRoutingArbitration(ipcConnection, category, callback)
             },
             consuming: WebCore.AudioSessionRoutingArbitrationCallbacks.LeaveCallback {
-                WebKit.sendEndRoutingArbitration(ipcConnection)
+                GPUProcessConnectionMessages.endRoutingArbitration(on: ipcConnection, to: 0)
             },
             consuming: WebCore.AudioSessionRoutingArbitrationCallbacks.CanLogCallback { [self] in
                 isAlwaysOnLoggingAllowed()
@@ -524,7 +524,7 @@ extension WebKit.GPUConnectionToWebProcess {
         guard state.routingArbitration != nil else {
             return
         }
-        WebKit.sendEndRoutingArbitration(connection())
+        GPUProcessConnectionMessages.endRoutingArbitration(on: connection(), to: 0)
         state.routingArbitration = nil
     }
 }

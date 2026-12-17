@@ -110,6 +110,12 @@
 #if ENABLE(MEDIA_STREAM)
 #include <WebCore/MockRealtimeMediaSourceCenter.h>
 #endif
+#if PLATFORM(MAC) && ENABLE(MEDIA_STREAM)
+#include <WebCore/CoreAudioCaptureUnit.h>
+#endif
+#if ENABLE(VIDEO)
+#include <WebCore/MediaPlayer.h>
+#endif
 #endif
 
 #if ENABLE(GPU_PROCESS)

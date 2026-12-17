@@ -103,8 +103,6 @@ private:
     {
     }
 
-    void stopReceivingMessages();
-
     // Implemented in Swift, in RemoteVideoFrameObjectHeap.swift, on the state that m_swiftState holds. Each is safe on
     // any thread.
     static uintptr_t createSwiftState();

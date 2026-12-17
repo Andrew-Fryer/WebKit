@@ -534,6 +534,11 @@ extension WebKit.RemoteVideoFrameObjectHeap {
         WebKit.RemoteVideoFrameObjectHeapMessageForwarder.create(target: state)
     }
 
+    // Stops the connection dispatching the heap's messages to its forwarder.
+    private func stopReceivingMessages() {
+        m_connection.get().removeWorkQueueMessageReceiver(IPC.ReceiverName.RemoteVideoFrameObjectHeap, 0)
+    }
+
     @cxx
     @implementation
     func close() {

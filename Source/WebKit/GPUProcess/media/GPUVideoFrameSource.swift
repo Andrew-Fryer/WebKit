@@ -43,13 +43,20 @@ struct MediaPlayerFrame {
 // Reads the frame on the main thread, which the media players are on, and waits for it.
 func copyMediaPlayerFrame(_ renderingBackend: WebKit.RemoteRenderingBackend, _ mediaPlayerIdentifier: UInt64) -> MediaPlayerFrame {
     final class Reader: @unchecked Sendable {
+        let connection: WebKit.GPUConnectionToWebProcess
         // Written on the main thread while the caller waits for it, and read once it has.
         var frame = MediaPlayerFrame()
+
+        init(_ connection: WebKit.GPUConnectionToWebProcess) {
+            self.connection = connection
+        }
     }
-    let reader = Reader()
-    renderingBackend.gpuConnectionToWebProcess().performWithMediaPlayerOnMainThread(
-        WebCore.MediaPlayerIdentifier(mediaPlayerIdentifier),
-        consuming: WebKit.MediaPlayerCallback { (player: WebCore.MediaPlayer) in
+    let reader = Reader(renderingBackend.gpuConnectionToWebProcess())
+    WTF.callOnMainRunLoopAndWait(
+        consuming: WTF.VoidFunction(sendable: {
+            guard let player = reader.connection.mediaPlayer(WebCore.MediaPlayerIdentifier(mediaPlayerIdentifier)) else {
+                return
+            }
             let naturalSize = player.naturalSize()
             reader.frame.naturalWidth = cssPixels(naturalSize.width())
             reader.frame.naturalHeight = cssPixels(naturalSize.height())
@@ -59,7 +66,7 @@ func copyMediaPlayerFrame(_ renderingBackend: WebKit.RemoteRenderingBackend, _ m
             reader.frame.rotation = videoFrame.rotation().rawValue
             reader.frame.isMirrored = videoFrame.isMirrored()
             reader.frame.pixelBuffer = WebKit.videoFramePixelBuffer(videoFrame)
-        }
+        })
     )
     return reader.frame
 }

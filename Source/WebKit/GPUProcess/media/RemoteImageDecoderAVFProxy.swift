@@ -137,7 +137,11 @@ final class RemoteImageDecoderAVFProxy {
             return (0, WebCore.IntSize(), false, WebCore.OptionalVectorImageDecoderFrameInfo())
         }
         WebKit.setImageDecoderAVFData(decoder, data, allDataReceived)
-        return (UInt64(decoder.frameCount()), decoder.size(), decoder.hasTrack(), WebKit.imageDecoderAVFFrameInfos(decoder))
+        let frameInfos =
+            decoder.frameCount() == 0
+            ? WebCore.OptionalVectorImageDecoderFrameInfo()
+            : WebCore.OptionalVectorImageDecoderFrameInfo(decoder.frameInfos())
+        return (UInt64(decoder.frameCount()), decoder.size(), decoder.hasTrack(), frameInfos)
     }
 
     @MainActor

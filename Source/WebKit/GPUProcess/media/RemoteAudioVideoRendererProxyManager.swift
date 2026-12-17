@@ -30,6 +30,8 @@ private typealias RendererMessages = WebKit.RemoteAudioVideoRendererProxyManager
 // A NotifyTimeReachedAndStall's or a PrepareToSeek's reply.
 typealias RemoteAudioVideoRendererTimeResult = Result<IPCTypes.MediaTime, IPCUnexpected<IPCTypes.PlatformMediaError>>
 
+extension WebKit.RemoteAudioVideoRendererProxyManager.HostingContextResult: CxxExpected {}
+
 // How often the renderer's time observer checks whether the video playback quality metrics are due, and how long
 // before they are due they are sent.
 private let metricsAdvanceUpdate = 0.25
@@ -65,6 +67,13 @@ private final class RemoteAudioVideoRenderer: AudioVideoRendererClient {
     var isGatheringVideoFrameMetadata = false
     var metricsUpdateInterval: Double = 0
     var nextMetricsUpdateTime: Double = 0
+
+    // What the C++ manager kept of the renderer, but its layer hosting: the converter of each track's sample blocks, by
+    // track identifier.
+    var converters: [UInt64: WebCore.MediaSampleConverter] = [:]
+    #if WTF_PLATFORM_IOS_FAMILY
+    var canShowWhileLocked = false
+    #endif
 
     init(identifier: UInt64, core: AudioVideoRendererMainActorCore, renderer: WebCore.AudioVideoRendererAVFObjC, state: RemoteAudioVideoRendererProxyManagerState) {
         self.identifier = identifier
@@ -247,6 +256,9 @@ private final class RemoteAudioVideoRenderer: AudioVideoRendererClient {
 @MainActor
 final class RemoteAudioVideoRendererProxyManagerState {
     let connection: IPC.Connection
+    // The GPU connection, whose shared preferences the manager answers with, until removeAll() lets it go: the
+    // connection holds the manager, which holds this.
+    fileprivate var gpuConnection: WebKit.GPUConnectionToWebProcess?
     fileprivate var renderers: [UInt64: RemoteAudioVideoRenderer] = [:]
 
     fileprivate nonisolated init(connection: sending IPC.Connection) {
@@ -255,6 +267,7 @@ final class RemoteAudioVideoRendererProxyManagerState {
 
     // Each pending reply settles as the C++ renderer's promises did when it went away.
     fileprivate func removeAll() {
+        gpuConnection = nil
         let renderers = renderers
         self.renderers.removeAll()
         for renderer in renderers.values {
@@ -270,6 +283,31 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
     func createSwiftState(_ connection: sending IPC.Connection) -> UInt {
         // Safety: the C++ owner releases this +1 reference once, in destroySwiftState(), at destruction.
         UInt(bitPattern: unsafe Unmanaged.passRetained(RemoteAudioVideoRendererProxyManagerState(connection: connection)).toOpaque())
+    }
+
+    // Called once, right after createSwiftState(), on the main thread that creates the manager.
+    @cxx
+    @implementation
+    @MainActor
+    func setGPUConnection(_ gpuConnection: WebKit.GPUConnectionToWebProcess) {
+        state.gpuConnection = gpuConnection
+    }
+
+    // The receiver's EnabledBy checks ask for these on the main thread, which dispatches the messages, so the claim that
+    // this runs on the main actor is not checked.
+    @cxx
+    @implementation
+    @MainActor
+    func sharedPreferencesForWebProcess() -> WebKit.OptionalSharedPreferencesForWebProcess {
+        guard let gpuConnection = state.gpuConnection else {
+            return WebKit.OptionalSharedPreferencesForWebProcess()
+        }
+        return gpuConnection.sharedPreferencesForWebProcess()
+    }
+
+    @MainActor
+    private func isVideoSoftwareDecodingInContentProcessEnabled() -> Bool {
+        sharedPreferencesForWebProcess().value?.videoSoftwareDecodingInContentProcessEnabled == true
     }
 
     @cxx
@@ -302,23 +340,6 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
 
     @cxx
     @implementation
-    func addRenderer(_ identifier: UInt64, _ token: UInt64, _ cxxRenderer: WebCore.AudioVideoRendererAVFObjC) {
-        let state = state
-        // Safety: the renderer is used on the main thread, as the manager is.
-        nonisolated(unsafe) let cxxRenderer = cxxRenderer
-        MainActor.assumeIsolated {
-            guard let core = AudioVideoRendererMainActorCore.renderer(forToken: token) else {
-                preconditionFailure("The renderer has no Swift core")
-            }
-            // Safety: the renderer is ref-counted, the new renderer object holds it, and both stay on the main thread.
-            let renderer = RemoteAudioVideoRenderer(identifier: identifier, core: core, renderer: unsafe cxxRenderer, state: state)
-            core.setClient(renderer)
-            state.renderers[identifier] = renderer
-        }
-    }
-
-    @cxx
-    @implementation
     func clear() {
         let state = state
         MainActor.assumeIsolated {
@@ -326,16 +347,30 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
         }
     }
 
+    // The C++ handlers' MESSAGE_CHECK of the identifier: the reason names the assertion the C++ checked.
+    private static let rendererFound: StaticString = "Message check failed: iterator != m_renderers.end()"
+    private static let rendererContained: StaticString = "Message check failed: m_renderers.contains(identifier)"
+
     @MainActor
-    private func renderer(_ identifier: IPCTypes.RemoteAudioVideoRendererIdentifier, function: StaticString = #function) throws(InvalidMessage) -> RemoteAudioVideoRenderer {
+    private func renderer(
+        _ identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        reason: StaticString = "No renderer for the identifier",
+        function: StaticString = #function
+    ) throws(InvalidMessage) -> RemoteAudioVideoRenderer {
         let renderer = state.renderers[identifier.rawValue]
-        try messageCheck("No renderer for the identifier", function: function) {
+        try messageCheck(reason, function: function) {
             renderer != nil
         }
         guard let renderer else {
             preconditionFailure("The message check let a missing renderer through")
         }
         return renderer
+    }
+
+    // The C++ handlers' ALWAYS_LOG(LOGIDENTIFIER, identifier.loggingString()).
+    @MainActor
+    private func log(_ function: StaticString, _ identifier: UInt64) {
+        logAlways(WTF.String(function.description), WTF.String("\(identifier)"))
     }
 
     // MARK: Messages
@@ -355,7 +390,11 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
     func destroy(connection: IPC.Connection, identifier: IPCTypes.RemoteAudioVideoRendererIdentifier) throws(InvalidMessage) {
         let renderer = try renderer(identifier)
         renderer.rejectPendingStall()
-        destroyRenderer(identifier.rawValue)
+        // Logs the identifier's integer, shuts the renderer down, then removes the renderer context, which destroys its
+        // layer hosting.
+        logAlways(WTF.String("destroyRenderer"), identifier.rawValue)
+        renderer.renderer.shutdown()
+        removeRenderer(identifier.rawValue)
         renderer.isShutdown = true
         renderer.rejectPendingSeek()
         state.renderers.removeValue(forKey: identifier.rawValue)
@@ -550,7 +589,7 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
             renderer.core.setPreferences(preferences.rawValue)
         }
         #if WTF_PLATFORM_IOS_FAMILY
-        setCanShowWhileLocked(identifier.rawValue, preferences.contains(.canShowWhileLocked))
+        renderer.canShowWhileLocked = preferences.contains(.canShowWhileLocked)
         #endif
     }
 
@@ -722,6 +761,262 @@ extension WebKit.RemoteAudioVideoRendererProxyManager {
         if !renderer.isShutdown {
             renderer.core.setTimeObserver(interval: metricsAdvanceUpdate, enabled: interval > 0)
         }
+    }
+
+    // MARK: The renderer table's messages
+
+    // An identifier that is already a renderer's marks the message invalid, then drops the reply.
+    @MainActor
+    func createManager(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        mediaElementIdentifier: CxxDecodedArguments.RemoteAudioVideoRendererProxyManager.CreateManagerMediaElementIdentifier,
+        playerIdentifier: CxxDecodedArguments.RemoteAudioVideoRendererProxyManager.CreateManagerPlayerIdentifier,
+        reply: consuming RemoteAudioVideoRendererProxyManagerCreateManagerReply
+    ) {
+        let state = state
+        guard state.renderers[identifier.rawValue] == nil else {
+            markMessageInvalidWithoutTerminating("Message check failed: !m_renderers.contains(identifier)", on: connection)
+            return
+        }
+        // Dispatch decoded both, so neither is missing.
+        guard let mediaElementIdentifier = mediaElementIdentifier.take().value, let playerIdentifier = playerIdentifier.take().value else {
+            return
+        }
+        // The reply is the timebase's handle, which C++ encodes, and is sent after the renderer's first state.
+        reply.send { encoder in
+            guard let cxxRenderer = createRenderer(encoder) else {
+                return
+            }
+            guard let core = AudioVideoRendererMainActorCore.renderer(forToken: cxxRenderer.swiftToken()) else {
+                preconditionFailure("The renderer has no Swift core")
+            }
+            registerNotifications(cxxRenderer, identifier.rawValue)
+            #if ENABLE_LINEAR_MEDIA_PLAYER
+            setVideoTarget(cxxRenderer, mediaElementIdentifier, playerIdentifier)
+            #endif
+            addRenderer(identifier.rawValue, cxxRenderer, mediaElementIdentifier, playerIdentifier)
+            let renderer = RemoteAudioVideoRenderer(identifier: identifier.rawValue, core: core, renderer: cxxRenderer, state: state)
+            core.setClient(renderer)
+            state.renderers[identifier.rawValue] = renderer
+            RendererMessages.stateUpdate(on: state.connection, to: identifier.rawValue, state: renderer.rendererState)
+        }
+    }
+
+    @MainActor
+    func newTrackInfoForTrack(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        trackIdentifier: IPCTypes.SamplesRendererTrackIdentifier,
+        info: CxxDecodedArguments.RemoteAudioVideoRendererProxyManager.NewTrackInfoForTrackInfo
+    ) throws(InvalidMessage) {
+        log("newTrackInfoForTrack", identifier.rawValue)
+        let renderer = try renderer(identifier, reason: Self.rendererContained)
+        renderer.converters[trackIdentifier.rawValue, default: WebCore.MediaSampleConverter()]
+            .setTrackInfo(consuming: IPC.takeDecoded(info))
+    }
+
+    @MainActor
+    func enqueueSample(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        trackIdentifier: IPCTypes.SamplesRendererTrackIdentifier,
+        block: CxxDecodedArguments.RemoteAudioVideoRendererProxyManager.EnqueueSampleBlock,
+        upcomingMinimumTime: CxxDecodedArguments.RemoteAudioVideoRendererProxyManager.EnqueueSampleUpcomingMinimumTime
+    ) throws(InvalidMessage) -> Bool {
+        let renderer = try renderer(identifier, reason: Self.rendererFound)
+        let track = trackIdentifier.rawValue
+        // One access to the renderer's converters for the check and the enqueue. The converter's table entry is made
+        // before the check, so it stays in the table when the check fails.
+        func enqueue(_ converter: inout WebCore.MediaSampleConverter) throws(InvalidMessage) -> Bool {
+            try messageCheck("Message check failed: !!converter.currentTrackInfo()") {
+                Self.hasTrackInfo(converter)
+            }
+            return Self.enqueueSample(renderer.renderer, &converter, track, block, upcomingMinimumTime)
+        }
+        return try enqueue(&renderer.converters[track, default: WebCore.MediaSampleConverter()])
+    }
+
+    @MainActor
+    func currentVideoFrame(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        reference: CxxDecodedArguments.RemoteAudioVideoRendererProxyManager.CurrentVideoFrameReference
+    ) throws(InvalidMessage) -> IPCTypes.RemoteVideoFrameProxyProperties? {
+        let renderer = try renderer(identifier, reason: Self.rendererFound)
+        guard let properties = takeCurrentVideoFrame(renderer.renderer, reference).value else {
+            return nil
+        }
+        let time = properties.presentationTime
+        return IPCTypes.RemoteVideoFrameProxyProperties(
+            presentationTime: IPCTypes.MediaTime(timeValue: time.timeValue(), timeScale: time.timeScale(), timeFlags: time.timeFlags()),
+            isMirrored: properties.isMirrored,
+            rotation: IPCTypes.VideoFrameRotation(rawValue: properties.rotation.rawValue) ?? IPCTypes.VideoFrameRotation.none,
+            size: IPCTypes.IntSize(width: properties.size.width(), height: properties.size.height()),
+            pixelFormat: properties.pixelFormat,
+            colorSpace: IPCTypes.PlatformVideoColorSpace(WebCore.platformVideoColorSpaceValues(properties.colorSpace)),
+            shouldIgnoreAlpha: properties.shouldIgnoreAlpha
+        )
+    }
+
+    // Without the renderer, the message is marked invalid, then the reply's deinit sends the default reply.
+    @MainActor
+    func currentBitmapImage(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        reply: consuming RemoteAudioVideoRendererProxyManagerCurrentBitmapImageReply
+    ) {
+        guard let renderer = state.renderers[identifier.rawValue] else {
+            markMessageInvalidWithoutTerminating(Self.rendererFound, on: connection)
+            return
+        }
+        var pending = Optional(reply)
+        Self.BitmapImagePromiseSettler.whenSettled(
+            renderer.renderer.currentBitmapImage(),
+            consuming: .init(isolation: nil) { result in
+                if let reply = pending.take() {
+                    reply.send { Self.encodeCurrentBitmapImageReply($0, result) }
+                }
+            }
+        )
+    }
+
+    @MainActor
+    func requestHostingContext(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        reply: consuming RemoteAudioVideoRendererProxyManagerRequestHostingContextReply
+    ) {
+        log("requestHostingContext", identifier.rawValue)
+        guard state.renderers[identifier.rawValue] != nil else {
+            markMessageInvalidWithoutTerminating(Self.rendererContained, on: connection)
+            return
+        }
+        var pending = Optional(reply)
+        Self.HostingContextPromiseSettler.whenSettled(
+            hostingContextRequest(identifier.rawValue),
+            consuming: .init(isolation: nil) { result in
+                if let reply = pending.take() {
+                    // A rejected request replies with an empty hosting context.
+                    let hostingContext = (try? result.value) ?? WebCore.HostingContext()
+                    reply.send {
+                        CxxEncodedReplies.RemoteAudioVideoRendererProxyManager
+                            .encodeRequestHostingContextReply($0, hostingContext)
+                    }
+                }
+            }
+        )
+    }
+
+    @MainActor
+    func setVideoLayerSize(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        size: IPCTypes.FloatSize
+    ) throws(InvalidMessage) {
+        let cxxSize = WebCore.FloatSize(size.width, size.height)
+        logAlwaysWithSizeLabel(WTF.String("setVideoLayerSize"), WTF.String("\(identifier.rawValue)"), cxxSize)
+        _ = try renderer(identifier, reason: Self.rendererContained)
+        setLayerSize(identifier.rawValue, cxxSize)
+    }
+
+    @MainActor
+    func setVideoLayerSizeFenced(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        size: IPCTypes.FloatSize,
+        sendRightAnnotated: CxxDecodedArguments.RemoteAudioVideoRendererProxyManager.SetVideoLayerSizeFencedSendRightAnnotated
+    ) throws(InvalidMessage) {
+        let cxxSize = WebCore.FloatSize(size.width, size.height)
+        // The identifier and the size are logged without a separator between them.
+        logAlways(WTF.String("setVideoLayerSizeFenced"), WTF.String("\(identifier.rawValue)"), cxxSize)
+        let renderer = try renderer(identifier, reason: Self.rendererContained)
+        setVideoLayerSizeFenced(identifier.rawValue, renderer.renderer, cxxSize, sendRightAnnotated)
+    }
+
+    #if ENABLE_LEGACY_ENCRYPTED_MEDIA
+    @MainActor
+    func setLegacyCDMSession(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        instanceId: CxxDecodedArguments.RemoteAudioVideoRendererProxyManager.SetLegacyCDMSessionInstanceId
+    ) throws(InvalidMessage) {
+        log("setLegacyCDMSession", identifier.rawValue)
+        let renderer = try renderer(identifier, reason: Self.rendererFound)
+        setLegacyCDMSession(renderer.renderer, instanceId)
+    }
+    #endif
+
+    #if ENABLE_ENCRYPTED_MEDIA
+    @MainActor
+    func setCDMInstance(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        instanceId: CxxDecodedArguments.RemoteAudioVideoRendererProxyManager.SetCDMInstanceInstanceId
+    ) throws(InvalidMessage) {
+        log("setCDMInstance", identifier.rawValue)
+        let renderer = try renderer(identifier, reason: Self.rendererFound)
+        setCDMInstance(renderer.renderer, instanceId)
+    }
+
+    // Without the renderer, the message is marked invalid, then the reply is dropped unsent.
+    @MainActor
+    func setInitData(
+        connection: IPC.Connection,
+        identifier: IPCTypes.RemoteAudioVideoRendererIdentifier,
+        initData: CxxDecodedArguments.RemoteAudioVideoRendererProxyManager.SetInitDataInitData,
+        reply: consuming RemoteAudioVideoRendererProxyManagerSetInitDataReply
+    ) {
+        log("setInitData", identifier.rawValue)
+        guard let renderer = state.renderers[identifier.rawValue] else {
+            markMessageInvalidWithoutTerminating(Self.rendererFound, on: connection)
+            return
+        }
+        var pending = Optional(reply)
+        Self.MediaPromiseSettler.whenSettled(
+            renderer.renderer.setInitData(IPC.takeDecoded(initData)),
+            consuming: .init(isolation: nil) { result in
+                if let reply = pending.take() {
+                    reply.send { CxxEncodedReplies.RemoteAudioVideoRendererProxyManager.encodeSetInitDataReply($0, result) }
+                }
+            }
+        )
+    }
+    #endif
+
+    // MARK: For C++
+
+    // The two entry points below are called from the renderer's notification closures, which run on the main thread. The
+    // main-actor claim of these functions is not checked, unlike clear() and destroySwiftState(), which assert it.
+    @cxx
+    @implementation
+    @MainActor
+    func firstFrameAvailable(_ identifier: UInt64) {
+        let state = state
+        guard let renderer = state.renderers[identifier] else {
+            return
+        }
+        setLayerSizeIfPossible(identifier)
+        RendererMessages.firstFrameAvailable(on: state.connection, to: identifier, state: renderer.rendererState)
+    }
+
+    @cxx
+    @implementation
+    @MainActor
+    func rendereringModeChanged(_ identifier: UInt64) {
+        let state = state
+        guard let renderer = state.renderers[identifier] else {
+            return
+        }
+        logAlways(WTF.String("rendereringModeChanged"), WTF.String("\(identifier)"))
+        let rendererState = renderer.rendererState
+        #if WTF_PLATFORM_IOS_FAMILY
+        let canShowWhileLocked = renderer.canShowWhileLocked
+        #else
+        let canShowWhileLocked = false
+        #endif
+        sendLayerHostingContextIfNeeded(identifier, rendererState.paused, renderer.renderer, canShowWhileLocked)
+        RendererMessages.renderingModeChanged(on: state.connection, to: identifier, state: rendererState)
     }
 }
 

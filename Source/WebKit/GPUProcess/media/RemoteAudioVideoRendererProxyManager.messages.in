@@ -32,10 +32,11 @@
     SwiftImplementation,
     SwiftTypes,
     SwiftSends=AudioVideoRendererRemoteMessageReceiver,
+    CxxDecodedTakers,
     DescribeArgumentsOnEveryPort
 ]
 messages -> RemoteAudioVideoRendererProxyManager {
-    CreateManager(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::MediaPlayerClientIdentifier mediaElementIdentifier, WebCore::MediaPlayerIdentifier playerIdentifier) -> (std::optional<WebCore::SharedTimebaseHandle> handle) CxxTypes
+    CreateManager(WebKit::RemoteAudioVideoRendererIdentifier identifier, [CxxDecoded] WebCore::MediaPlayerClientIdentifier mediaElementIdentifier, [CxxDecoded] WebCore::MediaPlayerIdentifier playerIdentifier) -> (std::optional<WebCore::SharedTimebaseHandle> handle) CxxEncodedReply SwiftSyncHandler SwiftReplyValue
     Shutdown(WebKit::RemoteAudioVideoRendererIdentifier identifier)
     Destroy(WebKit::RemoteAudioVideoRendererIdentifier identifier)
 
@@ -45,8 +46,8 @@ messages -> RemoteAudioVideoRendererProxyManager {
     AddTrack(WebKit::RemoteAudioVideoRendererIdentifier identifier, enum:uint8_t WebCore::TrackInfoTrackType type) -> (std::expected<WebCore::SamplesRendererTrackIdentifier, WebCore::PlatformMediaError> result) Synchronous SwiftSyncHandler
     RemoveTrack(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::SamplesRendererTrackIdentifier trackIdentifier)
 
-    NewTrackInfoForTrack(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::SamplesRendererTrackIdentifier trackIdentifier, Ref<const WebCore::TrackInfo> info) CxxTypes
-    EnqueueSample(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::SamplesRendererTrackIdentifier trackIdentifier, WebCore::MediaSamplesBlock block, std::optional<MediaTime> upcomingMinimumTime) -> (bool readyForMoreData) CxxTypes
+    NewTrackInfoForTrack(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::SamplesRendererTrackIdentifier trackIdentifier, [CxxDecoded] Ref<const WebCore::TrackInfo> info) SwiftSyncHandler
+    EnqueueSample(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::SamplesRendererTrackIdentifier trackIdentifier, [CxxDecoded] WebCore::MediaSamplesBlock block, [CxxDecoded] std::optional<MediaTime> upcomingMinimumTime) -> (bool readyForMoreData) SwiftSyncHandler
     RequestMediaDataWhenReady(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::SamplesRendererTrackIdentifier trackIdentifier)
 
     NotifyTimeReachedAndStall(WebKit::RemoteAudioVideoRendererIdentifier identifier, MediaTime time) -> (std::expected<MediaTime, WebCore::PlatformMediaError> result)
@@ -86,8 +87,8 @@ messages -> RemoteAudioVideoRendererProxyManager {
     SetResourceOwner(WebKit::RemoteAudioVideoRendererIdentifier identifier, [CxxDecoded] WebCore::ProcessIdentity resourceOwner) SwiftSyncHandler
     SetVideoPlaybackMetricsUpdateInterval(WebKit::RemoteAudioVideoRendererIdentifier identifier, double interval)
     FlushAndRemoveImage(WebKit::RemoteAudioVideoRendererIdentifier identifier) SwiftSyncHandler
-    CurrentVideoFrame(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebKit::RemoteVideoFrameReference reference) -> (struct std::optional<WebKit::RemoteVideoFrameProxyProperties> videoFrame) Synchronous CxxTypes
-    CurrentBitmapImage(WebKit::RemoteAudioVideoRendererIdentifier identifier) -> (std::optional<WebCore::ShareableBitmapHandle> image) CxxTypes
+    CurrentVideoFrame(WebKit::RemoteAudioVideoRendererIdentifier identifier, [CxxDecoded] WebKit::RemoteVideoFrameReference reference) -> (struct std::optional<WebKit::RemoteVideoFrameProxyProperties> videoFrame) Synchronous SwiftSyncHandler
+    CurrentBitmapImage(WebKit::RemoteAudioVideoRendererIdentifier identifier) -> (std::optional<WebCore::ShareableBitmapHandle> image) CxxEncodedReply SwiftSyncHandler
 
 #if ENABLE(VIDEO_PRESENTATION_MODE)
     SetVideoFullscreenFrame(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::FloatRect frame) SwiftSyncHandler
@@ -95,19 +96,19 @@ messages -> RemoteAudioVideoRendererProxyManager {
 #endif
     SyncTextTrackBounds(WebKit::RemoteAudioVideoRendererIdentifier identifier) SwiftSyncHandler
 
-    RequestHostingContext(WebKit::RemoteAudioVideoRendererIdentifier identifier) -> (struct WebCore::HostingContext layerHostingContext) CxxTypes
+    RequestHostingContext(WebKit::RemoteAudioVideoRendererIdentifier identifier) -> (struct WebCore::HostingContext layerHostingContext) CxxEncodedReply SwiftSyncHandler
 
 #if PLATFORM(COCOA)
-    SetVideoLayerSize(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::FloatSize size) CxxTypes
-    SetVideoLayerSizeFenced(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::FloatSize size, struct MachSendRightAnnotated sendRightAnnotated) CxxTypes
+    SetVideoLayerSize(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::FloatSize size) SwiftSyncHandler
+    SetVideoLayerSizeFenced(WebKit::RemoteAudioVideoRendererIdentifier identifier, WebCore::FloatSize size, [CxxDecoded] struct MachSendRightAnnotated sendRightAnnotated) SwiftSyncHandler
 #endif
 
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
-    [EnabledBy=LegacyEncryptedMediaAPIEnabled] SetLegacyCDMSession(WebKit::RemoteAudioVideoRendererIdentifier identifier, std::optional<WebKit::RemoteLegacyCDMSessionIdentifier> instanceId) CxxTypes
+    [EnabledBy=LegacyEncryptedMediaAPIEnabled] SetLegacyCDMSession(WebKit::RemoteAudioVideoRendererIdentifier identifier, [CxxDecoded] std::optional<WebKit::RemoteLegacyCDMSessionIdentifier> instanceId) SwiftSyncHandler
 #endif
 #if ENABLE(ENCRYPTED_MEDIA)
-    [EnabledBy=EncryptedMediaAPIEnabled] SetCDMInstance(WebKit::RemoteAudioVideoRendererIdentifier identifier, std::optional<WebKit::RemoteCDMInstanceIdentifier> instanceId) CxxTypes
-    [EnabledBy=EncryptedMediaAPIEnabled] SetInitData(WebKit::RemoteAudioVideoRendererIdentifier identifier, Ref<WebCore::SharedBuffer> initData) -> (std::expected<void, WebCore::PlatformMediaError> result) CxxTypes
+    [EnabledBy=EncryptedMediaAPIEnabled] SetCDMInstance(WebKit::RemoteAudioVideoRendererIdentifier identifier, [CxxDecoded] std::optional<WebKit::RemoteCDMInstanceIdentifier> instanceId) SwiftSyncHandler
+    [EnabledBy=EncryptedMediaAPIEnabled] SetInitData(WebKit::RemoteAudioVideoRendererIdentifier identifier, [CxxDecoded] Ref<WebCore::SharedBuffer> initData) -> (std::expected<void, WebCore::PlatformMediaError> result) CxxEncodedReply SwiftSyncHandler SwiftReplyValue
     [EnabledBy=EncryptedMediaAPIEnabled] AttemptToDecrypt(WebKit::RemoteAudioVideoRendererIdentifier identifier) SwiftSyncHandler
 #endif
 

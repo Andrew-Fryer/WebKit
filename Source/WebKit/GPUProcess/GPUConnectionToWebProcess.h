@@ -29,6 +29,7 @@
 
 #include "Connection.h"
 #include "GPUConnectionToWebProcessMessages.h"
+#include "GPUProcessMediaCodecCapabilities.h"
 #include "MessageReceiverMap.h"
 #include "RemoteAudioHardwareListenerIdentifier.h"
 #include "RemoteRenderingBackendIdentifier.h"
@@ -188,6 +189,10 @@ public:
     // Implemented in Swift: the GPU process added this connection, or removed it.
     SWIFT_MAIN_ACTOR void swiftDidAddToGPUProcess();
     SWIFT_MAIN_ACTOR void swiftDidRemoveFromGPUProcess();
+    SWIFT_MAIN_ACTOR void swiftDidReceiveInvalidMessage(IPC::MessageName);
+    // Implemented in Swift: the codec capabilities the web process gets, those it was given or this process's own.
+    using OptionalMediaCodecCapabilities = std::optional<GPUProcessMediaCodecCapabilities>;
+    static GPUProcessMediaCodecCapabilities swiftMediaCodecCapabilities(OptionalMediaCodecCapabilities);
     // Implemented in Swift: whether the page owns Now Playing; the session that gets the remote commands, 0 for none;
     // this connection's process closed while its connection was the NowPlayingManager's client.
     SWIFT_MAIN_ACTOR uint64_t swiftRemoteCommandTargetSession() const;
@@ -217,7 +222,9 @@ public:
     RemoteAudioVideoRendererProxyManager& remoteAudioVideoRendererProxyManager() LIFETIME_BOUND;
 #endif
 #if ENABLE(VIDEO)
+    // FIXME: Implement canDecodeExtendedType in Swift when Swift can implement a member taking a CompletionHandler&&.
     void canDecodeExtendedType(WebCore::PlatformMediaDecodingType, WebCore::ContentType, CompletionHandler<void(bool)>&&) const;
+    bool swiftCanDecodeExtendedType(WebCore::PlatformMediaDecodingType, WebCore::ContentType) const;
 #endif
 
     PAL::SessionID sessionID() const { return m_sessionID; }
@@ -236,8 +243,6 @@ public:
 #if ENABLE(MEDIA_STREAM)
     SWIFT_MAIN_ACTOR void updateCaptureOrigin(WebCore::SecurityOriginData);
     NODELETE bool setCaptureAttributionString();
-    // For the Swift capture access (GPUProcess.swift): a web process that will use echo cancellation can capture audio.
-    static void prewarmEchoCancellingAudioCapture();
 #endif
 #if ENABLE(VIDEO)
     NODELETE RemoteVideoFrameObjectHeap& videoFrameObjectHeap() const;
@@ -272,7 +277,7 @@ public:
     // For the owners of stream receivers: logs a message they find invalid and terminates the web process.
     Function<void(IPC::MessageName)> terminateWebProcessOnInvalidMessage();
 
-    void lowMemoryHandler(WTF::Critical, WTF::Synchronous);
+    SWIFT_MAIN_ACTOR void lowMemoryHandler(WTF::Critical, WTF::Synchronous);
 
 #if ENABLE(WEBGL)
     SWIFT_MAIN_ACTOR void releaseGraphicsContextGLForTesting(RemoteGraphicsContextGLIdentifier);
@@ -291,10 +296,6 @@ public:
 #endif
 #if PLATFORM(COCOA)
     const String& applicationBundleIdentifier() const LIFETIME_BOUND { return m_applicationBundleIdentifier; }
-#endif
-
-#if ENABLE(VIDEO)
-    void performWithMediaPlayerOnMainThread(WebCore::MediaPlayerIdentifier, Function<void(WebCore::MediaPlayer&)>&&);
 #endif
 
 #if ENABLE(EXTENSION_CAPABILITIES)
@@ -417,20 +418,16 @@ private:
 #endif
 
     void createRenderingBackend(RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&);
-    SWIFT_MAIN_ACTOR void releaseRenderingBackend(RemoteRenderingBackendIdentifier);
 
 #if ENABLE(WEBGL)
     void createGraphicsContextGL(RemoteGraphicsContextGLIdentifier, WebCore::GraphicsContextGLAttributes, RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&);
-    SWIFT_MAIN_ACTOR void releaseGraphicsContextGL(RemoteGraphicsContextGLIdentifier);
 #endif
 
 #if ENABLE(GPU_PROCESS_WEBGPU_SWIFT)
     void createGPU(RemoteGPUIdentifier, RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&);
-    SWIFT_MAIN_ACTOR void releaseGPU(RemoteGPUIdentifier);
 #else
     // No WebGPU on this port: the messages exist on every port, and CreateGPU only validates its arguments.
     void createGPU(RemoteGPUIdentifier, RemoteRenderingBackendIdentifier, IPC::StreamServerConnection::Handle&&);
-    void releaseGPU(RemoteGPUIdentifier) { }
 #endif
 
     void setNowPlayingInfoForPage(WebCore::NowPlayingInfo&&, std::optional<WebCore::PageIdentifier>);
@@ -449,7 +446,9 @@ private:
 #endif
     void postNowPlayingRemoteControlCommandForTesting(WebCore::PlatformMediaSessionRemoteControlCommandType, const WebCore::PlatformMediaSessionRemoteCommandArgument&);
 #if PLATFORM(COCOA) && ENABLE(VIDEO)
+    // FIXME: Implement hostedVideoLayerBoundsForTesting in Swift when Swift can implement a member taking a CompletionHandler&&.
     void hostedVideoLayerBoundsForTesting(WebCore::MediaPlayerClientIdentifier, CompletionHandler<void(std::optional<WebCore::FloatRect>)>&&);
+    SWIFT_MAIN_ACTOR std::optional<WebCore::FloatRect> swiftHostedVideoLayerBoundsForTesting(WebCore::MediaPlayerClientIdentifier);
 #endif
 
 #if PLATFORM(COCOA) && ENABLE(MEDIA_STREAM)
@@ -466,12 +465,8 @@ private:
     void ensureMediaSessionHelper();
 #endif
 
-    // Implemented in Swift with GPU_PROCESS_CORE_SWIFT.
-    SWIFT_MAIN_ACTOR void createAudioHardwareListener(RemoteAudioHardwareListenerIdentifier);
-    SWIFT_MAIN_ACTOR void releaseAudioHardwareListener(RemoteAudioHardwareListenerIdentifier);
     SWIFT_MAIN_ACTOR void releaseTransferredImageBuffer(WebCore::ImageBufferTransferIdentifier);
     void setMediaOverridesForTesting(MediaOverridesForTesting);
-    SWIFT_MAIN_ACTOR void configureLoggingChannel(String, WTFLogChannelState, WTFLogLevel);
 
 #if USE(GRAPHICS_LAYER_WC)
     void createWCLayerTreeHost(WebKit::WCLayerTreeHostIdentifier, uint64_t nativeWindow, bool usesOffscreenRendering);
