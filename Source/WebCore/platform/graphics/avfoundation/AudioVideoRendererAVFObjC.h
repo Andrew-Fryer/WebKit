@@ -109,8 +109,8 @@ public:
     WEBCORE_EXPORT std::optional<TrackIdentifier> addTrack(TrackType) final;
     void removeTrack(TrackIdentifier) final;
 
-    void enqueueSample(TrackIdentifier, Ref<MediaSample>&&, std::optional<MediaTime>) final;
-    bool isReadyForMoreSamples(TrackIdentifier) final;
+    WEBCORE_EXPORT void enqueueSample(TrackIdentifier, Ref<MediaSample>&&, std::optional<MediaTime>) final;
+    WEBCORE_EXPORT bool isReadyForMoreSamples(TrackIdentifier) final;
     Ref<RequestPromise> requestMediaDataWhenReady(TrackIdentifier) final;
     void notifyTrackNeedsReenqueuing(TrackIdentifier, Function<void(TrackIdentifier, const MediaTime&)>&&) final;
 
@@ -174,14 +174,14 @@ public:
     void flushAndRemoveImage() final { }
     WEBCORE_EXPORT void setPlatformDynamicRangeLimit(const PlatformDynamicRangeLimit&) final;
     WEBCORE_EXPORT void setResourceOwner(const ProcessIdentity&) final;
-    RefPtr<VideoFrame> currentVideoFrame() const final;
+    WEBCORE_EXPORT RefPtr<VideoFrame> currentVideoFrame() const final;
     void paintCurrentVideoFrameInContext(GraphicsContext&, const FloatRect&) final;
     RefPtr<NativeImage> currentNativeImage() const final;
-    Ref<BitmapImagePromise> currentBitmapImage() const final;
+    WEBCORE_EXPORT Ref<BitmapImagePromise> currentBitmapImage() const final;
     std::optional<VideoPlaybackQualityMetrics> videoPlaybackQualityMetrics() final;
     PlatformLayer* platformVideoLayer() const final;
     void setVideoLayerSize(const FloatSize&) final;
-    void setVideoLayerSizeFenced(FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) final;
+    WEBCORE_EXPORT void setVideoLayerSizeFenced(FloatSize, MoveOnlyArgument<WTF::MachSendRightAnnotated>) final;
 
     // VideoFullscreenInterface
     void setVideoFullscreenLayer(PlatformLayer*, Function<void()>&&) final;
@@ -232,13 +232,13 @@ private:
 
 #if HAVE(AVCONTENTKEYSESSION)
 #if ENABLE(ENCRYPTED_MEDIA)
-    void setCDMInstance(CDMInstance*) final;
-    Ref<MediaPromise> setInitData(Ref<SharedBuffer>) final;
+    WEBCORE_EXPORT void setCDMInstance(CDMInstance*) final;
+    WEBCORE_EXPORT Ref<MediaPromise> setInitData(Ref<SharedBuffer>) final;
     WEBCORE_EXPORT void attemptToDecrypt() final;
 #endif
 #if ENABLE(LEGACY_ENCRYPTED_MEDIA)
     RefPtr<SharedBuffer> initData() const final { return m_initData; }
-    void setCDMSession(LegacyCDMSession*) final;
+    WEBCORE_EXPORT void setCDMSession(LegacyCDMSession*) final;
 #endif
 #endif
 
