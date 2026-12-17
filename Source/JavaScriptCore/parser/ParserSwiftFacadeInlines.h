@@ -225,7 +225,7 @@ public:
         s.nameSetAdd(s.mutableScope(scope), JSParseNameSetKind::DeclaredParameters, ident);
         return (isDuplicate ? declaredParameterDuplicate : 0) | (isArguments ? declaredParameterIsArguments : 0) | (isValid ? declaredParameterValidStrictMode : 0);
     }
-    ALWAYS_INLINE bool isStrictModeReservedWord(JSParseIdentifier identifier) { auto& s = state(); return s.isStrictModeReservedKey(std::bit_cast<uintptr_t>(s.identifier(identifier))); }
+    ALWAYS_INLINE bool isStrictModeReservedWord(JSParseIdentifier identifier) { auto& s = state(); return s.isStrictModeReservedKey(std::bit_cast<uintptr_t>(s.identifierOrNull(identifier))); }
     // The entry's traits, or std::nullopt when the environment has no entry for the name.
     ALWAYS_INLINE std::optional<uint16_t> environmentTraits(JSParseScope scope, JSParseEnvironmentKind kind, JSParseIdentifier identifier) { auto& s = state(); auto& environment = s.readEnvironment(scope, kind); auto iterator = environment.find(s.identifier(identifier)); return iterator == environment.end() ? std::nullopt : std::optional<uint16_t>(iterator->value.bits()); }
     ALWAYS_INLINE bool environmentContains(JSParseScope scope, JSParseEnvironmentKind kind, JSParseIdentifier identifier) { auto& s = state(); return s.readEnvironment(scope, kind).contains(s.identifier(identifier)); }
@@ -306,7 +306,7 @@ public:
     void copyParentScopePrivateNames(JSParseScope scope) { state().copyParentScopePrivateNames(scope); }
     ALWAYS_INLINE unsigned classElementDefinitionCount() { return state().classElementDefinitionCount(); }
     // The class element definitions of a class field initializer reparse.
-    ALWAYS_INLINE JSParseIdentifier classElementDefinitionIdentifier(unsigned i) { auto& s = state(); return s.addIdentifier(s.classElementDefinition(i).ident.impl()); }
+    ALWAYS_INLINE JSParseIdentifier classElementDefinitionIdentifier(unsigned i) { auto& s = state(); return s.addIdentifierOrNull(s.classElementDefinition(i).ident.impl()); }
     ALWAYS_INLINE JSParseClassElementKind classElementDefinitionKind(unsigned i) { return static_cast<JSParseClassElementKind>(state().classElementDefinition(i).kind); }
     ALWAYS_INLINE int32_t classElementDefinitionPosition(unsigned i) { return state().classElementDefinition(i).position.offset; }
     ALWAYS_INLINE std::optional<int32_t> classElementDefinitionInitializerPosition(unsigned i) { auto& position = state().classElementDefinition(i).initializerPosition; return position ? std::optional<int32_t>(position->offset) : std::nullopt; }
@@ -368,8 +368,10 @@ public:
         auto& node = s.rootFunctionMetadata(metadata);
         auto& storage = s.mutableScope(scope);
         storage.functionDeclarations.append(&node);
-        if (isSloppyModeHoistingCandidate)
+        if (isSloppyModeHoistingCandidate) {
+            RELEASE_ASSERT(node.ident());
             storage.sloppyModeFunctionHoistingCandidates.add(&node, false);
+        }
     }
     ALWAYS_INLINE uint32_t adoptRootFunction(uint32_t index) { auto& s = state(); return s.rootStorage().addFunctionMetadata(*s.rootFunction(index)); }
     ALWAYS_INLINE uint32_t addModuleScopeData() { auto& s = state(); return s.rootStorage().addModuleScopeData(s.takeModuleScopeData()); }
@@ -477,6 +479,7 @@ public:
     // The identifier table.
     JSParseIdentifier addIdentifier(UniquedStringImpl* identifier)
     {
+        RELEASE_ASSERT(identifier);
         m_identifiers.append(identifier);
         return { static_cast<uint32_t>(m_identifiers.size() - 1) };
     }
@@ -489,14 +492,21 @@ public:
         return { static_cast<uint32_t>(m_identifiers.size() - 1) };
     }
     JSParseIdentifier addIdentifierOrNull(UniquedStringImpl* identifier) { return identifier ? addIdentifier(identifier) : JSParseIdentifier { }; }
-    // The name of a handle that is not the null handle; the well-known nullIdentifier's handle holds a null pointer, as the
-    // parser's "no name" is a null UniquedStringImpl*.
-    UniquedStringImpl* identifier(JSParseIdentifier handle)
+    // The name of a handle that holds a non-null UniquedStringImpl*; both the null handle (index 0) and the
+    // well-known nullIdentifier handle hold nullptr and trap here so nullptr can never enter hash tables or nodes
+    // that require a non-null identifier.
+    ALWAYS_INLINE UniquedStringImpl* identifier(JSParseIdentifier handle)
     {
-        RELEASE_ASSERT(handle.index);
+        RELEASE_ASSERT(handle.index < m_identifiers.size());
+        UniquedStringImpl* ident = m_identifiers[handle.index];
+        RELEASE_ASSERT(ident);
+        return ident;
+    }
+    ALWAYS_INLINE UniquedStringImpl* identifierOrNull(JSParseIdentifier handle)
+    {
+        RELEASE_ASSERT(handle.index < m_identifiers.size());
         return m_identifiers[handle.index];
     }
-    UniquedStringImpl* identifierOrNull(JSParseIdentifier handle) { return m_identifiers[handle.index]; }
     uintptr_t wellKnownKey(JSParseWellKnownName name) { return m_wellKnownKeys[static_cast<size_t>(name)]; }
     // Parser.h's isStrictModeReservedWord: its nine names, by key.
     bool isStrictModeReservedKey(uintptr_t key)

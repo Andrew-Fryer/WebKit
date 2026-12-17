@@ -75,9 +75,30 @@ using TemporalOptionalUnsigned = std::optional<unsigned>;
 // The result of TemporalCore::splitTimeDuration, which Swift implements.
 using TemporalTimeDurationSplit = std::pair<int64_t, Int128>;
 
-// Moves `value` into `destination`, leaving it empty: a calendar or time zone name can be as long as the string parsed.
-template<typename Destination, typename Value>
-inline void temporalMove(Destination& destination, Value& value)
+// Moves `value` into `destination`, leaving `value` empty: a calendar or time zone name can be as long as the string
+// parsed. Concrete overloads only (never an unconstrained template, which would let safe Swift move out of non-nullable
+// types such as WTF::Ref or WTF::UniqueRef).
+inline void temporalMove(TemporalLatin1Vector& destination, TemporalLatin1Vector& value)
+{
+    destination = WTF::move(value);
+}
+
+inline void temporalMove(Variant<TemporalLatin1Vector, int64_t>& destination, TemporalLatin1Vector& value)
+{
+    destination = WTF::move(value);
+}
+
+inline void temporalMove(std::optional<ISO8601::ISOStringTimeZoneParseRecord>& destination, ISO8601::ISOStringTimeZoneParseRecord& value)
+{
+    destination = WTF::move(value);
+}
+
+inline void temporalMove(std::optional<ISO8601::CalendarID>& destination, ISO8601::CalendarID& value)
+{
+    destination = WTF::move(value);
+}
+
+inline void temporalMove(TemporalOptionalTimeZoneIdentifierParseRecord& destination, ISO8601::TimeZoneIdentifierParseRecord& value)
 {
     destination = WTF::move(value);
 }
@@ -156,6 +177,7 @@ template<typename Result, typename E = typename Result::error_type>
 E temporalErrorOf(const Result& result)
 {
     static_assert(std::is_same_v<E, typename Result::error_type>);
+    RELEASE_ASSERT(!result.has_value());
     return result.error();
 }
 

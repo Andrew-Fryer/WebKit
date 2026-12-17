@@ -198,7 +198,7 @@ public:
 
 private:
     BytecodeIntrinsicType m_type;
-    BytecodeIntrinsicID m_intrinsicID;
+    BytecodeIntrinsicID m_intrinsicID { BytecodeIntrinsicID::argumentIntrinsic };
     LinkTimeConstant m_linkTimeConstant { };
 };
 

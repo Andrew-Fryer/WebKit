@@ -89,6 +89,7 @@ public:
     // A reference to the string of an identifier the caller of the parse owns (the callee name), which the table may then point to.
     UniquedStringImpl* keepIdentifier(const Identifier& identifier)
     {
+        RELEASE_ASSERT(identifier.impl());
         m_keptIdentifiers.append(*identifier.impl());
         return m_keptIdentifiers.last().ptr();
     }

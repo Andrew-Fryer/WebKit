@@ -126,8 +126,8 @@ private struct ParsedRootCellState: ~Copyable, Sendable {
     }
 
     /// Empties the cell of its root, keeping the arena as it is, for the next parse to empty, when `keepingArena` and
-    /// it is no larger than a cell keeps, and freeing it otherwise.
-    mutating func release(keepingArena: Bool) {
+    /// it is no larger than a cell keeps, and freeing it otherwise. Returns whether the arena was kept.
+    mutating func release(keepingArena: Bool) -> Bool {
         precondition(scope != nil, "a parsed root is released once")
         scope = nil
         generation = 0
@@ -137,10 +137,11 @@ private struct ParsedRootCellState: ~Copyable, Sendable {
                 preconditionFailure("a live cell holds an arena")
             }
             if reservedBytes <= ParsedRootSwift.maximumSpareArenaBytes {
-                return
+                return true
             }
         }
         arena = nil
+        return false
     }
 }
 
@@ -202,6 +203,12 @@ private struct ParsedRootSlots: ~Copyable {
         }
         freeCellsKeepingArenas += 1
         return true
+    }
+
+    /// Gives back a place `claimArenaKeeping` counted when the cell discarded an oversized arena instead of keeping it.
+    mutating func releaseArenaKeepingClaim() {
+        precondition(freeCellsKeepingArenas > 0)
+        freeCellsKeepingArenas -= 1
     }
 
     /// Gives a slot back to the free list, marked as keeping the arena `claimArenaKeeping` counted for it.
@@ -284,19 +291,22 @@ extension ParsedRootSwift {
     /// the cell's lock. A slot whose generation wrapped is retired, its cell emptied of its arena too.
     static func release(_ handle: JSC.ParsedRootHandle) {
         precondition(handle.index != 0)
-        let (cell, retired, keepingArena) = liveRoots.withLock { table in
+        let (cell, retired, claimedArenaKeeping) = liveRoots.withLock { table in
             let index = Int(handle.index)
             precondition(table.slots[index].generation == handle.generation, "a parsed root is released once")
             table.slots[index].generation &+= 1
             let retired = table.slots[index].generation == 0
             return (table.slots[index].cell, retired, !retired && table.claimArenaKeeping())
         }
-        cell.state.withLock { state in
-            state.release(keepingArena: keepingArena)
+        let keptArena = cell.state.withLock { state in
+            state.release(keepingArena: claimedArenaKeeping)
         }
         if !retired {
             liveRoots.withLock { table in
-                table.freeSlot(handle.index, keepingArena: keepingArena)
+                if claimedArenaKeeping && !keptArena {
+                    table.releaseArenaKeepingClaim()
+                }
+                table.freeSlot(handle.index, keepingArena: keptArena)
             }
         }
     }

@@ -339,7 +339,7 @@ public:
     JSGenResolvedVariable resolveVariable(JSGenIdentifierKey);
     ScopeOffset takeNextScopeOffset(JSGenSymbolTable);
     void symbolTableAddPrivateName(JSGenSymbolTable, const Identifier&, PrivateNameEntry);
-    // The table's names in its own (WTF hash) order, then read by index. A snapshot keeps no reference: each source does.
+    // The table's names in its own (WTF hash) order, then read by index.
     unsigned symbolTableSnapshot(JSGenSymbolTable);
     Identifier snapshotName(unsigned index);
     void setGeneratorFrameSymbolTable(JSGenSymbolTable);
@@ -573,7 +573,7 @@ private:
     Strong<SymbolTable> m_generatorFrameSymbolTable;
     const FixedVector<Identifier>* m_generatorOrAsyncWrapperFunctionParameterNames { nullptr };
     Vector<Identifier, 0, UnsafeVectorOverflow> m_identifierList;
-    Vector<UniquedStringImpl*> m_snapshotNames;
+    Vector<RefPtr<UniquedStringImpl>> m_snapshotNames;
     // The VM's key names and their keys, by JSGenKeyName, made in the constructor.
     Vector<Ref<UniquedStringImpl>> m_keyNames;
     Vector<JSGenIdentifierKey> m_keyNameKeys;
@@ -714,7 +714,7 @@ ALWAYS_INLINE void BytecodeGeneratorContextState::checkOperandPatch(unsigned ins
 // the writer at its end), where it goes.
 ALWAYS_INLINE void bytecodeGeneratorAppend(BytecodeGeneratorContext& context, std::span<const uint8_t> bytes NOESCAPE)
 {
-    RELEASE_ASSERT(bytecodeGeneratorInstructionLength(bytes) == bytes.size());
+    RELEASE_ASSERT(!bytes.empty() && bytecodeGeneratorInstructionLength(bytes) == bytes.size());
     auto& state = context.state();
     auto& writer = state.writer();
     size_t position = writer.m_instructions.size();

@@ -304,6 +304,7 @@ void JSParseState::mergeIntoPreviousUsedVariables(JSParseScopeStorage& storage, 
         for (auto* impl : storage.usedVariables[index])
             destinationSet.add(impl);
     }
+    RELEASE_ASSERT(count <= storage.usedVariables.size());
     storage.usedVariables.shrink(count);
     storage.lastAddedUsedVariable = nullptr;
 }
