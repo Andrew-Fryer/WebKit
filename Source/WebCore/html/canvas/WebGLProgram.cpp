@@ -108,7 +108,16 @@ WebGLProgram::~WebGLProgram()
 
 void WebGLProgram::deleteObjectImpl(WebGLObjectGraphLockHeld held, GraphicsContextGL* context3d, PlatformGLObject obj)
 {
-    deleteObjectImplBody(held, *context3d, obj);
+    checkObjectGraphLock(held);
+    context3d->deleteProgram(obj);
+    if (RefPtr vertexShader = m_vertexShader) {
+        vertexShader->onDetached(held, context3d);
+        m_vertexShader = nullptr;
+    }
+    if (RefPtr fragmentShader = m_fragmentShader) {
+        fragmentShader->onDetached(held, context3d);
+        m_fragmentShader = nullptr;
+    }
 }
 
 bool WebGLProgram::linkStatus()

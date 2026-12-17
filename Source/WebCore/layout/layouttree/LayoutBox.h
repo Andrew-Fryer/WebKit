@@ -83,9 +83,23 @@ public:
     // Counts CheckedPtrs to the box. RenderElement and RenderText add it to the RenderObject counter.
     // The deletion check also covers CheckedPtrs to the inline style.
     NODELETE ALWAYS_INLINE uint32_t checkedPtrCount() const { return m_checkedPtrCounter.checkedPtrCount(); }
-    ALWAYS_INLINE uint32_t checkedPtrCountWithoutThreadCheck() const { return m_checkedPtrCounter.checkedPtrCountWithoutThreadCheck() + m_style.checkedPtrCountWithoutThreadCheck(); }
+    ALWAYS_INLINE uint32_t checkedPtrCountWithoutThreadCheck() const
+    {
+        auto boxCount = m_checkedPtrCounter.checkedPtrCountWithoutThreadCheck();
+        auto styleCount = m_style.checkedPtrCountWithoutThreadCheck();
+        return (boxCount + styleCount) | ((boxCount | styleCount) & 0x80000000u);
+    }
     NODELETE ALWAYS_INLINE void incrementCheckedPtrCount() const { m_checkedPtrCounter.incrementCheckedPtrCount(); }
     NODELETE SUPPRESS_NODELETE ALWAYS_INLINE void decrementCheckedPtrCount() const { m_checkedPtrCounter.decrementCheckedPtrCount(); }
+    SWIFT_UNSAFE ALWAYS_INLINE void poisonCheckedPtrZombie()
+    {
+        auto poison = [](auto& target) {
+            if constexpr (requires { target.poisonCheckedPtrZombie(); })
+                target.poisonCheckedPtrZombie();
+        };
+        poison(m_checkedPtrCounter);
+        poison(m_style);
+    }
     ALWAYS_INLINE void setDidBeginCheckedPtrDeletion()
     {
         m_checkedPtrCounter.setDidBeginCheckedPtrDeletion();

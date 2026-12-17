@@ -416,7 +416,7 @@ final class MacScrollerPair: Sendable {
         _ orientation: WebCore.ScrollbarOrientation,
         _ mouseEntered: Bool
     ) {
-        pair.ensureOnMainThreadWithScrollerImp(pair.retainedScrollerImp(orientation)) { [self] scrollerImpPair, scrollerImp in
+        pair.ensureOnMainThreadWithScrollerImp(WebCore.retainedScrollerImp(pair, orientation)) { [self] scrollerImpPair, scrollerImp in
             notifyScrollerImpOfMouseOnMainThread(scrollerImpPair, scrollerImp, mouseEntered, scrollbarStyle())
         }
     }
@@ -1409,7 +1409,7 @@ extension WebCore.ScrollerPairMac {
         _ feature: WebCore.ScrollbarPartFeature,
         _ value: Double
     ) {
-        let scrollerImp = retainedScrollerImp(orientation)
+        let scrollerImp = WebCore.retainedScrollerImp(self, orientation)
         let progress = CGFloat(value)
         switch feature {
         case .KnobAlpha:

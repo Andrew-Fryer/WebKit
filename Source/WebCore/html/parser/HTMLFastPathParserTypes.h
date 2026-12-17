@@ -31,6 +31,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <wtf/Assertions.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/text/Latin1Character.h>
 #include <wtf/text/WTFString.h>
 
@@ -40,6 +42,12 @@ using HTMLFastPathLatin1Span = std::span<const Latin1Character>;
 using HTMLFastPathUTF16Span = std::span<const char16_t>;
 
 // '\n' followed by spaceCount spaces, at most 32, from NewlineThenWhitespaceStringsTable.
-String newlineThenWhitespaceStringForFastPath(unsigned spaceCount);
+SWIFT_UNAVAILABLE_IN_SWIFT String newlineThenWhitespaceStringForFastPath(unsigned spaceCount);
+
+ALWAYS_INLINE String newlineThenWhitespaceStringForFastPathChecked(unsigned spaceCount) SWIFT_NAME(newlineThenWhitespaceStringForFastPath(_:))
+{
+    RELEASE_ASSERT(spaceCount <= 32);
+    return newlineThenWhitespaceStringForFastPath(spaceCount);
+}
 
 } // namespace WebCore

@@ -101,9 +101,10 @@ private func store(
     matrix.setM44(result4.high.y)
 }
 
-// matrix = other * matrix. All of other is read before matrix is written, since C++ callers may pass the same matrix
-// for both. Out of line so that callers pass other by reference: with its elements in registers, the compiler merges a
-// caller's sin() and cos() into one sincos call, whose results can differ in the last bit.
+// matrix = other * matrix. C++ callers must not pass the same matrix for both parameters: Swift lowers `inout` and
+// indirect >32B value parameters as `noalias` pointers, so `TransformationMatrix::multiply` copies `other` when
+// `this == &mat`. Out of line so that callers pass other by reference: with its elements in registers, the compiler
+// merges a caller's sin() and cos() into one sincos call, whose results can differ in the last bit.
 @_expose(Cxx)
 @inline(never)
 func transformationMatrixMultiply(_ matrix: inout WebCore.TransformationMatrix, _ other: WebCore.TransformationMatrix) {

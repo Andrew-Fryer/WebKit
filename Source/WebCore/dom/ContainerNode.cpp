@@ -798,7 +798,7 @@ void ContainerNode::appendChildCommon(Node& child)
 
 void ContainerNode::parserInsertBefore(Node& newChild, Node& nextChild)
 {
-    ASSERT(nextChild.parentNode() == this);
+    RELEASE_ASSERT(nextChild.parentNode() == this);
     ASSERT(!newChild.isDocumentFragment());
     ASSERT(!hasTagName(HTMLNames::templateTag));
 
@@ -809,6 +809,7 @@ void ContainerNode::parserInsertBefore(Node& newChild, Node& nextChild)
         if (&document() != &newChild.document())
             protect(document())->adoptNode(newChild);
 
+        RELEASE_ASSERT(!newChild.parentNode());
         insertBeforeCommon(nextChild, newChild);
         newChild.setTreeScopeRecursivelyToMatch(*this);
         newChild.updateAncestorConnectedSubframeCountForInsertion();
@@ -970,6 +971,7 @@ void ContainerNode::removeBetween(Node* previousChild, Node* nextChild, Node& ol
 
 void ContainerNode::parserRemoveChild(Node& oldChild)
 {
+    RELEASE_ASSERT(oldChild.parentNode() == this);
     removeNodeWithScriptAssertion(oldChild, ChildChange::Source::Parser);
 }
 
@@ -1132,7 +1134,7 @@ ExceptionOr<void> ContainerNode::insertChildrenBeforeWithoutPreInsertionValidity
 
 void ContainerNode::parserAppendChild(Node& newChild)
 {
-    ASSERT_WITH_SECURITY_IMPLICATION(!newChild.parentNode()); // Use appendChild if you need to handle reparenting (and want DOM mutation events).
+    RELEASE_ASSERT(!newChild.parentNode()); // Use appendChild if you need to handle reparenting (and want DOM mutation events).
     ASSERT(!newChild.isDocumentFragment());
     ASSERT(!hasTagName(HTMLNames::templateTag));
 
@@ -1150,7 +1152,7 @@ void ContainerNode::parserAppendChildIntoIsolatedTree(Node& newChild)
 {
     ASSERT(!inRenderedDocument());
     ASSERT(!newChild.traverseToRootNode().wrapper());
-    ASSERT_WITH_SECURITY_IMPLICATION(!newChild.parentNode()); // Use appendChild if you need to handle reparenting (and want DOM mutation events).
+    RELEASE_ASSERT(!newChild.parentNode()); // Use appendChild if you need to handle reparenting (and want DOM mutation events).
     ASSERT(is<Element>(*this) || is<DocumentFragment>(*this)); // Only Element calls parserNotifyChildrenChanged
     ASSERT(is<DocumentFragment>(*this) || !isParsingChildrenFinished());
     ASSERT(!newChild.isDocumentFragment());

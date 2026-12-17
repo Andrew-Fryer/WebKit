@@ -141,6 +141,9 @@ void IDBIndex::rollbackInfoForVersionChangeAbort()
 
 ExceptionOr<Ref<IDBRequest>> IDBIndex::doOpenCursor(IDBCursorDirection direction, IndexedDB::CursorType cursorType, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>& function)
 {
+    Ref protectedTransaction { m_objectStore->transaction() };
+    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(protectedTransaction->database().originThread()));
+
     if (auto checked = checkOpenCursor(cursorType); checked.hasException())
         return checked.releaseException();
 

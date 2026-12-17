@@ -32,7 +32,10 @@
 #include <WebCore/IntSize.h>
 #include <WebCore/PixelBuffer.h>
 #include <WebCore/PixelFormat.h>
+#include <array>
 #include <span>
+#include <utility>
+#include <wtf/Assertions.h>
 #include <wtf/Compiler.h>
 #include <wtf/Ref.h>
 #include <wtf/SwiftBridging.h>
@@ -57,18 +60,122 @@ struct SWIFT_VIEW MutablePixelBytes {
 };
 
 // The bytes of a PixelBuffer that Swift holds. The Ref keeps them alive while any span from it is in use.
-class SWIFT_SELF_CONTAINED PixelBufferAccess {
+// Non-copyable and non-Sendable, with per-thread active borrow tracking so two PixelBufferAccess values
+// cannot alias a MutableSpan with any other live Span/MutableSpan on the same PixelBuffer.
+class SWIFT_SELF_CONTAINED SWIFT_NONCOPYABLE SWIFT_NONSENDABLE PixelBufferAccess {
 public:
     explicit PixelBufferAccess(PixelBuffer& buffer)
         : m_buffer(buffer)
     {
     }
 
-    std::span<const uint8_t> span() const LIFETIME_BOUND { return m_buffer->bytes(); }
-    std::span<uint8_t> mutableSpan() LIFETIME_BOUND { return m_buffer->bytes(); }
+    PixelBufferAccess(const PixelBufferAccess&) = delete;
+    PixelBufferAccess& operator=(const PixelBufferAccess&) = delete;
+
+    PixelBufferAccess(PixelBufferAccess&& other) noexcept
+        : m_buffer(WTF::move(other.m_buffer))
+        , m_borrowKind(std::exchange(other.m_borrowKind, BorrowKind::None))
+    {
+    }
+
+    PixelBufferAccess& operator=(PixelBufferAccess&&) = delete;
+
+    ~PixelBufferAccess()
+    {
+        if (m_borrowKind != BorrowKind::None) [[likely]]
+            releaseBorrow();
+    }
+
+    std::span<const uint8_t> span() const LIFETIME_BOUND
+    {
+        acquireBorrow(BorrowKind::Shared);
+        return m_buffer->bytes();
+    }
+
+    std::span<uint8_t> mutableSpan() LIFETIME_BOUND
+    {
+        acquireBorrow(BorrowKind::Mutable);
+        return m_buffer->bytes();
+    }
 
 private:
+    enum class BorrowKind : uint8_t {
+        None,
+        Shared,
+        Mutable,
+    };
+
+    struct ActiveBorrow {
+        const void* buffer { nullptr };
+        bool isMutable { false };
+    };
+
+    struct ActiveBorrowTable {
+        std::array<ActiveBorrow, 32> entries { };
+        size_t count { 0 };
+    };
+
+    static ActiveBorrowTable& activeBorrows()
+    {
+        static thread_local ActiveBorrowTable borrows;
+        return borrows;
+    }
+
+    void acquireBorrow(BorrowKind requestedKind) const
+    {
+        auto& borrows = activeBorrows();
+        const void* target = static_cast<const void*>(m_buffer.ptr());
+
+        if (m_borrowKind == BorrowKind::Mutable)
+            return;
+
+        if (m_borrowKind == BorrowKind::Shared) {
+            if (requestedKind == BorrowKind::Shared)
+                return;
+            // Upgrading this access's Shared borrow to Mutable: reject if any other active borrow aliases target.
+            size_t ownIndex = borrows.count;
+            for (size_t i = 0; i < borrows.count; ++i) {
+                if (borrows.entries[i].buffer == target) {
+                    if (ownIndex == borrows.count && !borrows.entries[i].isMutable)
+                        ownIndex = i;
+                    else [[unlikely]]
+                        RELEASE_ASSERT_NOT_REACHED();
+                }
+            }
+            RELEASE_ASSERT(ownIndex < borrows.count);
+            borrows.entries[ownIndex].isMutable = true;
+            m_borrowKind = BorrowKind::Mutable;
+            return;
+        }
+
+        bool requestMutable = requestedKind == BorrowKind::Mutable;
+        for (size_t i = 0; i < borrows.count; ++i) {
+            if (borrows.entries[i].buffer == target && (requestMutable || borrows.entries[i].isMutable)) [[unlikely]]
+                RELEASE_ASSERT_NOT_REACHED();
+        }
+        RELEASE_ASSERT(borrows.count < borrows.entries.size());
+        borrows.entries[borrows.count++] = ActiveBorrow { target, requestMutable };
+        m_borrowKind = requestedKind;
+    }
+
+    void releaseBorrow() const
+    {
+        auto& borrows = activeBorrows();
+        const void* target = static_cast<const void*>(m_buffer.ptr());
+        bool wasMutable = m_borrowKind == BorrowKind::Mutable;
+        m_borrowKind = BorrowKind::None;
+        for (size_t i = borrows.count; i > 0; --i) {
+            auto& entry = borrows.entries[i - 1];
+            if (entry.buffer == target && entry.isMutable == wasMutable) {
+                entry = borrows.entries[--borrows.count];
+                return;
+            }
+        }
+        RELEASE_ASSERT_NOT_REACHED();
+    }
+
     Ref<PixelBuffer> m_buffer;
+    mutable BorrowKind m_borrowKind { BorrowKind::None };
 };
 
 #if USE(CG)

@@ -37,6 +37,17 @@ internal import WebCore_Private.Core.RenderTheme
 internal import WebCore_Private.Core.StyleAppearance
 
 #if ENABLE_ATTACHMENT_ELEMENT
+// Holds a +1 Ref on an HTMLAttachmentElement across DOM-mutating or event-dispatching calls.
+@inline(never)
+private func withProtectedElement(
+    _ element: consuming WebCore.HTMLAttachmentElement,
+    _ body: (WebCore.HTMLAttachmentElement) -> Void
+) {
+    withExtendedLifetime(element) {
+        body(element)
+    }
+}
+
 // swift-format-ignore: AllPublicDeclarationsHaveDocumentation
 @cxx
 @implementation
@@ -131,7 +142,9 @@ extension WebCore.RenderAttachment {
             case .Both: .Both
             @unknown default: .None
             }
-        attachmentElement().addSelectionClasses(mapped)
+        withProtectedElement(attachmentElement()) {
+            $0.addSelectionClasses(mapped)
+        }
     }
 
     // swift-format-ignore: AllPublicDeclarationsHaveDocumentation
@@ -158,7 +171,9 @@ extension WebCore.RenderAttachment {
                 paintWideLayoutShadow(renderer, paintInfo, offset)
             }
 
-            attachmentElement().requestWideLayoutIconIfNeeded()
+            withProtectedElement(attachmentElement()) {
+                $0.requestWideLayoutIconIfNeeded()
+            }
             return true
         }
         return false

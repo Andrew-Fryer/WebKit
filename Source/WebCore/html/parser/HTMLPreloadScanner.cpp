@@ -104,6 +104,27 @@ TokenPreloadScanner::TokenPreloadScanner(const URL& documentURL, float deviceSca
 // The requests of the scan in progress on this thread (HTMLPreloadScanner::scanRequests).
 static constinit thread_local PreloadRequestStream* requestsOfScanInProgress { nullptr };
 
+struct DeferredPreloadScannerMetaActions {
+    Vector<String, 1> viewportContents;
+    Vector<String, 1> disabledAdaptationsContents;
+};
+
+// Meta tags whose document notifications are deferred until after scanHTMLPreloadScannerTokens returns, so
+// synchronous ChromeClient callbacks (e.g. iOS WebKitLegacy) cannot re-enter while Swift holds inout scanner state.
+static constinit thread_local DeferredPreloadScannerMetaActions* deferredMetaActionsOfScanInProgress { nullptr };
+
+void TokenPreloadScanner::appendViewportMeta(const String& content)
+{
+    RELEASE_ASSERT(deferredMetaActionsOfScanInProgress);
+    deferredMetaActionsOfScanInProgress->viewportContents.append(content);
+}
+
+void TokenPreloadScanner::appendDisabledAdaptationsMeta(const String& content)
+{
+    RELEASE_ASSERT(deferredMetaActionsOfScanInProgress);
+    deferredMetaActionsOfScanInProgress->disabledAdaptationsContents.append(content);
+}
+
 void TokenPreloadScanner::appendRequest(uint8_t tagId, const String& url, const URL& baseURL, CachedResource::Type type, const String& media, ScriptType scriptType, ReferrerPolicy referrerPolicy, RequestPriority fetchPriority, const String& crossOriginMode, const String& nonce, const String& integrity, bool scriptIsAsync, const String& charset)
 {
     // HTMLPreloadScanner.swift's PreloadScannerTagId lists the tags in TagId's order.
@@ -177,10 +198,22 @@ PreloadRequestStream HTMLPreloadScanner::scanRequests(Document& document)
         m_scanner.setPredictedBaseElementURL(startingBaseElementURL);
 
     PreloadRequestStream requests;
+    DeferredPreloadScannerMetaActions deferredMetaActions;
 
-    SetForScope scope { requestsOfScanInProgress, &requests };
-    auto& settings = document.settings();
-    scanHTMLPreloadScannerTokens(*this, &document, settings.lazyImageLoadingEnabled(), settings.lazyMediaLoadingEnabled(), settings.disabledAdaptationsMetaTagEnabled(), settings.shouldRestrictBaseURLSchemes());
+    {
+        SetForScope scope { requestsOfScanInProgress, &requests };
+        SetForScope metaScope { deferredMetaActionsOfScanInProgress, &deferredMetaActions };
+        auto& settings = document.settings();
+        scanHTMLPreloadScannerTokens(*this, &document, settings.lazyImageLoadingEnabled(), settings.lazyMediaLoadingEnabled(), settings.disabledAdaptationsMetaTagEnabled(), settings.shouldRestrictBaseURLSchemes());
+    }
+
+    if (!deferredMetaActions.viewportContents.isEmpty() || !deferredMetaActions.disabledAdaptationsContents.isEmpty()) {
+        Ref protectedDocument { document };
+        for (auto& content : deferredMetaActions.viewportContents)
+            protectedDocument->processViewport(content, ViewportArguments::Type::ViewportMeta);
+        for (auto& content : deferredMetaActions.disabledAdaptationsContents)
+            protectedDocument->processDisabledAdaptations(content);
+    }
 
     return requests;
 }

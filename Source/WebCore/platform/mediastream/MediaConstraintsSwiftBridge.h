@@ -30,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <wtf/Assertions.h>
 #include <wtf/SwiftBridging.h>
 
 // The plain values through which RealtimeMediaSource hands MediaConstraints, its capabilities and its state to the
@@ -301,8 +302,8 @@ static_assert(!(sizeof(MediaVideoPresetMatch) % 8));
 // the end of a span traps.
 class SWIFT_VIEW SWIFT_SAFE MediaConstraintsEngineView {
 public:
-#if !defined(__swift__)
-    MediaConstraintsEngineView(std::span<const MediaConstraintSetValues> advancedSets LIFETIME_BOUND, std::span<const MediaVideoPresetValues> presets LIFETIME_BOUND, std::span<const MediaFrameRateRangeValues> frameRateRanges LIFETIME_BOUND, std::span<const int32_t> discreteSampleValues LIFETIME_BOUND, std::span<const IntSize> standardVideoSizes LIFETIME_BOUND)
+    MediaConstraintsEngineView() = delete;
+    SWIFT_UNAVAILABLE_IN_SWIFT MediaConstraintsEngineView(std::span<const MediaConstraintSetValues> advancedSets LIFETIME_BOUND, std::span<const MediaVideoPresetValues> presets LIFETIME_BOUND, std::span<const MediaFrameRateRangeValues> frameRateRanges LIFETIME_BOUND, std::span<const int32_t> discreteSampleValues LIFETIME_BOUND, std::span<const IntSize> standardVideoSizes LIFETIME_BOUND)
         : m_advancedSets(advancedSets)
         , m_presets(presets)
         , m_frameRateRanges(frameRateRanges)
@@ -310,14 +311,30 @@ public:
         , m_standardVideoSizes(standardVideoSizes)
     {
     }
-#endif
 
-    MediaConstraintSetValues advancedSet(size_t index) const { return m_advancedSets[index]; }
-    MediaVideoPresetValues preset(size_t index) const { return m_presets[index]; }
-    MediaFrameRateRangeValues frameRateRange(size_t index) const { return m_frameRateRanges[index]; }
-    int32_t discreteSampleValue(size_t index) const { return m_discreteSampleValues[index]; }
+    MediaConstraintSetValues advancedSet(size_t index) const
+    {
+        RELEASE_ASSERT(index < m_advancedSets.size());
+        return m_advancedSets[index];
+    }
+    MediaVideoPresetValues preset(size_t index) const
+    {
+        RELEASE_ASSERT(index < m_presets.size());
+        return m_presets[index];
+    }
+    MediaFrameRateRangeValues frameRateRange(size_t index) const
+    {
+        RELEASE_ASSERT(index < m_frameRateRanges.size());
+        return m_frameRateRanges[index];
+    }
+    int32_t discreteSampleValue(size_t index) const
+    {
+        RELEASE_ASSERT(index < m_discreteSampleValues.size());
+        return m_discreteSampleValues[index];
+    }
     MediaVideoSizeValues standardVideoSize(size_t index) const
     {
+        RELEASE_ASSERT(index < m_standardVideoSizes.size());
         auto size = m_standardVideoSizes[index];
         return { size.width(), size.height() };
     }

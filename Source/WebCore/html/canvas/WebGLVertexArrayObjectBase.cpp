@@ -62,6 +62,26 @@ void WebGLVertexArrayObjectBase::unbindBuffer(const AbstractLocker& locker, WebG
     unbindBufferBody(lockHeld(locker), buffer);
 }
 
+void WebGLVertexArrayObjectBase::deleteObjectImpl(WebGLObjectGraphLockHeld held, GraphicsContextGL* context3d, PlatformGLObject object)
+{
+    checkObjectGraphLock(held);
+    switch (m_type) {
+    case Type::Default:
+        break;
+    case Type::User:
+        context3d->deleteVertexArray(object);
+        break;
+    }
+
+    if (RefPtr boundElementArrayBuffer = m_boundElementArrayBuffer.get())
+        boundElementArrayBuffer->onDetached(held, context3d);
+
+    for (auto& state : m_vertexAttribState) {
+        if (RefPtr bufferBinding = state.bufferBinding.get())
+            bufferBinding->onDetached(held, context3d);
+    }
+}
+
 void WebGLVertexArrayObjectBase::addMembersToOpaqueRoots(const AbstractLocker&, JSC::AbstractSlotVisitor& visitor)
 {
     SUPPRESS_UNCOUNTED_ARG addWebCoreOpaqueRoot(visitor, m_boundElementArrayBuffer.get());

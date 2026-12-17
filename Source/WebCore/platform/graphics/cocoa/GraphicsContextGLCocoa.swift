@@ -261,7 +261,7 @@ extension WebCore.GraphicsContextGLCocoa {
 }
 
 #if ENABLE_VIDEO
-extension WebCore.GLContextCallbacks {
+extension WebCore {
     /// A frame converted to '420f', for the video uploads, or nil if it couldn't be.
     @cxx
     @implementation

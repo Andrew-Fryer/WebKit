@@ -290,7 +290,11 @@ func caRingBufferFetchTimeBounds(
 
     mutating func setDataByteSize(_ index: Int, _ size: UInt32) {
         // Safety: index < bufferCount (checked by buffer()), and the list is live and writable.
-        unsafe buffer(index).pointee.mDataByteSize = size
+        let buffer = unsafe buffer(index)
+        let currentSize = unsafe buffer.pointee.mDataByteSize
+        // Safety: only shrinking mDataByteSize keeps it within the backing allocation CoreAudio provided.
+        precondition(size <= currentSize)
+        unsafe buffer.pointee.mDataByteSize = size
     }
 }
 

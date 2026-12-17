@@ -43,17 +43,6 @@ extension WebCore.WebGLObject {
             deleteObjectBody(held, context3d)
         }
     }
-
-    /// runDestructor's body, which the C++ runDestructor calls holding the object graph lock: deletes the object.
-    ///
-    /// When runDestructor finds the lock held already, as in a chain of destructions GC starts, held shows only that
-    /// some thread holds the lock, not that this one does.
-    @cxx
-    @implementation
-    public func runDestructorBody(_ held: WebCore.WebGLObjectGraphLockHeld) {
-        checkObjectGraphLock(held)
-        deleteObjectBody(held, nil)
-    }
 }
 
 #endif

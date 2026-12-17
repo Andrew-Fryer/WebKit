@@ -239,10 +239,20 @@ public:
     ALWAYS_INLINE uint32_t bufferCount() const { return m_list->mNumberBuffers; }
     ALWAYS_INLINE std::span<uint8_t> mutableBytes(uint32_t index) LIFETIME_BOUND
     {
-        auto& buffer = buffers()[index];
+        auto list = buffers();
+        RELEASE_ASSERT(index < list.size());
+        auto& buffer = list[index];
+        RELEASE_ASSERT(buffer.mData || !buffer.mDataByteSize);
         return unsafeMakeSpan(static_cast<uint8_t*>(buffer.mData), buffer.mDataByteSize);
     }
-    ALWAYS_INLINE void setDataByteSize(uint32_t index, uint32_t size) { buffers()[index].mDataByteSize = size; }
+    ALWAYS_INLINE void setDataByteSize(uint32_t index, uint32_t size)
+    {
+        auto list = buffers();
+        RELEASE_ASSERT(index < list.size());
+        auto& buffer = list[index];
+        RELEASE_ASSERT(size <= buffer.mDataByteSize);
+        buffer.mDataByteSize = size;
+    }
 
 private:
     ALWAYS_INLINE std::span<::AudioBuffer> buffers() const { return unsafeMakeSpan(m_list->mBuffers, m_list->mNumberBuffers); }
@@ -266,7 +276,10 @@ public:
     ALWAYS_INLINE uint32_t bufferCount() const { return m_list->mNumberBuffers; }
     ALWAYS_INLINE std::span<const uint8_t> bytes(uint32_t index) const LIFETIME_BOUND
     {
-        auto& buffer = unsafeMakeSpan(m_list->mBuffers, m_list->mNumberBuffers)[index];
+        auto list = unsafeMakeSpan(m_list->mBuffers, m_list->mNumberBuffers);
+        RELEASE_ASSERT(index < list.size());
+        auto& buffer = list[index];
+        RELEASE_ASSERT(buffer.mData || !buffer.mDataByteSize);
         return unsafeMakeSpan(static_cast<const uint8_t*>(buffer.mData), buffer.mDataByteSize);
     }
 

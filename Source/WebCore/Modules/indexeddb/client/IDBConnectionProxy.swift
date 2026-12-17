@@ -21,16 +21,30 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+// Swift operators import every visible C++ operator of the same name; these modules define reference types that some of
+// those operators take, so they are imported for the operator lookup to resolve (rdar://192229293).
+#if canImport(JavaScriptCore_Private)
+internal import JavaScriptCore_Private.Cxx.DOMJITCallDOMGetterSnippet
+internal import JavaScriptCore_Private.Cxx.Snippet
+internal import JavaScriptCore_Private.Cxx.WasmCalleeGroup
+internal import JavaScriptCore_Private.Cxx.WasmInstanceAnchor
+internal import JavaScriptCore_Private.Cxx.WasmModule
+internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
+#endif
 internal import Synchronization
 internal import WebCore_Private.Core.IDBConnectionProxy
 internal import WebCore_Private.Core.IDBDatabase
 internal import WebCore_Private.Core.IDBDatabaseConnectionIdentifier
 internal import WebCore_Private.Core.IDBDatabaseNameAndVersionRequest
 internal import WebCore_Private.Core.IDBError
+internal import WebCore_Private.Core.IDBIndexInfo
+internal import WebCore_Private.Core.IDBKeyData
+internal import WebCore_Private.Core.IDBKeyPath
 internal import WebCore_Private.Core.IDBOpenDBRequest
 internal import WebCore_Private.Core.IDBResourceIdentifier
 internal import WebCore_Private.Core.IDBResultData
 internal import WebCore_Private.Core.IDBTransaction
+internal import WebCore_Private.Core.IDBValue
 internal import WebCore_Private.Core.ScriptExecutionContext
 internal import WebCore_Private.Core.TransactionOperation
 
@@ -44,8 +58,9 @@ struct IDBConnectionProxyState: Sendable {
 private let idbConnectionProxyStates = Mutex<[UInt64: IDBConnectionProxyState]>([:])
 private let idbConnectionProxyNextStateKey = Atomic<UInt64>(1)
 
-// Every withLock region below is map operations only: what a region takes is delivered after the lock is released,
-// so no callback into a request, a transaction or the server runs under the proxy's locks.
+// Synchronous callbacks into a request, a transaction or the server always run after the proxy's locks are released.
+// Cross-thread task posts for non-taken entries run under the lock so the map still holds a reference if the worker's
+// context is already gone (avoiding a cross-thread last deref on the main thread).
 extension WebCore.IDBClient.IDBConnectionProxy {
     private var state: IDBConnectionProxyState {
         // The constructor adds the entry and only the destructor removes it.
@@ -106,10 +121,21 @@ extension WebCore.IDBClient.IDBConnectionProxy {
     /// Tells an open request that other connections block it.
     func notifyOpenDBRequestBlocked(_ requestIdentifier: WebCore.IDBResourceIdentifier, _ oldVersion: UInt64, _ newVersion: UInt64) {
         assert(WTF.isMainThread())
-        // The copy is moved into the hand-off, as the C++ moved its RefPtr.
-        var found = WebCore.IDBClient.IDBConnectionProxyOpenRequest()
-        state.requests.withLock { found = .init($0.openRequest(requestIdentifier)) }
-        Self.requestBlockedOnOriginThread(&found, oldVersion, newVersion)
+        var onThisThread: WebCore.IDBOpenDBRequest?
+        state.requests.withLock { locked in
+            guard let request = locked.openRequest(requestIdentifier) else {
+                return
+            }
+            if Self.canAccessOriginThread(request) {
+                onThisThread = request
+                return
+            }
+            // Post while holding the lock so the map keeps a reference if the worker's context is already gone.
+            Self.requestBlockedOnOriginThread(request, oldVersion, newVersion)
+        }
+        if let onThisThread {
+            Self.requestBlockedOnOriginThread(onThisThread, oldVersion, newVersion)
+        }
     }
 
     // MARK: Operations
@@ -132,13 +158,24 @@ extension WebCore.IDBClient.IDBConnectionProxy {
         Self.completeTakenOnOriginThread(&taken, resultData)
     }
 
-    /// The operation the server is answering, which stays recorded.
+    /// Dispatches index key generation for an active operation under the transactions lock, so the map keeps
+    /// a reference if the operation's context is already gone.
     @cxx
     @implementation
-    public func activeOperation(_ identifier: WebCore.IDBResourceIdentifier) -> WebCore.IDBClient.IDBConnectionProxyActiveOperation {
-        var found: WebCore.IDBClient.TransactionOperation?
-        state.transactions.withLock { found = $0.operation(identifier) }
-        return .init(found)
+    public func dispatchGenerateIndexKeyForRecord(
+        _ requestIdentifier: WebCore.IDBResourceIdentifier,
+        _ indexInfo: WebCore.IDBIndexInfo,
+        _ keyPath: WebCore.IDBClient.IDBConnectionProxyOptionalKeyPath,
+        _ key: WebCore.IDBKeyData,
+        _ value: WebCore.IDBValue,
+        _ recordID: WebCore.IDBClient.IDBConnectionProxyOptionalRecordID
+    ) {
+        state.transactions.withLock { locked in
+            guard let operation = locked.operation(requestIdentifier) else {
+                return
+            }
+            Self.generateIndexKeyForRecordOnContextThread(operation, requestIdentifier, indexInfo, keyPath, key, value, recordID)
+        }
     }
 
     /// Forgets an operation whose transaction finished.
@@ -147,7 +184,7 @@ extension WebCore.IDBClient.IDBConnectionProxy {
     public func forgetActiveOperation(_ identifier: WebCore.IDBResourceIdentifier) {
         var removed: WebCore.IDBClient.TransactionOperation?
         state.transactions.withLock { removed = $0.takeOperation(identifier) }
-        _ = removed
+        withExtendedLifetime(removed) {}
     }
 
     // MARK: Transactions
@@ -298,9 +335,21 @@ extension WebCore.IDBClient.IDBConnectionProxy {
         state.requests.withLock { openRequestIdentifiers = $0.openRequestIdentifiersInOrder() }
         for identifier in openRequestIdentifiers {
             // A request completed since the copy was taken is not failed, as the C++ looked each up again.
-            var current = WebCore.IDBClient.IDBConnectionProxyOpenRequest()
-            state.requests.withLock { current = .init($0.openRequest(identifier)) }
-            Self.requestFailedOnOriginThread(&current, error)
+            var onThisThread: WebCore.IDBOpenDBRequest?
+            state.requests.withLock { locked in
+                guard let request = locked.openRequest(identifier) else {
+                    return
+                }
+                if Self.canAccessOriginThread(request) {
+                    onThisThread = request
+                    return
+                }
+                // Post while holding the lock so the map keeps a reference if the worker's context is already gone.
+                Self.requestFailedOnOriginThread(request, error)
+            }
+            if let onThisThread {
+                Self.requestFailedOnOriginThread(onThisThread, error)
+            }
         }
 
         var infoCallbackIdentifiers: [WebCore.IDBResourceIdentifier] = []

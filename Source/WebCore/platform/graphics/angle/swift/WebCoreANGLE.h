@@ -268,7 +268,7 @@ struct ANGLE final {
     static void getFloatv(GLenum pname, WebCore::GLLentMutableFloats values) { auto span = values.span(); GL_GetFloatvRobustANGLE(pname, sizeFor(span), nullptr, span.data()); }
     static void getIntegerv(GLenum pname, WebCore::GLLentMutableInts values) { auto span = values.span(); GL_GetIntegervRobustANGLE(pname, sizeFor(span), nullptr, span.data()); }
     static void getIntegeri_v(GLenum pname, GLuint index, WebCore::GLLentMutableInts values) { auto span = values.span(); GL_GetIntegeri_vRobustANGLE(pname, index, sizeFor(span), nullptr, span.data()); }
-    static ANGLEInt4 getIntegeri_v(GLenum pname, GLuint index) { ANGLEInt4 result; GL_GetIntegeri_vRobustANGLE(pname, index, sizeof(result.values), nullptr, result.values); return result; }
+    static ANGLEInt4 getIntegeri_v(GLenum pname, GLuint index) { ANGLEInt4 result; GL_GetIntegeri_vRobustANGLE(pname, index, std::size(result.values), nullptr, result.values); return result; }
     static void getInternalformativ(GLenum target, GLenum internalFormat, GLenum pname, WebCore::GLLentMutableInts values) { auto span = values.span(); GL_GetInternalformativRobustANGLE(target, internalFormat, pname, sizeFor(span), nullptr, span.data()); }
     static void getActiveUniformBlockiv(GLuint program, GLuint uniformBlockIndex, GLenum pname, WebCore::GLLentMutableInts values) { auto span = values.span(); GL_GetActiveUniformBlockivRobustANGLE(program, uniformBlockIndex, pname, sizeFor(span), nullptr, span.data()); }
     static void getUniformfv(GLuint program, GLint location, WebCore::GLLentMutableFloats values) { auto span = values.span(); GL_GetUniformfvRobustANGLE(program, location, bytesFor(span), nullptr, span.data()); }
@@ -288,7 +288,7 @@ struct ANGLE final {
     static ANGLEBufferReadResult getBufferSubData(GLenum target, GLintptr offset, WebCore::GLLentMutableBytes data)
     {
         auto span = data.span();
-        void* mapped = GL_MapBufferRange(target, offset, static_cast<GLsizeiptr>(span.size()), GL_MAP_READ_BIT);
+        void* mapped = GL_MapBufferRange(target, offset, checkedSize<GLsizeiptr>(span.size()), GL_MAP_READ_BIT);
         if (!mapped)
             return ANGLEBufferReadResult::MapFailed;
         memcpySpan(span, unsafeMakeSpan(static_cast<const uint8_t*>(mapped), span.size()));
@@ -296,11 +296,11 @@ struct ANGLE final {
     }
 
     // Data from lent memory. The sizes ANGLE sees are the spans' sizes.
-    static void bufferData(GLenum target, WebCore::GLLentBytes data, GLenum usage) { auto span = data.span(); GL_BufferData(target, static_cast<GLsizeiptr>(span.size()), span.data(), usage); }
+    static void bufferData(GLenum target, WebCore::GLLentBytes data, GLenum usage) { auto span = data.span(); GL_BufferData(target, checkedSize<GLsizeiptr>(span.size()), span.data(), usage); }
     static void bufferDataUninitialized(GLenum target, GLsizeiptr size, GLenum usage) { GL_BufferData(target, size, nullptr, usage); }
     static void bufferData(GLenum target, ANGLEFloat12 data, GLenum usage) { GL_BufferData(target, sizeof(data.values), data.values, usage); }
     static void texImage2DUninitialized(GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type) { GL_TexImage2D(target, level, internalFormat, width, height, border, format, type, nullptr); }
-    static void bufferSubData(GLenum target, GLintptr offset, WebCore::GLLentBytes data) { auto span = data.span(); GL_BufferSubData(target, offset, static_cast<GLsizeiptr>(span.size()), span.data()); }
+    static void bufferSubData(GLenum target, GLintptr offset, WebCore::GLLentBytes data) { auto span = data.span(); GL_BufferSubData(target, offset, checkedSize<GLsizeiptr>(span.size()), span.data()); }
     static void texImage2D(GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, WebCore::GLLentBytes pixels) { auto span = pixels.span(); GL_TexImage2DRobustANGLE(target, level, internalFormat, width, height, border, format, type, sizeFor(span), span.data()); }
     static void texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, WebCore::GLLentBytes pixels) { auto span = pixels.span(); GL_TexSubImage2DRobustANGLE(target, level, xoffset, yoffset, width, height, format, type, sizeFor(span), span.data()); }
     static void texImage3D(GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, WebCore::GLLentBytes pixels) { auto span = pixels.span(); GL_TexImage3DRobustANGLE(target, level, internalFormat, width, height, depth, border, format, type, sizeFor(span), span.data()); }
@@ -480,7 +480,7 @@ struct ANGLE final {
     static void shaderSource(GLuint shader, WebCore::GLLentBytes source)
     {
         auto string = cString(source);
-        GLint length = string ? static_cast<GLint>(source.size() - 1) : 0;
+        GLint length = string ? checkedSize<GLint>(source.size() - 1) : 0;
         GL_ShaderSource(shader, 1, &string, &length);
     }
     static void bindAttribLocation(GLuint program, GLuint index, WebCore::GLLentBytes name) { GL_BindAttribLocation(program, index, cString(name)); }
@@ -495,7 +495,7 @@ struct ANGLE final {
     static void shaderSource(GLuint shader, const std::string& source)
     {
         const char* string = source.c_str();
-        GLint length = static_cast<GLint>(source.size());
+        GLint length = checkedSize<GLint>(source.size());
         GL_ShaderSource(shader, 1, &string, &length);
     }
     static GLint getUniformLocation(GLuint program, const std::string& name) { return GL_GetUniformLocation(program, name.c_str()); }
@@ -647,7 +647,7 @@ struct ANGLE final {
     static void shaderSource(GLuint shader, std::span<const uint8_t> source NOESCAPE)
     {
         const char* data = source.empty() ? "" : reinterpret_cast<const char*>(source.data());
-        GLint length = sizeFor(source);
+        GLint length = checkedSize<GLint>(source.size());
         GL_ShaderSource(shader, 1, &data, &length);
     }
     static void bindAttribLocation(GLuint program, GLuint index, std::span<const uint8_t> name NOESCAPE) { GL_BindAttribLocation(program, index, std::string { name.begin(), name.end() }.c_str()); }
@@ -664,7 +664,7 @@ struct ANGLE final {
             pointers.push_back(reinterpret_cast<const char*>(rest.data()));
             rest = rest.subspan(static_cast<size_t>(end - rest.begin()) + 1);
         }
-        GL_TransformFeedbackVaryings(program, static_cast<GLsizei>(pointers.size()), pointers.data(), bufferMode);
+        GL_TransformFeedbackVaryings(program, checkedSize<GLsizei>(pointers.size()), pointers.data(), bufferMode);
     }
 
     // Strings out into Swift's arrays. Each returns the length written, without the terminator.
@@ -690,9 +690,14 @@ struct ANGLE final {
     static void getUniformuiv(GLuint program, GLint location, std::span<GLuint> values NOESCAPE) { GL_GetUniformuivRobustANGLE(program, location, bytesFor(values), nullptr, values.data()); }
 
 private:
-    // Sizes past what a GLsizei holds wrap, as they always have: to a smaller size, or a negative one that ANGLE rejects.
-    template<typename T> static GLsizei sizeFor(std::span<T> span) { return static_cast<GLsizei>(span.size()); }
-    template<typename T> static GLsizei bytesFor(std::span<T> span) { return static_cast<GLsizei>(span.size_bytes()); }
+    // Narrowing size_t to signed GL size/length types must not wrap negative (e.g. glShaderSource treats negative length as NUL-terminated).
+    template<typename T> static T checkedSize(size_t size)
+    {
+        RELEASE_ASSERT(size <= static_cast<size_t>(std::numeric_limits<T>::max()));
+        return static_cast<T>(size);
+    }
+    template<typename T> static GLsizei sizeFor(std::span<T> span) { return checkedSize<GLsizei>(span.size()); }
+    template<typename T> static GLsizei bytesFor(std::span<T> span) { return checkedSize<GLsizei>(span.size_bytes()); }
 
     // The first count * n elements of a lent span, which must hold them.
     template<typename T>

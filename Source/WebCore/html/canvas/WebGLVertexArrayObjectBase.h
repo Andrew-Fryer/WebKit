@@ -104,10 +104,7 @@ protected:
     WebGLVertexArrayObjectBase(WebGLRenderingContextBase&, PlatformGLObject, Type);
     WebGLVertexArrayObjectBase();
 
-    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override = 0;
-    // The body of both subclasses' deleteObjectImpl, which they forward to with the context deleteObjectBody makes sure
-    // is not null. Its Swift definition begins with checkObjectGraphLock(held).
-    void deleteObjectImplBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL&, PlatformGLObject);
+    SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
 
     const Type m_type;
     bool m_hasEverBeenBound { false };

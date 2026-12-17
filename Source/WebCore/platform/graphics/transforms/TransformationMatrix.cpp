@@ -154,6 +154,10 @@ static bool inverse(const TransformationMatrix::Matrix4& matrix, TransformationM
     // One call, with the determinant in Swift too. Computed here, determinant4x4() makes TransformationMatrix::inverse()
     // save and restore all ten of the Windows x64 callee-saved xmm6-xmm15 on every call, including the identity,
     // translation and affine ones, which use two; and kept out of line, it puts a second frame before the Swift.
+    if (&matrix == &result) [[unlikely]] {
+        auto copy = matrix;
+        return transformationMatrixInverse(copy, result);
+    }
     return transformationMatrixInverse(matrix, result);
 #else
     // Calculate the 4x4 determinant
@@ -168,6 +172,11 @@ static bool inverse(const TransformationMatrix::Matrix4& matrix, TransformationM
 
     // Out of line and cold, so that TransformationMatrix::inverse() sets up a stack frame only on the path that calls it.
     [](const TransformationMatrix::Matrix4& matrix, double inverseDeterminant, TransformationMatrix::Matrix4& result) NEVER_INLINE COLD {
+        if (&matrix == &result) [[unlikely]] {
+            auto copy = matrix;
+            transformationMatrixScaledAdjoint(copy, inverseDeterminant, result);
+            return;
+        }
         transformationMatrixScaledAdjoint(matrix, inverseDeterminant, result);
     }(matrix, inverseDeterminant, result);
     return true;
@@ -786,6 +795,11 @@ TransformationMatrix& TransformationMatrix::unzoom(double zoomFactor)
 // this = mat * this.
 TransformationMatrix& TransformationMatrix::multiply(const TransformationMatrix& mat)
 {
+    if (this == &mat) [[unlikely]] {
+        TransformationMatrix copy = mat;
+        transformationMatrixMultiply(*this, copy);
+        return *this;
+    }
     transformationMatrixMultiply(*this, mat);
     return *this;
 }

@@ -103,8 +103,8 @@ public:
     // Null if no legacy CDM supports the key system. Takes over `delegateBox`, a retained Swift delegate box, either way.
     SWIFT_UNSAFE static LegacyCDMClientSwiftAdapter* WTF_NULLABLE create(const String& keySystem, uintptr_t delegateBox) SWIFT_RETURNS_RETAINED;
     WEBCORE_EXPORT ~LegacyCDMClientSwiftAdapter();
-    void ref() const { RefCounted::ref(); }
-    void deref() const { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted::deref(); }
 
     LegacyCDM& cdm() const { return m_cdm; }
     bool supportsMIMEType(const String& mimeType) const { return m_cdm->supportsMIMEType(mimeType); }
@@ -130,8 +130,8 @@ public:
     // Takes over `delegateBox`, a retained Swift delegate box.
     SWIFT_UNSAFE static LegacyCDMSessionClientSwiftAdapter* WTF_NONNULL create(LegacyCDMClientSwiftAdapter&, const Logger&, uint64_t logIdentifier, uintptr_t delegateBox) SWIFT_RETURNS_RETAINED;
     WEBCORE_EXPORT ~LegacyCDMSessionClientSwiftAdapter();
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     // Null if the CDM made none.
     LegacyCDMSession* WTF_NULLABLE session() const { return m_session.get(); }

@@ -380,11 +380,11 @@ class WEBCORE_EXPORT SWIFT_SHARED_REFERENCE(refSwiftMediaPlayerClientAdapter, de
     WTF_MAKE_TZONE_ALLOCATED_EXPORT(SwiftMediaPlayerClientAdapter, WEBCORE_EXPORT);
 public:
     // The box must be a retained delegate box (makeSwiftMediaPlayerClientDelegateBox()), which the adapter releases.
-    static Ref<SwiftMediaPlayerClientAdapter> create(MediaPlayerClientIdentifier clientIdentifier, uintptr_t delegateBox) { return adoptRef(*new SwiftMediaPlayerClientAdapter(clientIdentifier, delegateBox)); }
+    SWIFT_UNSAFE static Ref<SwiftMediaPlayerClientAdapter> create(MediaPlayerClientIdentifier clientIdentifier, uintptr_t delegateBox) { return adoptRef(*new SwiftMediaPlayerClientAdapter(clientIdentifier, delegateBox)); }
     ~SwiftMediaPlayerClientAdapter();
 
-    void ref() const final { RefCounted::ref(); }
-    void deref() const final { RefCounted::deref(); }
+    SWIFT_UNSAFE void ref() const final { RefCounted::ref(); }
+    SWIFT_UNSAFE void deref() const final { RefCounted::deref(); }
 
     void setRenderingCanBeAccelerated(bool value) { m_renderingCanBeAccelerated = value; }
     void setContentsScale(float value) { m_contentsScale = value; }
@@ -1136,8 +1136,8 @@ private:
 public:
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
-    void ref() const { ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr::ref(); }
-    void deref() const { ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr::deref(); }
+    SWIFT_UNSAFE void ref() const { ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr::ref(); }
+    SWIFT_UNSAFE void deref() const { ThreadSafeRefCountedAndCanMakeThreadSafeWeakPtr::deref(); }
 #endif
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(.ref, .deref);
 

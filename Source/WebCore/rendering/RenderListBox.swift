@@ -49,6 +49,17 @@ internal import WebCore_Private.Core.Scrollbar
 // The last mouse position seen inside the window, for panScroll().
 private let panScrollPreviousMousePosition = Mutex(WebCore.IntPoint())
 
+// Holds a +1 Ref on an HTMLSelectElement across DOM-mutating or event-dispatching calls.
+@inline(never)
+private func withProtectedElement(
+    _ element: consuming WebCore.HTMLSelectElement,
+    _ body: (WebCore.HTMLSelectElement) -> Void
+) {
+    withExtendedLifetime(element) {
+        body(element)
+    }
+}
+
 extension WebCore.RenderListBox {
     // Default size when the multiple attribute is present but size attribute is absent.
     private static let defaultSize: UInt32 = 4
@@ -250,7 +261,9 @@ extension WebCore.RenderListBox {
             return
         }
 
-        selectElement().handleListBoxMouseRelease()
+        withProtectedElement(selectElement()) {
+            $0.handleListBoxMouseRelease()
+        }
     }
 
     // swift-format-ignore: AllPublicDeclarationsHaveDocumentation
@@ -486,7 +499,9 @@ extension WebCore.RenderListBox {
         }
         if endIndex >= 0 {
             m_inAutoscroll = true
-            selectElement().updateListBoxSelectionForDrag(endIndex)
+            withProtectedElement(selectElement()) {
+                $0.updateListBoxSelectionForDrag(endIndex)
+            }
             m_inAutoscroll = false
         }
     }
@@ -547,7 +562,9 @@ extension WebCore.RenderListBox {
         }
 
         m_inAutoscroll = true
-        selectElement().updateListBoxSelection(!selectElement().multiple())
+        withProtectedElement(selectElement()) {
+            $0.updateListBoxSelection(!$0.multiple())
+        }
         m_inAutoscroll = false
     }
 

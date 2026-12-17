@@ -1785,13 +1785,11 @@ static constinit std::array<std::array<uint8_t, 16384>, 4> s_invBloomPools { };
 static size_t s_invBloomPoolDepth { 0 };
 
 SelectorMatchingState::SelectorMatchingState() noexcept {
-    RELEASE_ASSERT(isMainThread());
-    ++WebCore::detail::g_cursorTable.scopeDepth;
+    WebCore::detail::g_cursorTable.enterScope();
 }
 
 SelectorMatchingState::~SelectorMatchingState() {
-    RELEASE_ASSERT(isMainThread());
-    if (!--WebCore::detail::g_cursorTable.scopeDepth) WebCore::detail::g_cursorTable.reset();
+    WebCore::detail::g_cursorTable.leaveScope();
 }
 
 static SelectorMatchingState& invalidationMatchingState(bool reset = false) {

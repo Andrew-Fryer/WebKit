@@ -107,6 +107,29 @@ func copyBytes(_ source: RawSpan, toContentsOf buffer: (any MTLBuffer)?, at offs
     }
 }
 
+// Reads `count` bytes of the CPU-visible contents of `buffer` starting at `offset` as a RawSpan.
+@inline(__always)
+func withCopiedBytes<R>(of buffer: (any MTLBuffer)?, at offset: UInt64, count: Int, _ body: (RawSpan) -> R) -> R {
+    guard let buffer else {
+        precondition(offset == 0 && count == 0, "The range is outside the contents")
+        return body(unsafe RawSpan(_unsafeBytes: UnsafeRawBufferPointer(start: nil, count: 0)))
+    }
+    let byteCount = buffer.length
+    guard let byteOffset = Int(exactly: offset), count >= 0, byteOffset <= byteCount, count <= byteCount &- byteOffset else {
+        preconditionFailure("The range is outside the contents")
+    }
+    guard count != 0 else {
+        return body(unsafe RawSpan(_unsafeBytes: UnsafeRawBufferPointer(start: nil, count: 0)))
+    }
+    // Safety: contents() is null without CPU-visible storage, and the bit pattern round trip keeps the null check.
+    guard let base = unsafe UnsafeRawPointer(bitPattern: UInt(bitPattern: buffer.contents())) else {
+        preconditionFailure("A buffer the CPU reads from has no contents")
+    }
+    // Safety: Metal keeps `byteCount` bytes at `base` for as long as `buffer`, and the guard keeps
+    // [byteOffset, byteOffset + count) inside them.
+    return body(unsafe RawSpan(_unsafeBytes: UnsafeRawBufferPointer(start: base.advanced(by: byteOffset), count: count)))
+}
+
 // Zeroes `count` bytes of the contents of `buffer` from `offset`. Traps unless they fit.
 @inline(__always)
 func zeroContents(of buffer: (any MTLBuffer)?, at offset: UInt64, count: UInt64) {
@@ -383,12 +406,17 @@ struct ArgumentConstantWriter {
 func makeBuffer(_ device: (any MTLDevice)?, aliasing owner: GPUByteOwner, from offset: UInt64, length: UInt64) -> (any MTLBuffer)? {
     owner.withBytes { bytes -> (any MTLBuffer)? in
         let byteCount = UInt64(bytes.byteCount)
-        guard offset <= byteCount, length <= byteCount - offset, let device else {
+        guard offset <= byteCount, length > 0, length <= byteCount - offset, let device else {
             return nil
         }
         return bytes.extracting(Int(offset)..<Int(offset + length))
             .withUnsafeBytes { range -> (any MTLBuffer)? in
                 guard let baseAddress = range.baseAddress else {
+                    return nil
+                }
+                // Metal requires `bytesNoCopy` pointer and length to be page-aligned; return nil so callers fall back to a copy.
+                let pageSize = UInt(getpagesize())
+                guard pageSize > 0, UInt(bitPattern: baseAddress) % pageSize == 0 && UInt(range.count) % pageSize == 0 else {
                     return nil
                 }
                 // Safety: Metal reads the bytes in place until it destroys the buffer, and only then releases the

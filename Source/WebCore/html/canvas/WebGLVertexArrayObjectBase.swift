@@ -143,29 +143,6 @@ extension WebCore.WebGLVertexArrayObjectBase {
             }
         }
     }
-
-    /// The body of both subclasses' deleteObjectImpl: deletes a user vertex array, then detaches its buffers.
-    @cxx
-    @implementation
-    func deleteObjectImplBody(
-        _ held: WebCore.WebGLObjectGraphLockHeld,
-        _ context3d: WebCore.GraphicsContextGL,
-        _ object: PlatformGLObject
-    ) {
-        checkObjectGraphLock(held)
-        // m_type is Default or User: only a user vertex array has a GL object of its own.
-        if !isDefaultObject() {
-            context3d.deleteVertexArray(object)
-        }
-        if let bound = m_boundElementArrayBuffer.get() {
-            bound.onDetached(held, context3d)
-        }
-        for i in 0..<Int(m_vertexAttribState.size()) {
-            if let bound = m_vertexAttribState[i].bufferBinding.get() {
-                bound.onDetached(held, context3d)
-            }
-        }
-    }
 }
 
 #endif

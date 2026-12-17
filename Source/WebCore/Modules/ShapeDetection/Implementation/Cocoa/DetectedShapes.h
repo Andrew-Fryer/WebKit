@@ -61,8 +61,8 @@ public:
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
-    void ref() const { RefCounted<DetectedShapes>::ref(); }
-    void deref() const { RefCounted<DetectedShapes>::deref(); }
+    SWIFT_UNSAFE void ref() const { RefCounted<DetectedShapes>::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted<DetectedShapes>::deref(); }
 #else
     Vector<DetectedBarcode> takeBarcodes() { return std::exchange(m_barcodes, { }); }
     Vector<DetectedFace> takeFaces() { return std::exchange(m_faces, { }); }

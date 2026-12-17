@@ -30,7 +30,6 @@ internal import WebCore_Private.Core.GPUDevice
 internal import WebCore_Private.Core.GPUSampler
 internal import WebCore_Private.Core.GPUSamplerDescriptor
 internal import WebCore_Private.Core.GPUSupportedLimits
-internal import WebCore_Private.Core.GPUTexture
 internal import WebCore_Private.Core.GPUTextureFormat
 internal import WebCore_Private.Core.WebGPUCppAPI
 internal import wtf
@@ -203,23 +202,5 @@ extension WebCore.GPUDevice {
     func removeBufferToUnmap(_ buffer: WebCore.GPUBuffer) {
         // Safety: the set holds the buffer weakly, and returns only whether it held it.
         unsafe m_buffersToUnmap.remove(buffer) // C++: Source/WebCore/Modules/WebGPU/GPUDevice.cpp:224
-    }
-
-    @cxx
-    @implementation
-    func willDestroyBuffer(_ buffer: WebCore.GPUBuffer) {
-        // Safety: the set holds the buffer weakly, and returns only whether it held it.
-        if unsafe m_buffers.remove(buffer) && !m_isDestroyed { // C++: Source/WebCore/Modules/WebGPU/GPUDevice.cpp:259
-            notifyMemoryCostChanged()
-        }
-    }
-
-    @cxx
-    @implementation
-    func willDestroyTexture(_ texture: WebCore.GPUTexture) {
-        // Safety: the set holds the texture weakly, and returns only whether it held it.
-        if unsafe m_textures.remove(texture) && !m_isDestroyed { // C++: Source/WebCore/Modules/WebGPU/GPUDevice.cpp:265
-            notifyMemoryCostChanged()
-        }
     }
 }

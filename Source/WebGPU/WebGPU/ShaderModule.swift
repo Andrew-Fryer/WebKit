@@ -138,14 +138,13 @@ public final class ShaderModuleImpl: GPUObjectReference {
             return nil
         }
         if checkedModule == nil {
-            var checked: CheckedModuleBox?
-            runOnWGSLCompileThread {
+            let checked: CheckedModuleBox? = runOnWGSLCompileThread {
                 // The source passed this check when the module was created, so it passes again.
                 switch staticCheck(source.text, configuration: source.configuration) {
                 case .failure:
-                    break
+                    return nil
                 case .success(let module):
-                    checked = CheckedModuleBox(module)
+                    return CheckedModuleBox(module)
                 }
             }
             guard let checked else {
@@ -211,24 +210,21 @@ public final class ShaderModuleImpl: GPUObjectReference {
         guard let checkedModule else {
             preconditionFailure("compile() on a shader module without a use of its checked module")
         }
-        var compilation: EntryPointCompilation?
-        runOnWGSLCompileThread {
-            if var layout = explicitLayout {
-                compilation = checkedModule.module.compileEntryPoint(
+        let initialLayout = explicitLayout
+        let (compilation, updatedLayout): (EntryPointCompilation, PipelineLayout?) = runOnWGSLCompileThread {
+            if var layout = initialLayout {
+                let compilation = checkedModule.module.compileEntryPoint(
                     entryPoint,
                     layout: &layout,
                     access: PipelineLayout.Access.self,
                     constants: constants,
                     deviceState: deviceState
                 )
-                explicitLayout = layout
-            } else {
-                compilation = checkedModule.module.compileEntryPoint(entryPoint, constants: constants, deviceState: deviceState)
+                return (compilation, layout)
             }
+            return (checkedModule.module.compileEntryPoint(entryPoint, constants: constants, deviceState: deviceState), nil)
         }
-        guard let compilation else {
-            preconditionFailure("runOnWGSLCompileThread returned without running its work")
-        }
+        explicitLayout = updatedLayout
         if case .compiled(_, let library) = compilation {
             dumpMetalCodeIfNeeded(library.msl.utf8)
         }
@@ -240,11 +236,9 @@ public final class ShaderModuleImpl: GPUObjectReference {
         guard let checkedModule else {
             preconditionFailure("evaluateWorkgroupSize() on a shader module without a use of its checked module")
         }
-        var size: WorkgroupExtent?
-        runOnWGSLCompileThread {
-            size = checkedModule.module.evaluateWorkgroupSize(entryPoint: entryPoint, overrides: overrides).size
+        return runOnWGSLCompileThread {
+            checkedModule.module.evaluateWorkgroupSize(entryPoint: entryPoint, overrides: overrides).size
         }
-        return size
     }
 }
 
@@ -464,17 +458,13 @@ private func createShaderModuleImpl(_ deviceImpl: DeviceImpl, source: SourceText
         supportedFeatures: supportedFeatures,
         identifierCharacterClasses: icuIdentifierCharacterClasses
     )
-    var checkedModule: CheckedModuleBox?
-    var errors: [CompilationMessage] = []
-    var warnings: [CompilationMessage] = []
-    runOnWGSLCompileThread {
+    let (checkedModule, errors, warnings): (CheckedModuleBox?, [CompilationMessage], [CompilationMessage]) = runOnWGSLCompileThread {
         switch staticCheck(source, configuration: configuration) {
         case .failure(let failedCheck):
-            errors = failedCheck.errors
-            warnings = failedCheck.warnings
+            return (nil, failedCheck.errors, failedCheck.warnings)
         case .success(let module):
-            warnings = module.warnings
-            checkedModule = CheckedModuleBox(module)
+            let warnings = module.warnings
+            return (CheckedModuleBox(module), [], warnings)
         }
     }
     let impl = ShaderModuleImpl(
@@ -506,43 +496,52 @@ extension DeviceReference {
 
 /// Runs `work` on a thread with the stack WGSL compilation needs, and returns once it has run: the calling thread, unless
 /// the compiler was built without optimization, which needs a larger stack than the WebGPU thread's.
-func runOnWGSLCompileThread(_ work: () -> Void) {
+func runOnWGSLCompileThread<R>(_ work: @escaping () -> R) -> R {
     guard let stackSize = CompileThread.recommendedStackSize else {
-        work()
-        return
+        return work()
     }
-    withoutActuallyEscaping(work) { work in
-        let call = WGSLCompileThreadCall(work)
-        let thread = Foundation.Thread {
-            call.run()
-        }
-        thread.name = "WGSL compile"
-        thread.stackSize = stackSize
-        thread.qualityOfService = .userInteractive
-        thread.start()
-        call.wait()
+    let call = WGSLCompileThreadCall(work)
+    let thread = Foundation.Thread {
+        call.run()
     }
+    thread.name = "WGSL compile"
+    thread.stackSize = stackSize
+    thread.qualityOfService = .userInteractive
+    thread.start()
+    return call.wait()
 }
 
 /// The work of one runOnWGSLCompileThread() call on its thread.
 ///
-/// Unchecked Sendable: the thread runs the work and releases it before it signals, and the calling thread waits for the
-/// signal before it goes on.
-private final class WGSLCompileThreadCall: @unchecked Sendable {
-    private var work: (() -> Void)?
+/// Unchecked Sendable: the worker thread executes and destroys `work` (via a separate stack frame so temporaries are
+/// released even under `-Onone`) and writes `result` strictly before signaling `done`, and the calling thread waits on
+/// `done` before reading `result`.
+private final class WGSLCompileThreadCall<R>: @unchecked Sendable {
+    private var work: (() -> R)?
+    private var result: R?
     private let done = DispatchSemaphore(value: 0)
 
-    init(_ work: @escaping () -> Void) {
+    init(_ work: @escaping () -> R) {
         self.work = work
     }
 
+    private func execute() {
+        if let work = work.take() {
+            result = work()
+        }
+    }
+
     func run() {
-        work.take()?()
+        execute()
         done.signal()
     }
 
-    func wait() {
+    func wait() -> R {
         done.wait()
+        guard let result = result.take() else {
+            preconditionFailure("runOnWGSLCompileThread returned without running its work")
+        }
+        return result
     }
 }
 

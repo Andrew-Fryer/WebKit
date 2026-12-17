@@ -28,11 +28,15 @@
 #include <WebCore/IDBConnectionToServer.h>
 #include <WebCore/IDBDatabaseNameAndVersionRequest.h>
 #include <WebCore/IDBIndexIdentifier.h>
+#include <WebCore/IDBIndexInfo.h>
+#include <WebCore/IDBKeyData.h>
+#include <WebCore/IDBKeyPath.h>
 #include <WebCore/IDBObjectStoreIdentifier.h>
 #include <WebCore/IDBOpenDBRequest.h>
 #include <WebCore/IDBResourceIdentifier.h>
 #include <WebCore/IDBResultData.h>
 #include <WebCore/IDBTransaction.h>
+#include <WebCore/IDBValue.h>
 #include <WebCore/IndexKey.h>
 #include <WebCore/ScriptExecutionContext.h>
 #include <WebCore/TransactionOperation.h>
@@ -77,11 +81,14 @@ struct IDBConnectionProxyWeakDatabase {
 
 using IDBConnectionProxyActiveOperation = RefPtr<TransactionOperation>;
 using IDBConnectionProxyDatabaseInfoCallback = RefPtr<IDBDatabaseNameAndVersionRequest>;
-// The references the proxy hands to an origin thread: Swift stores the one it took or copied under the lock straight
+// The references the proxy hands to an origin thread: Swift stores the one it took under the lock straight
 // into one of these, and the hand-off function moves it into the posted task, so that no reference of the calling
 // thread outlives the hand-off (the destructors of these types assert the origin thread).
 using IDBConnectionProxyOpenRequest = RefPtr<IDBOpenDBRequest>;
 using IDBConnectionProxyTransaction = RefPtr<IDBTransaction>;
+
+using IDBConnectionProxyOptionalKeyPath = std::optional<IDBKeyPath>;
+using IDBConnectionProxyOptionalRecordID = std::optional<int64_t>;
 
 // The proxy's database connections in the order a WTF HashMap of them iterates, which is the order connectionToServerLost
 // closes them in; the keys function takes the map non-const so Swift does not pass a copy, whose layout can differ.
@@ -168,15 +175,17 @@ private:
     void addAbortingTransaction(IDBTransaction&, IDBResourceIdentifier);
     void addDatabaseInfoCallback(IDBDatabaseNameAndVersionRequest&, IDBResourceIdentifier);
     void addDatabaseConnection(IDBDatabaseConnectionIdentifier, IDBConnectionProxyWeakDatabase);
-    IDBConnectionProxyActiveOperation activeOperation(IDBResourceIdentifier);
+    void dispatchGenerateIndexKeyForRecord(IDBResourceIdentifier, IDBIndexInfo, IDBConnectionProxyOptionalKeyPath, IDBKeyData, IDBValue, IDBConnectionProxyOptionalRecordID);
     IDBConnectionProxyDatabaseInfoCallback takeDatabaseInfoCallback(IDBResourceIdentifier);
 
     void completeOpenDBRequest(IDBConnectionProxyOpenRequest&, const IDBResultData&);
     bool fireVersionChangeEventOnContextThread(const IDBConnectionProxyWeakDatabase&, IDBDatabaseConnectionIdentifier, const IDBResourceIdentifier& requestIdentifier, uint64_t requestedVersion);
+    static void generateIndexKeyForRecordOnContextThread(TransactionOperation&, const IDBResourceIdentifier&, const IDBIndexInfo&, const IDBConnectionProxyOptionalKeyPath&, const IDBKeyData&, const IDBValue&, IDBConnectionProxyOptionalRecordID);
     static bool connectionToServerLostOnContextThread(const IDBConnectionProxyWeakDatabase&, const IDBError&);
     static bool didCloseFromServerOnContextThread(const IDBConnectionProxyWeakDatabase&, const IDBError&);
     static void setContextSuspendedIfInContext(const IDBConnectionProxyWeakDatabase&, ScriptExecutionContext&, bool isContextSuspended);
 
+    static bool canAccessOriginThread(IDBOpenDBRequest& request) { return canCurrentThreadAccessThreadLocalData(request.originThread()); }
     static bool isOnCurrentThread(IDBOpenDBRequest& request) { return &request.originThread() == &Thread::currentSingleton(); }
     static bool isOnCurrentThread(IDBTransaction& transaction) { return &transaction.originThread() == &Thread::currentSingleton(); }
     static bool isOnCurrentThread(IDBDatabaseNameAndVersionRequest& request) { return &request.originThread() == &Thread::currentSingleton(); }
@@ -184,9 +193,10 @@ private:
     static void setContextSuspendedIfInContext(IDBOpenDBRequest&, ScriptExecutionContext&, bool isContextSuspended);
 
     // Out of line: performCallbackOnOriginThread is in IDBActiveDOMObjectInlines.h, a project header.
-    // Each takes over the reference it is given, as the C++ passed WTF::move(ref) into the posted task.
-    static void requestFailedOnOriginThread(IDBConnectionProxyOpenRequest&, const IDBError&);
-    static void requestBlockedOnOriginThread(IDBConnectionProxyOpenRequest&, uint64_t oldVersion, uint64_t newVersion);
+    // The RefPtr overloads take over the taken reference, as the C++ passed WTF::move(ref) into the posted task;
+    // the IDBOpenDBRequest& overloads are called under the lock when off-origin-thread so the map retains a ref.
+    static void requestFailedOnOriginThread(IDBOpenDBRequest&, const IDBError&);
+    static void requestBlockedOnOriginThread(IDBOpenDBRequest&, uint64_t oldVersion, uint64_t newVersion);
     static void didStartOnOriginThread(IDBConnectionProxyTransaction&, const IDBError&);
     static void didCommitOnOriginThread(IDBConnectionProxyTransaction&, const IDBError&);
     static void didAbortOnOriginThread(IDBConnectionProxyTransaction&, const IDBError&);

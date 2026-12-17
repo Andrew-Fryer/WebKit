@@ -2402,7 +2402,7 @@ private let processDrawsViewlessCells = NSCell.instancesRespond(to: Selector(("_
 
 // The keyboard focus indicator color in the current appearance, opaque.
 private func opaqueKeyboardFocusIndicatorColor() -> CGColor? {
-    WebCore.MacControlPainter.copyCachedCGColor(WebCore.colorFromCocoaColor(NSColor.keyboardFocusIndicatorColor).opaqueColor())
+    WebCore.copyCachedCGColorForMacControlPainter(WebCore.colorFromCocoaColor(NSColor.keyboardFocusIndicatorColor).opaqueColor())
 }
 
 // The color of a cell's focus ring, in the appearance the cell draws in.
@@ -2530,7 +2530,7 @@ extension WebCore.MacControlPainter {
 
         let textColor: CGColor? =
             state.appearance == .MenulistButton || isSlider
-            ? WebCore.MacControlPainter.copyCachedCGColorInDestinationStandardRange(style.textColor, context.colorSpace()) : nil
+            ? WebCore.copyCachedCGColorInDestinationStandardRangeForMacControlPainter(style.textColor, context.colorSpace()) : nil
 
         state.prepareForDrawing(focusRingClipRect: focusRingClipRect, fillsEvenOdd: context.fillRule() == .EvenOdd)
         let focusRing = state.isFocused ? focusRingColor(state.usesDarkAppearance, accentColor) : nil

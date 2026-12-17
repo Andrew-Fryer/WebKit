@@ -213,9 +213,9 @@ private func insert(_ task: inout HTMLConstructionSiteTask) {
     }
 
     if let nextChild = task.nextChild {
-        parent.parserInsertBefore(child, nextChild)
+        unsafe parent.parserInsertBefore(child, nextChild)
     } else {
-        parent.parserAppendChild(child)
+        unsafe parent.parserAppendChild(child)
     }
 }
 
@@ -234,18 +234,18 @@ private func executeInsertTask(_ task: inout HTMLConstructionSiteTask) {
 private func executeReparentTask(_ task: inout HTMLConstructionSiteTask) {
     let child = task.child!
     if let parent = child.parentNode() {
-        parent.parserRemoveChild(child)
+        unsafe parent.parserRemoveChild(child)
     }
     if child.parentNode() != nil || child.contains(task.parent) {
         return
     }
-    task.parent!.parserAppendChild(child)
+    unsafe task.parent!.parserAppendChild(child)
 }
 
 private func executeInsertAlreadyParsedChildTask(_ task: inout HTMLConstructionSiteTask) {
     let child = task.child!
     if let parent = child.parentNode() {
-        parent.parserRemoveChild(child)
+        unsafe parent.parserRemoveChild(child)
     }
     if child.parentNode() != nil {
         return
@@ -258,7 +258,7 @@ private func executeTakeAllChildrenAndReparentTask(_ task: inout HTMLConstructio
     let parent = task.parent!
     parent.takeAllChildrenFrom(furthestBlock)
     precondition(parent.parentNode() == nil)
-    furthestBlock.parserAppendChild(parent)
+    unsafe furthestBlock.parserAppendChild(parent)
 }
 
 private func executeTask(_ task: inout HTMLConstructionSiteTask) {

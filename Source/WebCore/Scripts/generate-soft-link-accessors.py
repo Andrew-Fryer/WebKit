@@ -399,6 +399,24 @@ def audited_name(name, section):
     return f'@section("{section}") @used private let auditedName_{name}: {tuple_type} = ({characters})'
 
 
+TRIVIAL_SCALAR_TYPES = {
+    'Bool', 'DarwinBoolean',
+    'Int', 'Int8', 'Int16', 'Int32', 'Int64',
+    'UInt', 'UInt8', 'UInt16', 'UInt32', 'UInt64',
+    'Float', 'Double', 'CGFloat',
+    'CFIndex', 'CMItemCount', 'OSStatus', 'OSType', 'FourCharCode',
+}
+
+
+def may_own_unretained_result(parameter_type):
+    stripped = strip_optional(parameter_type)
+    if stripped in TRIVIAL_SCALAR_TYPES:
+        return False
+    if '->' in stripped or stripped.startswith(('Unsafe', 'OpaquePointer')):
+        return False
+    return True
+
+
 def function_accessor(declaration, typedef, imported, with_pointer=False):
     name = declaration.name
     pointer_parameters, pointer_result, typedef_is_unsafe = typedef
@@ -412,7 +430,7 @@ def function_accessor(declaration, typedef, imported, with_pointer=False):
     else:
         lines.append(f'private let softLink_{name}: {pointer_type} = unsafe unsafeBitCast(softLinkRequiredSymbol(auditedName_{name}), to: {pointer_type}.self)')
 
-    arguments, signature, needs_unsafe = [], [], typedef_is_unsafe
+    arguments, signature, lifetime_owners, needs_unsafe = [], [], [], typedef_is_unsafe
     for i, (parameter, pointer_parameter) in enumerate(zip(declared_parameters, pointer_parameters)):
         head, parameter_type = parameter.rsplit(':', 1)
         parameter_type = parameter_type.strip()
@@ -422,6 +440,8 @@ def function_accessor(declaration, typedef, imported, with_pointer=False):
             local = f'arg{i}'
             head = f'_ {local}'
         signature.append(f'{head}: {parameter_type}')
+        if may_own_unretained_result(parameter_type):
+            lifetime_owners.append(local)
         expression, adapted_unsafely = adapt_argument(local, parameter_type, pointer_parameter)
         if expression is None:
             raise GeneratorError(f'{name}: parameter {i} is {parameter_type}, {pointer_parameter} in the pointer type: no adaptation rule')
@@ -430,10 +450,12 @@ def function_accessor(declaration, typedef, imported, with_pointer=False):
 
     callee = f'softLink_{name}' + ('!' if declaration.may_fail else '')
     call = f'{callee}({", ".join(arguments)})'
+    takes_unretained = False
     if declared_result == pointer_result:
         body = call
     elif pointer_result in (f'Unmanaged<{strip_optional(declared_result)}>?', f'Unmanaged<{declared_result}>') or (strip_optional(declared_result) == 'CFTypeRef' and re.fullmatch(r'Unmanaged<(?:' + '|'.join(ERASED_RESULTS) + r')>\??', pointer_result) and declared_result.endswith('?') == pointer_result.endswith('?')):
         take = 'takeRetainedValue' if follows_create_rule(name) else 'takeUnretainedValue'
+        takes_unretained = take == 'takeUnretainedValue'
         body = f'{call}{"?" if pointer_result.endswith("?") else ""}.{take}()'
         needs_unsafe = True
     elif declared_result == 'Bool' and pointer_result == 'DarwinBoolean':
@@ -449,35 +471,54 @@ def function_accessor(declaration, typedef, imported, with_pointer=False):
         # For real-time code, which copies the pointer on the main thread so that its own thread never initializes it.
         lines.append(f'var softLinkPointer_{name}: {pointer_type} {{ unsafe softLink_{name} }}')
     result = '' if declared_result == 'Void' else f' -> {declared_result}'
-    lines.append(f'func {name}({", ".join(signature)}){result} {{ {"unsafe " if needs_unsafe else ""}{body} }}')
+    body = f'{"unsafe " if needs_unsafe else ""}{body}'
+    if takes_unretained and lifetime_owners:
+        for owner in reversed(lifetime_owners):
+            body = f'withExtendedLifetime({owner}) {{ {body} }}'
+    lines.append(f'func {name}({", ".join(signature)}){result} {{ {body} }}')
     return lines
 
 
 def constant_accessor(declaration, pointee, swift_type=None):
     name = declaration.name
     pointer_type = f'PALSoftLink_{name}_t'
+    is_optional_pointee = pointee.endswith('?')
     value_type = strip_optional(pointee)
-    load = f'unsafe address.load(as: {pointer_type}.Pointee.self)'
-    if pointee.endswith('?'):
-        load = f'({load})!'
     is_cf_constant = value_type.startswith('Unmanaged<')
     if is_cf_constant:
-        # takeUnretainedValue() is unsafe too, so one `unsafe` covers the load and it.
         value_type = value_type[len('Unmanaged<'):-1]
-        load = f'unsafe address.load(as: {pointer_type}.Pointee.self){"!" if pointee.endswith("?") else ""}.takeUnretainedValue()'
-    if value_type == 'NSString':
-        value_type = 'String'
-        load = f'{load} as String'
-        if swift_type:
-            value_type = swift_type
-            load = f'stringConstant({load}) as {swift_type}'
+    is_nsstring = value_type == 'NSString'
+    if is_nsstring:
+        value_type = swift_type or 'String'
     elif swift_type:
         raise GeneratorError(f'{name}: "as {swift_type}" applies only to NSString constants')
+
+    def format_value(expression, already_unsafe=False):
+        if is_cf_constant:
+            # takeUnretainedValue() is unsafe too, so one `unsafe` covers the load and it.
+            prefix = '' if already_unsafe else 'unsafe '
+            expression = f'{prefix}{expression}.takeUnretainedValue()'
+        if is_nsstring:
+            expression = f'{expression} as String'
+            if swift_type:
+                expression = f'stringConstant({expression}) as {swift_type}'
+        return expression
+
     lines = [f'extension {declaration.framework}SoftLink {{']
     # A CF constant isn't Sendable; the object it names is immutable and never freed. A getter reads its storage, so
     # callers make no unsafe reference.
     storage, stored_name = ('nonisolated(unsafe) private static let', f'storage_{name}') if is_cf_constant else ('static let', name)
-    if declaration.may_fail:
+    if declaration.may_fail and is_optional_pointee:
+        lines += [
+            f'    {storage} {stored_name}: {value_type}? = {{',
+            f'        guard let address = unsafe softLinkSymbol(auditedName_{name}), let value = unsafe address.load(as: {pointer_type}.Pointee.self) else {{',
+            '            return nil',
+            '        }',
+            f'        return {format_value("value")}',
+            '    }()',
+        ]
+    elif declaration.may_fail:
+        load = format_value(f'unsafe address.load(as: {pointer_type}.Pointee.self)', already_unsafe=True)
         lines += [
             f'    {storage} {stored_name}: {value_type}? = {{',
             f'        guard let address = unsafe softLinkSymbol(auditedName_{name}) else {{',
@@ -487,6 +528,10 @@ def constant_accessor(declaration, pointee, swift_type=None):
             '    }()',
         ]
     else:
+        raw_load = f'unsafe address.load(as: {pointer_type}.Pointee.self)'
+        if is_optional_pointee:
+            raw_load = f'{raw_load}!' if is_cf_constant else f'({raw_load})!'
+        load = format_value(raw_load, already_unsafe=True)
         lines += [
             f'    {storage} {stored_name}: {value_type} = {{',
             f'        let address = unsafe softLinkRequiredSymbol(auditedName_{name})',
@@ -772,11 +817,13 @@ def member_accessor(framework, member, swift_names=None):
             f'        guard object.responds(to: {protocol}Selector) else {{',
             '            return nil',
             '        }',
-            f'        let view = unsafe unsafeBitCast(object, to: (any {protocol}).self)',
-            f'        guard let elements = unsafe view.{member.name}({arguments}) else {{',
-            '            return []',
+            '        return withExtendedLifetime(object) {',
+            f'            let view = unsafe unsafeBitCast(object, to: (any {protocol}).self)',
+            f'            guard let elements = unsafe view.{member.name}({arguments}) else {{',
+            '                return []',
+            '            }',
+            f'            return unsafe Array(UnsafeBufferPointer(start: elements, count: object.{member.counted_by}))',
             '        }',
-            f'        return unsafe Array(UnsafeBufferPointer(start: elements, count: object.{member.counted_by}))',
             '    }',
         ]
     else:

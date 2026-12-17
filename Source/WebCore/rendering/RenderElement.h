@@ -88,7 +88,21 @@ public:
     using RenderObject::checkedPtrCount;
     using RenderObject::decrementCheckedPtrCount;
     using RenderObject::incrementCheckedPtrCount;
-    ALWAYS_INLINE uint32_t checkedPtrCountWithoutThreadCheck() const { return RenderObject::checkedPtrCountWithoutThreadCheck() + Layout::ElementBox::checkedPtrCountWithoutThreadCheck(); }
+    ALWAYS_INLINE uint32_t checkedPtrCountWithoutThreadCheck() const
+    {
+        auto rendererCount = RenderObject::checkedPtrCountWithoutThreadCheck();
+        auto boxCount = Layout::ElementBox::checkedPtrCountWithoutThreadCheck();
+        return (rendererCount + boxCount) | ((rendererCount | boxCount) & 0x80000000u);
+    }
+    SWIFT_UNSAFE void poisonCheckedPtrZombie()
+    {
+        auto poison = [](auto& base) {
+            if constexpr (requires { base.poisonCheckedPtrZombie(); })
+                base.poisonCheckedPtrZombie();
+        };
+        poison(static_cast<RenderObject&>(*this));
+        Layout::ElementBox::poisonCheckedPtrZombie();
+    }
     void setDidBeginCheckedPtrDeletion()
     {
         RenderObject::setDidBeginCheckedPtrDeletion();

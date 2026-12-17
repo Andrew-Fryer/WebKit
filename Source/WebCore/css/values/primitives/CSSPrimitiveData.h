@@ -31,6 +31,7 @@
 #include <limits>
 #include <type_traits>
 #include <wtf/EnumTraits.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore::CSS {
 
@@ -218,21 +219,21 @@ template<Numeric N, SpecificKeyword... Ks> struct PrimitiveDataIndex {
 
 // FIXME: calc is ref'd and deref'd manually by PrimitiveData based on its index. Store it in a smart pointer instead.
 // ~Sendable: calc's refcount is not atomic, and Swift infers Sendable for a union holding a pointer.
-union __attribute__((swift_attr("~Sendable"))) PrimitiveDataPayload {
-    double number;
-    SUPPRESS_UNCOUNTED_MEMBER CSSCalc::Value* calc;
+union SWIFT_UNSAFE __attribute__((swift_attr("~Sendable"))) PrimitiveDataPayload {
+    SWIFT_UNSAFE double number;
+    SUPPRESS_UNCOUNTED_MEMBER SWIFT_UNSAFE CSSCalc::Value* calc;
 
-    PrimitiveDataPayload(double number)
+    SWIFT_UNSAFE PrimitiveDataPayload(double number)
         : number { number }
     {
     }
 
-    PrimitiveDataPayload(UnevaluatedCalcBase&& unevaluatedCalc)
+    SWIFT_UNSAFE PrimitiveDataPayload(UnevaluatedCalcBase&& unevaluatedCalc)
         : calc { &unevaluatedCalc.leakRef() }
     {
     }
 
-    NODELETE WEBCORE_EXPORT UnevaluatedCalcBase unevaluatedCalc() const;
+    SWIFT_UNSAFE NODELETE WEBCORE_EXPORT UnevaluatedCalcBase unevaluatedCalc() const;
 };
 
 // MARK: - PrimitiveData
@@ -446,13 +447,13 @@ template<Numeric N, SpecificKeyword... Ks> struct __attribute__((swift_attr("~Se
 
     // MARK: Accessors
 
-    Raw asRaw() const
+    SWIFT_UNSAFE Raw asRaw() const
     {
         ASSERT(isRaw());
         return Raw { index.unit(), payload.number };
     }
 
-    Calc asCalc() const
+    SWIFT_UNSAFE Calc asCalc() const
     {
         ASSERT_WITH_SECURITY_IMPLICATION(isCalc());
         return Calc { payload.unevaluatedCalc() };
@@ -483,14 +484,14 @@ template<Numeric N, SpecificKeyword... Ks> struct __attribute__((swift_attr("~Se
         return index.visitKeyword(f);
     }
 
-    void setAsMovedFrom()
+    SWIFT_UNSAFE void setAsMovedFrom()
     {
         index.setAsMovedFrom();
         payload.number = 0;
     }
 
-    Payload payload;
-    Index index;
+    SWIFT_UNSAFE Payload payload;
+    SWIFT_UNSAFE Index index;
 };
 
 } // namespace WebCore::CSS

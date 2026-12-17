@@ -84,8 +84,8 @@ public:
 
 #ifdef __swift__
     // FIXME: rdar://165684636 means we have to define these at this level of the type hierarchy.
-    void ref() const { RefCounted<FairPlayInstanceHost>::ref(); }
-    void deref() const { RefCounted<FairPlayInstanceHost>::deref(); }
+    SWIFT_UNSAFE void ref() const { RefCounted<FairPlayInstanceHost>::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted<FairPlayInstanceHost>::deref(); }
 #endif
 
 private:
@@ -107,8 +107,8 @@ public:
     void log(FairPlayLogLevel, WTF::SpanUInt8 method NOESCAPE, WTF::SpanUInt8 message NOESCAPE) const;
 
 #ifdef __swift__
-    void ref() const { RefCounted<FairPlaySessionHost>::ref(); }
-    void deref() const { RefCounted<FairPlaySessionHost>::deref(); }
+    SWIFT_UNSAFE void ref() const { RefCounted<FairPlaySessionHost>::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted<FairPlaySessionHost>::deref(); }
 #endif
 
 private:
@@ -127,8 +127,8 @@ public:
     void complete(WTF::SpanUInt8 message NOESCAPE, bool hasSessionId, WTF::SpanUInt8 sessionId NOESCAPE, bool succeeded);
 
 #ifdef __swift__
-    void ref() const { RefCounted<FairPlayLicenseCompletion>::ref(); }
-    void deref() const { RefCounted<FairPlayLicenseCompletion>::deref(); }
+    SWIFT_UNSAFE void ref() const { RefCounted<FairPlayLicenseCompletion>::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted<FairPlayLicenseCompletion>::deref(); }
 #endif
 
 private:
@@ -149,8 +149,8 @@ public:
     void succeedWithMessage(CDMMessageType, WTF::SpanUInt8 message NOESCAPE);
 
 #ifdef __swift__
-    void ref() const { RefCounted<FairPlayLicenseUpdateCompletion>::ref(); }
-    void deref() const { RefCounted<FairPlayLicenseUpdateCompletion>::deref(); }
+    SWIFT_UNSAFE void ref() const { RefCounted<FairPlayLicenseUpdateCompletion>::ref(); }
+    SWIFT_UNSAFE void deref() const { RefCounted<FairPlayLicenseUpdateCompletion>::deref(); }
 #endif
 
 private:

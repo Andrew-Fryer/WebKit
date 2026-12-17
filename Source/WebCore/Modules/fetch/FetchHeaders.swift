@@ -294,7 +294,7 @@ func fetchHeadersHas(_ name: consuming WTF.String, _ hasSetCookie: Bool) -> WebC
 /// only this function changes them during the call, through their own members (`HTTPHeaderMap`'s `add()`,
 /// `addUncommonHeader()` and `remove()`, `Vector`'s `append()`). `source` is the other object's `m_headers`, and
 /// `sourceSetCookieValues` its `m_setCookieValues`, which this function only reads (`commonHeadersSpan()`,
-/// `uncommonHeadersSpan()`, `size()`, the subscript); the member passes a copy of itself as the other object when it is
+/// `uncommonHeadersSpan()`, `size()`, the subscript); the member passes copies of its own map and values when it is
 /// filled from itself, so neither aliases what this function changes. The other C++ this function calls
 /// (`findHTTPHeaderName()`, String functions) reaches neither object.
 @_expose(Cxx)
@@ -369,8 +369,8 @@ func fetchHeadersFill(
 /// skipping the others and any that would throw.
 ///
 /// `headers` is the `FetchHeaders`' `m_headers`, passed by its member; only this function changes it during the call,
-/// through its own members (`HTTPHeaderMap`'s `add()` and `addUncommonHeader()`). `source` is the caller's map (a
-/// response's or a WebTransport session's headers), never `headers`. The other C++ this function calls
+/// through its own members (`HTTPHeaderMap`'s `add()` and `addUncommonHeader()`). `source` is the caller's map (or a
+/// copy when the caller passes `m_headers` itself), so it never aliases `headers`. The other C++ this function calls
 /// (`findHTTPHeaderName()`, String functions) reaches neither map.
 @_expose(Cxx)
 func fetchHeadersFilterAndFill(

@@ -96,7 +96,7 @@ private:
 
     void updateMatchers();
     void moveState(ContentRuleListCollection&);
-    void destroyState();
+    static void destroyState(uint64_t swiftKey);
 
     HashMap<String, Ref<ContentExtension>> m_contentExtensions;
     Vector<Ref<ContentExtension>> m_ordered;

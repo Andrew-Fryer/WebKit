@@ -67,7 +67,7 @@ Ref<ContentRuleListCollection> ContentRuleListCollection::create()
 
 ContentRuleListCollection::~ContentRuleListCollection()
 {
-    destroyState();
+    destroyState(swiftKey());
 }
 
 void ContentRuleListCollection::set(const String& identifier, Ref<ContentExtension>&& contentExtension)

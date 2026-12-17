@@ -69,8 +69,11 @@ struct WKJPEGReader {
     const uint8_t* callData;
     // Whether a call failed, after which libjpeg's state is not used again.
     bool failed;
+    // Whether jpeg_finish_output completed the previous buffered-image pass, allowing output_scanline reset.
+    bool outputFinished;
     // A row for libjpeg's own RGB output (3 bytes a pixel), when the library has no BGRA output.
     JSAMPLE* rgbRow;
+    size_t rgbRowSize;
 };
 
 // Override the standard error method in the IJG JPEG decoder code.
@@ -182,6 +185,7 @@ static void endCall(WKJPEGReader* reader)
 static WKJPEGResult fail(WKJPEGReader* reader)
 {
     reader->failed = true;
+    reader->outputFinished = false;
     reader->callData = NULL;
     reader->source.next_input_byte = NULL;
     reader->source.bytes_in_buffer = 0;
@@ -257,6 +261,7 @@ WKJPEGResult wkJPEGReaderStartDecompress(WKJPEGReader* reader, const uint8_t* da
     reader->info.do_block_smoothing = TRUE;
 
     // Start decompressor.
+    reader->outputFinished = false;
     boolean started = jpeg_start_decompress(&reader->info);
     endCall(reader);
     return started ? WKJPEGResultDone : WKJPEGResultSuspended;
@@ -264,14 +269,27 @@ WKJPEGResult wkJPEGReaderStartDecompress(WKJPEGReader* reader, const uint8_t* da
 
 WKJPEGResult wkJPEGReaderReadScanline(WKJPEGReader* reader, const uint8_t* data, size_t size, uint8_t* row, size_t rowSize)
 {
+    if (reader->failed)
+        return WKJPEGResultError;
+    if (reader->info.output_scanline >= reader->info.output_height)
+        return fail(reader);
     size_t width = reader->info.output_width;
-    if (width > SIZE_MAX / 4 || rowSize < width * 4)
+    if (!width || width > SIZE_MAX / 4 || rowSize < width * 4)
         return fail(reader);
     bool convertsRGB = !hasBGRAOutput() && reader->info.out_color_space == JCS_RGB;
-    if (convertsRGB && !reader->rgbRow) {
-        if (width > SIZE_MAX / 3 || !(reader->rgbRow = malloc(width * 3 ? width * 3 : 1)))
+    if (convertsRGB) {
+        if (width > SIZE_MAX / 3)
             return fail(reader);
+        size_t neededSize = width * 3;
+        if (reader->rgbRowSize < neededSize) {
+            JSAMPLE* newRow = realloc(reader->rgbRow, neededSize);
+            if (!newRow)
+                return fail(reader);
+            reader->rgbRow = newRow;
+            reader->rgbRowSize = neededSize;
+        }
     }
+    reader->outputFinished = false;
     if (!beginCall(reader, data, size))
         return fail(reader);
     if (setjmp(reader->error.setjmpBuffer))
@@ -331,6 +349,7 @@ WKJPEGResult wkJPEGReaderStartOutput(WKJPEGReader* reader, const uint8_t* data, 
     if (setjmp(reader->error.setjmpBuffer))
         return fail(reader);
 
+    reader->outputFinished = false;
     boolean started = jpeg_start_output(&reader->info, scan);
     endCall(reader);
     return started ? WKJPEGResultDone : WKJPEGResultSuspended;
@@ -344,6 +363,8 @@ WKJPEGResult wkJPEGReaderFinishOutput(WKJPEGReader* reader, const uint8_t* data,
         return fail(reader);
 
     boolean finished = jpeg_finish_output(&reader->info);
+    if (finished)
+        reader->outputFinished = true;
     endCall(reader);
     return finished ? WKJPEGResultDone : WKJPEGResultSuspended;
 }
@@ -355,6 +376,7 @@ WKJPEGResult wkJPEGReaderFinishDecompress(WKJPEGReader* reader, const uint8_t* d
     if (setjmp(reader->error.setjmpBuffer))
         return fail(reader);
 
+    reader->outputFinished = false;
     boolean finished = jpeg_finish_decompress(&reader->info);
     endCall(reader);
     return finished ? WKJPEGResultDone : WKJPEGResultSuspended;
@@ -362,11 +384,18 @@ WKJPEGResult wkJPEGReaderFinishDecompress(WKJPEGReader* reader, const uint8_t* d
 
 void wkJPEGReaderResetOutputScanline(WKJPEGReader* reader)
 {
+    // Only reset output_scanline in buffered-image mode after finishOutput has completed a pass,
+    // so callers cannot desynchronize libjpeg's internal row buffers mid-scan or after failure.
+    if (reader->failed || !reader->info.buffered_image || !reader->outputFinished)
+        return;
+    reader->outputFinished = false;
     reader->info.output_scanline = 0;
 }
 
 WKJPEGColorSpace wkJPEGReaderColorSpace(const WKJPEGReader* reader)
 {
+    if (reader->failed)
+        return WKJPEGColorSpaceUnknown;
     switch (reader->info.jpeg_color_space) {
     case JCS_GRAYSCALE:
         return WKJPEGColorSpaceGrayscale;
@@ -385,47 +414,47 @@ WKJPEGColorSpace wkJPEGReaderColorSpace(const WKJPEGReader* reader)
 
 bool wkJPEGReaderOutputsCMYK(const WKJPEGReader* reader)
 {
-    return reader->info.out_color_space == JCS_CMYK;
+    return !reader->failed && reader->info.out_color_space == JCS_CMYK;
 }
 
 bool wkJPEGReaderBufferedImage(const WKJPEGReader* reader)
 {
-    return reader->info.buffered_image;
+    return !reader->failed && reader->info.buffered_image;
 }
 
 uint32_t wkJPEGReaderImageWidth(const WKJPEGReader* reader)
 {
-    return reader->info.image_width;
+    return reader->failed ? 0 : reader->info.image_width;
 }
 
 uint32_t wkJPEGReaderImageHeight(const WKJPEGReader* reader)
 {
-    return reader->info.image_height;
+    return reader->failed ? 0 : reader->info.image_height;
 }
 
 uint32_t wkJPEGReaderOutputWidth(const WKJPEGReader* reader)
 {
-    return reader->info.output_width;
+    return reader->failed ? 0 : reader->info.output_width;
 }
 
 uint32_t wkJPEGReaderOutputHeight(const WKJPEGReader* reader)
 {
-    return reader->info.output_height;
+    return reader->failed ? 0 : reader->info.output_height;
 }
 
 uint32_t wkJPEGReaderOutputScanline(const WKJPEGReader* reader)
 {
-    return reader->info.output_scanline;
+    return reader->failed ? 0 : reader->info.output_scanline;
 }
 
 int wkJPEGReaderInputScanNumber(const WKJPEGReader* reader)
 {
-    return reader->info.input_scan_number;
+    return reader->failed ? 0 : reader->info.input_scan_number;
 }
 
 int wkJPEGReaderOutputScanNumber(const WKJPEGReader* reader)
 {
-    return reader->info.output_scan_number;
+    return reader->failed ? 0 : reader->info.output_scan_number;
 }
 
 bool wkJPEGReaderInputComplete(WKJPEGReader* reader)
@@ -441,6 +470,8 @@ bool wkJPEGReaderInputComplete(WKJPEGReader* reader)
 
 static jpeg_saved_marker_ptr markerAt(const WKJPEGReader* reader, size_t index)
 {
+    if (reader->failed)
+        return NULL;
     jpeg_saved_marker_ptr marker = reader->info.marker_list;
     for (size_t i = 0; marker && i < index; ++i)
         marker = marker->next;
@@ -449,6 +480,8 @@ static jpeg_saved_marker_ptr markerAt(const WKJPEGReader* reader, size_t index)
 
 size_t wkJPEGReaderMarkerCount(const WKJPEGReader* reader)
 {
+    if (reader->failed)
+        return 0;
     size_t count = 0;
     for (jpeg_saved_marker_ptr marker = reader->info.marker_list; marker; marker = marker->next)
         ++count;

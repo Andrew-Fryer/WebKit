@@ -558,11 +558,13 @@ final class PNGImageDecoderState {
         // Nothing to do if the row is unchanged, or the row is outside
         // the image bounds: libpng may send extra rows, ignore them to
         // make our lives easier.
-        if row.isEmpty || rowIndex >= header.height {
+        if row.isEmpty || rowIndex < 0 || rowIndex >= header.height {
             return .proceed
         }
 
         let rowLength = channels * width
+        precondition(width == Int(frames.size.width) && header.height == Int(frames.size.height))
+        precondition(row.count >= rowLength)
         let premultiplyAlpha = frames.premultiplyAlpha
         let frameIndex = target.frameIndex
         #if USE_LCMS
@@ -574,6 +576,7 @@ final class PNGImageDecoderState {
             // pixels are written over their pass's block of the row.
             let rowStart = rowIndex * rowLength
             let pass = reader.transformedRowPass
+            precondition(pass >= 0)
             let increment = pass < 6 ? PNGAdam7.increment[pass] : 1
             let start = pass < 6 ? PNGAdam7.start[pass] : 0
             var buffer: [UInt8] = []
@@ -593,6 +596,7 @@ final class PNGImageDecoderState {
             // Write the decoded row pixels to the frame buffer.
             nonTrivialAlphaMask = frames.withPixels(frameIndex) { pixels in
                 let destinationStart = rowIndex * width
+                precondition(destinationStart >= 0 && width <= pixels.count - destinationStart)
                 let mask = Self.writeRowPixels(
                     buffer.span.extracting(rowStart..<(rowStart + rowLength)),
                     into: &pixels,
@@ -614,6 +618,7 @@ final class PNGImageDecoderState {
             // Write the decoded row pixels to the frame buffer.
             nonTrivialAlphaMask = frames.withPixels(frameIndex) { pixels in
                 let destinationStart = rowIndex * width
+                precondition(destinationStart >= 0 && width <= pixels.count - destinationStart)
                 let mask = Self.writeRowPixels(
                     row.extracting(0..<rowLength),
                     into: &pixels,

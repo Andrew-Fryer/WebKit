@@ -62,8 +62,9 @@ internal import wtf.Core.Stopwatch
 ///   LinkLoader::isSupportedType, which read the document's settings;
 /// - mediaMatches (MQ::MediaQueryParser and MQ::MediaQueryEvaluator) and bestFitImageURL (SizesAttributeParser and
 ///   bestFitSourceForImageAttributes), which read the document's settings, view, frame, initial style and render view;
-/// - Document::processViewport, which updates the document's viewport arguments and tells the chrome client, and
-///   Document::processDisabledAdaptations, which updates its disabled adaptations;
+/// - TokenPreloadScanner::appendViewportMeta and appendDisabledAdaptationsMeta, which queue meta contents in a local
+///   of scanRequests to be passed to Document::processViewport and Document::processDisabledAdaptations after this
+///   returns (preventing re-entrancy via ChromeClient while Swift holds inout scanner state);
 /// - the Vector functions of PreloadScannerPictureState and of CSSPreloadScanner's buffers, and String's and URL's
 ///   constructors, destructors, isNull, isEmpty and assignment.
 ///
@@ -332,10 +333,10 @@ extension WebCore.TokenPreloadScanner {
 
         if !scanner.metaContent.isNull() {
             if scanner.metaIsViewport {
-                document.processViewport(scanner.metaContent, .ViewportMeta)
+                Self.appendViewportMeta(scanner.metaContent)
             }
             if scanner.metaIsDisabledAdaptations {
-                document.processDisabledAdaptations(scanner.metaContent)
+                Self.appendDisabledAdaptationsMeta(scanner.metaContent)
             }
         }
         return (alreadyMatchedSource || matchedNow, matchedNow)

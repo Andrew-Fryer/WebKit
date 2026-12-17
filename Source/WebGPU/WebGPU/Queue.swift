@@ -75,6 +75,8 @@ public final class GPUByteOwner: Sendable {
 
     /// The caller promises that the bytes the source gives withBytes() stay at the same address and size, and that this
     /// process doesn't change them, for as long as the source exists, and that its last reference may go on any thread.
+    /// Another process (e.g. WebProcess) may still hold a writable mapping, so consumers must never validate bytes on
+    /// CPU and then re-read or alias them.
     @unsafe
     public init(_ source: any GPUByteSource) {
         self.source = source
@@ -232,11 +234,11 @@ private func writeStorage(_ storageMode: MTLStorageMode) -> WriteStorage {
     }
 }
 
-// The largest 32-bit and 16-bit index values in the whole 4-byte words of `data`, for the index-buffer validation.
-private func maxIndexValue(_ data: Span<UInt8>) -> (maxUInt32: UInt32, maxUInt16: UInt16) {
-    let bytes = data.bytes
+// The largest 32-bit and 16-bit index values in the whole 4-byte words of `bytes`, for the index-buffer validation.
+private func maxIndexValue(_ bytes: RawSpan) -> (maxUInt32: UInt32, maxUInt16: UInt16) {
+    let byteCount = bytes.byteCount
     let blockSize = 64
-    let blockCount = data.count / blockSize
+    let blockCount = byteCount / blockSize
     var maxUInt32: UInt32 = 0
     var maxUInt16: UInt16 = 0
     if blockCount != 0 {
@@ -250,7 +252,7 @@ private func maxIndexValue(_ data: Span<UInt8>) -> (maxUInt32: UInt32, maxUInt16
         maxUInt32 = simd_reduce_max(maxUInt32s)
         maxUInt16 = simd_reduce_max(maxUInt16s)
     }
-    for word in (blockCount * blockSize / 4)..<(data.count / 4) {
+    for word in (blockCount * blockSize / 4)..<(byteCount / 4) {
         let value = bytes.load(fromByteOffset: word &* 4, as: UInt32.self)
         maxUInt32 = max(maxUInt32, value)
         maxUInt16 = max(maxUInt16, UInt16(truncatingIfNeeded: value), UInt16(truncatingIfNeeded: value &>> 16))
@@ -1464,20 +1466,6 @@ public final class QueueImpl: GPUObjectReference {
         bytes data: Span<UInt8>,
         _ aliasable: GPUByteOwner?
     ) {
-        if writeBufferWithoutStaging(deviceImpl, bufferImpl, bufferOffset, bytes: data) {
-            return
-        }
-        stageBufferWrite(deviceImpl, bufferImpl.buffer(), bufferOffset, bytes: data, aliasable)
-    }
-
-    // writeBuffer() up to staging: the validation, the index bookkeeping and the write of an idle CPU-visible buffer. False
-    // when the write still has to be staged (stageBufferWrite).
-    private func writeBufferWithoutStaging(
-        _ deviceImpl: DeviceImpl,
-        _ bufferImpl: BufferImpl,
-        _ bufferOffset: UInt64,
-        bytes data: Span<UInt8>
-    ) -> Bool {
         // https://gpuweb.github.io/gpuweb/#dom-gpuqueue-writebuffer
 
         let dataSize = data.count
@@ -1485,47 +1473,96 @@ public final class QueueImpl: GPUObjectReference {
             || !isValidToUse(bufferImpl.isValid(), bufferImpl.deviceImpl, deviceImpl)
         {
             deviceImpl.generateAValidationError("Validation failure.")
-            return true
+            return
         }
 
         if data.isEmpty {
-            return true
+            return
         }
 
         if bufferImpl.isDestroyed() {
             deviceImpl.generateAValidationError("GPUQueue.writeBuffer: destination buffer is destroyed")
-            return true
+            return
         }
+
+        let shouldValidateIndexRange = dataSize < 16 * 1024 && bufferImpl.hasUsage(.Index) && !bufferImpl.hasUsage(.Indirect)
 
         // FIXME(PERFORMANCE): Instead of checking whether or not the whole queue is idle,
         // we could detect whether this specific resource is idle, if we tracked every resource.
-        var needsInvalidation = true
-
-        if dataSize < 16 * 1024 && bufferImpl.hasUsage(.Index) && !bufferImpl.hasUsage(.Indirect)
-        {
-            let maxValues = maxIndexValue(data)
-            if !bufferImpl.needsIndexValidation(maxValues.maxUInt32, maxValues.maxUInt16) {
-                needsInvalidation = false
-                bufferImpl.indexBufferContentsModified(maxValues.maxUInt32, maxValues.maxUInt16)
-            }
-        }
-        if needsInvalidation {
-            bufferImpl.indirectBufferInvalidatedWithoutEncoder()
-        }
         if isIdle() {
             let bufferStorageMode = storageMode(bufferImpl.buffer())
             switch writeStorage(bufferStorageMode) {
             case .cpu:
+                // Copy once from potentially shared `data` into the GPUProcess-owned destination buffer,
+                // then validate index bounds on the copied bytes to avoid a TOCTOU double-fetch.
                 writeBufferContents(bufferImpl.buffer(), bufferOffset, data, isManaged(bufferStorageMode))
-                return true
+                updateIndexValidationAfterWrite(
+                    bufferImpl,
+                    shouldValidateIndexRange: shouldValidateIndexRange,
+                    copiedBuffer: bufferImpl.buffer(),
+                    copiedOffset: bufferOffset,
+                    dataSize: dataSize
+                )
+                return
             case .gpu:
                 break
             case .unsupported:
                 assertionFailure()
-                return true
+                bufferImpl.indirectBufferInvalidatedWithoutEncoder()
+                return
             }
         }
-        return false
+
+        guard let buffer = bufferImpl.buffer() else {
+            bufferImpl.indirectBufferInvalidatedWithoutEncoder()
+            return
+        }
+
+        let noCopy = UInt64(dataSize) >= largeBufferSize
+        var temporaryBufferOffset: UInt64 = 0
+        guard let temporaryBuffer = newTemporaryBuffer(
+            deviceImpl,
+            bytes: data,
+            aliasing: aliasable,
+            from: 0,
+            noCopy,
+            &temporaryBufferOffset
+        ) else {
+            assertionFailure()
+            bufferImpl.indirectBufferInvalidatedWithoutEncoder()
+            return
+        }
+
+        // `shouldValidateIndexRange` implies `dataSize < 16 * 1024 < largeBufferSize`, so `noCopy` is false
+        // and `temporaryBuffer` holds a GPUProcess-private copy of `data`.
+        updateIndexValidationAfterWrite(
+            bufferImpl,
+            shouldValidateIndexRange: shouldValidateIndexRange && !noCopy,
+            copiedBuffer: temporaryBuffer,
+            copiedOffset: temporaryBufferOffset,
+            dataSize: dataSize
+        )
+
+        encodeStagedCopy(deviceImpl, temporaryBuffer, temporaryBufferOffset, buffer, bufferOffset, UInt64(dataSize), noCopy)
+    }
+
+    private func updateIndexValidationAfterWrite(
+        _ bufferImpl: BufferImpl,
+        shouldValidateIndexRange: Bool,
+        copiedBuffer: (any MTLBuffer)?,
+        copiedOffset: UInt64,
+        dataSize: Int
+    ) {
+        if shouldValidateIndexRange, let copiedBuffer {
+            let maxValues = withCopiedBytes(of: copiedBuffer, at: copiedOffset, count: dataSize) {
+                maxIndexValue($0)
+            }
+            if !bufferImpl.needsIndexValidation(maxValues.maxUInt32, maxValues.maxUInt16) {
+                bufferImpl.indexBufferContentsModified(maxValues.maxUInt32, maxValues.maxUInt16)
+                return
+            }
+        }
+        bufferImpl.indirectBufferInvalidatedWithoutEncoder()
     }
 
     private func temporaryBufferNeedsReplacement(_ dataSize: UInt64) -> Bool {
@@ -1554,11 +1591,11 @@ public final class QueueImpl: GPUObjectReference {
     ) -> (any MTLBuffer)? {
         if noCopy {
             offset = 0
-            if let aliasable {
-                return makeBuffer(deviceImpl.device(), aliasing: aliasable, from: ownerOffset, length: UInt64(data.count))
+            if let aliasable, let buffer = makeBuffer(deviceImpl.device(), aliasing: aliasable, from: ownerOffset, length: UInt64(data.count)) {
+                return buffer
             }
-            // Without an owner, nothing keeps `data` alive until the GPU has read it. So it is copied, into a buffer
-            // of its own that the command buffer which reads it releases: the temporary buffer does not grow to its size.
+            // Without an owner, or if the owner range is not page-aligned for bytesNoCopy, copy into a dedicated
+            // buffer that the command buffer which reads it releases: the temporary buffer does not grow to its size.
             guard let buffer = deviceImpl.safeCreateBuffer(UInt(data.count), true) else {
                 return nil
             }

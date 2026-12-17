@@ -109,7 +109,11 @@ private:
         RELEASE_ASSERT(count >= 0 && static_cast<size_t>(count) <= vector.size() / n);
         return vector.data();
     }
-    template<typename T> static GLsizei sizeFor(const std::vector<T>& vector) { return static_cast<GLsizei>(vector.size()); }
+    template<typename T> static GLsizei sizeFor(const std::vector<T>& vector)
+    {
+        RELEASE_ASSERT(vector.size() <= static_cast<size_t>(std::numeric_limits<GLsizei>::max()));
+        return static_cast<GLsizei>(vector.size());
+    }
 
     // The bytes a getter writes into maxLength bytes, as many as it says it wrote.
     template<typename Get> static ANGLEBytes written(size_t maxLength, const Get& get)

@@ -85,6 +85,11 @@ private:
     // For HTMLPreloadScanner.swift: append the request for a tag (a TagId's value; Style for an @import in a <style>)
     // to the requests of the scan in progress.
     static void appendRequest(uint8_t tagId, const String& url, const URL& baseURL, CachedResource::Type, const String& media, ScriptType, ReferrerPolicy, RequestPriority, const String& crossOriginMode, const String& nonce, const String& integrity, bool scriptIsAsync, const String& charset);
+    // For HTMLPreloadScanner.swift: defer viewport and disabled-adaptations meta processing until after
+    // scanHTMLPreloadScannerTokens returns, avoiding re-entrancy (e.g. WebKitLegacy ChromeClient callbacks) while
+    // Swift holds inout references to the scanner state.
+    static void appendViewportMeta(const String& content);
+    static void appendDisabledAdaptationsMeta(const String& content);
 
     enum class TagId {
         // These tags are scanned by the StartTagScanner.

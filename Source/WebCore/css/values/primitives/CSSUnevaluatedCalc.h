@@ -33,6 +33,7 @@
 #include <wtf/IterationStatus.h>
 #include <wtf/Ref.h>
 #include <wtf/StdLibExtras.h>
+#include <wtf/SwiftBridging.h>
 
 namespace WebCore {
 
@@ -83,8 +84,8 @@ public:
 
     static std::optional<UnevaluatedCalcBase> parseBase(CSSParserTokenRange&, PropertyParserState&, Category, Range, CSSCalcSymbolsAllowed&&, const CSSPropertyParserOptions&);
 
-    CSSCalc::Value& calcValue() const { return m_calc; }
-    [[nodiscard]] NODELETE WEBCORE_EXPORT CSSCalc::Value& leakRef();
+    SWIFT_UNSAFE CSSCalc::Value& calcValue() const { return m_calc; }
+    [[nodiscard]] SWIFT_UNSAFE NODELETE WEBCORE_EXPORT CSSCalc::Value& leakRef();
 
     NODELETE WEBCORE_EXPORT Category runtimeCategory() const;
     NODELETE WEBCORE_EXPORT CSSUnitType primitiveType() const;

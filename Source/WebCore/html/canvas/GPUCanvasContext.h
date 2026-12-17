@@ -29,6 +29,7 @@
 #include <wtf/Ref.h>
 #include <wtf/RefCounted.h>
 #include <wtf/RefPtr.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 #if ENABLE(OFFSCREEN_CANVAS)
@@ -49,8 +50,8 @@ template<typename> class ExceptionOr;
 class GPUCanvasContext : public GPUBasedCanvasRenderingContext {
     WTF_MAKE_TZONE_ALLOCATED(GPUCanvasContext);
 public:
-    void ref() const final { GPUBasedCanvasRenderingContext::ref(); }
-    void deref() const final { GPUBasedCanvasRenderingContext::deref(); }
+    SWIFT_UNSAFE void ref() const final { GPUBasedCanvasRenderingContext::ref(); }
+    SWIFT_UNSAFE void deref() const final { GPUBasedCanvasRenderingContext::deref(); }
     using CanvasType = Variant<
           Ref<HTMLCanvasElement>
 #if ENABLE(OFFSCREEN_CANVAS)

@@ -46,7 +46,7 @@ class ElementData : public RefCounted<ElementData> {
 public:
     // Override RefCounted's deref() to ensure operator delete is called on
     // the appropriate subclass type.
-    void deref();
+    SWIFT_UNSAFE void deref();
 
     static const unsigned attributeNotFound = static_cast<unsigned>(-1);
 

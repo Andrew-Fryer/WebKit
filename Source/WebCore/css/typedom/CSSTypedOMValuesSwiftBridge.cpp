@@ -397,7 +397,9 @@ CSSTypedOMMatrixResult cssTypedOMReadTransformExtra(const CSSTransformComponent&
 {
     if (RefPtr p = dynamicDowncast<CSSPerspective>(component))
         return { { }, std::holds_alternative<Ref<CSSOMKeywordValue>>(p->length()) ? std::get<Ref<CSSOMKeywordValue>>(p->length())->value() : std::holds_alternative<String>(p->length()) ? std::get<String>(p->length()) : emptyString(), std::holds_alternative<Ref<CSSOMKeywordValue>>(p->length()), false };
-    return { downcast<CSSMatrixComponent>(component).m_matrix->transformationMatrix(), { }, downcast<CSSMatrixComponent>(component).m_matrix->is2D(), false };
+    RefPtr matrixComponent = dynamicDowncast<CSSMatrixComponent>(component);
+    RELEASE_ASSERT(matrixComponent);
+    return { matrixComponent->m_matrix->transformationMatrix(), { }, matrixComponent->m_matrix->is2D(), false };
 }
 
 CSSValueID cssTypedOMUnpackCSSValueVector(const CSSValue& value, CSSTypedOMCSSValueList& argsOut)

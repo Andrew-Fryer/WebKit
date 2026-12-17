@@ -31,6 +31,17 @@ internal import WebCore_Private.Core.PaintInfo
 internal import WebCore_Private.Core.RenderBoxInlines
 internal import WebCore_Private.Core.RenderFileUploadControl
 
+// Holds a +1 Ref on an HTMLInputElement across DOM-mutating or event-dispatching calls.
+@inline(never)
+private func withProtectedElement(
+    _ element: consuming WebCore.HTMLInputElement,
+    _ body: (WebCore.HTMLInputElement) -> Void
+) {
+    withExtendedLifetime(element) {
+        body(element)
+    }
+}
+
 extension WebCore.RenderFileUploadControl {
     // swift-format-ignore: AllPublicDeclarationsHaveDocumentation
     @cxx
@@ -58,7 +69,9 @@ extension WebCore.RenderFileUploadControl {
             let newCanReceiveDroppedFilesState = inputElement().canReceiveDroppedFiles()
             if m_canReceiveDroppedFiles != newCanReceiveDroppedFilesState {
                 m_canReceiveDroppedFiles = newCanReceiveDroppedFilesState
-                button.setActive(newCanReceiveDroppedFilesState, .All)
+                withProtectedElement(button) {
+                    $0.setActive(newCanReceiveDroppedFilesState, .All)
+                }
             }
         }
         // This only supports clearing out the files, but that's OK because for

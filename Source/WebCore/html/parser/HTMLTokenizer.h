@@ -227,6 +227,7 @@ private:
     void setTokenDoctype()
     {
         auto doctype = m_token.releaseDoctypeData();
+        RELEASE_ASSERT(doctype);
         auto& attributes = tokenAttributes();
         attributes.forceQuirks = doctype->forceQuirks;
         attributes.publicIdentifier = doctype->hasPublicIdentifier ? String(StringImpl::create8BitIfPossible(doctype->publicIdentifier)) : String();
@@ -237,7 +238,7 @@ private:
     bool m_forceNullCharacterReplacement { false };
     bool m_shouldAllowCDATA { false };
 
-    mutable HTMLToken m_token;
+    HTMLToken m_token;
 
     // https://html.spec.whatwg.org/#additional-allowed-character
     char16_t m_additionalAllowedCharacter { 0 };

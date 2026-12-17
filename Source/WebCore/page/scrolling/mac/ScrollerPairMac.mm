@@ -109,9 +109,9 @@ RetainPtr<NSScrollerImp> ScrollerPairMac::scrollerImp(ScrollbarOrientation orien
     return m_state->references(orientation).scrollerImp;
 }
 
-NSScrollerImp *ScrollerPairMac::retainedScrollerImp(ScrollbarOrientation orientation) const
+NSScrollerImp *retainedScrollerImp(const ScrollerPairMac& scrollerPair, ScrollbarOrientation orientation)
 {
-    return scrollerImp(orientation).leakRef();
+    return scrollerPair.scrollerImp(orientation).leakRef();
 }
 
 void ScrollerPairMac::ensureOnMainThreadWithScrollerImp(NSScrollerImp *scrollerImp, void (^task)(NSScrollerImpPair *, NSScrollerImp *)) const

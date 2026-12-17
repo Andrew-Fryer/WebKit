@@ -227,24 +227,30 @@ extension WebCore.IDBDatabase {
         m_connectionProxy.get().databaseConnectionClosed(self)
     }
 
+    @inline(never)
+    private static func withProtectedSelf(_ protectedSelf: consuming WebCore.IDBDatabase, _ body: () -> Void) {
+        withExtendedLifetime(protectedSelf) {
+            body()
+        }
+    }
+
     /// Dispatches `event`, and tells the server when a versionchange event has fired.
     @cxx
     @implementation
     public func dispatchEvent(_ event: WebCore.Event) {
-        logIndexedDB("IDBDatabase::dispatchEvent (\(m_databaseConnectionIdentifier.toUInt64()))")
-        // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
+        Self.withProtectedSelf(self) {
+            logIndexedDB("IDBDatabase::dispatchEvent (\(m_databaseConnectionIdentifier.toUInt64()))")
+            // FIXME: Assert that this runs on the origin thread once Swift imports originThread() (rdar://186220315).
 
-        // A listener can drop the last reference to the database, so only these copies are read after the dispatch.
-        let connectionProxy = m_connectionProxy.get()
-        let databaseConnectionIdentifier = m_databaseConnectionIdentifier
-        guard let versionChangeEvent = dispatchEventToListeners(event).get() else {
-            return
+            guard let versionChangeEvent = dispatchEventToListeners(event).get() else {
+                return
+            }
+            // A script-made event has no request identifier: stop as the C++'s hardened optional dereference does (a trap).
+            guard let requestIdentifier = versionChangeEvent.requestIdentifier().value else {
+                preconditionFailure()
+            }
+            m_connectionProxy.get().didFireVersionChangeEvent(m_databaseConnectionIdentifier, requestIdentifier)
         }
-        // A script-made event has no request identifier: stop as the C++'s hardened optional dereference does (a trap).
-        guard let requestIdentifier = versionChangeEvent.requestIdentifier().value else {
-            preconditionFailure()
-        }
-        connectionProxy.didFireVersionChangeEvent(databaseConnectionIdentifier, requestIdentifier)
     }
 
     /// Creates the version change transaction that `request` runs, and makes it the database's active one.

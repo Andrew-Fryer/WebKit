@@ -61,22 +61,50 @@ struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorTable {
     std::array<uint64_t, 4096> mruPacked;
     std::array<uint16_t, 3> slotGen { 0, 0, 0 };
     uint32_t count { 3 };
-    uint16_t epoch { 1 }, scopeDepth { 0 }, travGen { 1 };
+    uint16_t epoch { 1 }, scopeDepth { 0 }, travGen { 1 }, travOwnerDepth { 0 };
+    ALWAYS_INLINE void enterScope() {
+        RELEASE_ASSERT(isMainThread() && scopeDepth < std::numeric_limits<uint16_t>::max());
+        ++scopeDepth;
+    }
+    ALWAYS_INLINE void clearTraversalSlots() {
+        slotGen = { 0, 0, 0 };
+        travOwnerDepth = 0;
+        for (uint32_t i = 1; i < 3u; ++i)
+            if (const Element* p = std::exchange(slots[i], nullptr))
+                p->deref();
+    }
+    ALWAYS_INLINE void leaveScope() {
+        RELEASE_ASSERT(isMainThread() && scopeDepth);
+        uint16_t leavingDepth = scopeDepth--;
+        if (!scopeDepth)
+            reset();
+        else if (leavingDepth == travOwnerDepth) [[unlikely]]
+            clearTraversalSlots();
+    }
     ALWAYS_INLINE void reset() {
         uint32_t n = std::exchange(count, 3u);
-        if (slotGen = { 0, 0, 0 }; !(epoch = (epoch + 1u) & 0x3FFFu)) { epoch = 1; mruPtr = { }; }
+        slotGen = { 0, 0, 0 };
+        travOwnerDepth = 0;
+        uint16_t nextEpoch = static_cast<uint16_t>((epoch + 1u) & 0x3FFFu);
+        if (!nextEpoch) [[unlikely]] {
+            nextEpoch = 1u;
+            mruPtr = { };
+            mruPacked = { };
+        }
+        epoch = nextEpoch;
         for (uint32_t i = 1; i < n; ++i) if (const Element* p = std::exchange(slots[i], nullptr)) p->deref();
     }
     NEVER_INLINE uint64_t internMiss(const Element* p, uint32_t idx) {
         RELEASE_ASSERT(isMainThread() && scopeDepth);
-        uint32_t s = count < 262144u ? count++ : 0u;
+        if (count >= 262144u) [[unlikely]]
+            return 0ull;
+        uint32_t s = count++;
         const auto& doc = p->document();
         const auto* ed = p->elementData();
         const bool inShadow = p->isInShadowTree(), hasAttrs = ed && !ed->isEmpty(), isHTML = p->isHTMLElement();
         const auto* sr = p->shadowRoot();
-        if (s)
-            p->ref();
-        slots[s] = s ? p : nullptr;
+        p->ref();
+        slots[s] = p;
         mruPtr[idx] = p;
         return mruPacked[idx] = (static_cast<uint64_t>(((ed && ed->hasID()) ? 1u : 0) | ((ed && ed->hasClass()) ? 2u : 0) | (hasAttrs ? 4u : 0) | (isHTML ? 8u : 0) | (p->isSVGElement() ? 16u : 0) | (p->isMathMLElement() ? 32u : 0) | (p->isConnected() ? 64u : 0) | (p->isFinishedParsingChildren() ? 256u : 0) | (p->isLink() ? 512u : 0) | (inShadow ? 1024u : 0) | (sr ? 2048u : 0) | (p->isDefinedCustomElement() ? 4096u : 0) | (doc.isHTMLDocument() ? 8192u : 0) | (!doc.inQuirksMode() ? 16384u : 0) | ((inShadow && p->isInUserAgentShadowTree()) ? (1u << 15) : 0) | ((p->parentElement() && p->parentElement()->shadowRoot() && p->assignedSlot()) ? (1u << 16) : 0) | ((inShadow && hasAttrs && p->hasAttributeWithoutSynchronization(HTMLNames::partAttr) && !p->partNames().isEmpty()) ? (1u << 17) : 0) | ((sr && !sr->partMappings().isEmpty()) ? (1u << 18) : 0) | ((isHTML && p->hasTagName(HTMLNames::slotTag)) ? (1u << 22) : 0)) << 32) | (static_cast<uint64_t>(epoch) << 18) | s;
     }
@@ -90,8 +118,8 @@ inline bool mappedPartReachesTarget(const AtomString& name, const Element* scope
 
 struct SWIFT_UNAVAILABLE_IN_SWIFT ElementCursorScope {
     WTF_MAKE_NONCOPYABLE(ElementCursorScope);
-    ElementCursorScope() { RELEASE_ASSERT(isMainThread()); ++detail::g_cursorTable.scopeDepth; }
-    ~ElementCursorScope() { RELEASE_ASSERT(isMainThread()); if (!--detail::g_cursorTable.scopeDepth) detail::g_cursorTable.reset(); }
+    ElementCursorScope() { detail::g_cursorTable.enterScope(); }
+    ~ElementCursorScope() { detail::g_cursorTable.leaveScope(); }
 };
 
 struct SWIFT_NONSENDABLE ElementCursor {
@@ -102,15 +130,24 @@ struct SWIFT_NONSENDABLE ElementCursor {
         return !p ? ElementCursor { } : ElementCursor { (detail::g_cursorTable.mruPtr[idx] == p && (static_cast<uint32_t>(detail::g_cursorTable.mruPacked[idx]) >> 18) == detail::g_cursorTable.epoch) ? detail::g_cursorTable.mruPacked[idx] : detail::g_cursorTable.internMiss(p, idx) };
     }
     static ALWAYS_INLINE ElementCursor internTraversal(const Element* p, ElementCursor prev, uint32_t inheritedFlags) SWIFT_UNAVAILABLE_IN_SWIFT {
+        RELEASE_ASSERT(isMainThread() && detail::g_cursorTable.scopeDepth);
+        if (!detail::g_cursorTable.travOwnerDepth) [[unlikely]]
+            detail::g_cursorTable.travOwnerDepth = detail::g_cursorTable.scopeDepth;
+        else if (detail::g_cursorTable.travOwnerDepth != detail::g_cursorTable.scopeDepth) [[unlikely]]
+            return intern(p);
         uint32_t s = (prev.m_handle & 0x3FFFFu) == 1u ? 2u : 1u;
+        uint16_t g = static_cast<uint16_t>((detail::g_cursorTable.travGen + 1u) & 0x3FFFu);
+        if (!g) [[unlikely]]
+            g = 1u;
+        if (g == detail::g_cursorTable.slotGen[3u - s]) [[unlikely]]
+            g = g < 0x3FFFu ? static_cast<uint16_t>(g + 1u) : static_cast<uint16_t>(1u);
+        detail::g_cursorTable.travGen = g;
+        detail::g_cursorTable.slotGen[s] = g;
         p->ref();
         if (const Element* old = std::exchange(detail::g_cursorTable.slots[s], p))
             old->deref();
-        uint16_t g = static_cast<uint16_t>((detail::g_cursorTable.travGen + 1u) & 0x3FFFu);
         const auto* ed = p->elementData();
-        detail::g_cursorTable.travGen = g ? g : 1u;
-        detail::g_cursorTable.slotGen[s] = detail::g_cursorTable.travGen;
-        return ElementCursor { (static_cast<uint64_t>(inheritedFlags | (ed ? ((ed->hasID() ? 1u : 0) | (ed->hasClass() ? 2u : 0) | (!ed->isEmpty() ? 4u : 0)) : 0) | (p->isHTMLElement() ? (8u | (p->hasTagName(HTMLNames::slotTag) ? (1u << 22) : 0)) : 0) | (p->isSVGElement() ? 16u : 0) | (p->isMathMLElement() ? 32u : 0) | (p->isFinishedParsingChildren() ? 256u : 0) | (p->isLink() ? 512u : 0) | (p->isDefinedCustomElement() ? 4096u : 0) | ((p->parentElement() && p->parentElement()->shadowRoot() && p->assignedSlot()) ? (1u << 16) : 0)) << 32) | (static_cast<uint64_t>(detail::g_cursorTable.slotGen[s]) << 18) | s };
+        return ElementCursor { (static_cast<uint64_t>(inheritedFlags | (ed ? ((ed->hasID() ? 1u : 0) | (ed->hasClass() ? 2u : 0) | (!ed->isEmpty() ? 4u : 0)) : 0) | (p->isHTMLElement() ? (8u | (p->hasTagName(HTMLNames::slotTag) ? (1u << 22) : 0)) : 0) | (p->isSVGElement() ? 16u : 0) | (p->isMathMLElement() ? 32u : 0) | (p->isFinishedParsingChildren() ? 256u : 0) | (p->isLink() ? 512u : 0) | (p->isDefinedCustomElement() ? 4096u : 0) | ((p->parentElement() && p->parentElement()->shadowRoot() && p->assignedSlot()) ? (1u << 16) : 0)) << 32) | (static_cast<uint64_t>(g) << 18) | s };
     }
     ALWAYS_INLINE const Element* targetElement() const { uint32_t s = m_handle & 0x3FFFFu; return (s && (m_handle >> 18) == (s < 3u ? detail::g_cursorTable.slotGen[s] : detail::g_cursorTable.epoch) && s < detail::g_cursorTable.count) ? detail::g_cursorTable.slots[s] : nullptr; }
     ALWAYS_INLINE bool isNull() const { return !m_handle; }

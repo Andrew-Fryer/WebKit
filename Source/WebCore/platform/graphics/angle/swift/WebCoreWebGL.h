@@ -114,15 +114,16 @@ struct GLContextCallbacks final {
     static void invalidateKnownTextureContent(uint64_t contextID, GLuint texture);
     static void didMakeCurrent(uint64_t contextID);
 
-#if defined(__APPLE__)
-    // A frame converted to '420f', for the video uploads, or null if it couldn't be.
-    static CVPixelBufferRef convertPixelBufferTo420f(CVPixelBufferRef) CF_RETURNS_RETAINED;
-#endif
-
 #if !defined(__swift__)
     static void addDebugMessage(uint64_t contextID, GLenum type, GLenum messageID, GLenum severity, std::span<const char8_t> message);
 #endif
 };
+
+#if defined(__APPLE__)
+// A frame converted to '420f', for the video uploads, or null if it couldn't be.
+// Free function rather than a member of GLContextCallbacks so Clang/Swift C++ interop honors CF_RETURNS_RETAINED.
+CVPixelBufferRef convertPixelBufferTo420f(CVPixelBufferRef pixelBuffer) CF_RETURNS_RETAINED;
+#endif
 
 // A C++ shell's calls into its island context and the context's Cocoa platform: GraphicsContextGLANGLE's and
 // GraphicsContextGLCocoa's, which the island's Swift implements (GLIslandCalls.swift). It holds the shell's reference to

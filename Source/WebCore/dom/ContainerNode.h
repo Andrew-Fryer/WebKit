@@ -67,11 +67,11 @@ public:
     // These methods are only used during parsing.
     // They don't send DOM mutation events or handle reparenting.
     // However, arbitrary code may be run by beforeload handlers.
-    void parserAppendChild(Node&);
+    SWIFT_UNSAFE void parserAppendChild(Node&);
     void parserAppendChildIntoIsolatedTree(Node&);
     void parserNotifyChildrenChanged();
-    void parserRemoveChild(Node&);
-    void parserInsertBefore(Node& newChild, Node& refChild);
+    SWIFT_UNSAFE void parserRemoveChild(Node&);
+    SWIFT_UNSAFE void parserInsertBefore(Node& newChild, Node& refChild);
 
     WEBCORE_EXPORT void removeChildren();
 

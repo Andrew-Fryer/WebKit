@@ -180,7 +180,8 @@ public final class JPEGReader {
         try unsafe call(data) { unsafe wkJPEGReaderFinishDecompress($0, $1, $2) }
     }
 
-    /// Sets `output_scanline` to 0, for the next output pass of buffered-image mode.
+    /// Sets `output_scanline` to 0 for the next output pass of buffered-image mode, after `finishOutput`.
+    /// No-op outside a completed buffered-image pass or after failure.
     public func resetOutputScanline() {
         unsafe wkJPEGReaderResetOutputScanline(reader)
     }

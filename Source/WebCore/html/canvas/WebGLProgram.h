@@ -105,9 +105,6 @@ private:
     WebGLProgram(WebGLRenderingContextBase&);
 
     SWIFT_UNAVAILABLE_IN_SWIFT void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) override;
-    // deleteObjectImpl's body, which it forwards to with the context deleteObjectBody makes sure is not null. Its Swift
-    // definition begins with checkObjectGraphLock(held).
-    void deleteObjectImplBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL&, PlatformGLObject);
 
     void updateLinkStatus();
 

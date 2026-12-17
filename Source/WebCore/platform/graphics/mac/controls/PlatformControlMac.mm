@@ -107,12 +107,12 @@ MacControlPainter::~MacControlPainter()
         destroySwiftState(m_swiftState);
 }
 
-CGColorRef MacControlPainter::copyCachedCGColor(const Color& color)
+CGColorRef copyCachedCGColorForMacControlPainter(const Color& color)
 {
     return cachedCGColor(color).leakRef();
 }
 
-CGColorRef MacControlPainter::copyCachedCGColorInDestinationStandardRange(const Color& color, const ColorSpace& colorSpace)
+CGColorRef copyCachedCGColorInDestinationStandardRangeForMacControlPainter(const Color& color, const ColorSpace& colorSpace)
 {
     return cachedCGColorInDestinationStandardRange(color, colorSpace).leakRef();
 }

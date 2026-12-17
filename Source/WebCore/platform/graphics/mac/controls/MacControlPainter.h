@@ -145,15 +145,16 @@ public:
     void draw(LentGraphicsContext, CGRect borderRect, float deviceScaleFactor, ControlPart& owningPart, ControlStyle, CGRect focusRingClipRect);
     CGSize servicesRolloverButtonCellSize();
 
-    // FIXME: (rdar://N) RetainPtr<CGColorRef>::get() imports into Swift as an OpaquePointer.
-    static CGColorRef copyCachedCGColor(const Color&) CF_RETURNS_RETAINED;
-    static CGColorRef copyCachedCGColorInDestinationStandardRange(const Color&, const ColorSpace&) CF_RETURNS_RETAINED;
-
 private:
     static void destroySwiftState(uintptr_t);
 
     uintptr_t m_swiftState { 0 };
 };
+
+// FIXME: (rdar://N) RetainPtr<CGColorRef>::get() imports into Swift as an OpaquePointer.
+// Declared at namespace scope so Clang/Swift C++ interop honors CF_RETURNS_RETAINED.
+CGColorRef copyCachedCGColorForMacControlPainter(const Color&) CF_RETURNS_RETAINED;
+CGColorRef copyCachedCGColorInDestinationStandardRangeForMacControlPainter(const Color&, const ColorSpace&) CF_RETURNS_RETAINED;
 
 } // namespace WebCore
 

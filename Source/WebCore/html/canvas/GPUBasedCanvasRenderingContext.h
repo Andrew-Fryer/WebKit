@@ -27,6 +27,7 @@
 
 #include "ActiveDOMObject.h"
 #include "CanvasRenderingContext.h"
+#include <wtf/SwiftBridging.h>
 #include <wtf/TZoneMalloc.h>
 
 namespace WebCore {
@@ -37,8 +38,8 @@ class GPUBasedCanvasRenderingContext : public CanvasRenderingContext, public Act
     WTF_MAKE_TZONE_NON_HEAP_ALLOCATABLE(GPUBasedCanvasRenderingContext);
 public:
     // CanvasRenderingContext's reference count is the context's.
-    void ref() const override { CanvasRenderingContext::ref(); }
-    void deref() const override { CanvasRenderingContext::deref(); }
+    SWIFT_UNSAFE void ref() const override { CanvasRenderingContext::ref(); }
+    SWIFT_UNSAFE void deref() const override { CanvasRenderingContext::deref(); }
     USING_CAN_MAKE_WEAKPTR(CanvasRenderingContext);
 
     bool delegatesDisplay() const final { return true; }

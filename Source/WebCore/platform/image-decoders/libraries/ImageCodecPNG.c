@@ -56,6 +56,7 @@ struct WKPNGReader {
     bool complete;
     bool paused;
     bool hasInfo;
+    bool inHeader;
     // Set by the handler during the header event.
     bool hasGamma;
     png_fixed_point screenGamma;
@@ -152,7 +153,9 @@ static void PNGAPI headerAvailable(png_structp png, png_infop info)
     if (colorType == PNG_COLOR_TYPE_GRAY || colorType == PNG_COLOR_TYPE_GRAY_ALPHA)
         png_set_gray_to_rgb(png);
 
+    reader->inHeader = true;
     WKPNGReply reply = reader->handler(reader->context, WKPNGEventHeader, 0, NULL, 0, 0);
+    reader->inHeader = false;
     if (reply == WKPNGReplyFail)
         longjmp(png_jmpbuf(png), 1);
 
@@ -169,6 +172,8 @@ static void PNGAPI headerAvailable(png_structp png, png_infop info)
     if (png_get_channels(png, info) != reader->channels)
         longjmp(png_jmpbuf(png), 1);
     reader->rowBytes = png_get_rowbytes(png, info);
+    if (reader->channels <= 0 || reader->width > SIZE_MAX / (size_t)reader->channels || reader->rowBytes < (size_t)reader->width * (size_t)reader->channels)
+        longjmp(png_jmpbuf(png), 1);
 
     replied(reader, reply);
 }
@@ -177,6 +182,8 @@ static void PNGAPI headerAvailable(png_structp png, png_infop info)
 static void PNGAPI rowAvailable(png_structp png, png_bytep rowBuffer, png_uint_32 rowIndex, int interlacePass)
 {
     WKPNGReader* reader = png_get_progressive_ptr(png);
+    if (!reader->hasInfo || interlacePass < 0 || interlacePass > 6)
+        longjmp(png_jmpbuf(png), 1);
     reader->pass = interlacePass;
     WKPNGReply reply = reader->handler(reader->context, WKPNGEventRow, rowIndex, rowBuffer, rowBuffer ? reader->rowBytes : 0, 0);
     replied(reader, reply);
@@ -255,6 +262,7 @@ WKPNGResult wkPNGReaderProcess(WKPNGReader* reader, const uint8_t* data, size_t 
 
     // We need to do the setjmp here. Otherwise bad things will happen.
     if (setjmp(png_jmpbuf(reader->png))) {
+        reader->inHeader = false;
         reader->handler = NULL;
         reader->context = NULL;
         reader->failed = true;
@@ -277,6 +285,8 @@ WKPNGResult wkPNGReaderProcess(WKPNGReader* reader, const uint8_t* data, size_t 
 
 void wkPNGReaderSetGamma(WKPNGReader* reader, int32_t screenGamma, int32_t fileGamma)
 {
+    if (reader->failed || !reader->inHeader)
+        return;
     reader->hasGamma = true;
     reader->screenGamma = screenGamma;
     reader->fileGamma = fileGamma;
@@ -284,44 +294,54 @@ void wkPNGReaderSetGamma(WKPNGReader* reader, int32_t screenGamma, int32_t fileG
 
 uint32_t wkPNGReaderWidth(const WKPNGReader* reader)
 {
+    if (reader->failed)
+        return 0;
     return reader->hasInfo ? reader->width : png_get_image_width(reader->png, reader->info);
 }
 
 uint32_t wkPNGReaderHeight(const WKPNGReader* reader)
 {
+    if (reader->failed)
+        return 0;
     return reader->hasInfo ? reader->height : png_get_image_height(reader->png, reader->info);
 }
 
 int wkPNGReaderBitDepth(const WKPNGReader* reader)
 {
+    if (reader->failed)
+        return 0;
     return reader->hasInfo ? reader->bitDepth : png_get_bit_depth(reader->png, reader->info);
 }
 
 int wkPNGReaderColorType(const WKPNGReader* reader)
 {
+    if (reader->failed)
+        return 0;
     return reader->hasInfo ? reader->colorType : png_get_color_type(reader->png, reader->info);
 }
 
 bool wkPNGReaderInterlaced(const WKPNGReader* reader)
 {
+    if (reader->failed)
+        return false;
     return reader->hasInfo ? reader->interlaced : png_get_interlace_type(reader->png, reader->info) == PNG_INTERLACE_ADAM7;
 }
 
 int wkPNGReaderOutputChannels(const WKPNGReader* reader)
 {
-    return reader->channels;
+    return reader->failed ? 0 : reader->channels;
 }
 
 int wkPNGReaderPass(const WKPNGReader* reader)
 {
-    return reader->pass;
+    return reader->failed ? 0 : reader->pass;
 }
 
 size_t wkPNGReaderPalette(const WKPNGReader* reader, uint8_t* buffer, size_t bufferSize)
 {
     png_colorp palette = NULL;
     int count = 0;
-    if (!reader->hasInfo || !png_get_PLTE(reader->png, reader->info, &palette, &count) || count <= 0)
+    if (reader->failed || !reader->hasInfo || !png_get_PLTE(reader->png, reader->info, &palette, &count) || count <= 0)
         return 0;
     size_t entries = (size_t)count < bufferSize / 3 ? (size_t)count : bufferSize / 3;
     for (size_t i = 0; i < entries; ++i) {
@@ -336,7 +356,7 @@ bool wkPNGReaderTransparency(const WKPNGReader* reader, uint8_t* buffer, size_t 
 {
     *alphaCount = 0;
     *red = *green = *blue = *gray = 0;
-    if (!reader->hasInfo || !png_get_valid(reader->png, reader->info, PNG_INFO_tRNS))
+    if (reader->failed || !reader->hasInfo || !png_get_valid(reader->png, reader->info, PNG_INFO_tRNS))
         return false;
     png_bytep trns = NULL;
     int trnsCount = 0;
@@ -359,7 +379,7 @@ bool wkPNGReaderTransparency(const WKPNGReader* reader, uint8_t* buffer, size_t 
 bool wkPNGReaderGamma(const WKPNGReader* reader, int32_t* gamma)
 {
     png_fixed_point value = 0;
-    if (!reader->hasInfo || !png_get_gAMA_fixed(reader->png, reader->info, &value))
+    if (reader->failed || !reader->hasInfo || !png_get_gAMA_fixed(reader->png, reader->info, &value))
         return false;
     *gamma = value;
     return true;
@@ -369,7 +389,7 @@ static bool iccProfile(const WKPNGReader* reader, png_bytep* data, png_uint_32* 
 {
     png_charp name = NULL;
     int compressionType = 0;
-    return reader->hasInfo && png_get_iCCP(reader->png, reader->info, &name, &compressionType, data, length);
+    return !reader->failed && reader->hasInfo && png_get_iCCP(reader->png, reader->info, &name, &compressionType, data, length);
 }
 
 size_t wkPNGReaderICCProfileLength(const WKPNGReader* reader)

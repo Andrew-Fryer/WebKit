@@ -69,10 +69,10 @@ void WebGLObject::runDestructor()
         // Destruction of WebGLObjects can happen in chains triggered from GC.
         // The lock must be held only once, at the beginning of the chain.
         auto locker = AbstractLocker(NoLockingNecessary);
-        runDestructorBody(WebGLObjectGraphLockHeld { locker, lock });
+        deleteObject(locker, nullptr);
     } else {
         Locker locker { lock };
-        runDestructorBody(WebGLObjectGraphLockHeld { locker, lock });
+        deleteObject(locker, nullptr);
     }
 }
 

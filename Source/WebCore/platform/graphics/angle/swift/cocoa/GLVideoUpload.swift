@@ -160,7 +160,7 @@ private func yuvVideoFrameSource(_ frame: CVPixelBuffer, orientation: UInt8) -> 
     var sampleRangeHint = yuvSampleRangeHint(CVPixelBufferGetPixelFormatType(pixelBuffer))
     if sampleRangeHint == nil {
         // FIXME: Support more pixel formats without conversion.
-        guard let converted = GLContextCallbacks.convertPixelBufferTo420f(frame) else {
+        guard let converted = WebCore.convertPixelBufferTo420f(frame) else {
             GLLog.debug("GLVideoUpload - failed converting an image with pixel format (\(CVPixelBufferGetPixelFormatType(frame))).")
             return .failure(.conversionFailed)
         }

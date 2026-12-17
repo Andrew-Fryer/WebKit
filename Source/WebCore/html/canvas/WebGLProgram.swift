@@ -24,7 +24,6 @@
 #if ENABLE_WEBGL
 
 internal import WebCoreANGLE
-internal import WebCore_Private.Core.GraphicsContextGL
 public import WebCore_Private.Core.WebGLProgram
 public import WebCore_Private.Core.WebGLShader
 
@@ -104,22 +103,6 @@ extension WebCore.WebGLProgram {
             return true
         default:
             return false
-        }
-    }
-
-    /// deleteObjectImpl's body: deletes the program, then detaches its shaders.
-    @cxx
-    @implementation
-    func deleteObjectImplBody(_ held: WebCore.WebGLObjectGraphLockHeld, _ context3d: WebCore.GraphicsContextGL, _ obj: PlatformGLObject) {
-        checkObjectGraphLock(held)
-        context3d.deleteProgram(obj)
-        if let vertexShader = m_vertexShader.get() {
-            vertexShader.onDetached(held, context3d)
-            m_vertexShader = WebCore.RefPtrWebGLShader()
-        }
-        if let fragmentShader = m_fragmentShader.get() {
-            fragmentShader.onDetached(held, context3d)
-            m_fragmentShader = WebCore.RefPtrWebGLShader()
         }
     }
 }

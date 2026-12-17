@@ -175,24 +175,48 @@ using WebGLCanvas = Variant<
 
 // Typed-array elements or bytes a C++ member lends to a Swift member for one call. Swift reads them with no
 // `unsafe`, as long as it spells the type: `let values: Span<Float> = data.span()`.
-struct SWIFT_VIEW WebGLLentFloats {
-    std::span<const GCGLfloat> values;
-    std::span<const GCGLfloat> span() const LIFETIME_BOUND { return values; }
+struct SWIFT_VIEW SWIFT_NONSENDABLE WebGLLentFloats {
+    WebGLLentFloats(std::span<const GCGLfloat> values LIFETIME_BOUND)
+        : m_values(values)
+    {
+    }
+    std::span<const GCGLfloat> span() const LIFETIME_BOUND { return m_values; }
+
+private:
+    std::span<const GCGLfloat> m_values;
 };
 
-struct SWIFT_VIEW WebGLLentInts {
-    std::span<const GCGLint> values;
-    std::span<const GCGLint> span() const LIFETIME_BOUND { return values; }
+struct SWIFT_VIEW SWIFT_NONSENDABLE WebGLLentInts {
+    WebGLLentInts(std::span<const GCGLint> values LIFETIME_BOUND)
+        : m_values(values)
+    {
+    }
+    std::span<const GCGLint> span() const LIFETIME_BOUND { return m_values; }
+
+private:
+    std::span<const GCGLint> m_values;
 };
 
-struct SWIFT_VIEW WebGLLentUints {
-    std::span<const GCGLuint> values;
-    std::span<const GCGLuint> span() const LIFETIME_BOUND { return values; }
+struct SWIFT_VIEW SWIFT_NONSENDABLE WebGLLentUints {
+    WebGLLentUints(std::span<const GCGLuint> values LIFETIME_BOUND)
+        : m_values(values)
+    {
+    }
+    std::span<const GCGLuint> span() const LIFETIME_BOUND { return m_values; }
+
+private:
+    std::span<const GCGLuint> m_values;
 };
 
-struct SWIFT_VIEW WebGLLentBytes {
-    std::span<const uint8_t> values;
-    std::span<const uint8_t> span() const LIFETIME_BOUND { return values; }
+struct SWIFT_VIEW SWIFT_NONSENDABLE WebGLLentBytes {
+    WebGLLentBytes(std::span<const uint8_t> values LIFETIME_BOUND)
+        : m_values(values)
+    {
+    }
+    std::span<const uint8_t> span() const LIFETIME_BOUND { return m_values; }
+
+private:
+    std::span<const uint8_t> m_values;
 };
 
 class SWIFT_SHARED_REFERENCE(.ref, .deref) SWIFT_RETURNED_AS_UNRETAINED_BY_DEFAULT SWIFT_PRIVATE_FILEID("WebCore/WebGLRenderingContextBase.swift") WebGLRenderingContextBase : public GraphicsContextGL::Client, public GPUBasedCanvasRenderingContext {

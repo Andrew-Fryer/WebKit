@@ -227,15 +227,16 @@ void IDBConnectionProxy::didFireVersionChangeEvent(IDBDatabaseConnectionIdentifi
 
 void IDBConnectionProxy::generateIndexKeyForRecord(const IDBResourceIdentifier& requestIdentifier, const IDBIndexInfo& indexInfo, const std::optional<IDBKeyPath>& keyPath, const IDBKeyData& key, const IDBValue& value, std::optional<int64_t> recordID)
 {
-    RefPtr operation = activeOperation(requestIdentifier);
-    if (!operation)
-        return;
+    dispatchGenerateIndexKeyForRecord(requestIdentifier, indexInfo, keyPath, key, value, recordID);
+}
 
-    auto contextIdentifier = operation->scriptExecutionContextIdentifier();
+void IDBConnectionProxy::generateIndexKeyForRecordOnContextThread(TransactionOperation& operation, const IDBResourceIdentifier& requestIdentifier, const IDBIndexInfo& indexInfo, const IDBConnectionProxyOptionalKeyPath& keyPath, const IDBKeyData& key, const IDBValue& value, IDBConnectionProxyOptionalRecordID recordID)
+{
+    auto contextIdentifier = operation.scriptExecutionContextIdentifier();
     if (!contextIdentifier)
         return;
 
-    ScriptExecutionContext::ensureOnContextThreadForCrossThreadTask(*contextIdentifier, createCrossThreadTask(operation->transaction(),  &IDBTransaction::generateIndexKeyForRecord, requestIdentifier, indexInfo, keyPath, key, value, recordID));
+    ScriptExecutionContext::ensureOnContextThreadForCrossThreadTask(*contextIdentifier, createCrossThreadTask(operation.transaction(), &IDBTransaction::generateIndexKeyForRecord, requestIdentifier, indexInfo, keyPath, key, value, recordID));
 }
 
 void IDBConnectionProxy::didGenerateIndexKeyForRecord(const IDBResourceIdentifier& transactionIdentifier, const IDBResourceIdentifier& requestIdentifier, const IDBIndexInfo& indexInfo, const IDBKeyData& key, const IndexKey& indexKey, std::optional<int64_t> recordID)
@@ -327,24 +328,14 @@ void IDBConnectionProxy::completeTakenOnOriginThread(IDBConnectionProxyActiveOpe
     operation->transitionToComplete(resultData, WTF::move(operation));
 }
 
-void IDBConnectionProxy::requestFailedOnOriginThread(IDBConnectionProxyOpenRequest& taken, const IDBError& error)
+void IDBConnectionProxy::requestFailedOnOriginThread(IDBOpenDBRequest& request, const IDBError& error)
 {
-    RefPtr request = WTF::move(taken);
-    if (!request)
-        return;
-
-    auto& object = *request;
-    object.performCallbackOnOriginThread(request.releaseNonNull(), &IDBOpenDBRequest::requestCompleted, IDBResultData::error(object.resourceIdentifier(), error));
+    request.performCallbackOnOriginThread(Ref { request }, &IDBOpenDBRequest::requestCompleted, IDBResultData::error(request.resourceIdentifier(), error));
 }
 
-void IDBConnectionProxy::requestBlockedOnOriginThread(IDBConnectionProxyOpenRequest& taken, uint64_t oldVersion, uint64_t newVersion)
+void IDBConnectionProxy::requestBlockedOnOriginThread(IDBOpenDBRequest& request, uint64_t oldVersion, uint64_t newVersion)
 {
-    RefPtr request = WTF::move(taken);
-    if (!request)
-        return;
-
-    auto& object = *request;
-    object.performCallbackOnOriginThread(request.releaseNonNull(), &IDBOpenDBRequest::requestBlocked, oldVersion, newVersion);
+    request.performCallbackOnOriginThread(Ref { request }, &IDBOpenDBRequest::requestBlocked, oldVersion, newVersion);
 }
 
 void IDBConnectionProxy::didStartOnOriginThread(IDBConnectionProxyTransaction& taken, const IDBError& error)

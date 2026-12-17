@@ -267,10 +267,15 @@ final class JPEGImageDecoderState {
         let width = decompressor.outputWidth
         let isCMYK = decompressor.outputsCMYK
         let height = decompressor.outputHeight
+        precondition(width == Int(frames.size.width) && height == Int(frames.size.height))
+        if isCMYK {
+            precondition(samples.count >= width * 4)
+        }
         while decompressor.outputScanline < height {
             // jpeg_read_scanlines will increase the scanline counter, so we
             // save the scanline before calling it.
             let sourceY = decompressor.outputScanline
+            precondition(sourceY >= 0 && sourceY < height)
             // Request one scanline.  Returns 0 or 1 scanlines.
             if isCMYK {
                 if !(try decompressor.readScanline(data, into: &samples)) {
@@ -281,6 +286,7 @@ final class JPEGImageDecoderState {
             var stop: JPEGReader.Stop?
             frames.withPixels(0) { pixels in
                 let rowStart = sourceY * width
+                precondition(rowStart >= 0 && width <= pixels.count - rowStart)
                 if !isCMYK {
                     // libjpeg writes B, G, R, 0xFF straight into the frame.
                     var row = pixels._mutatingExtracting(rowStart..<(rowStart + width))

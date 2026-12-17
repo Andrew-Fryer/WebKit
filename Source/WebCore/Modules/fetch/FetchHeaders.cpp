@@ -80,9 +80,12 @@ ExceptionOr<void> FetchHeaders::fill(const Init& headerInit)
 
 ExceptionOr<void> FetchHeaders::fill(const FetchHeaders& otherHeaders)
 {
-    // fetchHeadersFill() reads the source while it changes this object, so it is given a copy when they are the same.
-    if (&otherHeaders == this)
-        return fill(FetchHeaders::create(otherHeaders).get());
+    // fetchHeadersFill() reads the source while it changes this object, so it is given copies when they are the same.
+    if (&otherHeaders == this) [[unlikely]] {
+        HTTPHeaderMap headersCopy { otherHeaders.m_headers };
+        Vector<String> setCookieValuesCopy { otherHeaders.m_setCookieValues };
+        return fetchHeadersFill(m_headers, m_setCookieValues, m_guard, headersCopy, setCookieValuesCopy);
+    }
     return fetchHeadersFill(m_headers, m_setCookieValues, m_guard, otherHeaders.m_headers, otherHeaders.m_setCookieValues);
 }
 
@@ -125,8 +128,11 @@ ExceptionOr<void> FetchHeaders::set(const String& name, const String& value)
 void FetchHeaders::filterAndFill(const HTTPHeaderMap& headers, Guard guard)
 {
     // fetchHeadersFilterAndFill() reads the source while it changes m_headers, so it is given a copy when they are the same.
-    if (&headers == &m_headers)
-        return filterAndFill(HTTPHeaderMap { headers }, guard);
+    if (&headers == &m_headers) [[unlikely]] {
+        HTTPHeaderMap headersCopy { headers };
+        fetchHeadersFilterAndFill(m_headers, headersCopy, guard);
+        return;
+    }
     fetchHeadersFilterAndFill(m_headers, headers, guard);
 }
 

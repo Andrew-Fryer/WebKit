@@ -145,6 +145,9 @@ IDBTransaction& IDBObjectStore::transaction()
 
 ExceptionOr<Ref<IDBRequest>> IDBObjectStore::doOpenCursor(IDBCursorDirection direction, IndexedDB::CursorType cursorType, NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>& function)
 {
+    Ref protectedTransaction { m_transaction.get() };
+    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(protectedTransaction->database().originThread()));
+
     if (auto checked = checkOpenCursor(cursorType); checked.hasException())
         return checked.releaseException();
 
@@ -157,6 +160,9 @@ ExceptionOr<Ref<IDBRequest>> IDBObjectStore::doOpenCursor(IDBCursorDirection dir
 
 ExceptionOr<Ref<IDBRequest>> IDBObjectStore::doDelete(NOESCAPE const Function<ExceptionOr<RefPtr<IDBKeyRange>>()>& function)
 {
+    Ref protectedTransaction { m_transaction.get() };
+    RELEASE_ASSERT(canCurrentThreadAccessThreadLocalData(protectedTransaction->database().originThread()));
+
     if (auto checked = checkDelete(); checked.hasException())
         return checked.releaseException();
 

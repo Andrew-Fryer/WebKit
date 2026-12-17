@@ -35,7 +35,8 @@ public:
     SegmentedString() = default;
     SegmentedString(String&&);
     SegmentedString(const String&);
-    explicit SegmentedString(StringView);
+    // Stores a non-owning span into the StringView's buffer, so unsafe in Swift.
+    SWIFT_UNSAFE explicit SegmentedString(StringView);
 
     SegmentedString(SegmentedString&&);
     SegmentedString(const SegmentedString&) = delete;
@@ -100,8 +101,12 @@ private:
         unsigned numberOfCharactersConsumed() const;
         void appendTo(StringBuilder&) const;
 
-        unsigned length() const { return s.currentCharacter8.size(); }
-        void clear() { s.currentCharacter8 = { }; }
+        unsigned length() const { return is8Bit ? s.currentCharacter8.size() : s.currentCharacter16.size(); }
+        void clear()
+        {
+            s.currentCharacter8 = { };
+            is8Bit = true;
+        }
 
         String underlyingString; // Optional, may be null.
         unsigned originalLength { 0 };
@@ -197,7 +202,7 @@ inline unsigned SegmentedString::Substring::numberOfCharactersConsumed() const
 
 ALWAYS_INLINE char16_t SegmentedString::Substring::currentCharacter() const
 {
-    ASSERT(length());
+    RELEASE_ASSERT(length());
     return is8Bit ? char16_t { s.currentCharacter8.front() } : s.currentCharacter16.front();
 }
 
@@ -328,9 +333,9 @@ inline std::span<const Latin1Character> SegmentedString::currentSubstringSpan8()
 inline void SegmentedString::advancePastMultiple8(unsigned count)
 {
     ASSERT(m_fastPathFlags & Use8BitAdvance);
-    ASSERT(count < m_currentSubstring.s.currentCharacter8.size());
+    RELEASE_ASSERT(count < m_currentSubstring.s.currentCharacter8.size());
 
-    if (m_currentCharacter == '\n' && (m_fastPathFlags & Use8BitAdvanceAndUpdateLineNumbers)) {
+    if (m_currentCharacter == '\n' && (m_fastPathFlags & Use8BitAdvanceAndUpdateLineNumbers) && count) {
         // Must skip past the newline before calling startNewLine(), so that
         // numberOfCharactersConsumed() reflects the position after the '\n'.
         // This matches the ordering in advance().
@@ -363,11 +368,11 @@ inline std::span<const char16_t> SegmentedString::currentSubstringSpan16() const
 inline void SegmentedString::advancePastMultiple16(unsigned count)
 {
     ASSERT(!m_currentSubstring.is8Bit);
-    ASSERT(count < m_currentSubstring.s.currentCharacter16.size());
+    RELEASE_ASSERT(count < m_currentSubstring.s.currentCharacter16.size());
 
     // Calls startNewLine() before skipping past the newline, unlike advancePastMultiple8(),
     // so that the line numbers match advanceAndUpdateLineNumber16().
-    if (m_currentCharacter == '\n' && m_currentSubstring.doNotExcludeLineNumbers)
+    if (m_currentCharacter == '\n' && m_currentSubstring.doNotExcludeLineNumbers && count)
         startNewLine();
     skip(m_currentSubstring.s.currentCharacter16, count);
 

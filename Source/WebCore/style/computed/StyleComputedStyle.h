@@ -294,7 +294,7 @@ private:
     // member that names it otherwise. Swift only borrows a style: it never holds one by value, so it never moves one.
 public:
 #endif
-    ComputedStyle(ComputedStyle&&);
+    SWIFT_UNAVAILABLE_IN_SWIFT ComputedStyle(ComputedStyle&&);
 #if defined(__swift__)
 private:
 #endif

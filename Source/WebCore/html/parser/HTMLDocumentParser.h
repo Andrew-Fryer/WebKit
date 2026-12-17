@@ -56,8 +56,8 @@ public:
     SWIFT_UNSAFE static Ref<HTMLDocumentParser> create(HTMLDocument&, OptionSet<ParserContentPolicy> = DefaultParserContentPolicy);
     virtual ~HTMLDocumentParser();
 
-    void ref() const final { DocumentParser::ref(); }
-    void deref() const final { DocumentParser::deref(); }
+    SWIFT_UNSAFE void ref() const final { DocumentParser::ref(); }
+    SWIFT_UNSAFE void deref() const final { DocumentParser::deref(); }
 
     // CheckedPtr interface
     uint32_t checkedPtrCount() const final { return CanMakeCheckedPtr::checkedPtrCount(); }

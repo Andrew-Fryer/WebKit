@@ -68,7 +68,7 @@ WebGLVertexArrayObjectOES::~WebGLVertexArrayObjectOES()
 
 void WebGLVertexArrayObjectOES::deleteObjectImpl(WebGLObjectGraphLockHeld held, GraphicsContextGL* context3d, PlatformGLObject object)
 {
-    deleteObjectImplBody(held, *context3d, object);
+    WebGLVertexArrayObjectBase::deleteObjectImpl(held, context3d, object);
 }
 }
 

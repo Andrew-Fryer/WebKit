@@ -260,7 +260,7 @@ public typealias PALSoftLink_MediaMake_t = @convention(c) (Int64, Int32) -> Medi
         typedef = (['__MediaGroup', 'CFIndex'], 'Unmanaged<CVPixelBuffer>?', True)
         declaration = generator.Declaration('function', 'Media', 'MediaGroupGetPixelBufferAtIndex', False)
         lines = generator.function_accessor(declaration, typedef, generator.declaration_from_typedef('MediaGroupGetPixelBufferAtIndex', typedef))
-        self.assertEqual(lines[-1], 'func MediaGroupGetPixelBufferAtIndex(_ arg0: __MediaGroup, _ arg1: CFIndex) -> CFTypeRef? { unsafe softLink_MediaGroupGetPixelBufferAtIndex(arg0, arg1)?.takeUnretainedValue() }')
+        self.assertEqual(lines[-1], 'func MediaGroupGetPixelBufferAtIndex(_ arg0: __MediaGroup, _ arg1: CFIndex) -> CFTypeRef? { withExtendedLifetime(arg0) { unsafe softLink_MediaGroupGetPixelBufferAtIndex(arg0, arg1)?.takeUnretainedValue() } }')
 
     def test_typedefs(self):
         self.assertEqual(generator.find_function_typedef(self.TYPEDEFS, 'PALSoftLink_MediaThingCopyName_t'), (['MediaThing', 'UnsafeMutablePointer<Unmanaged<CFString>?>'], 'OSStatus', True))
@@ -310,7 +310,9 @@ class AccessorTest(unittest.TestCase):
         retained = self.function('MediaCopyDictionary', False, (['MediaTime'], 'Unmanaged<CFDictionary>?', True), (['_ time: MediaTime'], 'CFDictionary?'))
         self.assertTrue(retained[-1].endswith('{ unsafe softLink_MediaCopyDictionary(time)?.takeRetainedValue() }'), retained[-1])
         unretained = self.function('MediaGetDescription', False, (['MediaThing'], 'Unmanaged<CFString>?', True), (['_ thing: MediaThing'], 'CFString?'))
-        self.assertTrue(unretained[-1].endswith('{ unsafe softLink_MediaGetDescription(thing)?.takeUnretainedValue() }'), unretained[-1])
+        self.assertTrue(unretained[-1].endswith('{ withExtendedLifetime(thing) { unsafe softLink_MediaGetDescription(thing)?.takeUnretainedValue() } }'), unretained[-1])
+        unretained_with_ptr = self.function('MediaGetAttachment', False, (['MediaThing', 'CFString', 'UnsafeMutablePointer<UInt32>?'], 'Unmanaged<CFTypeRef>?', True), (['_ target: MediaThing', 'key: CFString', 'modeOut: UnsafeMutablePointer<UInt32>?'], 'CFTypeRef?'))
+        self.assertTrue(unretained_with_ptr[-1].endswith('{ withExtendedLifetime(target) { withExtendedLifetime(key) { unsafe softLink_MediaGetAttachment(target, key, modeOut)?.takeUnretainedValue() } } }'), unretained_with_ptr[-1])
         nonnull = self.function('MediaCreateName', False, (['MediaThing'], 'Unmanaged<CFString>', True), (['_ thing: MediaThing'], 'CFString'))
         self.assertTrue(nonnull[-1].endswith('{ unsafe softLink_MediaCreateName(thing).takeRetainedValue() }'), nonnull[-1])
 
@@ -333,8 +335,14 @@ class AccessorTest(unittest.TestCase):
         self.assertIn('        return unsafe address.load(as: PALSoftLink_MediaKey_t.Pointee.self) as String', required)
         optional = generator.constant_accessor(generator.Declaration('constant', 'Media', 'MediaNewKey', True), 'NSString?', 'MediaKeyName')
         self.assertIn('    static let MediaNewKey: MediaKeyName? = {', optional)
-        self.assertIn('        guard let address = unsafe softLinkSymbol(auditedName_MediaNewKey) else {', optional)
-        self.assertIn('        return stringConstant((unsafe address.load(as: PALSoftLink_MediaNewKey_t.Pointee.self))! as String) as MediaKeyName', optional)
+        self.assertIn('        guard let address = unsafe softLinkSymbol(auditedName_MediaNewKey), let value = unsafe address.load(as: PALSoftLink_MediaNewKey_t.Pointee.self) else {', optional)
+        self.assertIn('        return stringConstant(value as String) as MediaKeyName', optional)
+        optional_cf = generator.constant_accessor(generator.Declaration('constant', 'Media', 'MediaOptionalCFKey', True), 'Unmanaged<CFString>?')
+        self.assertIn('    nonisolated(unsafe) private static let storage_MediaOptionalCFKey: CFString? = {', optional_cf)
+        self.assertIn('        guard let address = unsafe softLinkSymbol(auditedName_MediaOptionalCFKey), let value = unsafe address.load(as: PALSoftLink_MediaOptionalCFKey_t.Pointee.self) else {', optional_cf)
+        self.assertIn('        return unsafe value.takeUnretainedValue()', optional_cf)
+        required_cf = generator.constant_accessor(generator.Declaration('constant', 'Media', 'MediaRequiredCFKey', False), 'Unmanaged<CFString>')
+        self.assertIn('        return unsafe address.load(as: PALSoftLink_MediaRequiredCFKey_t.Pointee.self).takeUnretainedValue()', required_cf)
         value = generator.constant_accessor(generator.Declaration('constant', 'Media', 'MediaZero', False), 'MediaTime')
         self.assertIn('    static let MediaZero: MediaTime = {', value)
         with self.assertRaisesRegex(generator.GeneratorError, 'only to NSString'):
@@ -505,8 +513,10 @@ NS_ASSUME_NONNULL_END
         lines = generator.member_accessor('Media', self.member('member Media MediaRegion pointsAtScale: func points(atScale scale: CGFloat) -> [CGPoint] counted by pointCount'))
         self.assertIn('    @objc(pointsAtScale:) func points(atScale scale: CGFloat) -> UnsafePointer<CGPoint>?', lines)
         self.assertIn('    static func points(of object: Media.MediaRegion, atScale scale: CGFloat) -> [CGPoint]? {', lines)
-        self.assertIn('        guard let elements = unsafe view.points(atScale: scale) else {', lines)
-        self.assertIn('        return unsafe Array(UnsafeBufferPointer(start: elements, count: object.pointCount))', lines)
+        self.assertIn('        return withExtendedLifetime(object) {', lines)
+        self.assertIn('            let view = unsafe unsafeBitCast(object, to: (any MediaMember_MediaRegion_points).self)', lines)
+        self.assertIn('            guard let elements = unsafe view.points(atScale: scale) else {', lines)
+        self.assertIn('            return unsafe Array(UnsafeBufferPointer(start: elements, count: object.pointCount))', lines)
 
 
 class FileTest(unittest.TestCase):

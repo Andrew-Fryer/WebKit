@@ -184,8 +184,6 @@ protected:
     WebGLObject() = default;
 
     void runDestructor();
-    // Its Swift definition begins with checkObjectGraphLock(held).
-    void runDestructorBody(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld);
 
     // deleteObjectImpl should be only called once to delete the OpenGL resource.
     SWIFT_UNAVAILABLE_IN_SWIFT virtual void deleteObjectImpl(WEBGL_NOESCAPE_VIEW WebGLObjectGraphLockHeld, GraphicsContextGL*, PlatformGLObject) = 0;

@@ -236,6 +236,7 @@ private final class EventSink {
             swiftEvent = .chunk(type: chunkType)
         }
         // libpng's row and chunk buffers hold `length` bytes for the length of the callback (P1).
+        precondition(length >= 0)
         let buffer = unsafe UnsafeBufferPointer(start: bytes, count: unsafe bytes == nil ? 0 : length)
         let span = unsafe Span(_unsafeElements: buffer)
         let reply = handler(swiftEvent, span)

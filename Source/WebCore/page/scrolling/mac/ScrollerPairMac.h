@@ -97,8 +97,6 @@ public:
     // and the NSScrollerImp, which may be null, keeping this and the NSScrollerImp alive until it has run.
     // The block and what it captures may be released on the calling thread; callers hold this across the call.
     void ensureOnMainThreadWithScrollerImp(NSScrollerImp *, void (^ __attribute__((swift_attr("@Sendable"))))(NSScrollerImpPair *, NSScrollerImp *)) const __attribute__((nonnull(3)));
-    // The copy of the scroller's NSScrollerImp, retained for the caller.
-    NSScrollerImp *retainedScrollerImp(ScrollbarOrientation) const NS_RETURNS_RETAINED;
 private:
 
     ScrollerPairMac(ScrollingTreeScrollingNode&);
@@ -107,6 +105,10 @@ private:
 
     std::unique_ptr<ScrollerPairMacState> m_state;
 };
+
+// The copy of the scroller's NSScrollerImp, retained for the caller.
+// Declared as a free function (not a C++ member function) so Swift C++ interop honors NS_RETURNS_RETAINED.
+NSScrollerImp *retainedScrollerImp(const ScrollerPairMac&, ScrollbarOrientation) NS_RETURNS_RETAINED;
 
 }
 

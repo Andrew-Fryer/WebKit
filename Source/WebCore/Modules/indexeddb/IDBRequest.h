@@ -167,8 +167,8 @@ private:
     virtual void cancelForStop();
 
     // EventTarget
-    void refEventTarget() final { ref(); }
-    void derefEventTarget() final { deref(); }
+    SWIFT_UNSAFE void refEventTarget() final { ref(); }
+    SWIFT_UNSAFE void derefEventTarget() final { deref(); }
     void uncaughtExceptionInEventHandler() final;
 
     virtual bool isOpenDBRequest() const { return false; }

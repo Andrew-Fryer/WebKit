@@ -224,6 +224,18 @@ void GPUDevice::didChangeTextureMemoryCost(GPUTexture& texture)
         notifyMemoryCostChanged();
 }
 
+void GPUDevice::willDestroyBuffer(GPUBuffer& buffer)
+{
+    if (m_buffers.remove(buffer) && !m_isDestroyed)
+        notifyMemoryCostChanged();
+}
+
+void GPUDevice::willDestroyTexture(GPUTexture& texture)
+{
+    if (m_textures.remove(texture) && !m_isDestroyed)
+        notifyMemoryCostChanged();
+}
+
 void GPUDevice::destroy(ScriptExecutionContext& scriptExecutionContext)
 {
     if (m_isDestroyed)

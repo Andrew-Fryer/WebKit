@@ -132,9 +132,9 @@ extension WebCore.ContentExtensions.ContentRuleListCollection {
 
     @cxx
     @implementation
-    func destroyState() {
+    static func destroyState(_ key: UInt64) {
         // Taken, not removed, so that the matchers are released after the table's lock.
-        _ = contentRuleListMatchers.take(for: swiftKey())
+        _ = contentRuleListMatchers.take(for: key)
     }
 
     /// The indices (locations without flags) of the actions the list at `index` applies to a load of `url`.

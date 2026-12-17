@@ -50,6 +50,7 @@
 #include <cstdint>
 #include <span>
 #include <wtf/Assertions.h>
+#include <wtf/MainThread.h>
 #include <wtf/SwiftBridging.h>
 #include <wtf/text/MakeString.h>
 #include <wtf/text/StringBuilder.h>
@@ -95,11 +96,13 @@ inline unsigned cssomNumGraphemeClusters(const String& text)
 // FIXME: Remove unused parameter once Swift can enforce main-thread isolation on CSSCounterStyleRegistry::decimalCounter().
 inline Ref<CSSRegisteredCounterStyle> cssomDecimalCounter(const CSSRegisteredCounterStyle&)
 {
+    RELEASE_ASSERT(isMainThread());
     return CSSCounterStyleRegistry::decimalCounter();
 }
 
 inline Ref<CSSRegisteredCounterStyle> cssomDecimalCounterForRegistry(const CSSCounterStyleRegistry&)
 {
+    RELEASE_ASSERT(isMainThread());
     return CSSCounterStyleRegistry::decimalCounter();
 }
 
@@ -272,6 +275,7 @@ inline AtomString cssomKeywordNameAtom(const CSSValue&, CSSValueID valueID)
 
 inline Ref<CSSValue> cssomInitialCSSValueForLonghand(const StyleProperties&, CSSPropertyID longhand)
 {
+    RELEASE_ASSERT(isMainThread());
     return initialCSSValueForLonghand(longhand);
 }
 
