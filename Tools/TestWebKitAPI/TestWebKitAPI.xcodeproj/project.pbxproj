@@ -1233,6 +1233,7 @@
 				WebKit/WKWebView/FullscreenLifecycle.mm,
 				WebKit/WKWebView/GetUserMedia.mm,
 				WebKit/WKWebView/GetUserMediaNavigation.mm,
+				WebKit/WKWebView/GPUProcessCoreBench.mm,
 				WebKit/WKWebView/InjectedBundleHitTest.mm,
 				WebKit/WKWebView/InstanceMethodSwizzler.mm,
 				WebKit/WKWebView/ios/AccessibilityTestsIOS.mm,

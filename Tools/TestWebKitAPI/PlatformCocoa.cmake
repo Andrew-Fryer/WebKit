@@ -415,6 +415,7 @@ list(APPEND TestWebKit_SOURCES
     Tests/WebKit/WKWebView/FormControlsBench.mm
     Tests/WebKit/WKWebView/FormControlsTests.mm
     Tests/WebKit/WKWebView/FullscreenLifecycle.mm
+    Tests/WebKit/WKWebView/GPUProcessCoreBench.mm
     Tests/WebKit/WKWebView/GetUserMediaNavigation.mm
     Tests/WebKit/WKWebView/InjectedBundleHitTest.mm
     Tests/WebKit/WKWebView/InstanceMethodSwizzler.mm

@@ -44,10 +44,13 @@
 #include <wtf/text/MakeString.h>
 #include <wtf/text/WTFString.h>
 
-// GPU process benchmarks over the IPC testing API, read from LayoutTests/ipc/coreipc.js in the source tree:
-// RenderingBackendResourceChurn creates, draws into and releases 10000 image buffers, and GPUProcessStartup times a
-// fresh GPU process's first rendering backend reply. Each TEST runs once and compares the digest of what it read back
-// with the value recorded below. With WEBKIT_RUN_BENCHMARKS=1 it repeats for at least a second and prints
+// GPU process benchmarks over the IPC testing API, which only Debug builds have, with the JavaScript client in
+// Resources/cocoa/coreipc.js (a classic script that defines CoreIPC): RenderingBackendResourceChurn creates, draws into
+// and releases 10000 image buffers, GPUProcessStartup times a fresh GPU process's first rendering backend reply, and
+// MessageSyncNoOp and MessageAsyncNoOp send GPUConnectionToWebProcess's messages that do nothing, so that the time is
+// the connection's dispatch. (The shapes that need no testing API, and so also run in Release, are in
+// WKWebView/GPUProcessCoreBench.mm.) Each TEST runs once and compares the digest of what it read back with the value
+// recorded below. With WEBKIT_RUN_BENCHMARKS=1 it repeats for at least a second and prints
 //     <benchmark>: <ms> ms <n> MB/s checksum=<digest>
 
 namespace TestWebKitAPI {
@@ -57,13 +60,17 @@ namespace {
 struct RecordedChecksums {
     std::string_view renderingBackendResourceChurn;
     std::string_view gpuProcessStartup;
+    std::string_view messageSyncNoOp;
+    std::string_view messageAsyncNoOp;
 };
 // Recorded on GTK. The buffer is unaccelerated, so its pixels do not depend on the GL driver.
-constexpr RecordedChecksums recordedChecksums { "dbb45570", "a3a71bfc" };
+// The two no-op shapes' digests are PLACEHOLDERS: the first build prints them (EXPECT_EQ's "checksum=" message).
+constexpr RecordedChecksums recordedChecksums { "dbb45570", "a3a71bfc", "PLACEHOLDER", "PLACEHOLDER" };
 
 constexpr unsigned churnIterations = 10000;
 constexpr unsigned churnBufferSide = 16;
 constexpr unsigned startupRepetitions = 30;
+constexpr unsigned noOpMessageCount = 5000;
 
 bool runsBenchmarks()
 {
@@ -71,18 +78,20 @@ bool runsBenchmarks()
     return value && *value && std::string_view(value) != "0";
 }
 
-// The IPC testing API's JavaScript client, LayoutTests/ipc/coreipc.js, as a classic script: its exports dropped, so its
-// classes and functions are global to the page's own script.
+// The IPC testing API's JavaScript client, Resources/cocoa/coreipc.js, which is a classic script: its top-level
+// declarations are global to the page's own script. (The base read LayoutTests/ipc/coreipc.js, which the script that
+// followed could not use: CoreIPC was not defined.) Any "export " at the start of a line is dropped, for a copy that
+// has them.
 std::string coreIPCSource()
 {
     String root = String::fromUTF8(getenv("WEBKIT_SRC_DIR") ?: "");
     if (root.isEmpty()) {
-        // This file is <root>/Tools/TestWebKitAPI/Tests/WebKit/WKPage/GPUProcessBench.cpp.
+        // This file is <root>/Tools/TestWebKitAPI/Tests/WebKit/WKPage/GPUProcessBench.cpp, and WEBKIT_SRC_DIR is <root>.
         root = String::fromUTF8(__FILE__);
         for (unsigned i = 0; i < 6; ++i)
             root = FileSystem::parentPath(root);
     }
-    auto contents = FileSystem::readEntireFile(makeString(root, "/LayoutTests/ipc/coreipc.js"_s));
+    auto contents = FileSystem::readEntireFile(makeString(root, "/Tools/TestWebKitAPI/Resources/cocoa/coreipc.js"_s));
     if (!contents)
         return { };
     String source = String::fromUTF8(contents->span());
@@ -93,6 +102,15 @@ std::string coreIPCSource()
         source = source.substring(exportKeyword.length());
     return makeUTF8CString(source).toStdString();
 }
+
+constexpr auto colorSpaceScript = R"JS(
+// WebCore::DestinationColorSpace on the wire: WebKit::CoreIPCCGColorSpace, whose one member is a variant that starts
+// with WebCore::ColorSpaceName.
+function sRGBColorSpace() {
+    const names = enumValues('WebCore::ColorSpaceName');
+    return { m_cgColorSpace: { variantType: 'WebCore::ColorSpaceName', variant: names.SRGB } };
+}
+)JS"_s;
 
 constexpr auto commonScript = R"JS(
 function fnv(bytes) {
@@ -189,6 +207,41 @@ async function startupPass() {
 function startBench() {
     window.benchResult = null;
     startupPass().then(result => { window.benchResult = result; }, error => { window.benchResult = 'error: ' + error; });
+}
+)JS"_s;
+
+// Messages of GPUConnectionToWebProcess itself, sent with the connection's destination 0. TakeInvalidMessageStringForTesting
+// is synchronous and does nothing but reply; ReleaseTransferredImageBuffer of an identifier nothing transferred is an
+// asynchronous message that does nothing, and a synchronous one after it makes the pass wait until it is dispatched.
+constexpr auto noOpScript = R"JS(
+function takeInvalidMessageString() {
+    let reply = '';
+    CoreIPC.GPU.GPUConnectionToWebProcess.TakeInvalidMessageStringForTesting(0, { }, parsedReply => { reply = describe(parsedReply); });
+    return reply;
+}
+function syncPass(count) {
+    let last = '';
+    const start = performance.now();
+    for (let i = 0; i < count; ++i)
+        last = takeInvalidMessageString();
+    const milliseconds = performance.now() - start;
+    return milliseconds + '|' + fnvString('sync ' + count + ' ' + last);
+}
+function asyncPass(count) {
+    const start = performance.now();
+    for (let i = 0; i < count; ++i)
+        CoreIPC.GPU.GPUConnectionToWebProcess.ReleaseTransferredImageBuffer(0, { identifier: 900000 + i });
+    const last = takeInvalidMessageString();
+    const milliseconds = performance.now() - start;
+    return milliseconds + '|' + fnvString('async ' + count + ' ' + last);
+}
+function startBench(kind, count) {
+    window.benchResult = null;
+    try {
+        window.benchResult = kind == 'sync' ? syncPass(count) : asyncPass(count);
+    } catch (error) {
+        window.benchResult = 'error: ' + error;
+    }
 }
 )JS"_s;
 
@@ -289,7 +342,7 @@ private:
 
 std::string ipcPage(const std::string& script)
 {
-    return "<body></body><script>" + coreIPCSource() + "</script><script>" + std::string(commonScript.characters()) + script + "</script>";
+    return "<body></body><script>" + coreIPCSource() + "</script><script>" + std::string(commonScript.characters()) + std::string(colorSpaceScript.characters()) + script + "</script>";
 }
 
 void printResult(ASCIILiteral name, double milliseconds, double bytes, const std::string& digest)
@@ -346,6 +399,42 @@ TEST(GPUProcessBench, GPUProcessStartup)
 
     printResult("GPUProcessStartup"_s, milliseconds, 0, firstDigest);
     SAFE_PRINTF("GPUProcessStartup mean of one startup: %.2f ms over %u startups\n", milliseconds / repetitions, repetitions);
+}
+
+// The dispatch of GPUConnectionToWebProcess's own messages, with no receiver's work in the time: one call is a web
+// process's script, a message, and (the synchronous one) the reply. The bytes are the message headers' size.
+static void runNoOpShape(ASCIILiteral name, const char* kind, std::string_view recordedChecksum)
+{
+    BenchPage page(ipcPage(std::string(noOpScript.characters())));
+    auto start = std::string("startBench('") + kind + "', " + std::to_string(noOpMessageCount) + ")";
+
+    auto first = page.run(start);
+    ASSERT_TRUE(first.succeeded);
+    EXPECT_EQ(first.digest, std::string(recordedChecksum)) << "checksum=" << first.digest;
+
+    if (!runsBenchmarks())
+        return;
+
+    unsigned passes = 0;
+    double milliseconds = 0;
+    do {
+        auto pass = page.run(start);
+        ASSERT_TRUE(pass.succeeded);
+        EXPECT_EQ(pass.digest, first.digest);
+        milliseconds += pass.milliseconds;
+        ++passes;
+    } while (milliseconds < 1000);
+    printResult(name, milliseconds, static_cast<double>(noOpMessageCount) * 16 * passes, first.digest);
+}
+
+TEST(GPUProcessBench, MessageSyncNoOp)
+{
+    runNoOpShape("MessageSyncNoOp"_s, "sync", recordedChecksums.messageSyncNoOp);
+}
+
+TEST(GPUProcessBench, MessageAsyncNoOp)
+{
+    runNoOpShape("MessageAsyncNoOp"_s, "async", recordedChecksums.messageAsyncNoOp);
 }
 
 } // namespace TestWebKitAPI
