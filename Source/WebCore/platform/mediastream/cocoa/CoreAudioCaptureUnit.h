@@ -63,7 +63,7 @@ public:
     // The default unit - the only one that may render audio when capturing
     WEBCORE_EXPORT static CoreAudioCaptureUnit& defaultSingleton();
     static Ref<CoreAudioCaptureUnit> createNonVPIOUnit();
-    ~CoreAudioCaptureUnit();
+    WEBCORE_EXPORT ~CoreAudioCaptureUnit();
 
     void ref() const final { RefCounted::ref(); }
     void deref() const final { RefCounted::deref(); }
