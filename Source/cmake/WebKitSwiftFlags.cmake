@@ -176,6 +176,7 @@ set(WEBKIT_SWIFT_EXPERIMENTAL_FEATURE_FLAGS
 )
 
 set(WEBKIT_SWIFT_MEMORY_SAFETY_FLAGS
+    "-enable-experimental-feature AddressableParameters"
     "-enable-experimental-feature ImportNonPublicCxxMembers"
     "-enable-experimental-feature LifetimeDependence"
     "-enable-experimental-feature Lifetimes"
@@ -204,6 +205,8 @@ set(WEBKIT_SWIFT_FATAL_DIAGNOSTIC_FLAGS
 
 set(WEBKIT_SWIFT_CLANG_IMPORTER_FLAGS
     "-Xcc -fvisibility=hidden"
+    # Mirrors -fwrapv in WebKitCompilerFlags.cmake and CommonBase.xcconfig's OTHER_SWIFT_FLAGS.
+    "-Xcc -fwrapv"
 )
 
 # Avoid failing due to a nested process sandbox (e.g. when building from an agent session).

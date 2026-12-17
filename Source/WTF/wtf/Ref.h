@@ -187,7 +187,7 @@ public:
 
     [[nodiscard]] Ref copyRef() const & { return Ref(*m_ptr); }
 
-    [[nodiscard]] T& leakRef()
+    [[nodiscard]] SWIFT_UNSAFE T& leakRef()
     {
         ASSERT(m_ptr);
 

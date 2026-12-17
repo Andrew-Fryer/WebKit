@@ -370,8 +370,11 @@ TEST(WTF_CheckedPtr, ObjectIsNulledOut)
     auto object = makeUnique<CheckedObject>();
     leakedCheckedPtr.get() = object.get();
     object = nullptr;
-    std::array<uint8_t, sizeof(CheckedObject)> allZeros { };
-    EXPECT_TRUE(equalSpans(asByteSpan(*leakedCheckedPtr.get()), std::span { allZeros }));
+    EXPECT_EQ(leakedCheckedPtr.get()->checkedPtrCountWithoutThreadCheck(), CheckedObject::s_zombieFlag);
+    std::array<uint8_t, sizeof(CheckedObject)> expectedBytes { };
+    auto flag = CheckedObject::s_zombieFlag;
+    memcpySpan(std::span { expectedBytes }, asByteSpan(flag));
+    EXPECT_TRUE(equalSpans(asByteSpan(*leakedCheckedPtr.get()), std::span { expectedBytes }));
 }
 
 class ThreadSafeCheckedPtrObject final : public CanMakeThreadSafeCheckedPtr<ThreadSafeCheckedPtrObject> {
@@ -420,6 +423,20 @@ TEST(WTF_CheckedPtrDeathTest, CheckedPtrCheckFailure)
             auto checkedObject = makeUnique<CheckedObject>();
             checkedPtr = checkedObject.get();
         }
+    };
+
+    ASSERT_DEATH_IF_SUPPORTED(shouldCrash(), "");
+}
+
+TEST(WTF_CheckedPtrDeathTest, CheckedPtrZombieIncrementFailure)
+{
+    auto shouldCrash = [&] {
+        static NeverDestroyed<CheckedPtr<CheckedObject>> leakedCheckedPtr;
+        {
+            auto checkedObject = makeUnique<CheckedObject>();
+            leakedCheckedPtr.get() = checkedObject.get();
+        }
+        CheckedPtr copy = leakedCheckedPtr.get();
     };
 
     ASSERT_DEATH_IF_SUPPORTED(shouldCrash(), "");

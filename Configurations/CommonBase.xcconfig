@@ -145,6 +145,14 @@ WK_COMMON_WARNING_CFLAGS = -Wall -Wc99-designator -Wconditional-uninitialized -W
 WARNING_CFLAGS = $(inherited) $(WK_COMMON_WARNING_CFLAGS) $(WK_SANITIZER_WARNING_CFLAGS);
 
 CLANG_CXX_STANDARD_LIBRARY_HARDENING = extensive;
+// Mirror CLANG_CXX_STANDARD_LIBRARY_HARDENING for Swift's ClangImporter so C++ inline functions
+// compiled via Swift get hardened libc++ bounds/optional/expected checks even when the build
+// system does not forward CLANG_CXX_STANDARD_LIBRARY_HARDENING to swiftc.
+WK_LIBCPP_ASSERTIONS_SWIFT_FLAGS = $(WK_LIBCPP_ASSERTIONS_SWIFT_FLAGS_$(CLANG_CXX_STANDARD_LIBRARY_HARDENING));
+WK_LIBCPP_ASSERTIONS_SWIFT_FLAGS_none = -Xcc -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE;
+WK_LIBCPP_ASSERTIONS_SWIFT_FLAGS_fast = -Xcc -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST;
+WK_LIBCPP_ASSERTIONS_SWIFT_FLAGS_extensive = -Xcc -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE;
+WK_LIBCPP_ASSERTIONS_SWIFT_FLAGS_debug = -Xcc -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG;
 
 SWIFT_VERSION = 6.0;
 
@@ -159,7 +167,7 @@ SWIFT_COMPILATION_MODE[config=Debug] = singlefile;
 SWIFT_ENABLE_LAYOUT_STRING_VALUE_WITNESSES = NO;
 
 // Enable strict memory safety in Swift.
-WK_SWIFT_MEMORY_SAFETY_FLAGS = -strict-memory-safety -enable-experimental-feature Lifetimes -enable-experimental-feature LifetimeDependence -enable-experimental-feature ImportNonPublicCxxMembers;
+WK_SWIFT_MEMORY_SAFETY_FLAGS = -strict-memory-safety -enable-experimental-feature Lifetimes -enable-experimental-feature LifetimeDependence -enable-experimental-feature AddressableParameters -enable-experimental-feature ImportNonPublicCxxMembers;
 
 // Treat memory safety warnings as errors.
 WK_SWIFT_MEMORY_SAFETY_ERROR_FLAGS = -Werror StrictMemorySafety -Werror ForeignReferenceType -Werror RegionIsolation -Werror SendableClosureCaptures;
@@ -199,6 +207,6 @@ WK_SWIFT_CLANG_DEPLOYMENT_TARGET_macosx = -clang-target $(CURRENT_ARCH)-apple-ma
 
 // rdar://170129992: remove -track-system-dependencies when resolved
 // FIXME(rdar://189511928, rdar://189512247): remove -disable-round-trip-debug-types when both are resolved
-OTHER_SWIFT_FLAGS = $(inherited) $(WK_AVAILABILITY_OVERLAY_SWIFT_FLAGS) -Xcc -fvisibility=hidden -Werror ExistentialAny -Werror NoUseUnstructuredThrowingTask -Werror NoUsage -Werror UnnecessaryEffectMarker $(WK_SWIFT_VARIABLE_NEVER_MUTATED_ERROR_FLAGS) $(WK_SWIFT_UNUSED_IMPORT_ACCESS_ERROR_FLAGS) $(WK_SWIFT_DEPRECATED_DECLARATION_ERROR_FLAGS) $(WK_SWIFT_CLANG_DECLARATION_IMPORT_ERROR_FLAGS) -enable-upcoming-feature ExistentialAny $(WK_SWIFT_MEMORY_SAFETY_FLAGS) $(WK_SWIFT_MEMORY_SAFETY_ERROR_FLAGS) $(WK_SWIFT_CLANG_DEPLOYMENT_TARGET) $(WK_SANITIZER_OTHER_SWIFT_FLAGS) -enable-upcoming-feature InternalImportsByDefault -enable-upcoming-feature MemberImportVisibility -enable-upcoming-feature NonisolatedNonsendingByDefault -track-system-dependencies -enable-experimental-feature ImportCxxMembersLazily $(WK_SWIFT_SUPPRESSED_ASSOCIATED_TYPES_FLAGS) -enable-experimental-feature SuppressedAssociatedTypesWithDefaults -enable-experimental-feature ForeignReferenceTypeInheritance -Xfrontend -disable-round-trip-debug-types -enable-experimental-feature SafeInteropWrappers $(WK_TOOLCHAIN_INCLUDE_SWIFT_FLAGS) -Xcc -fvisibility-inlines-hidden $(WK_OBJC_CLASS_RO_SIGNING_SWIFT_FLAGS);
+OTHER_SWIFT_FLAGS = $(inherited) $(WK_AVAILABILITY_OVERLAY_SWIFT_FLAGS) -Xcc -fvisibility=hidden -Xcc -fwrapv $(WK_LIBCPP_ASSERTIONS_SWIFT_FLAGS) -Werror ExistentialAny -Werror NoUseUnstructuredThrowingTask -Werror NoUsage -Werror UnnecessaryEffectMarker $(WK_SWIFT_VARIABLE_NEVER_MUTATED_ERROR_FLAGS) $(WK_SWIFT_UNUSED_IMPORT_ACCESS_ERROR_FLAGS) $(WK_SWIFT_DEPRECATED_DECLARATION_ERROR_FLAGS) $(WK_SWIFT_CLANG_DECLARATION_IMPORT_ERROR_FLAGS) -enable-upcoming-feature ExistentialAny $(WK_SWIFT_MEMORY_SAFETY_FLAGS) $(WK_SWIFT_MEMORY_SAFETY_ERROR_FLAGS) $(WK_SWIFT_CLANG_DEPLOYMENT_TARGET) $(WK_SANITIZER_OTHER_SWIFT_FLAGS) -enable-upcoming-feature InternalImportsByDefault -enable-upcoming-feature MemberImportVisibility -enable-upcoming-feature NonisolatedNonsendingByDefault -track-system-dependencies -enable-experimental-feature ImportCxxMembersLazily $(WK_SWIFT_SUPPRESSED_ASSOCIATED_TYPES_FLAGS) -enable-experimental-feature SuppressedAssociatedTypesWithDefaults -enable-experimental-feature ForeignReferenceTypeInheritance -Xfrontend -disable-round-trip-debug-types -enable-experimental-feature SafeInteropWrappers $(WK_TOOLCHAIN_INCLUDE_SWIFT_FLAGS) -Xcc -fvisibility-inlines-hidden $(WK_OBJC_CLASS_RO_SIGNING_SWIFT_FLAGS);
 
 OTHER_LIBTOOLFLAGS = -no_warning_for_no_symbols;

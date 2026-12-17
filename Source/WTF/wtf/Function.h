@@ -124,9 +124,11 @@ public:
 #ifndef __swift__
     Function(Out (^block)(In... args)) = delete;
 #else
-    Function(Out (^block)(In... args))
-        : m_callableWrapper(makeCallableWrapper(std::forward<Out (^)(In...)>(block)))
+    __attribute__((swift_attr("@_disfavoredOverload")))
+    Function(Out (^ WTF_NONNULL block)(In... args))
+        : m_callableWrapper(makeCallableWrapper(std::forward<Out (^ WTF_NONNULL)(In...)>(block)))
     {
+        RELEASE_ASSERT(block);
     }
 #endif
 #endif // defined(__APPLE__)

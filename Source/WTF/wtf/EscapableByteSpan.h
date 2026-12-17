@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <span>
@@ -76,12 +77,12 @@ using VectorUInt8 = Vector<uint8_t>;
 // the majority of Swift APIs.)
 // Meanwhile, users need to ensure that the actual data in the span or vector
 // does not change during a period when Swift has access.
-class SWIFT_SELF_CONTAINED EscapableByteSpan {
+class SWIFT_SELF_CONTAINED SWIFT_NONSENDABLE EscapableByteSpan {
     WTF_FORBID_HEAP_ALLOCATION;
 public:
-    explicit EscapableByteSpan(SpanUInt8 bytes LIFETIME_BOUND_EXCEPT_IN_SWIFT)
+    SWIFT_UNSAFE explicit EscapableByteSpan(SpanUInt8 bytes LIFETIME_BOUND_EXCEPT_IN_SWIFT)
         : m_span(bytes)
-        , m_state(InPlaceType<Count>)
+        , m_state(InPlaceType<Count>, 0u)
     {
         assertIsOnStack(this);
     }
@@ -92,7 +93,7 @@ public:
         : m_span(other.m_span)
         , m_state(InPlaceType<RootRef>, rootOf(other))
     {
-        ++count();
+        count().fetch_add(1, std::memory_order_relaxed);
     }
 
     EscapableByteSpan(EscapableByteSpan&&) = delete;
@@ -103,13 +104,13 @@ public:
     {
         if (std::holds_alternative<RootRef>(m_state)) {
             // This is an extra copy
-            --count();
+            count().fetch_sub(1, std::memory_order_acq_rel);
         } else {
             // This is the root.
             // The borrow ends here. If anything stashed a copy beyond the synchronous call,
             // it is still counted, so crash at the site that ends the borrow rather than at
             // some later, innocent reader.
-            RELEASE_ASSERT(!count());
+            RELEASE_ASSERT(!count().load(std::memory_order_acquire));
         }
     }
 
@@ -119,7 +120,7 @@ public:
     SpanUInt8 span() const LIFETIME_BOUND { return m_span; }
 
 private:
-    using Count = unsigned;
+    using Count = std::atomic<unsigned>;
     using RootRef = std::reference_wrapper<const EscapableByteSpan>;
 
     static const EscapableByteSpan& rootOf(const EscapableByteSpan& bytes LIFETIME_BOUND)
@@ -149,7 +150,7 @@ private:
 // The second form composes with Borrow to get the CanBorrow protection for a Vector.
 // Binding the result to a local instead is caught by -Wdangling, because the Borrow
 // temporary would not outlive the statement.
-inline EscapableByteSpan escapableSpan(SpanUInt8 bytes LIFETIME_BOUND)
+SWIFT_UNSAFE inline EscapableByteSpan escapableSpan(SpanUInt8 bytes LIFETIME_BOUND)
 {
     return EscapableByteSpan(bytes);
 }

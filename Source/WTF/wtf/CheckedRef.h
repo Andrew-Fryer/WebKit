@@ -126,9 +126,13 @@ public:
     ALWAYS_INLINE T* ptr() const LIFETIME_BOUND
     {
         // In normal execution, a CheckedPtr always points to an object with a non-zero checkedPtrCount().
-        // When it detects a dangling pointer, WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR scribbles an object with zeroes and then leaks it.
-        // When we check checkedPtrCountWithoutThreadCheck() here, we're checking for a scribbled object.
-        ASSERT(PtrTraits::unwrap(m_ptr)->checkedPtrCountWithoutThreadCheck());
+        // When it detects a dangling pointer, WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR scribbles an object with zeroes,
+        // poisons the counter with s_zombieFlag, and leaks it.
+        // When we check checkedPtrCountWithoutThreadCheck() here, we're checking for a scribbled or zombie object.
+#if ASSERT_ENABLED
+        auto count = PtrTraits::unwrap(m_ptr)->checkedPtrCountWithoutThreadCheck();
+        ASSERT(count && !(count & (static_cast<decltype(count)>(1) << (sizeof(count) * 8 - 1))));
+#endif
         return PtrTraits::unwrap(m_ptr);
     }
 
@@ -357,12 +361,15 @@ enum class CheckedPtrDeleteCheckException : bool { No, Yes };
 template<typename T>
 concept AtomicLike = requires(T t) {
     t.load(std::memory_order_relaxed);
+    t.store(0, std::memory_order_release);
     t.fetch_add(1, std::memory_order_relaxed);
     t.fetch_sub(1, std::memory_order_relaxed);
 };
 
 template <typename StorageType, typename PtrCounterType, typename DeletionFlagType, CheckedPtrDeleteCheckException deleteException> class CanMakeCheckedPtrBase {
 public:
+    static constexpr PtrCounterType s_zombieFlag = static_cast<PtrCounterType>(1) << (sizeof(PtrCounterType) * 8 - 1);
+
     CanMakeCheckedPtrBase() = default;
     CanMakeCheckedPtrBase(CanMakeCheckedPtrBase&&) { }
     CanMakeCheckedPtrBase& operator=(CanMakeCheckedPtrBase&&) { return *this; }
@@ -377,23 +384,30 @@ public:
     NODELETE PtrCounterType checkedPtrCount() const { return m_checkedPtrCount; }
     NODELETE SWIFT_UNSAFE void incrementCheckedPtrCount() const
     {
-        if constexpr (AtomicLike<StorageType>)
-            m_checkedPtrCount.fetch_add(1, std::memory_order_relaxed);
-        else
+        if constexpr (AtomicLike<StorageType>) {
+            if (m_checkedPtrCount.fetch_add(1, std::memory_order_relaxed) & s_zombieFlag) [[unlikely]]
+                crashDueToCheckedPtrToDeadObject();
+        } else {
+            if (m_checkedPtrCount.valueWithoutThreadCheck() & s_zombieFlag) [[unlikely]]
+                crashDueToCheckedPtrToDeadObject();
             ++m_checkedPtrCount;
+        }
     }
     NODELETE SUPPRESS_NODELETE SWIFT_UNSAFE ALWAYS_INLINE void decrementCheckedPtrCount() const
     {
         // In normal execution, a CheckedPtr always points to an object with a non-zero checkedPtrCount().
-        // When it detects a dangling pointer, WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR scribbles an object with zeroes and then leaks it.
-        // When we check the count here, we're checking for a scribbled object.
+        // When it detects a dangling pointer, WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR scribbles an object with zeroes,
+        // poisons the counter with s_zombieFlag, and leaks it.
+        // When we check the count here, we're checking for a scribbled or zombie object.
         if constexpr (AtomicLike<StorageType>) {
             // Combine the acquire load (zombie check) with the release decrement into a
-            // single acq_rel fetch_sub. The returned old value lets us detect a zero count.
-            if (!m_checkedPtrCount.fetch_sub(1, std::memory_order_acq_rel)) [[unlikely]]
+            // single acq_rel fetch_sub. The returned old value lets us detect a zero or zombie count.
+            auto count = m_checkedPtrCount.fetch_sub(1, std::memory_order_acq_rel);
+            if (!count || (count & s_zombieFlag)) [[unlikely]]
                 crashDueToCheckedPtrToDeadObject();
         } else {
-            if (!m_checkedPtrCount.valueWithoutThreadCheck()) [[unlikely]]
+            auto count = m_checkedPtrCount.valueWithoutThreadCheck();
+            if (!count || (count & s_zombieFlag)) [[unlikely]]
                 crashDueToCheckedPtrToDeadObject();
             --m_checkedPtrCount;
         }
@@ -405,6 +419,14 @@ public:
             return m_checkedPtrCount.load(std::memory_order_acquire);
         else
             return m_checkedPtrCount.valueWithoutThreadCheck();
+    }
+
+    NODELETE SWIFT_UNSAFE void poisonCheckedPtrZombie()
+    {
+        if constexpr (AtomicLike<StorageType>)
+            m_checkedPtrCount.store(s_zombieFlag, std::memory_order_release);
+        else
+            m_checkedPtrCount.setValueWithoutThreadCheck(s_zombieFlag);
     }
 
     void setDidBeginCheckedPtrDeletion()

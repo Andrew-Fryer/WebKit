@@ -52,6 +52,11 @@ public:
         IGNORE_GCC_WARNINGS_END
     }
 
+    void setValueWithoutThreadCheck(IntegralType value)
+    {
+        m_value = value;
+    }
+
 private:
 #if ASSERT_ENABLED && !USE(WEB_THREAD)
     void assertThread() const { ASSERT(m_creationThread == currentThreadID()); }
