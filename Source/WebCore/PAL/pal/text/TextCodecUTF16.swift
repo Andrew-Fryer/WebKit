@@ -210,11 +210,11 @@ private struct TextCodecUTF16Encoder<Unit: TextCodecCharacterUnit>: TextCodecEnc
     }
 }
 
-/// Writes `characters` as UTF-16, little or big endian, into `bytes`: two bytes each.
-func textCodecEncodeUTF16<Unit: TextCodecCharacterUnit>(
+/// Encodes `characters` as UTF-16, little or big endian, into bytes `maker` makes: two bytes each.
+func textCodecEncodeUTF16<Unit: TextCodecCharacterUnit, Maker: TextCodecBytesMaker>(
     isLittleEndian: Bool,
     _ characters: Span<Unit>,
-    into bytes: inout TextCodecWriter<UInt8>
-) {
-    TextCodecUTF16Encoder(characters, isLittleEndian: isLittleEndian).encode(into: &bytes)
+    _ maker: Maker
+) -> Maker.Bytes {
+    maker.bytes(count: characters.count * 2, TextCodecUTF16Encoder(characters, isLittleEndian: isLittleEndian))
 }

@@ -19,15 +19,8 @@ set(PAL_PUBLIC_HEADERS
     text/KillRing.h
     text/TextCodec.h
     text/TextCodecBoundaryTypes.h
-    text/TextCodecCJK.h
     text/TextCodecICU.h
-    text/TextCodecLatin1.h
-    text/TextCodecReplacement.h
-    text/TextCodecSingleByte.h
-    text/TextCodecUTF16.h
-    text/TextCodecUTF8.h
     text/TextCodecUTF8DecoderTypes.h
-    text/TextCodecUserDefined.h
     text/TextEncoding.h
     text/TextEncodingDetector.h
     text/TextEncodingRegistry.h
@@ -81,7 +74,7 @@ if (APPLE)
         crypto/commoncrypto/CryptoDigestCommonCrypto.cpp
     )
 endif ()
-list(APPEND PAL_SWIFT_INTEROP_SOURCES text/TextCodec.cpp text/TextCodecCJK.cpp text/TextCodecLatin1.cpp text/TextCodecReplacement.cpp text/TextCodecSingleByte.cpp text/TextCodecUTF16.cpp text/TextCodecUTF8.cpp text/TextCodecUserDefined.cpp)
+list(APPEND PAL_SWIFT_INTEROP_SOURCES text/TextCodec.cpp text/TextCodecICU.cpp text/TextEncoding.cpp text/TextEncodingRegistry.cpp)
 foreach (_f IN LISTS PAL_SWIFT_INTEROP_SOURCES)
     cmake_path(GET _f FILENAME _fn)
     list(APPEND PAL_UNIFIED_SOURCE_EXCLUDES "(^|/)${_fn}( |$)")
@@ -130,6 +123,8 @@ if (APPLE)
         ${PAL_DIR}/pal/text/TextCodecShiftJIS.swift
         ${PAL_DIR}/pal/text/TextCodecSingleByte.swift
         ${PAL_DIR}/pal/text/TextCodecUTF16.swift
+        ${PAL_DIR}/pal/text/TextEncodingRegistry.swift
+        ${PAL_DIR}/pal/text/TextEncodingExtendedNames.swift
         ${PAL_DIR}/pal/text/TextCodecUTF8.swift
         ${PAL_DIR}/pal/text/TextCodecUserDefined.swift
         ${PAL_DIR}/pal/text/TextCodecs.swift
@@ -151,6 +146,8 @@ else ()
         ${PAL_DIR}/pal/text/TextCodecShiftJIS.swift
         ${PAL_DIR}/pal/text/TextCodecSingleByte.swift
         ${PAL_DIR}/pal/text/TextCodecUTF16.swift
+        ${PAL_DIR}/pal/text/TextEncodingRegistry.swift
+        ${PAL_DIR}/pal/text/TextEncodingExtendedNames.swift
         ${PAL_DIR}/pal/text/TextCodecUTF8.swift
         ${PAL_DIR}/pal/text/TextCodecUserDefined.swift
         ${PAL_DIR}/pal/text/TextCodecs.swift)
@@ -172,6 +169,9 @@ if (PAL_SWIFT_SOURCES)
         "-Xcc -I${bmalloc_FRAMEWORK_HEADERS_DIR}"
         "-Xcc -I${CMAKE_BINARY_DIR}"
         "-Xcc -I${PAL_DERIVED_SOURCES_DIR}"
+        # TextEncodingRegistry.swift imports wtf and uses its Swift extensions (ASCIILiteral from a StaticString), as
+        # PAL.xcconfig's SWIFT_INCLUDE_PATHS gives Xcode.
+        "-I$<TARGET_PROPERTY:WTF,BINARY_DIR>"
         "-Werror SendableClosureCaptures"
     )
     if (NOT APPLE)
@@ -188,6 +188,9 @@ if (PAL_SWIFT_SOURCES)
     endif ()
     # SIMDTableLookup.swift's table lookup (PSHUFB with SSSE3) needs the Builtin module, as in PAL.xcconfig.
     webkit_target_add_swift_options(PAL "-enable-experimental-feature BuiltinModule")
+    # The Swift that links PAL (TextResourceDecoder.swift reads the registry's constants) imports pal's Swift module,
+    # which Xcode finds in the products directory.
+    target_compile_options(PAL INTERFACE "$<$<COMPILE_LANGUAGE:Swift>:-I$<TARGET_PROPERTY:PAL,BINARY_DIR>>")
     if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
         webkit_target_add_swift_options(PAL ${WEBKIT_SWIFT_X86_64_SIMD_FLAGS})
     endif ()

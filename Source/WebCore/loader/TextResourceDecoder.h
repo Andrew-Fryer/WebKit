@@ -68,13 +68,14 @@ public:
     WEBCORE_EXPORT String flush();
     WEBCORE_EXPORT String decodeAndFlush(std::span<const uint8_t>);
 
-    // FIXME: (rdar://192678485) Swift cannot reach a uniquely owned object, so these members reach the codec and the charset parser for it.
-    String decodeWithCodec(std::span<const uint8_t> data NOESCAPE, bool shouldFlush, bool stopOnError)
+    // FIXME: (rdar://192678485) Swift cannot reach a uniquely owned object, so these members reach the charset parser and ICU's codec for it.
+    String decodeWithICUCodec(std::span<const uint8_t> data NOESCAPE, bool shouldFlush, bool stopOnError)
     {
         if (!m_codec)
             m_codec = PAL::newTextCodec(m_encoding);
         return m_codec->decode(data, shouldFlush, stopOnError, m_sawError);
     }
+    void clearICUCodec() { m_codec = nullptr; }
     bool checkForMetaCharset(std::span<const uint8_t> data NOESCAPE);
     // FIXME: PAL::detectTextEncoding writes the encoding through a pointer; move detectEncoding to Swift once it returns the encoding.
     PAL::TextEncoding detectEncoding(std::span<const uint8_t> data NOESCAPE) const;
@@ -90,24 +91,31 @@ private:
     TextResourceDecoder(ContentType, const PAL::TextEncoding&, bool usesEncodingDetector);
     TextResourceDecoder();
 
-    // FIXME: (rdar://193738426) A const reference result imports as a pointer, so these return the encoding by value.
+    // create() takes the default encoding here; Swift's charsetWouldChangeEncoding applies the same rule to a name.
     static PAL::TextEncoding defaultEncoding(ContentType, const PAL::TextEncoding& defaultEncoding);
-    static PAL::TextEncoding closestByteBasedEquivalent(const PAL::TextEncoding& encoding) { return encoding.closestByteBasedEquivalent(); }
 
-    // FIXME: (rdar://192678485) See above.
-    void clearCodec() { m_codec = nullptr; }
     bool isCheckingForMetaCharset() const { return !!m_charsetParser; }
 
     // FIXME: Swift cannot pass a span of a C++ field safely and checks exclusive access on each call on one, so these read m_buffer for it.
     bool isBufferEmpty() const { return m_buffer.isEmpty(); }
-    String decodeBuffer(size_t offset, bool shouldFlush, bool stopOnError)
+    // Decodes the bytes m_buffer holds from `offset` where they lie, with the codec the caller has made (m_hasCodecID is set).
+    String decodeBufferedBytes(size_t offset, bool shouldFlush, bool stopOnError)
     {
+        RELEASE_ASSERT(m_hasCodecID);
         RELEASE_ASSERT(offset <= m_buffer.size());
-        return decodeWithCodec(borrow(m_buffer)->subspan(offset), shouldFlush, stopOnError);
+        // Each borrow holds m_buffer's storage in place until its call returns.
+        if (m_codecID.kind == PAL::TextCodecKind::ICU)
+            return decodeWithICUCodec(borrow(m_buffer)->subspan(offset), shouldFlush, stopOnError);
+        return PAL::decodeWithState(m_codecID, m_codecState, borrow(m_buffer)->subspan(offset), shouldFlush, stopOnError, m_sawError);
     }
 
     ContentType m_contentType;
     PAL::TextEncoding m_encoding;
+    // The codec: its ID, which is set when m_hasCodecID is, and its state, which Swift decodes with, and ICU's codec object,
+    // which only ICU's kind holds. The ID is not a std::optional, which Swift cannot make.
+    PAL::TextCodecID m_codecID { };
+    bool m_hasCodecID { false };
+    PAL::TextCodecDecoderState m_codecState { };
     std::unique_ptr<PAL::TextCodec> m_codec;
     std::unique_ptr<HTMLMetaCharsetParser> m_charsetParser;
     EncodingSource m_source { EncodingSource::Default };

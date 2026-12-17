@@ -58,19 +58,27 @@ ExceptionOr<String> TextDecoder::decode(std::optional<BufferSource> input, Decod
     if (input)
         data = input->span();
 
-    if (!m_codec) {
-        m_codec = newTextCodec(m_textEncoding);
-        if (!m_options.ignoreBOM)
-            m_codec->stripByteOrderMark();
+    if (!m_codecID) {
+        m_codecID = PAL::textCodecID(m_textEncoding);
+        m_state = { .shouldStripByteOrderMark = !m_options.ignoreBOM };
+        if (m_codecID->kind == PAL::TextCodecKind::ICU) {
+            m_codec = PAL::newTextCodec(m_textEncoding);
+            if (!m_options.ignoreBOM)
+                m_codec->stripByteOrderMark();
+        }
     }
 
     bool sawError = false;
-    String result = m_codec->decode(data, !options.stream, m_options.fatal, sawError);
+    String result = m_codec ? m_codec->decode(data, !options.stream, m_options.fatal, sawError) : PAL::decodeWithState(*m_codecID, m_state, data, !options.stream, m_options.fatal, sawError);
 
-    if (!options.stream && !m_options.ignoreBOM)
-        m_codec->stripByteOrderMark();
+    if (!options.stream && !m_options.ignoreBOM) {
+        m_state.shouldStripByteOrderMark = true;
+        if (m_codec)
+            m_codec->stripByteOrderMark();
+    }
 
     if (sawError && m_options.fatal) {
+        m_codecID = std::nullopt;
         m_codec = nullptr;
         return Exception { ExceptionCode::TypeError };
     }

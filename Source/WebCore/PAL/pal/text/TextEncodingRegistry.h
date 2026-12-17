@@ -26,6 +26,8 @@
 #pragma once
 
 #include <memory>
+#include <pal/ExportMacros.h>
+#include <pal/text/TextCodecBoundaryTypes.h>
 #include <wtf/Forward.h>
 
 #if PLATFORM(COCOA)
@@ -41,12 +43,8 @@ class TextEncoding;
 // Use TextEncoding::encode to encode, since it takes care of normalization.
 PAL_EXPORT std::unique_ptr<TextCodec> newTextCodec(const TextEncoding&);
 
-// Only TextEncoding should use the following functions directly.
-ASCIILiteral atomCanonicalTextEncodingName(ASCIILiteral alias);
-ASCIILiteral atomCanonicalTextEncodingName(StringView);
-NODELETE bool noExtendedTextEncodingNameUsed();
-NODELETE bool isJapaneseEncoding(ASCIILiteral canonicalEncodingName);
-NODELETE bool shouldShowBackslashAsCurrencySymbolIn(ASCIILiteral canonicalEncodingName);
+// The codec that decodes and encodes `encoding`: a TextCodecKind that is not ICU is Swift's, and ICU's goes through newTextCodec.
+PAL_EXPORT TextCodecID textCodecID(const TextEncoding&);
 
 PAL_EXPORT String defaultTextEncodingNameForSystemLanguage();
 

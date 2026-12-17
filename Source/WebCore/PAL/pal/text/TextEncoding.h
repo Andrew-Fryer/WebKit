@@ -26,7 +26,9 @@
 #pragma once
 
 #include <pal/ExportMacros.h>
+#include <pal/text/TextCodecBoundaryTypes.h>
 #include <pal/text/UnencodableHandling.h>
+#include <wtf/SwiftBridging.h>
 #include <wtf/URL.h>
 #include <wtf/text/StringView.h>
 #include <wtf/text/WTFString.h>
@@ -35,15 +37,15 @@ namespace PAL {
 
 enum class NFCNormalize : bool { No, Yes };
 
-class TextEncoding : public WTF::URLTextEncoding {
+class SWIFT_PRIVATE_FILEID("WebCore/TextResourceDecoder.swift") TextEncoding : public WTF::URLTextEncoding {
 public:
     TextEncoding() = default;
     PAL_EXPORT TextEncoding(ASCIILiteral name);
     PAL_EXPORT TextEncoding(StringView name);
     PAL_EXPORT TextEncoding(const String& name);
 
-    bool isValid() const { return !m_name.isNull(); }
-    ASCIILiteral name() const { return m_name; }
+    bool isValid() const { return !m_lookup.canonicalName.isNull(); }
+    ASCIILiteral name() const { return m_lookup.canonicalName; }
     PAL_EXPORT ASCIILiteral domName() const; // name exposed via DOM
     PAL_EXPORT bool usesVisualOrdering() const;
     PAL_EXPORT bool isJapanese() const;
@@ -59,12 +61,20 @@ public:
     PAL_EXPORT char16_t backslashAsCurrencySymbol() const;
     bool isByteBasedEncoding() const { return !isNonByteBasedEncoding(); }
 
+    // What the registry knows of the encoding: its codec and flags, kept from the lookup that made it.
+    TextEncodingLookup lookup() const { return m_lookup; }
+
 private:
+    // The encoding a registry lookup found: TextResourceDecoder.swift makes one of a constant lookup, without a name to look up.
+    explicit TextEncoding(const TextEncodingLookup& lookup)
+        : m_lookup(lookup)
+    {
+    }
+
     bool isNonByteBasedEncoding() const;
     bool isUTF7Encoding() const;
 
-    ASCIILiteral m_name;
-    char16_t m_backslashAsCurrencySymbol;
+    TextEncodingLookup m_lookup { };
 };
 
 inline bool operator==(const TextEncoding& a, const TextEncoding& b) { return a.name() == b.name(); }

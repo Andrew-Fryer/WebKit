@@ -3985,7 +3985,8 @@ extension WebCore.WebGL2RenderingContext {
             return WebCore.webGLAnyNullableBuffer(m_boundCopyReadBuffer.get())
         case GLenum(GL_COPY_WRITE_BUFFER_BINDING):
             return WebCore.webGLAnyNullableBuffer(m_boundCopyWriteBuffer.get())
-        case GLenum(GL_DRAW_FRAMEBUFFER_BINDING):
+        // Named in full: TextResourceDecoder.swift's import of pal makes OpenGL's alias of this constant visible too.
+        case GLenum(WebCoreANGLE.GL_DRAW_FRAMEBUFFER_BINDING):
             return WebCore.webGLAnyNullableFramebuffer(drawFramebufferBinding)
         case GLenum(GL_FRAGMENT_SHADER_DERIVATIVE_HINT), GLenum(GL_MAX_3D_TEXTURE_SIZE), GLenum(GL_MAX_ARRAY_TEXTURE_LAYERS):
             return WebCore.webGLAnyInt(intParameter(pname))

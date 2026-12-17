@@ -50,9 +50,9 @@ extension CxxOptional {
 
 // MARK: - Writing
 
-/// Writes code units, front to back, into storage it does not own. `append` is its only write and
-/// nothing reads the storage through it, so its first `count` units are exactly the ones it holds
-/// from before and the ones appended.
+/// Writes code units, front to back, into storage it does not own. Its appends are its only writes, each stores at
+/// `count` and counts no more units than it stored, and nothing reads the storage through it, so its first `count` units
+/// are exactly the ones it holds from before and the ones appended.
 struct TextCodecWriter<Unit: BitwiseCopyable>: ~Copyable, ~Escapable {
     private var units: MutableSpan<Unit>
     private(set) var count: Int
@@ -97,6 +97,130 @@ struct TextCodecWriter<Unit: BitwiseCopyable>: ~Copyable, ~Escapable {
         }
         count &+= appended
         return result
+    }
+}
+
+// Stores `block` whole after the units written, and counts its first `appended` units.
+//
+// For a decoder that stores a block of characters before it knows how many of them are valid: the count comes from
+// the store, which traps unless the whole block fits, and `appended` traps unless it is at most the block's units.
+// So the first `count` units are always written, and no decoder reads them back or claims more than it stored. The
+// units of `block` after the counted ones are overwritten by the next append, or lie past the end of what the
+// writer holds.
+//
+// One overload for each type of block the decoders store, in an extension for each unit type: the byte store counts as
+// unsafe for a generic unit or a generic block. A block of several vectors is stored by one store each, after one check
+// that all of them fit.
+extension TextCodecWriter where Unit == UInt8 {
+    @inline(always)
+    mutating func append(_ block: UInt64, count appended: Int) {
+        precondition(appended >= 0 && appended <= 8)
+        precondition(count &+ 8 <= units.count)
+        var bytes = units.mutableBytes
+        bytes.storeBytes(of: block, toByteOffset: count, as: UInt64.self)
+        count &+= appended
+    }
+
+    @inline(always)
+    mutating func append(_ block: SIMD8<UInt8>, count appended: Int) {
+        precondition(appended >= 0 && appended <= 8)
+        precondition(count &+ 8 <= units.count)
+        var bytes = units.mutableBytes
+        bytes.storeBytes(of: block, toByteOffset: count, as: SIMD8<UInt8>.self)
+        count &+= appended
+    }
+
+    @inline(always)
+    mutating func append(_ block: (UInt64, UInt64), count appended: Int) {
+        precondition(appended >= 0 && appended <= 16)
+        precondition(count &+ 16 <= units.count)
+        var bytes = units.mutableBytes
+        bytes.storeBytes(of: block.0, toByteOffset: count, as: UInt64.self)
+        bytes.storeBytes(of: block.1, toByteOffset: count &+ 8, as: UInt64.self)
+        count &+= appended
+    }
+
+    @inline(always)
+    mutating func append(_ block: (SIMD16<UInt8>, SIMD16<UInt8>), count appended: Int) {
+        precondition(appended >= 0 && appended <= 32)
+        precondition(count &+ 32 <= units.count)
+        var bytes = units.mutableBytes
+        bytes.storeBytes(of: block.0, toByteOffset: count, as: SIMD16<UInt8>.self)
+        bytes.storeBytes(of: block.1, toByteOffset: count &+ 16, as: SIMD16<UInt8>.self)
+        count &+= appended
+    }
+
+    @inline(always)
+    mutating func append(_ block: (SIMD16<UInt8>, SIMD16<UInt8>, SIMD16<UInt8>, SIMD16<UInt8>), count appended: Int) {
+        precondition(appended >= 0 && appended <= 64)
+        precondition(count &+ 64 <= units.count)
+        var bytes = units.mutableBytes
+        bytes.storeBytes(of: block.0, toByteOffset: count, as: SIMD16<UInt8>.self)
+        bytes.storeBytes(of: block.1, toByteOffset: count &+ 16, as: SIMD16<UInt8>.self)
+        bytes.storeBytes(of: block.2, toByteOffset: count &+ 32, as: SIMD16<UInt8>.self)
+        bytes.storeBytes(of: block.3, toByteOffset: count &+ 48, as: SIMD16<UInt8>.self)
+        count &+= appended
+    }
+}
+
+extension TextCodecWriter where Unit == UInt16 {
+    @inline(always)
+    mutating func append(_ block: (UInt16, UInt16), count appended: Int) {
+        precondition(appended >= 0 && appended <= 2)
+        precondition(count >= 0 && count <= units.count &- 2)
+        var bytes = units.mutableBytes
+        bytes.storeBytes(of: block.0, toByteOffset: count &* 2, as: UInt16.self)
+        bytes.storeBytes(of: block.1, toByteOffset: count &* 2 &+ 2, as: UInt16.self)
+        count &+= appended
+    }
+
+    @inline(always)
+    mutating func append(_ block: SIMD4<UInt16>, count appended: Int) {
+        precondition(appended >= 0 && appended <= 4)
+        precondition(count >= 0 && count <= units.count &- 4)
+        var bytes = units.mutableBytes
+        bytes.storeBytes(of: block, toByteOffset: count &* 2, as: SIMD4<UInt16>.self)
+        count &+= appended
+    }
+
+    @inline(always)
+    mutating func append(_ block: SIMD8<UInt16>, count appended: Int) {
+        precondition(appended >= 0 && appended <= 8)
+        precondition(count >= 0 && count <= units.count &- 8)
+        var bytes = units.mutableBytes
+        bytes.storeBytes(of: block, toByteOffset: count &* 2, as: SIMD8<UInt16>.self)
+        count &+= appended
+    }
+
+    @inline(always)
+    mutating func append(_ block: (SIMD8<UInt16>, SIMD8<UInt16>), count appended: Int) {
+        precondition(appended >= 0 && appended <= 16)
+        precondition(count >= 0 && count <= units.count &- 16)
+        var bytes = units.mutableBytes
+        bytes.storeBytes(of: block.0, toByteOffset: count &* 2, as: SIMD8<UInt16>.self)
+        bytes.storeBytes(of: block.1, toByteOffset: count &* 2 &+ 16, as: SIMD8<UInt16>.self)
+        count &+= appended
+    }
+
+    @inline(always)
+    mutating func append(_ block: (SIMD8<UInt16>, SIMD8<UInt16>, SIMD8<UInt16>, SIMD8<UInt16>), count appended: Int) {
+        precondition(appended >= 0 && appended <= 32)
+        precondition(count >= 0 && count <= units.count &- 32)
+        var bytes = units.mutableBytes
+        bytes.storeBytes(of: block.0, toByteOffset: count &* 2, as: SIMD8<UInt16>.self)
+        bytes.storeBytes(of: block.1, toByteOffset: count &* 2 &+ 16, as: SIMD8<UInt16>.self)
+        bytes.storeBytes(of: block.2, toByteOffset: count &* 2 &+ 32, as: SIMD8<UInt16>.self)
+        bytes.storeBytes(of: block.3, toByteOffset: count &* 2 &+ 48, as: SIMD8<UInt16>.self)
+        count &+= appended
+    }
+}
+
+extension TextCodecWriter {
+    /// Takes back the last `removed` units written: they are no longer counted.
+    @inline(always)
+    mutating func removeLast(_ removed: Int) {
+        precondition(removed >= 0 && removed <= count)
+        count &-= removed
     }
 }
 
@@ -145,6 +269,14 @@ protocol TextCodecCharacterUnit: FixedWidthInteger, UnsignedInteger, BitwiseCopy
         _ handling: PAL.UnencodableHandling,
         _ maker: Maker
     ) -> Maker.Bytes
+    /// Decodes `bytes` into `characters` as UTF-8.
+    static func decodeUTF8(
+        _ state: PAL.TextCodecDecoderState,
+        _ bytes: Span<UInt8>,
+        into characters: inout TextCodecWriter<Self>,
+        flush: Bool,
+        stopOnError: Bool
+    ) -> TextCodecDecodeOutcome
     /// Decodes `bytes` into `characters` as the CJK encoding whose byte parser is `parser`.
     static func decodeCJK<Parser: CJKByteParser>(
         _ parser: Parser.Type,
@@ -157,6 +289,16 @@ protocol TextCodecCharacterUnit: FixedWidthInteger, UnsignedInteger, BitwiseCopy
 }
 
 extension UInt8: TextCodecCharacterUnit {
+    static func decodeUTF8(
+        _ state: PAL.TextCodecDecoderState,
+        _ bytes: Span<UInt8>,
+        into characters: inout TextCodecWriter<Self>,
+        flush: Bool,
+        stopOnError: Bool
+    ) -> TextCodecDecodeOutcome {
+        decodeUTF8ToLatin1(state, bytes, &characters, flush, stopOnError)
+    }
+
     static func asciiBytes<Maker: TextCodecBytesMaker>(_ characters: Span<Self>, _ maker: Maker) -> Maker.Bytes? {
         textCodecIsASCII(characters) ? maker.bytes(count: characters.count, TextCodecASCIIBytes(characters)) : nil
     }
@@ -181,6 +323,16 @@ extension UInt8: TextCodecCharacterUnit {
 }
 
 extension UInt16: TextCodecCharacterUnit {
+    static func decodeUTF8(
+        _ state: PAL.TextCodecDecoderState,
+        _ bytes: Span<UInt8>,
+        into characters: inout TextCodecWriter<Self>,
+        flush: Bool,
+        stopOnError: Bool
+    ) -> TextCodecDecodeOutcome {
+        decodeUTF8ToUTF16(state, bytes, &characters, flush, stopOnError)
+    }
+
     static func asciiBytes<Maker: TextCodecBytesMaker>(_ characters: Span<Self>, _ maker: Maker) -> Maker.Bytes? {
         textCodecIsASCII(characters) ? maker.bytes(count: characters.count, TextCodecASCIICodeUnits(characters)) : nil
     }
@@ -456,10 +608,96 @@ private func textCodecDecode<Unit: TextCodecCharacterUnit>(
         return SingleByteDecoder.decode(codec.singleByte, state, bytes, into: &characters, stopOnError: stopOnError, sawErrorIn: sawErrorIn)
     case .CJK:
         return textCodecDecodeCJK(codec.cjk, state, bytes, into: &characters, flush: flush, stopOnError: stopOnError)
+    case .Replacement:
+        // One U+FFFD the first time, nothing after, and an error every time. U+FFFD is not Latin-1, so the 8-bit decoder
+        // hands it to the 16-bit one.
+        var sentEOF = state.sentEOF
+        if !sentEOF && Unit.bitWidth == 8 {
+            return TextCodecDecodeOutcome(state: state, bytesRead: 0, sawError: true, needsUpconvert: true)
+        }
+        let character = textCodecReplacementStep(&sentEOF)
+        if character != 0 {
+            characters.append(Unit(truncatingIfNeeded: character))
+        }
+        var next = state
+        next.sentEOF = sentEOF
+        return TextCodecDecodeOutcome(state: next, bytesRead: 0, sawError: true, needsUpconvert: false)
+    case .UTF8:
+        return Unit.decodeUTF8(state, bytes, into: &characters, flush: flush, stopOnError: stopOnError)
+    case .ICU:
+        // ICU's codec decodes through TextCodec::decode, never here.
+        preconditionFailure("not a codec that decodes here")
     @unknown default:
         // Swift imports TextCodecKind as an enumeration that may have other values.
         preconditionFailure("not a codec kind")
     }
+}
+
+/// How `decodeWithState` (TextCodec.cpp) allocates its string for one call for the codec `codec` names, starting from
+/// `state`, over `byteCount` bytes: the capacity, the capacity a StringBuilder would have reserved, whether the codec
+/// writes only replacement characters, and the error that ends the call before it allocates, if any.
+///
+/// Every codec's rule for an input too long for a string is here.
+@_expose(Cxx)
+public func textCodecDecodeCapacity(
+    _ codec: PAL.TextCodecID,
+    _ state: PAL.TextCodecDecoderState,
+    _ byteCount: Int,
+    _ flush: Bool
+) -> PAL.TextCodecDecodeCapacity {
+    let maxLength = Int(Int32.max)
+    var result = PAL.TextCodecDecodeCapacity(
+        capacity: byteCount,
+        reservedCapacity: byteCount,
+        writesOnlyReplacementCharacters: false,
+        earlyError: .None
+    )
+    switch codec.kind {
+    case .Latin1:
+        result.reservedCapacity = 0
+        if byteCount > Int(UInt32.max) {
+            result.earlyError = .EmptyString
+        }
+    case .SingleByte, .UserDefined:
+        break
+    case .CJK:
+        precondition(byteCount <= maxLength)
+        result.capacity = min(byteCount + 8, maxLength)
+    case .UTF16LE, .UTF16BE:
+        precondition(byteCount / 2 <= maxLength)
+        let heldByteCount = byteCount + (Optional(fromCxx: state.leadByte) != nil ? 1 : 0)
+        let codeUnits = heldByteCount / 2
+        var capacity: Int
+        if codeUnits != 0 {
+            capacity = codeUnits + (Optional(fromCxx: state.leadSurrogate) != nil ? 1 : 0) + (flush && heldByteCount % 2 != 0 ? 1 : 0)
+        } else {
+            capacity = flush && (heldByteCount != 0 || Optional(fromCxx: state.leadSurrogate) != nil) ? 1 : 0
+        }
+        result.capacity = min(capacity, maxLength)
+        result.writesOnlyReplacementCharacters = codeUnits == 0
+        result.reservedCapacity = byteCount / 2
+    case .UTF8:
+        let bufferSize = Int(state.utf8HeldByteCount) + byteCount
+        result.capacity = bufferSize
+        // Each byte, held ones included, may become a character; a buffer too long for an inline string is decoded
+        // by decodeWithState into StringBuffers, up to UInt32.max.
+        result.reservedCapacity = 0
+        if bufferSize > Int(UInt32.max) {
+            result.earlyError = .NullString
+        }
+    case .Replacement:
+        result.capacity = state.sentEOF ? 0 : 1
+        result.reservedCapacity = 0
+        result.writesOnlyReplacementCharacters = true
+        if state.sentEOF {
+            result.earlyError = .EmptyString
+        }
+    case .ICU:
+        preconditionFailure("not a codec that decodes here")
+    @unknown default:
+        preconditionFailure("not a codec kind")
+    }
+    return result
 }
 
 /// Decodes `source` into Latin-1 characters in `destination`, for the codec `codec` names, starting
@@ -543,44 +781,6 @@ public func textCodecEncodeFromUTF16(
     return textCodecEncode(codec, units, handling, TextCodecVectorMaker()).take()
 }
 
-/// Writes the Latin-1 characters `characters` as UTF-16, little endian when `isLittleEndian` and
-/// otherwise big endian, into `destination`, which it fills.
-///
-/// `characters` are the 8-bit characters of the `StringView` TextCodecUTF16::encode was given, and
-/// `destination` is the Vector of twice their count that it returns.
-/// FIXME: Take `Span` and `MutableSpan` parameters once a `std::span` can be received safely
-/// (rdar://186723514).
-@_expose(Cxx)
-public func textCodecFillUTF16FromLatin1(
-    _ isLittleEndian: Bool,
-    _ characters: PAL.TextCodecByteSpan,
-    _ destination: PAL.TextCodecMutableByteSpan
-) {
-    let units = unsafe Span<UInt8>(_unsafeCxxSpan: characters)
-    var bytes = TextCodecWriter(unsafe MutableSpan<UInt8>(_unsafeCxxSpan: destination))
-    textCodecEncodeUTF16(isLittleEndian: isLittleEndian, units, into: &bytes)
-    precondition(bytes.count == bytes.capacity, "the UTF-16 bytes were not filled")
-}
-
-/// Writes the UTF-16 code units `characters` as UTF-16, little endian when `isLittleEndian` and
-/// otherwise big endian, into `destination`, which it fills.
-///
-/// `characters` are the 16-bit characters of the `StringView` TextCodecUTF16::encode was given, and
-/// `destination` is the Vector of twice their count that it returns.
-/// FIXME: Take `Span` and `MutableSpan` parameters once a `std::span` can be received safely
-/// (rdar://186723514).
-@_expose(Cxx)
-public func textCodecFillUTF16FromUTF16(
-    _ isLittleEndian: Bool,
-    _ characters: PAL.TextCodecUTF16Span,
-    _ destination: PAL.TextCodecMutableByteSpan
-) {
-    let units = unsafe Span<UInt16>(_unsafeCxxSpan: characters)
-    var bytes = TextCodecWriter(unsafe MutableSpan<UInt8>(_unsafeCxxSpan: destination))
-    textCodecEncodeUTF16(isLittleEndian: isLittleEndian, units, into: &bytes)
-    precondition(bytes.count == bytes.capacity, "the UTF-16 bytes were not filled")
-}
-
 /// Encodes `characters` for the codec `codec` names, into bytes `maker` makes.
 @inline(always)
 private func textCodecEncode<Unit: TextCodecCharacterUnit, Maker: TextCodecBytesMaker>(
@@ -593,7 +793,10 @@ private func textCodecEncode<Unit: TextCodecCharacterUnit, Maker: TextCodecBytes
     case .UserDefined:
         return textCodecEncodeUserDefined(characters, handling, maker)
     case .UTF16LE, .UTF16BE:
-        // TextCodecUTF16::encode makes its Vector and has a textCodecFillUTF16 entry fill it.
+        return textCodecEncodeUTF16(isLittleEndian: codec.kind == .UTF16LE, characters, maker)
+    case .UTF8, .Replacement, .ICU:
+        // encodeWithCodec (TextCodec.cpp) encodes UTF-8 and the replacement codec as UTF-8 itself, and ICU's codec encodes
+        // through TextCodec::encode.
         preconditionFailure("not a codec that encodes here")
     case .Latin1:
         return Unit.encodeLatin1(characters, handling, maker)

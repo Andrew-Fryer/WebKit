@@ -36,13 +36,13 @@
 
 #include "config.h"
 
-#include <algorithm>
 #include <JavaScriptCore/InitializeThreading.h>
 #include <WebCore/BufferSource.h>
 #include <WebCore/ExceptionOr.h>
 #include <WebCore/ProcessWarming.h>
 #include <WebCore/TextDecoder.h>
 #include <WebCore/TextResourceDecoder.h>
+#include <algorithm>
 #include <cstdio>
 #include <pal/text/TextEncoding.h>
 #include <wtf/MonotonicTime.h>

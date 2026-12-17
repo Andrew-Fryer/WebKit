@@ -27,6 +27,7 @@
 
 #include "DateComponents.h"
 #include "HTMLParserIdioms.h"
+#include <pal/text/TextCodecBoundaryTypes.h>
 #include <span>
 #include <wtf/text/Latin1Character.h>
 

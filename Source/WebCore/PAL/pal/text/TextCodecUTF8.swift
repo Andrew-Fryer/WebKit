@@ -38,9 +38,10 @@ private struct PartialSequence {
     var bytes: InlineArray<4, UInt8>
     var size: Int
 
-    init(_ state: PAL.TextCodecUTF8DecoderState) {
-        bytes = [state.partialSequence0, state.partialSequence1, state.partialSequence2, state.partialSequence3]
-        size = Int(state.partialSequenceSize)
+    init(_ state: PAL.TextCodecDecoderState) {
+        precondition(state.utf8HeldByteCount <= 4)
+        bytes = [state.utf8HeldBytes[0], state.utf8HeldBytes[1], state.utf8HeldBytes[2], state.utf8HeldBytes[3]]
+        size = Int(state.utf8HeldByteCount)
     }
 
     /// Removes the first `count` bytes, moving the rest to the front.
@@ -81,15 +82,17 @@ private struct PartialSequence {
         }
     }
 
-    func state(shouldStripByteOrderMark: Bool) -> PAL.TextCodecUTF8DecoderState {
-        PAL.TextCodecUTF8DecoderState(
-            partialSequence0: bytes[0],
-            partialSequence1: bytes[1],
-            partialSequence2: bytes[2],
-            partialSequence3: bytes[3],
-            partialSequenceSize: UInt8(truncatingIfNeeded: size),
-            shouldStripByteOrderMark: shouldStripByteOrderMark
-        )
+    /// `state` with this held sequence and `shouldStripByteOrderMark`.
+    func state(from state: PAL.TextCodecDecoderState, shouldStripByteOrderMark: Bool) -> PAL.TextCodecDecoderState {
+        precondition(size <= 4)
+        var next = state
+        next.utf8HeldBytes[0] = bytes[0]
+        next.utf8HeldBytes[1] = bytes[1]
+        next.utf8HeldBytes[2] = bytes[2]
+        next.utf8HeldBytes[3] = bytes[3]
+        next.utf8HeldByteCount = UInt8(truncatingIfNeeded: size)
+        next.shouldStripByteOrderMark = shouldStripByteOrderMark
+        return next
     }
 }
 
@@ -208,235 +211,262 @@ private func leadingASCIICountOf64Bytes(_ block: RawSpan) -> Int {
         block.load(fromByteOffset: 48, as: UInt64.self), block.load(fromByteOffset: 56, as: UInt64.self))
 }
 
-// The block loops below store a whole block before checking it, and advance only past its valid prefix.
-// Characters stored beyond that are overwritten later or are past the end of the result. A block is
-// stored only when at least as many input bytes remain as it stores characters, and the destination has
-// room for one character per input byte, so every store is in bounds.
+// The block loops below store a whole block before counting its valid prefix, and count only that prefix (the writer's
+// `append(_:count:)`). Characters stored beyond it are overwritten later or are past the end of the result. A block is
+// stored only when at least as many input bytes remain as it stores characters, and the destination has room for one
+// character per input byte, so every store is in bounds, and the writer traps on one that is not.
+//
+// The room, which the runs below rely on: `textCodecDecodeCapacity` (TextCodecs.swift) gives a UTF-8 decode the
+// capacity `utf8HeldByteCount + byteCount`. The 8-bit decoder writes at most one character for each held byte and each
+// byte it read, and on an upconvert its characters are copied first and the 16-bit decoder gets `bytes` from
+// `bytesRead` on, still under that capacity. A held byte or a byte read makes at most one unit: a character makes at
+// most as many units as bytes, a 4-byte sequence two units, an invalid sequence one. The held bytes are completed from
+// `bytes` first. So at every point of `decodeUTF8ToUTF16` the count is at most the held bytes at its start plus
+// `read`, and the room, `capacity - count`, is at least the bytes of `bytes` not read: `bytes.count - read`.
+//
+// A run takes that room, `appendRun(length:)`, for the bytes it can still decode from the caller's read: a run
+// decoder given a `source` that starts after bytes the caller has read counts only the bytes beyond them
+// (`source.count` less the 1 or 3 bytes whose character is written), and a run inside a run fits in the room of the
+// run that holds it.
 
-/// Copies the run of ASCII bytes at `read` in `source` to `destination` at `written`, advancing
-/// both past it. Returns true if the run ends at a byte that is not ASCII, false if it ends at the
-/// end of `source`.
+/// Copies the run of ASCII bytes at `read` in `source` to `characters`, advancing `read` past it.
+/// Returns true if the run ends at a byte that is not ASCII, false if it ends at the end of `source`.
 @inline(always)
 private func copyASCII(
     _ source: Span<UInt8>,
     _ read: inout Int,
-    _ destination: inout MutableSpan<UInt8>,
-    _ written: inout Int
+    _ characters: inout TextCodecWriter<UInt8>
 ) -> Bool {
     let sourceBytes = source.bytes
-    var destinationBytes = destination.mutableBytes
     if source.count &- read >= 16 {
-        // The unread input and unwritten output.
+        // The unread input.
         var input = sourceBytes.extracting(droppingFirst: read)
-        var output = destinationBytes._mutatingExtracting(droppingFirst: written)
         do {
             let block = input.extracting(0..<16)
-            var outputBlock = output._mutatingExtracting(0..<16)
             let low = block.load(fromByteOffset: 0, as: UInt64.self)
             let high = block.load(fromByteOffset: 8, as: UInt64.self)
-            outputBlock.storeBytes(of: low, toByteOffset: 0, as: UInt64.self)
-            outputBlock.storeBytes(of: high, toByteOffset: 8, as: UInt64.self)
             if (low | high) & nonASCIIBytes != 0 {
                 let count = leadingASCIICount(low, high)
+                characters.append((low, high), count: count)
                 read &+= count
-                written &+= count
                 return true
             }
+            characters.append((low, high), count: 16)
         }
         input = input.extracting(droppingFirst: 16)
-        output = output._consumingExtracting(droppingFirst: 16)
         read &+= 16
-        written &+= 16
         while input.byteCount >= 64 {
             let block = input.extracting(0..<64)
-            var outputBlock = output._mutatingExtracting(0..<64)
             let block0 = block.load(fromByteOffset: 0, as: SIMD16<UInt8>.self)
             let block1 = block.load(fromByteOffset: 16, as: SIMD16<UInt8>.self)
             let block2 = block.load(fromByteOffset: 32, as: SIMD16<UInt8>.self)
             let block3 = block.load(fromByteOffset: 48, as: SIMD16<UInt8>.self)
-            outputBlock.storeBytes(of: block0, toByteOffset: 0, as: SIMD16<UInt8>.self)
-            outputBlock.storeBytes(of: block1, toByteOffset: 16, as: SIMD16<UInt8>.self)
-            outputBlock.storeBytes(of: block2, toByteOffset: 32, as: SIMD16<UInt8>.self)
-            outputBlock.storeBytes(of: block3, toByteOffset: 48, as: SIMD16<UInt8>.self)
             if (block0 | block1 | block2 | block3).max() >= 0x80 {
                 let count = leadingASCIICountOf64Bytes(block)
+                characters.append((block0, block1, block2, block3), count: count)
                 read &+= count
-                written &+= count
                 return true
             }
+            characters.append((block0, block1, block2, block3), count: 64)
             input = input.extracting(droppingFirst: 64)
-            output = output._consumingExtracting(droppingFirst: 64)
             read &+= 64
-            written &+= 64
         }
         if input.byteCount >= 32 {
             let block = input.extracting(0..<32)
-            var outputBlock = output._mutatingExtracting(0..<32)
             let block0 = block.load(fromByteOffset: 0, as: SIMD16<UInt8>.self)
             let block1 = block.load(fromByteOffset: 16, as: SIMD16<UInt8>.self)
-            outputBlock.storeBytes(of: block0, toByteOffset: 0, as: SIMD16<UInt8>.self)
-            outputBlock.storeBytes(of: block1, toByteOffset: 16, as: SIMD16<UInt8>.self)
             if (block0 | block1).max() >= 0x80 {
                 let count = leadingASCIICountOf32Bytes(block)
+                characters.append((block0, block1), count: count)
                 read &+= count
-                written &+= count
                 return true
             }
+            characters.append((block0, block1), count: 32)
             input = input.extracting(droppingFirst: 32)
-            output = output._consumingExtracting(droppingFirst: 32)
             read &+= 32
-            written &+= 32
         }
         if input.byteCount >= 16 {
             let block = input.extracting(0..<16)
-            var outputBlock = output._mutatingExtracting(0..<16)
             let low = block.load(fromByteOffset: 0, as: UInt64.self)
             let high = block.load(fromByteOffset: 8, as: UInt64.self)
-            outputBlock.storeBytes(of: low, toByteOffset: 0, as: UInt64.self)
-            outputBlock.storeBytes(of: high, toByteOffset: 8, as: UInt64.self)
             if (low | high) & nonASCIIBytes != 0 {
                 let count = leadingASCIICount(low, high)
+                characters.append((low, high), count: count)
                 read &+= count
-                written &+= count
                 return true
             }
+            characters.append((low, high), count: 16)
             read &+= 16
-            written &+= 16
         }
     }
     if source.count &- read >= 8 {
         let word = sourceBytes.load(fromByteOffset: read, as: UInt64.self)
-        destinationBytes.storeBytes(of: word, toByteOffset: written, as: UInt64.self)
         if word & nonASCIIBytes != 0 {
             let count = leadingASCIICount(word)
+            characters.append(word, count: count)
             read &+= count
-            written &+= count
             return true
         }
+        characters.append(word, count: 8)
         read &+= 8
-        written &+= 8
     }
     while read < source.count {
         let byte = source[read]
         if byte >= 0x80 {
             return true
         }
-        destinationBytes.storeBytes(of: byte, toByteOffset: written, as: UInt8.self)
+        characters.append(byte)
         read &+= 1
-        written &+= 1
     }
     return false
 }
 
-/// Stores the 16 ASCII bytes of `block` as UTF-16 code units at `offset` in `destination`.
+/// The code units of the 8 ASCII bytes of `bytes`.
+///
+/// Widens lane by lane, which LLVM combines into one `ushll`, where `SIMD8<UInt16>(truncatingIfNeeded:)` thin LTO left as
+/// an out-of-line call.
 @inline(always)
-private func storeCodeUnits(_ block: SIMD16<UInt8>, _ destination: inout MutableRawSpan, _ offset: Int) {
-    let byteOffset = offset &* 2
-    destination.storeBytes(
-        of: SIMD8<UInt16>(truncatingIfNeeded: block.lowHalf), toByteOffset: byteOffset, as: SIMD8<UInt16>.self)
-    destination.storeBytes(
-        of: SIMD8<UInt16>(truncatingIfNeeded: block.highHalf), toByteOffset: byteOffset &+ 16,
-        as: SIMD8<UInt16>.self)
+private func codeUnits(_ bytes: SIMD8<UInt8>) -> SIMD8<UInt16> {
+    var units = SIMD8<UInt16>()
+    for i in 0..<8 {
+        units[i] = UInt16(bytes[i])
+    }
+    return units
 }
 
-/// Copies the run of ASCII bytes at `read` in `source` to `destination` at `written` as UTF-16
-/// code units, advancing both past it. Returns true if the run ends at a byte that is not ASCII,
-/// false if it ends at the end of `source`.
+/// The code units of the 16 ASCII bytes of `block`.
 @inline(always)
+private func codeUnits(_ block: SIMD16<UInt8>) -> (SIMD8<UInt16>, SIMD8<UInt16>) {
+    (codeUnits(block.lowHalf), codeUnits(block.highHalf))
+}
+
+/// The share of the first `count` characters of a run that fall in the 16 characters at `start`.
+@inline(always)
+private func share(of count: Int, from start: Int) -> Int {
+    min(max(count &- start, 0), 16)
+}
+
+/// Copies the run of ASCII bytes at `read` in `source` to `characters` as UTF-16 code units, advancing
+/// `read` past it.
+///
+/// Returns true if the run ends at a byte that is not ASCII, false if it ends at the end of `source`.
+///
+/// Out of line, so that the widening compiles inline in a small function. One capacity check for the whole run:
+/// `characters` has a unit for each byte of `source` from `read` on, and the run stores one for each byte it reads.
+@inline(never)
 private func copyASCII(
     _ source: Span<UInt8>,
     _ read: inout Int,
-    _ destination: inout MutableSpan<UInt16>,
-    _ written: inout Int
+    _ characters: inout TextCodecWriter<UInt16>
+) -> Bool {
+    characters.appendRun(length: source.count &- read) { run in
+        copyASCIIRun(source, &read, &run)
+    }
+}
+
+/// The body of `copyASCII`, over the run `characters` it takes.
+@inline(always)
+private func copyASCIIRun(
+    _ source: Span<UInt8>,
+    _ read: inout Int,
+    _ characters: inout TextCodecWriter<UInt16>
 ) -> Bool {
     let sourceBytes = source.bytes
-    var destinationBytes = destination.mutableBytes
     if source.count &- read >= 16 {
         let block = sourceBytes.load(fromByteOffset: read, as: SIMD16<UInt8>.self)
-        storeCodeUnits(block, &destinationBytes, written)
         if block.max() >= 0x80 {
             let count = leadingASCIICountOf16Bytes(sourceBytes, read)
+            characters.append(codeUnits(block), count: count)
             read &+= count
-            written &+= count
             return true
         }
+        characters.append(codeUnits(block), count: 16)
         read &+= 16
-        written &+= 16
         if source.count &- read >= 64 {
-            // The unread input and unwritten output.
-            var input = sourceBytes.extracting(droppingFirst: read)
-            var output = destinationBytes._mutatingExtracting(droppingFirst: written &* 2)
-            while input.byteCount >= 64 {
-                let block = input.extracting(0..<64)
-                var outputBlock = output._mutatingExtracting(0..<128)
-                let block0 = block.load(fromByteOffset: 0, as: SIMD16<UInt8>.self)
-                let block1 = block.load(fromByteOffset: 16, as: SIMD16<UInt8>.self)
-                let block2 = block.load(fromByteOffset: 32, as: SIMD16<UInt8>.self)
-                let block3 = block.load(fromByteOffset: 48, as: SIMD16<UInt8>.self)
-                storeCodeUnits(block0, &outputBlock, 0)
-                storeCodeUnits(block1, &outputBlock, 16)
-                storeCodeUnits(block2, &outputBlock, 32)
-                storeCodeUnits(block3, &outputBlock, 48)
-                if (block0 | block1 | block2 | block3).max() >= 0x80 {
-                    let count = leadingASCIICountOf64Bytes(block)
-                    read &+= count
-                    written &+= count
-                    return true
+            // The unread input.
+            let input = sourceBytes.extracting(droppingFirst: read)
+            var consumed = 0
+            let blockCount = input.byteCount &>> 6
+            // The whole blocks are one run, which fits the unread bytes, and `consumed` is the bytes read from it.
+            let ended = characters.appendRun(length: blockCount &<< 6) { (run: inout TextCodecWriter<UInt16>) -> Bool in
+                for blockIndex in 0..<blockCount {
+                    let start = blockIndex &<< 6
+                    let block = input.extracting(start..<(start &+ 64))
+                    let block0 = block.load(fromByteOffset: 0, as: SIMD16<UInt8>.self)
+                    let block1 = block.load(fromByteOffset: 16, as: SIMD16<UInt8>.self)
+                    let block2 = block.load(fromByteOffset: 32, as: SIMD16<UInt8>.self)
+                    let block3 = block.load(fromByteOffset: 48, as: SIMD16<UInt8>.self)
+                    if (block0 | block1 | block2 | block3).max() >= 0x80 {
+                        // Each block is stored whole and counts its share of the leading ASCII bytes.
+                        let count = leadingASCIICountOf64Bytes(block)
+                        run.append(codeUnits(block0), count: share(of: count, from: 0))
+                        run.append(codeUnits(block1), count: share(of: count, from: 16))
+                        run.append(codeUnits(block2), count: share(of: count, from: 32))
+                        run.append(codeUnits(block3), count: share(of: count, from: 48))
+                        consumed = start &+ count
+                        return true
+                    }
+                    let units0 = codeUnits(block0)
+                    let units1 = codeUnits(block1)
+                    let units2 = codeUnits(block2)
+                    let units3 = codeUnits(block3)
+                    run.append((units0.0, units0.1, units1.0, units1.1), count: 32)
+                    run.append((units2.0, units2.1, units3.0, units3.1), count: 32)
                 }
-                input = input.extracting(droppingFirst: 64)
-                output = output._consumingExtracting(droppingFirst: 128)
-                read &+= 64
-                written &+= 64
+                consumed = blockCount &<< 6
+                return false
+            }
+            read &+= consumed
+            if ended {
+                return true
             }
         }
         if source.count &- read >= 32 {
             let first = sourceBytes.load(fromByteOffset: read, as: SIMD16<UInt8>.self)
             let second = sourceBytes.load(fromByteOffset: read &+ 16, as: SIMD16<UInt8>.self)
-            storeCodeUnits(first, &destinationBytes, written)
-            storeCodeUnits(second, &destinationBytes, written &+ 16)
             if (first | second).max() >= 0x80 {
                 let count = leadingASCIICountOf32Bytes(sourceBytes.extracting(droppingFirst: read).extracting(0..<32))
+                characters.append(codeUnits(first), count: share(of: count, from: 0))
+                characters.append(codeUnits(second), count: share(of: count, from: 16))
                 read &+= count
-                written &+= count
                 return true
             }
+            let units0 = codeUnits(first)
+            let units1 = codeUnits(second)
+            characters.append((units0.0, units0.1, units1.0, units1.1), count: 32)
             read &+= 32
-            written &+= 32
         }
         if source.count &- read >= 16 {
             let block = sourceBytes.load(fromByteOffset: read, as: SIMD16<UInt8>.self)
-            storeCodeUnits(block, &destinationBytes, written)
             if block.max() >= 0x80 {
                 let count = leadingASCIICountOf16Bytes(sourceBytes, read)
+                characters.append(codeUnits(block), count: count)
                 read &+= count
-                written &+= count
                 return true
             }
+            characters.append(codeUnits(block), count: 16)
             read &+= 16
-            written &+= 16
         }
     }
     if source.count &- read >= 8 {
         let word = sourceBytes.load(fromByteOffset: read, as: UInt64.self)
-        let codeUnits = SIMD8<UInt16>(truncatingIfNeeded: bitCast(word, to: SIMD8<UInt8>.self))
-        destinationBytes.storeBytes(of: codeUnits, toByteOffset: written &* 2, as: SIMD8<UInt16>.self)
+        let units = codeUnits(bitCast(word, to: SIMD8<UInt8>.self))
         if word & nonASCIIBytes != 0 {
             let count = leadingASCIICount(word)
+            characters.append(units, count: count)
             read &+= count
-            written &+= count
             return true
         }
+        characters.append(units, count: 8)
         read &+= 8
-        written &+= 8
     }
     while read < source.count {
         let byte = source[read]
         if byte >= 0x80 {
             return true
         }
-        destinationBytes.storeBytes(of: UInt16(byte), toByteOffset: written &* 2, as: UInt16.self)
+        characters.append(UInt16(byte))
         read &+= 1
-        written &+= 1
     }
     return false
 }
@@ -457,6 +487,15 @@ private func invalidLatin1Sequences(_ pairs: UInt64) -> UInt64 {
     (pairs & 0xC0FE_C0FE_C0FE_C0FE) ^ 0x80C2_80C2_80C2_80C2
 }
 
+/// The code units of the 8 byte pairs of `block`, each a first byte, then the byte after it.
+///
+/// A pair that is not a valid 2-byte sequence gives a unit the caller does not use.
+@inline(always)
+private func twoByteCodeUnits(_ block: SIMD16<UInt8>) -> SIMD8<UInt16> {
+    let pairs = bitCast(block, to: SIMD8<UInt16>.self)
+    return ((pairs & 0x1F) &<< 6) | ((pairs &>> 8) & 0x3F)
+}
+
 /// The number of leading 16-bit lanes that are zero in `low`, then `high`.
 @inline(always)
 private func leadingValidPairCount(_ low: UInt64, _ high: UInt64) -> Int {
@@ -470,69 +509,87 @@ private func leadingValidCount(_ invalid: UInt64) -> Int {
 }
 
 /// Decodes the run of valid 2-byte sequences of Latin-1 characters at `read` in `source`, 8 at a
-/// time, to `destination` at `written`, advancing both past the sequences it decodes. Stops at the
+/// time, to `characters`, advancing `read` past the sequences it decodes. Stops at the
 /// first block that is not 8 such sequences, or when fewer than 16 bytes remain.
 @inline(always)
 private func decodeLatin1Sequences(
     _ source: Span<UInt8>,
     _ read: inout Int,
-    _ destination: inout MutableSpan<UInt8>,
-    _ written: inout Int
+    _ characters: inout TextCodecWriter<UInt8>
 ) {
     let sourceBytes = source.bytes
-    var destinationBytes = destination.mutableBytes
-    // The unread input and unwritten output.
+    // The unread input.
     var input = sourceBytes.extracting(droppingFirst: read)
-    var output = destinationBytes._mutatingExtracting(droppingFirst: written)
     while input.byteCount >= 16 {
         let block = input.extracting(0..<16)
-        var outputBlock = output._mutatingExtracting(0..<8)
         // Each lane is a first byte, then the byte after it.
         let pairs = bitCast(block.load(fromByteOffset: 0, as: SIMD16<UInt8>.self), to: SIMD8<UInt16>.self)
-        let characters = SIMD8<UInt8>(truncatingIfNeeded: (pairs &<< 6) | ((pairs &>> 8) & 0x3F))
-        outputBlock.storeBytes(of: characters, toByteOffset: 0, as: SIMD8<UInt8>.self)
+        let decoded = SIMD8<UInt8>(truncatingIfNeeded: (pairs &<< 6) | ((pairs &>> 8) & 0x3F))
         let low = invalidLatin1Sequences(block.load(fromByteOffset: 0, as: UInt64.self))
         let high = invalidLatin1Sequences(block.load(fromByteOffset: 8, as: UInt64.self))
         if low | high != 0 {
             let count = leadingValidPairCount(low, high)
+            characters.append(decoded, count: count)
             read &+= count &* 2
-            written &+= count
             return
         }
+        characters.append(decoded, count: 8)
         input = input.extracting(droppingFirst: 16)
-        output = output._consumingExtracting(droppingFirst: 8)
         read &+= 16
-        written &+= 8
     }
 }
 
 /// Decodes the run of valid 2-byte sequences at the start of `source`, 8 at a time, to UTF-16 code
-/// units at the start of `destination`. Returns the bytes read and the code units written. Stops at
-/// the first block that is not 8 valid 2-byte sequences, or when fewer than 16 bytes remain.
+/// units in `characters`. Returns the bytes read. Stops at the first block that is not 8 valid
+/// 2-byte sequences, or when fewer than 16 bytes remain.
 @inline(never)
 private func decodeTwoByteSequences(
     _ source: Span<UInt8>,
-    _ destination: consuming MutableSpan<UInt16>
-) -> (read: Int, written: Int) {
+    _ characters: inout TextCodecWriter<UInt16>
+) -> Int {
     let sourceBytes = source.bytes
-    var destinationBytes = destination.mutableBytes
-    var read = 0
-    var written = 0
-    while source.count &- read >= 16 {
-        // Each lane is a first byte, then the byte after it.
-        let pairs = bitCast(sourceBytes.load(fromByteOffset: read, as: SIMD16<UInt8>.self), to: SIMD8<UInt16>.self)
-        let codeUnits = ((pairs & 0x1F) &<< 6) | ((pairs &>> 8) & 0x3F)
-        destinationBytes.storeBytes(of: codeUnits, toByteOffset: written &* 2, as: SIMD8<UInt16>.self)
-        let low = invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read, as: UInt64.self))
-        let high = invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read &+ 8, as: UInt64.self))
-        if low | high != 0 {
-            let count = leadingValidPairCount(low, high)
-            return (read &+ count &* 2, written &+ count)
+    let total = source.count
+    // `source` is what the caller can still decode, a unit at most for each byte (the room invariant in the comment
+    // above the 8-bit `copyASCII`), and a pair of bytes makes one unit. One capacity check for the run.
+    return characters.appendRun(length: total) { run in
+        var read = 0
+        // 64 bytes at a time while all are valid: one capacity check and one count store for the 32 units. The
+        // first block with an invalid pair is left for the loop below, which stores the valid pairs before it.
+        while total &- read >= 64 {
+            let units0 = twoByteCodeUnits(sourceBytes.load(fromByteOffset: read, as: SIMD16<UInt8>.self))
+            let units1 = twoByteCodeUnits(sourceBytes.load(fromByteOffset: read &+ 16, as: SIMD16<UInt8>.self))
+            let units2 = twoByteCodeUnits(sourceBytes.load(fromByteOffset: read &+ 32, as: SIMD16<UInt8>.self))
+            let units3 = twoByteCodeUnits(sourceBytes.load(fromByteOffset: read &+ 48, as: SIMD16<UInt8>.self))
+            var invalid = invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read, as: UInt64.self))
+            invalid |= invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read &+ 8, as: UInt64.self))
+            invalid |= invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read &+ 16, as: UInt64.self))
+            invalid |= invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read &+ 24, as: UInt64.self))
+            invalid |= invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read &+ 32, as: UInt64.self))
+            invalid |= invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read &+ 40, as: UInt64.self))
+            invalid |= invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read &+ 48, as: UInt64.self))
+            invalid |= invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read &+ 56, as: UInt64.self))
+            if invalid != 0 {
+                break
+            }
+            run.append((units0, units1, units2, units3), count: 32)
+            read &+= 64
         }
-        read &+= 16
-        written &+= 8
+        while total &- read >= 16 {
+            // Each lane is a first byte, then the byte after it.
+            let pairs = bitCast(sourceBytes.load(fromByteOffset: read, as: SIMD16<UInt8>.self), to: SIMD8<UInt16>.self)
+            let codeUnits = ((pairs & 0x1F) &<< 6) | ((pairs &>> 8) & 0x3F)
+            let low = invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read, as: UInt64.self))
+            let high = invalidTwoByteSequences(sourceBytes.load(fromByteOffset: read &+ 8, as: UInt64.self))
+            if low | high != 0 {
+                let count = leadingValidPairCount(low, high)
+                run.append(codeUnits, count: count)
+                return read &+ count &* 2
+            }
+            run.append(codeUnits, count: 8)
+            read &+= 16
+        }
+        return read
     }
-    return (read, written)
 }
 
 /// For each 8-bit mask, the indices of its clear bits in ascending order, padded with 0xFF.
@@ -641,16 +698,15 @@ private func laneCount(_ lanes: UInt64) -> Int {
     Int(truncatingIfNeeded: ((lanes & 0x0101_0101_0101_0101) &* 0x0101_0101_0101_0101) &>> 56)
 }
 
-/// Stores the code units formed from `low` and `high` at `written`, skipping lanes where `dropped` is
-/// 0xFF, and advances `written`. Each half is packed and stored as 8 code units, so units past the kept
-/// ones land beyond `written`.
+/// Appends the code units formed from `low` and `high`, skipping lanes where `dropped` is 0xFF. Each
+/// half is packed and stored as 8 code units, and only the kept ones are counted, so units past them
+/// are overwritten by the next append.
 @inline(always)
 private func storePackedCodeUnits(
     _ low: SIMD16<UInt8>,
     _ high: SIMD16<UInt8>,
     dropping dropped: SIMD16<UInt8>,
-    _ destination: inout MutableRawSpan,
-    _ written: inout Int
+    _ characters: inout TextCodecWriter<UInt16>
 ) {
     let droppedWords = bitCast(dropped, to: SIMD2<UInt64>.self)
     let firstDropped = laneMask(droppedWords[0])
@@ -665,26 +721,38 @@ private func storePackedCodeUnits(
     let second = secondCodeUnits(lowBytes, highBytes)
     let firstCount = 8 &- laneCount(droppedWords[0])
     let secondCount = 8 &- laneCount(droppedWords[1])
-    destination.storeBytes(of: first, toByteOffset: written &* 2, as: SIMD8<UInt16>.self)
-    destination.storeBytes(of: second, toByteOffset: (written &+ firstCount) &* 2, as: SIMD8<UInt16>.self)
-    written &+= firstCount &+ secondCount
+    precondition(characters.count >= 0 && characters.count <= characters.capacity &- 16)
+    characters.append(first, count: firstCount)
+    characters.append(second, count: secondCount)
 }
 
 /// Decodes the run of valid 2-byte sequences after the first byte of `source`, 8 at a time, then
 /// the run of ASCII bytes and valid 2-byte sequences after it, 16 bytes at a time, to UTF-16 code
-/// units at the start of `destination`. The first byte of `source` ends a character, and is not a
-/// lead byte. Returns the bytes read after it and the code units written. Stops at the first block
+/// units in `characters`. The first byte of `source` ends a character, and is not a
+/// lead byte. Returns the bytes read after it. Stops at the first block
 /// that holds any other byte, or when fewer than 16 bytes remain. A 2-byte sequence that ends after a
 /// block is decoded with the next block, or, after the last block, left to the caller.
 @inline(never)
 private func decodeOneAndTwoByteSequences(
     _ source: Span<UInt8>,
-    _ destination: consuming MutableSpan<UInt16>
-) -> (read: Int, written: Int) {
-    var (read, written) = decodeTwoByteSequences(
-        source.extracting(droppingFirst: 1), destination._mutatingExtracting(droppingFirst: 0))
+    _ characters: inout TextCodecWriter<UInt16>
+) -> Int {
+    // The first byte of `source` is read, and its character is written. The run holds a unit for each of the
+    // bytes after it, which are the bytes the caller has not read (the room invariant in the comment above the 8-bit
+    // `copyASCII`).
+    characters.appendRun(length: source.count &- 1) { run in
+        decodeOneAndTwoByteSequencesInRun(source, &run)
+    }
+}
+
+/// The body of `decodeOneAndTwoByteSequences`, over the run it takes.
+@inline(always)
+private func decodeOneAndTwoByteSequencesInRun(
+    _ source: Span<UInt8>,
+    _ characters: inout TextCodecWriter<UInt16>
+) -> Int {
+    var read = decodeTwoByteSequences(source.extracting(droppingFirst: 1), &characters)
     let sourceBytes = source.bytes
-    var destinationBytes = destination.mutableBytes
     // The unread input, starting with the byte before the next block.
     var input = sourceBytes.extracting(droppingFirst: read)
     // 0xFF for the high 4 bits of 0xC0...0xFF.
@@ -720,7 +788,7 @@ private func decodeOneAndTwoByteSequences(
         let high = ((previous &>> 2) & 0x07) & continuations
         // Packs the lanes that end a character, those that are not lead bytes, to the front of each
         // half of the block.
-        storePackedCodeUnits(low, high, dropping: leads, &destinationBytes, &written)
+        storePackedCodeUnits(low, high, dropping: leads, &characters)
         lastBlock = block
         lastLeads = leads
         input = input.extracting(droppingFirst: 16)
@@ -731,22 +799,36 @@ private func decodeOneAndTwoByteSequences(
     if source[read] >= 0xC0 {
         read &-= 1
     }
-    return (read, written)
+    return read
 }
 
 /// Decodes the run of valid sequences of 1 to 4 bytes after the first 3 bytes of `source`, 16 bytes
-/// at a time, to UTF-16 code units at the start of `destination`. The first 3 bytes of `source` are
-/// the last bytes of a valid sequence. Returns the bytes read after them and the code units written.
+/// at a time, to UTF-16 code units in `characters`. The first 3 bytes of `source` are
+/// the last bytes of a valid sequence. Returns the bytes read after them.
 /// Stops at the first block that holds an invalid sequence, or when fewer than 16 bytes remain. A
 /// sequence that ends after a block is decoded with the next block, or, after the last block, left to
 /// the caller.
 @inline(never)
 private func decodeOneToFourByteSequences(
     _ source: Span<UInt8>,
-    _ destination: consuming MutableSpan<UInt16>
-) -> (read: Int, written: Int) {
+    _ characters: inout TextCodecWriter<UInt16>
+) -> Int {
+    // The first 3 bytes of `source` are read, and their character is written. The run holds a unit for each of the
+    // bytes after them, which are the bytes the caller has not read (the room invariant in the comment above the 8-bit
+    // `copyASCII`): a run of `source.count` would hold one unit more than the capacity after ASCII, a 3-byte character
+    // and a run.
+    characters.appendRun(length: source.count &- 3) { run in
+        decodeOneToFourByteSequencesInRun(source, &run)
+    }
+}
+
+/// The body of `decodeOneToFourByteSequences`, over the run it takes.
+@inline(always)
+private func decodeOneToFourByteSequencesInRun(
+    _ source: Span<UInt8>,
+    _ characters: inout TextCodecWriter<UInt16>
+) -> Int {
     let sourceBytes = source.bytes
-    var destinationBytes = destination.mutableBytes
     // Tables indexed by the high or low 4 bits of a byte or of the byte before it. In each lane, the
     // three lookups ANDed have a bit set for each error the two bytes make: 0x01 a lead byte followed
     // by a lead byte or an ASCII byte, 0x02 an ASCII byte followed by a continuation byte, 0x04 an
@@ -767,7 +849,6 @@ private func decodeOneToFourByteSequences(
     // The unread input, starting with the 3 bytes before the next block.
     var input = sourceBytes
     var read = 0
-    var written = 0
     // Each lane is classified together with the 3 bytes before it, so a sequence that starts in the
     // previous block is decoded in the lanes of its last bytes.
     while input.byteCount >= 19 {
@@ -823,7 +904,7 @@ private func decodeOneToFourByteSequences(
         // Packs the lanes that hold a code unit to the front of each half of the block: all but the
         // lead bytes and the second bytes of 3- and 4-byte sequences.
         let dropped = neon_tbl(leadBytes, blockHigh) | afterThreeOrFourByteLead
-        storePackedCodeUnits(low, high, dropping: dropped, &destinationBytes, &written)
+        storePackedCodeUnits(low, high, dropping: dropped, &characters)
         input = input.extracting(droppingFirst: 16)
         read &+= 16
     }
@@ -839,24 +920,22 @@ private func decodeOneToFourByteSequences(
             read &-= 2
         } else if UInt8(truncatingIfNeeded: lastBytes &>> 8) >= 0xF0 {
             read &-= 3
-            written &-= 1
+            characters.removeLast(1)
         }
     }
-    return (read, written)
+    return read
 }
 
 /// Decodes the block of 4 3-byte sequences at `read` in `source` to UTF-16 code units in
-/// `destination` at `written`, advancing both past its leading valid 3-byte sequences. Returns true
+/// `destination`, advancing `read` past its leading valid 3-byte sequences. Returns true
 /// if all 4 are valid. `source` holds at least 16 bytes from `read` on.
 @inline(always)
 private func decodeThreeByteBlock(
     _ source: Span<UInt8>,
     _ read: inout Int,
-    _ destination: inout MutableSpan<UInt16>,
-    _ written: inout Int
+    _ destination: inout TextCodecWriter<UInt16>
 ) -> Bool {
     let sourceBytes = source.bytes
-    var destinationBytes = destination.mutableBytes
     // Spreads the first 12 bytes of a block into 4 lanes of 3 bytes, the fourth byte zero.
     let sequenceIndex = SIMD16<UInt8>(0, 1, 2, 0xFF, 3, 4, 5, 0xFF, 6, 7, 8, 0xFF, 9, 10, 11, 0xFF)
     let block = sourceBytes.load(fromByteOffset: read, as: SIMD16<UInt8>.self)
@@ -868,51 +947,52 @@ private func decodeThreeByteBlock(
     let invalidSequences =
         ((sequences & 0x00C0_C0F0) ^ 0x0080_80E0) | ((characters &- 0x800) & 0x8000_0000)
         | ((((characters & 0xF800) ^ 0xD800) &- 1) & 0x8000_0000)
-    destinationBytes.storeBytes(
-        of: SIMD4<UInt16>(truncatingIfNeeded: characters), toByteOffset: written &* 2, as: SIMD4<UInt16>.self)
+    let codeUnits = SIMD4<UInt16>(truncatingIfNeeded: characters)
     let invalid = bitCast(
         SIMD4<UInt16>(truncatingIfNeeded: invalidSequences | (invalidSequences &>> 16)), to: UInt64.self)
     if invalid != 0 {
         let count = leadingValidCount(invalid)
+        destination.append(codeUnits, count: count)
         read &+= count &* 3
-        written &+= count
         return false
     }
+    destination.append(codeUnits, count: 4)
     read &+= 12
-    written &+= 4
     return true
 }
 
 /// Decodes the run of valid 3-byte sequences at the start of `source`, 4 at a time, to UTF-16 code
-/// units at the start of `destination`. Returns the bytes read and the code units written. Stops at
-/// the first block that is not 4 valid 3-byte sequences, or when fewer than 16 bytes remain.
+/// units in `destination`. Returns the bytes read. Stops at the first block that is not 4 valid
+/// 3-byte sequences, or when fewer than 16 bytes remain.
 @inline(never)
 private func decodeThreeByteSequences(
     _ source: Span<UInt8>,
-    _ destination: consuming MutableSpan<UInt16>
-) -> (read: Int, written: Int) {
-    var read = 0
-    var written = 0
-    while source.count &- read >= 16 {
-        if !decodeThreeByteBlock(source, &read, &destination, &written) {
-            break
+    _ destination: inout TextCodecWriter<UInt16>
+) -> Int {
+    // A run of a unit for each byte of `source`, the bytes the caller has not read; a block stores one unit
+    // for each 3 bytes.
+    let total = source.count
+    return destination.appendRun(length: total) { run in
+        var read = 0
+        while total &- read >= 16 {
+            if !decodeThreeByteBlock(source, &read, &run) {
+                break
+            }
         }
+        return read
     }
-    return (read, written)
 }
 
 /// Decodes the block of 4 4-byte sequences at `read` in `source` to UTF-16 surrogate pairs in
-/// `destination` at `written`, advancing both past its leading valid 4-byte sequences. Returns true
+/// `destination`, advancing `read` past its leading valid 4-byte sequences. Returns true
 /// if all 4 are valid. `source` holds at least 16 bytes from `read` on.
 @inline(always)
 private func decodeFourByteBlock(
     _ source: Span<UInt8>,
     _ read: inout Int,
-    _ destination: inout MutableSpan<UInt16>,
-    _ written: inout Int
+    _ destination: inout TextCodecWriter<UInt16>
 ) -> Bool {
     let sourceBytes = source.bytes
-    var destinationBytes = destination.mutableBytes
     let sequences = bitCast(
         sourceBytes.load(fromByteOffset: read, as: SIMD16<UInt8>.self), to: SIMD4<UInt32>.self)
     let characters =
@@ -924,39 +1004,40 @@ private func decodeFourByteBlock(
     let invalidSequences =
         ((sequences & 0xC0C0_C0F8) ^ 0x8080_80F0) | ((characters &- 0x1_0000) & 0xFFF0_0000)
     let surrogatePairs = ((characters &>> 10) &+ 0xD7C0) | (((characters & 0x3FF) | 0xDC00) &<< 16)
-    destinationBytes.storeBytes(
-        of: bitCast(surrogatePairs, to: SIMD8<UInt16>.self), toByteOffset: written &* 2,
-        as: SIMD8<UInt16>.self)
+    let codeUnits = bitCast(surrogatePairs, to: SIMD8<UInt16>.self)
     let invalid = bitCast(
         SIMD4<UInt16>(truncatingIfNeeded: invalidSequences | (invalidSequences &>> 16)), to: UInt64.self)
     if invalid != 0 {
         let count = leadingValidCount(invalid)
+        destination.append(codeUnits, count: count &* 2)
         read &+= count &* 4
-        written &+= count &* 2
         return false
     }
+    destination.append(codeUnits, count: 8)
     read &+= 16
-    written &+= 8
     return true
 }
 
 /// Decodes the run of valid 4-byte sequences at the start of `source`, 4 at a time, to UTF-16
-/// surrogate pairs at the start of `destination`. Returns the bytes read and the code units
-/// written. Stops at the first block that is not 4 valid 4-byte sequences, or when fewer than 16
-/// bytes remain.
+/// surrogate pairs in `destination`. Returns the bytes read. Stops at the first block that is not 4
+/// valid 4-byte sequences, or when fewer than 16 bytes remain.
 @inline(never)
 private func decodeFourByteSequences(
     _ source: Span<UInt8>,
-    _ destination: consuming MutableSpan<UInt16>
-) -> (read: Int, written: Int) {
-    var read = 0
-    var written = 0
-    while source.count &- read >= 16 {
-        if !decodeFourByteBlock(source, &read, &destination, &written) {
-            break
+    _ destination: inout TextCodecWriter<UInt16>
+) -> Int {
+    // A run of a unit for each byte of `source`, the bytes the caller has not read; a block stores one unit
+    // for each 2 bytes.
+    let total = source.count
+    return destination.appendRun(length: total) { run in
+        var read = 0
+        while total &- read >= 16 {
+            if !decodeFourByteBlock(source, &read, &run) {
+                break
+            }
         }
+        return read
     }
-    return (read, written)
 }
 
 @inline(always)
@@ -964,17 +1045,16 @@ private func isLatin1(_ character: Int32) -> Bool {
     UInt32(bitPattern: character) <= 0xFF
 }
 
-/// Writes `character` at `offset` in `destination`, as a surrogate pair if it is not in the BMP,
-/// and advances `offset` past it.
+/// Appends `character` to `characters`, as a surrogate pair if it is not in the BMP.
 @inline(always)
-private func appendCharacter(_ destination: inout MutableSpan<UInt16>, _ offset: inout Int, _ character: Int32) {
+private func appendCharacter(_ characters: inout TextCodecWriter<UInt16>, _ character: Int32) {
     if character <= 0xFFFF {
-        destination[offset] = UInt16(truncatingIfNeeded: character)
-        offset &+= 1
+        characters.append(UInt16(truncatingIfNeeded: character))
     } else {
-        destination[offset] = UInt16(truncatingIfNeeded: (character &>> 10) &+ 0xD7C0)
-        destination[offset &+ 1] = UInt16(truncatingIfNeeded: (character & 0x3FF) | 0xDC00)
-        offset &+= 2
+        characters.append(
+            (UInt16(truncatingIfNeeded: (character &>> 10) &+ 0xD7C0), UInt16(truncatingIfNeeded: (character & 0x3FF) | 0xDC00)),
+            count: 2
+        )
     }
 }
 
@@ -982,8 +1062,7 @@ private func appendCharacter(_ destination: inout MutableSpan<UInt16>, _ offset:
 /// Returns true at the first character that is not Latin-1, or the first error.
 private func handlePartialSequence(
     _ partialSequence: inout PartialSequence,
-    _ destination: inout MutableSpan<UInt8>,
-    _ written: inout Int,
+    _ characters: inout TextCodecWriter<UInt8>,
     _ source: Span<UInt8>,
     _ read: inout Int,
     _ flush: Bool
@@ -991,8 +1070,7 @@ private func handlePartialSequence(
     repeat {
         let firstByte = partialSequence.bytes[0]
         if firstByte < 0x80 {
-            destination[written] = firstByte
-            written &+= 1
+            characters.append(firstByte)
             partialSequence.removeFirst(1)
             continue
         }
@@ -1011,8 +1089,7 @@ private func handlePartialSequence(
             return true
         }
         partialSequence.size &-= count
-        destination[written] = UInt8(truncatingIfNeeded: character)
-        written &+= 1
+        characters.append(UInt8(truncatingIfNeeded: character))
     } while partialSequence.size != 0
     return false
 }
@@ -1020,8 +1097,7 @@ private func handlePartialSequence(
 /// Decodes the held partial sequence into UTF-16 code units, completing it from `source`.
 private func handlePartialSequence(
     _ partialSequence: inout PartialSequence,
-    _ destination: inout MutableSpan<UInt16>,
-    _ written: inout Int,
+    _ characters: inout TextCodecWriter<UInt16>,
     _ source: Span<UInt8>,
     _ read: inout Int,
     _ flush: Bool,
@@ -1032,8 +1108,7 @@ private func handlePartialSequence(
     repeat {
         let firstByte = partialSequence.bytes[0]
         if firstByte < 0x80 {
-            destination[written] = UInt16(firstByte)
-            written &+= 1
+            characters.append(UInt16(firstByte))
             partialSequence.removeFirst(1)
             continue
         }
@@ -1043,8 +1118,7 @@ private func handlePartialSequence(
             if stopOnError {
                 return
             }
-            destination[written] = replacementCharacter
-            written &+= 1
+            characters.append(replacementCharacter)
             partialSequence.removeFirst(1)
             continue
         }
@@ -1060,8 +1134,7 @@ private func handlePartialSequence(
             if stopOnError {
                 return
             }
-            destination[written] = replacementCharacter
-            written &+= 1
+            characters.append(replacementCharacter)
             partialSequence.removeFirst(count)
             continue
         }
@@ -1071,45 +1144,33 @@ private func handlePartialSequence(
         if shouldStrip && character == byteOrderMark {
             continue
         }
-        appendCharacter(&destination, &written, character)
+        appendCharacter(&characters, character)
     } while partialSequence.size != 0
 }
 
-/// Decodes `source` into Latin-1 characters in `destination`, starting from `state`.
+/// Decodes `bytes` into Latin-1 characters appended to `characters`, starting from `state`.
 ///
 /// Stops with `needsUpconvert` at the first character that is not Latin-1, at an invalid partial
-/// sequence, or at an invalid sequence in `source` when not stopping on error; `bytesRead` and
+/// sequence, or at an invalid sequence in `bytes` when not stopping on error; `bytesRead` and
 /// `state` then say where the 16-bit decoder continues.
-///
-/// `source` is the caller's byte sequence and `destination` is the 8-bit `StringBuffer` of
-/// `TextCodecUTF8::decode`. Both are owned by `TextCodecUTF8::decode` for the whole call, and they do
-/// not overlap.
-/// FIXME: Take `Span` and `MutableSpan` parameters once a `std::span` can be received safely
-/// (rdar://186723514).
-@_expose(Cxx)
-public func decodeUTF8ToLatin1(
-    _ state: PAL.TextCodecUTF8DecoderState,
-    _ source: PAL.UTF8ByteSequence,
-    _ destination: PAL.Latin1CharacterSpan,
+func decodeUTF8ToLatin1(
+    _ state: PAL.TextCodecDecoderState,
+    _ bytes: Span<UInt8>,
+    _ characters: inout TextCodecWriter<UInt8>,
     _ flush: Bool,
     _ stopOnError: Bool
-) -> PAL.TextCodecUTF8DecodeResult {
-    // Safety: source is owned by TextCodecUTF8::decode for the call, as the doc comment states.
-    let bytes = unsafe Span<UInt8>(_unsafeCxxSpan: source)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the doc comment states.
-    var characters = unsafe MutableSpan<UInt8>(_unsafeCxxSpan: destination)
+) -> TextCodecDecodeOutcome {
     let sourceBytes = bytes.bytes
 
     var partialSequence = PartialSequence(state)
     var sawError = false
     var read = 0
-    var written = 0
+    let before = characters.count
 
-    func upconvert(written: Int) -> PAL.TextCodecUTF8DecodeResult {
-        PAL.TextCodecUTF8DecodeResult(
-            state: partialSequence.state(shouldStripByteOrderMark: state.shouldStripByteOrderMark),
+    func upconvert() -> TextCodecDecodeOutcome {
+        TextCodecDecodeOutcome(
+            state: partialSequence.state(from: state, shouldStripByteOrderMark: state.shouldStripByteOrderMark),
             bytesRead: read,
-            charactersWritten: written,
             sawError: sawError,
             needsUpconvert: true
         )
@@ -1117,11 +1178,12 @@ public func decodeUTF8ToLatin1(
 
     repeat {
         if partialSequence.size != 0 {
-            var writtenForPartialSequence = written
-            if handlePartialSequence(&partialSequence, &characters, &writtenForPartialSequence, bytes, &read, flush) {
-                return upconvert(written: written)
+            let countBeforePartialSequence = characters.count
+            if handlePartialSequence(&partialSequence, &characters, bytes, &read, flush) {
+                // The characters it wrote are not kept: the 16-bit decoder decodes the partial sequence again.
+                characters.removeLast(characters.count &- countBeforePartialSequence)
+                return upconvert()
             }
-            written = writtenForPartialSequence
             if partialSequence.size != 0 {
                 break
             }
@@ -1131,7 +1193,7 @@ public func decodeUTF8ToLatin1(
             let byte = bytes[read]
             if byte < 0x80 {
                 // Fast path for ASCII. Most UTF-8 text will be ASCII.
-                if !copyASCII(bytes, &read, &characters, &written) {
+                if !copyASCII(bytes, &read, &characters) {
                     break
                 }
                 continue
@@ -1142,11 +1204,10 @@ public func decodeUTF8ToLatin1(
                 let sequence = sourceBytes.load(fromByteOffset: read, as: UInt32.self)
                 let secondByte = UInt8(truncatingIfNeeded: sequence &>> 8)
                 if isContinuationByte(secondByte) {
-                    characters[written] = (byte &<< 6) | (secondByte & 0x3F)
+                    characters.append((byte &<< 6) | (secondByte & 0x3F))
                     read &+= 2
-                    written &+= 1
                     if UInt8(truncatingIfNeeded: sequence &>> 16) &- 0xC2 < 2 && bytes.count &- read >= 16 {
-                        decodeLatin1Sequences(bytes, &read, &characters, &written)
+                        decodeLatin1Sequences(bytes, &read, &characters)
                     }
                     continue
                 }
@@ -1168,64 +1229,56 @@ public func decodeUTF8ToLatin1(
                 if stopOnError {
                     break
                 }
-                return upconvert(written: written)
+                return upconvert()
             }
             if !isLatin1(character) {
-                return upconvert(written: written)
+                return upconvert()
             }
             read &+= count
-            characters[written] = UInt8(truncatingIfNeeded: character)
-            written &+= 1
+            characters.append(UInt8(truncatingIfNeeded: character))
         }
     } while partialSequence.size != 0
 
     if flush {
         partialSequence.size = 0
     }
-    let shouldStripByteOrderMark = state.shouldStripByteOrderMark && !(flush || written != 0)
-    return PAL.TextCodecUTF8DecodeResult(
-        state: partialSequence.state(shouldStripByteOrderMark: shouldStripByteOrderMark),
+    let shouldStripByteOrderMark = state.shouldStripByteOrderMark && !(flush || characters.count != before)
+    return TextCodecDecodeOutcome(
+        state: partialSequence.state(from: state, shouldStripByteOrderMark: shouldStripByteOrderMark),
         bytesRead: read,
-        charactersWritten: written,
         sawError: sawError,
         needsUpconvert: false
     )
 }
 
-/// Decodes `source` into UTF-16 code units in `destination`, after the `charactersWritten`
-/// characters it already holds, starting from `state`.
-///
-/// `source` is the caller's byte sequence and `destination` is the 16-bit `StringBuffer` of
-/// `TextCodecUTF8::decode`. Both are owned by `TextCodecUTF8::decode` for the whole call, and they do
-/// not overlap.
-/// FIXME: Take `Span` and `MutableSpan` parameters once a `std::span` can be received safely
-/// (rdar://186723514).
-@_expose(Cxx)
-public func decodeUTF8ToUTF16(
-    _ state: PAL.TextCodecUTF8DecoderState,
-    _ source: PAL.UTF8ByteSequence,
-    _ destination: PAL.UTF16CharacterSpan,
-    _ charactersWritten: Int,
+/// Decodes `bytes` into UTF-16 code units appended to `characters`, after the characters it holds,
+/// starting from `state`.
+func decodeUTF8ToUTF16(
+    _ state: PAL.TextCodecDecoderState,
+    _ bytes: Span<UInt8>,
+    _ characters: inout TextCodecWriter<UInt16>,
     _ flush: Bool,
     _ stopOnError: Bool
-) -> PAL.TextCodecUTF8DecodeResult {
-    // Safety: source is owned by TextCodecUTF8::decode for the call, as the doc comment states.
-    let bytes = unsafe Span<UInt8>(_unsafeCxxSpan: source)
-    // Safety: the caller owns this buffer for the call and nothing else accesses it, as the doc comment states.
-    var characters = unsafe MutableSpan<UInt16>(_unsafeCxxSpan: destination)
+) -> TextCodecDecodeOutcome {
     let sourceBytes = bytes.bytes
 
     var partialSequence = PartialSequence(state)
     var shouldStripByteOrderMark = state.shouldStripByteOrderMark
     var sawError = false
     var read = 0
-    var written = charactersWritten
 
     repeat {
         if partialSequence.size != 0 {
             handlePartialSequence(
-                &partialSequence, &characters, &written, bytes, &read, flush, stopOnError, &sawError,
-                &shouldStripByteOrderMark)
+                &partialSequence,
+                &characters,
+                bytes,
+                &read,
+                flush,
+                stopOnError,
+                &sawError,
+                &shouldStripByteOrderMark
+            )
             if partialSequence.size != 0 {
                 break
             }
@@ -1235,7 +1288,18 @@ public func decodeUTF8ToUTF16(
             let byte = bytes[read]
             if byte < 0x80 {
                 // Fast path for ASCII. Most UTF-8 text will be ASCII.
-                if !copyASCII(bytes, &read, &characters, &written) {
+                if bytes.count &- read >= 8 {
+                    // A run that ends within 8 bytes is copied here, without the call: the word holds
+                    // the byte at `read`, which is ASCII, so its run is at least 1 byte.
+                    let word = sourceBytes.load(fromByteOffset: read, as: UInt64.self)
+                    if word & nonASCIIBytes != 0 {
+                        let count = leadingASCIICount(word)
+                        characters.append(codeUnits(bitCast(word, to: SIMD8<UInt8>.self)), count: count)
+                        read &+= count
+                        continue
+                    }
+                }
+                if !copyASCII(bytes, &read, &characters) {
                     break
                 }
                 continue
@@ -1247,18 +1311,13 @@ public func decodeUTF8ToUTF16(
                     let sequence = sourceBytes.load(fromByteOffset: read, as: UInt32.self)
                     let secondByte = UInt8(truncatingIfNeeded: sequence &>> 8)
                     if isContinuationByte(secondByte) {
-                        characters[written] = (UInt16(byte & 0x1F) &<< 6) | UInt16(secondByte & 0x3F)
+                        characters.append((UInt16(byte & 0x1F) &<< 6) | UInt16(secondByte & 0x3F))
                         read &+= 2
-                        written &+= 1
                         // The run of 2-byte sequences and ASCII bytes that follows is decoded out of line,
                         // once per run, so the call is rare next to the characters decoded here.
                         if _slowPath(UInt8(truncatingIfNeeded: sequence &>> 16) &- 0xC2 < 0x1E && bytes.count &- read >= 16) {
                             // The byte before `read` is the last byte of a 2-byte sequence.
-                            let (bytesRead, codeUnitsWritten) = decodeOneAndTwoByteSequences(
-                                bytes.extracting(droppingFirst: read &- 1),
-                                characters._mutatingExtracting(droppingFirst: written))
-                            read &+= bytesRead
-                            written &+= codeUnitsWritten
+                            read &+= decodeOneAndTwoByteSequences(bytes.extracting(droppingFirst: read &- 1), &characters)
                         }
                         continue
                     }
@@ -1272,28 +1331,28 @@ public func decodeUTF8ToUTF16(
                 }
                 if byte < 0xC2 && bytes.count &- read >= 16 {
                     let replacementCharacters = SIMD8<UInt16>(repeating: replacementCharacter)
-                    var destinationBytes = characters.mutableBytes
                     let start = read
-                    repeat {
-                        let block = sourceBytes.load(fromByteOffset: read, as: SIMD16<UInt8>.self)
-                        if (block &- 0x80).max() >= 0x42 {
-                            break
-                        }
-                        destinationBytes.storeBytes(
-                            of: replacementCharacters, toByteOffset: written &* 2, as: SIMD8<UInt16>.self)
-                        destinationBytes.storeBytes(
-                            of: replacementCharacters, toByteOffset: written &* 2 &+ 16,
-                            as: SIMD8<UInt16>.self)
-                        read &+= 16
-                        written &+= 16
-                    } while bytes.count &- read >= 16
+                    let total = bytes.count
+                    // A unit for each byte not read (the room invariant in the comment above the 8-bit
+                    // `copyASCII`), and a block of 16 bytes stores 16 units: one capacity check for the run.
+                    read = characters.appendRun(length: total &- start) { run in
+                        var end = start
+                        repeat {
+                            let block = sourceBytes.load(fromByteOffset: end, as: SIMD16<UInt8>.self)
+                            if (block &- 0x80).max() >= 0x42 {
+                                break
+                            }
+                            run.append((replacementCharacters, replacementCharacters), count: 16)
+                            end &+= 16
+                        } while total &- end >= 16
+                        return end
+                    }
                     if read != start {
                         continue
                     }
                 }
-                characters[written] = replacementCharacter
+                characters.append(replacementCharacter)
                 read &+= 1
-                written &+= 1
                 continue
             } else if byte < 0xF0 {
                 // Fast path for a valid 3-byte sequence whose second byte can be any continuation
@@ -1305,26 +1364,18 @@ public func decodeUTF8ToUTF16(
                         (UInt16(byte & 0x0F) &<< 12) | (UInt16(truncatingIfNeeded: sequence &>> 2) & 0x0FC0)
                         | (UInt16(truncatingIfNeeded: sequence &>> 16) & 0x3F)
                     if sequence & 0x00C0_C000 == 0x0080_8000 && character != UInt16(byteOrderMark) {
-                        characters[written] = character
+                        characters.append(character)
                         read &+= 3
-                        written &+= 1
                         // The blocks decode a byte order mark as a character, as the path below
                         // does once a character is written.
                         if UInt8(truncatingIfNeeded: sequence &>> 24) &- 0xE0 < 0x10 && bytes.count &- read >= 16
-                            && decodeThreeByteBlock(bytes, &read, &characters, &written) {
-                            let (bytesRead, codeUnitsWritten) = decodeThreeByteSequences(
-                                bytes.extracting(droppingFirst: read),
-                                characters._mutatingExtracting(droppingFirst: written))
-                            read &+= bytesRead
-                            written &+= codeUnitsWritten
+                            && decodeThreeByteBlock(bytes, &read, &characters)
+                        {
+                            read &+= decodeThreeByteSequences(bytes.extracting(droppingFirst: read), &characters)
                         } else if _slowPath(sequence >= 0xC000_0000) {
                             // The byte after the sequence is a lead byte. The 3 bytes before `read` are
                             // the last 3-byte sequence decoded.
-                            let (bytesRead, codeUnitsWritten) = decodeOneToFourByteSequences(
-                                bytes.extracting(droppingFirst: read &- 3),
-                                characters._mutatingExtracting(droppingFirst: written))
-                            read &+= bytesRead
-                            written &+= codeUnitsWritten
+                            read &+= decodeOneToFourByteSequences(bytes.extracting(droppingFirst: read &- 3), &characters)
                         }
                         continue
                     }
@@ -1339,17 +1390,18 @@ public func decodeUTF8ToUTF16(
                     | ((UInt32(truncatingIfNeeded: sequence &>> 16) & 0x3F) &<< 6)
                     | (UInt32(truncatingIfNeeded: sequence &>> 24) & 0x3F)
                 if sequence & 0xC0C0_C000 == 0x8080_8000 && character &- 0x1_0000 < 0x10_0000 {
-                    characters[written] = UInt16(truncatingIfNeeded: (character &>> 10) &+ 0xD7C0)
-                    characters[written &+ 1] = UInt16(truncatingIfNeeded: (character & 0x3FF) | 0xDC00)
+                    characters.append(
+                        (
+                            UInt16(truncatingIfNeeded: (character &>> 10) &+ 0xD7C0),
+                            UInt16(truncatingIfNeeded: (character & 0x3FF) | 0xDC00)
+                        ),
+                        count: 2
+                    )
                     read &+= 4
-                    written &+= 2
                     if UInt8(truncatingIfNeeded: sequence &>> 32) &- 0xF0 < 5 && bytes.count &- read >= 16
-                        && decodeFourByteBlock(bytes, &read, &characters, &written) {
-                        let (bytesRead, codeUnitsWritten) = decodeFourByteSequences(
-                            bytes.extracting(droppingFirst: read),
-                            characters._mutatingExtracting(droppingFirst: written))
-                        read &+= bytesRead
-                        written &+= codeUnitsWritten
+                        && decodeFourByteBlock(bytes, &read, &characters)
+                    {
+                        read &+= decodeFourByteSequences(bytes.extracting(droppingFirst: read), &characters)
                     }
                     continue
                 }
@@ -1371,30 +1423,28 @@ public func decodeUTF8ToUTF16(
                 if stopOnError {
                     break
                 }
-                characters[written] = replacementCharacter
-                written &+= 1
+                characters.append(replacementCharacter)
                 read &+= count != 0 ? count : 1
                 continue
             }
             read &+= count
-            if character == byteOrderMark && written == 0 && shouldStripByteOrderMark {
+            if character == byteOrderMark && characters.count == 0 && shouldStripByteOrderMark {
                 shouldStripByteOrderMark = false
                 continue
             }
-            appendCharacter(&characters, &written, character)
+            appendCharacter(&characters, character)
         }
     } while partialSequence.size != 0
 
     if flush {
         partialSequence.size = 0
     }
-    if flush || written != 0 {
+    if flush || characters.count != 0 {
         shouldStripByteOrderMark = false
     }
-    return PAL.TextCodecUTF8DecodeResult(
-        state: partialSequence.state(shouldStripByteOrderMark: shouldStripByteOrderMark),
+    return TextCodecDecodeOutcome(
+        state: partialSequence.state(from: state, shouldStripByteOrderMark: shouldStripByteOrderMark),
         bytesRead: read,
-        charactersWritten: written,
         sawError: sawError,
         needsUpconvert: false
     )

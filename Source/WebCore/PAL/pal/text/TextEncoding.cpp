@@ -29,6 +29,7 @@
 #include "TextEncoding.h"
 
 #include "DecodeEscapeSequences.h"
+#include "PALSwiftBoundaryTypes.h"
 #include "TextCodec.h"
 #include "TextEncodingRegistry.h"
 #include <wtf/NeverDestroyed.h>
@@ -43,15 +44,20 @@ static const TextEncoding& UTF7Encoding()
     return globalUTF7Encoding;
 }
 
+static TextEncodingLookup lookUpName(StringView name)
+{
+    if (name.is8Bit())
+        return pal::textEncodingCanonicalID8(byteCast<uint8_t>(name.span8()));
+    return pal::textEncodingCanonicalID16(name.span16());
+}
+
 TextEncoding::TextEncoding(ASCIILiteral name)
-    : m_name(atomCanonicalTextEncodingName(name))
-    , m_backslashAsCurrencySymbol(backslashAsCurrencySymbol())
+    : m_lookup(lookUpName(name))
 {
 }
 
 TextEncoding::TextEncoding(StringView name)
-    : m_name(atomCanonicalTextEncodingName(name))
-    , m_backslashAsCurrencySymbol(backslashAsCurrencySymbol())
+    : m_lookup(lookUpName(name))
 {
 }
 
@@ -62,29 +68,39 @@ TextEncoding::TextEncoding(const String& name)
 
 String TextEncoding::decode(std::span<const uint8_t> data, bool stopOnError, bool& sawError) const
 {
-    if (m_name.isNull())
+    if (!isValid())
         return String();
 
-    return newTextCodec(*this)->decode(data, true, stopOnError, sawError);
+    auto codec = textCodecID(*this);
+    if (codec.kind == TextCodecKind::ICU)
+        return newTextCodec(*this)->decode(data, true, stopOnError, sawError);
+    TextCodecDecoderState state { };
+    return decodeWithState(codec, state, data, true, stopOnError, sawError);
 }
 
 Vector<uint8_t> TextEncoding::encode(StringView string, PAL::UnencodableHandling handling, NFCNormalize normalize) const
 {
-    if (m_name.isNull() || string.isEmpty())
+    if (!isValid() || string.isEmpty())
         return { };
 
     // FIXME: What's the right place to do normalization?
     // It's a little strange to do it inside the encode function.
     // Perhaps normalization should be an explicit step done before calling encode.
+    auto codec = textCodecID(*this);
+    auto encodeNormalized = [&](StringView input) {
+        if (codec.kind == TextCodecKind::ICU)
+            return newTextCodec(*this)->encode(input, handling);
+        return encodeWithCodec(codec, input, handling);
+    };
     if (normalize == NFCNormalize::Yes)
-        return newTextCodec(*this)->encode(normalizedNFC(string).view, handling);
-    return newTextCodec(*this)->encode(string, handling);
+        return encodeNormalized(normalizedNFC(string).view);
+    return encodeNormalized(string);
 }
 
 ASCIILiteral TextEncoding::domName() const
 {
-    if (noExtendedTextEncodingNameUsed())
-        return m_name;
+    if (pal::textEncodingNoExtendedNameUsed())
+        return name();
 
     // We treat EUC-KR as windows-949 (its superset), but need to expose 
     // the name 'EUC-KR' because the name 'windows-949' is not recognized by
@@ -93,29 +109,29 @@ ASCIILiteral TextEncoding::domName() const
     // FIXME: This is not thread-safe. At the moment, this function is
     // only accessed in a single thread, but eventually has to be made
     // thread-safe along with usesVisualOrdering().
-    static const ASCIILiteral windows949 = atomCanonicalTextEncodingName("windows-949"_s);
-    if (m_name == windows949)
+    static const ASCIILiteral windows949 = lookUpName("windows-949"_s).canonicalName;
+    if (isValid() && name() == windows949)
         return "EUC-KR"_s;
-    return m_name;
-}
-
-bool TextEncoding::usesVisualOrdering() const
-{
-    if (noExtendedTextEncodingNameUsed())
-        return false;
-
-    static const ASCIILiteral iso88598 = atomCanonicalTextEncodingName("ISO-8859-8"_s);
-    return m_name == iso88598;
+    return name();
 }
 
 bool TextEncoding::isJapanese() const
 {
-    return isJapaneseEncoding(m_name);
+    return m_lookup.isJapanese;
 }
 
 char16_t TextEncoding::backslashAsCurrencySymbol() const
 {
-    return shouldShowBackslashAsCurrencySymbolIn(m_name) ? 0x00A5 : '\\';
+    return m_lookup.backslashAsCurrencySymbol ? 0x00A5 : '\\';
+}
+
+bool TextEncoding::usesVisualOrdering() const
+{
+    if (pal::textEncodingNoExtendedNameUsed())
+        return false;
+
+    static const ASCIILiteral iso88598 = lookUpName("ISO-8859-8"_s).canonicalName;
+    return isValid() && name() == iso88598;
 }
 
 bool TextEncoding::isNonByteBasedEncoding() const
@@ -125,7 +141,7 @@ bool TextEncoding::isNonByteBasedEncoding() const
 
 bool TextEncoding::isUTF7Encoding() const
 {
-    if (noExtendedTextEncodingNameUsed())
+    if (pal::textEncodingNoExtendedNameUsed())
         return false;
 
     return *this == UTF7Encoding();

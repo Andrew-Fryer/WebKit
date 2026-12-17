@@ -26,6 +26,7 @@
 
 #include "BufferSource.h"
 #include "ExceptionOr.h"
+#include <pal/text/TextCodecBoundaryTypes.h>
 #include <pal/text/TextEncoding.h>
 #include <wtf/RefCounted.h>
 
@@ -63,6 +64,9 @@ private:
 
     const PAL::TextEncoding m_textEncoding;
     const Options m_options;
+    // The codec: its ID and state, and for ICU the codec object.
+    std::optional<PAL::TextCodecID> m_codecID;
+    PAL::TextCodecDecoderState m_state { };
     std::unique_ptr<PAL::TextCodec> m_codec;
 };
 

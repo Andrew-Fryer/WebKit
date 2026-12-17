@@ -30,17 +30,13 @@
 #include <pal/text/TextEncoding.h>
 #include <wtf/TZoneMalloc.h>
 
-namespace PAL {
-class TextCodec;
-}
-
 namespace WebCore {
 
 class WEBCORE_EXPORT HTMLMetaCharsetParser {
     WTF_MAKE_TZONE_ALLOCATED(HTMLMetaCharsetParser);
     WTF_MAKE_NONCOPYABLE(HTMLMetaCharsetParser);
 public:
-    HTMLMetaCharsetParser();
+    HTMLMetaCharsetParser() = default;
 
     // Returns true if done checking, regardless whether an encoding is found.
     bool checkForMetaCharset(std::span<const uint8_t>);
@@ -51,10 +47,7 @@ public:
     static PAL::TextEncoding encodingFromMetaAttributes(std::span<const std::pair<StringView, StringView>>);
 
 private:
-    bool processMeta(HTMLToken&);
-
     HTMLTokenizer m_tokenizer;
-    const std::unique_ptr<PAL::TextCodec> m_codec;
     SegmentedString m_input;
     bool m_inHeadSection { true };
     bool m_doneChecking { false };

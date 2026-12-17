@@ -329,7 +329,24 @@ enum CJKDecoder<Parser: CJKByteParser> {
     }
 
     /// Decodes `bytes` into `characters`, after the characters they already hold.
+    ///
+    /// The decode writes through a run over the units left, whose count the optimizer keeps in a register, and
+    /// `characters` counts the run's units once, when it ends.
     static func decode(
+        _ state: PAL.TextCodecDecoderState,
+        _ bytes: Span<UInt8>,
+        into characters: inout TextCodecWriter<UInt16>,
+        flush: Bool,
+        stopOnError: Bool
+    ) -> TextCodecDecodeOutcome {
+        characters.appendRun(length: characters.capacity &- characters.count) { run in
+            decodeRun(state, bytes, into: &run, flush: flush, stopOnError: stopOnError)
+        }
+    }
+
+    /// The body of `decode`, over the run `characters` writes through.
+    @inline(always)
+    private static func decodeRun(
         _ state: PAL.TextCodecDecoderState,
         _ bytes: Span<UInt8>,
         into characters: inout TextCodecWriter<UInt16>,
@@ -359,6 +376,16 @@ enum CJKDecoder<Parser: CJKByteParser> {
                         }
                         characters.append(block)
                         index &+= 16
+                    }
+                    // The bytes before the one that stops the 16-byte steps (or the last 15) decode as themselves one at a
+                    // time here: a decoder with escape states (SO, SI, ESC) also ends its 16-byte steps at those bytes.
+                    while index < bytes.count {
+                        let next = bytes[index]
+                        guard Parser.parseIfDecodesAsItself(next, &state) else {
+                            break
+                        }
+                        characters.append(UInt16(next))
+                        index &+= 1
                     }
                     continue
                 }

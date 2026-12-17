@@ -31,14 +31,7 @@ system/SleepDisabler.cpp
 system/SystemSleepListener.cpp
 
 text/TextCodec.cpp
-text/TextCodecCJK.cpp
 text/TextCodecICU.cpp
-text/TextCodecLatin1.cpp
-text/TextCodecReplacement.cpp
-text/TextCodecSingleByte.cpp
-text/TextCodecUTF16.cpp
-text/TextCodecUTF8.cpp
-text/TextCodecUserDefined.cpp
 text/TextEncoding.cpp
 text/TextEncodingDetectorICU.cpp
 text/TextEncodingRegistry.cpp

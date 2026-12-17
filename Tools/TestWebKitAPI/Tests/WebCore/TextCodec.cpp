@@ -25,12 +25,36 @@
 
 #include "config.h"
 
+#include <algorithm>
+#include <array>
+#include <limits>
+#include <memory>
 #include <pal/text/TextCodec.h>
 #include <pal/text/TextEncoding.h>
 #include <pal/text/TextEncodingRegistry.h>
+#include <string>
+#include <unicode/ucnv.h>
+#include <wtf/HashSet.h>
 #include <wtf/text/StringBuilder.h>
 
 namespace TestWebKitAPI {
+
+// A codec held by value, as PAL's callers hold one: its ID and its decoding state.
+// ICU-backed encodings are not decoded through here: decodeWithState does not decode for them.
+class TestCodec {
+public:
+    explicit TestCodec(const PAL::TextEncoding& encoding)
+        : m_id(PAL::textCodecID(encoding))
+    {
+    }
+    TestCodec* operator->() { return this; }
+    void stripByteOrderMark() { m_state.shouldStripByteOrderMark = true; }
+    String decode(std::span<const uint8_t> bytes, bool flush, bool stopOnError, bool& sawError) { return PAL::decodeWithState(m_id, m_state, bytes, flush, stopOnError, sawError); }
+
+private:
+    PAL::TextCodecID m_id;
+    PAL::TextCodecDecoderState m_state { };
+};
 
 // Expects hex bytes with optional spaces between them.
 // Returns an empty vector if it encounters non-hex-digit characters.
@@ -85,7 +109,7 @@ static const char* escapeNonASCIIPrintableCharacters(StringView string)
 static const char* testDecode(ASCIILiteral encodingName, std::initializer_list<const char*> inputs, bool stripByteOrderMark = false)
 {
     StringBuilder resultBuilder;
-    auto codec = newTextCodec(PAL::TextEncoding { encodingName });
+    auto codec = TestCodec(PAL::TextEncoding { encodingName });
     if (stripByteOrderMark)
         codec->stripByteOrderMark();
     size_t size = inputs.size();
@@ -338,7 +362,7 @@ TEST(TextCodec, SingleByteEncodeLoneSurrogate)
 
 static String testDecodeWhole(ASCIILiteral encodingName, std::span<const uint8_t> bytes)
 {
-    auto codec = newTextCodec(PAL::TextEncoding { encodingName });
+    auto codec = TestCodec(PAL::TextEncoding { encodingName });
     bool sawError = false;
     String decoded = codec->decode(bytes, true, false, sawError);
     EXPECT_FALSE(sawError);
@@ -454,7 +478,7 @@ TEST(TextCodec, EUCJPDecode)
     EXPECT_STREQ("{FFFD} ERROR", testDecode("EUC-JP"_s, { "8F B0" }));
     EXPECT_STREQ("{FFFD} ERROR", testDecode("EUC-JP"_s, { "8F B0", "" }));
     // The flush clears the JIS X 0212 flag with the lead.
-    auto codec = newTextCodec(PAL::TextEncoding { "EUC-JP"_s });
+    auto codec = TestCodec(PAL::TextEncoding { "EUC-JP"_s });
     bool sawError = false;
     auto first = decodeHexTestBytes("8F B0");
     EXPECT_STREQ("{FFFD}", escapeNonASCIIPrintableCharacters(codec->decode(first.span(), true, false, sawError)));
@@ -531,7 +555,7 @@ TEST(TextCodec, ShiftJISEncode)
 static const char* testDecodeStoppingOnError(ASCIILiteral encodingName, const char* first, const char* second)
 {
     StringBuilder resultBuilder;
-    auto codec = newTextCodec(PAL::TextEncoding { encodingName });
+    auto codec = TestCodec(PAL::TextEncoding { encodingName });
     auto firstBytes = decodeHexTestBytes(first);
     bool sawError = false;
     resultBuilder.append(codec->decode(firstBytes.span(), false, true, sawError));
@@ -587,7 +611,7 @@ TEST(TextCodec, Big5Decode)
 
     auto bytes = decodeHexTestBytes("C8 7A");
     bool sawError = false;
-    auto decoded = newTextCodec(PAL::TextEncoding { "Big5"_s })->decode(bytes.span(), true, false, sawError);
+    auto decoded = TestCodec(PAL::TextEncoding { "Big5"_s })->decode(bytes.span(), true, false, sawError);
     EXPECT_FALSE(sawError);
     ASSERT_EQ(2u, decoded.length());
     EXPECT_EQ(0xD840, decoded[0]);
@@ -653,7 +677,7 @@ TEST(TextCodec, Big5EncodeUnencodable)
 // Decodes the input in one call that flushes and stops on an error, and expects the error.
 static const char* testDecodeStoppingOnErrorWithFlush(ASCIILiteral encodingName, const char* input)
 {
-    auto codec = newTextCodec(PAL::TextEncoding { encodingName });
+    auto codec = TestCodec(PAL::TextEncoding { encodingName });
     auto vector = decodeHexTestBytes(input);
     bool sawError = false;
     auto result = codec->decode(vector.span(), true, true, sawError);
@@ -737,7 +761,7 @@ TEST(TextCodec, GB18030Encode)
 // not null; each call reports an error.
 TEST(TextCodec, ReplacementDecodeOverSeveralCalls)
 {
-    auto codec = newTextCodec(PAL::TextEncoding { "replacement"_s });
+    auto codec = TestCodec(PAL::TextEncoding { "replacement"_s });
     Vector<uint8_t> bytes { 'a', 'b', 'c' };
     for (unsigned call = 0; call < 4; ++call) {
         bool sawError = false;
@@ -791,7 +815,7 @@ TEST(TextCodec, SingleByteDecodeAndEncodeBack)
 {
     for (auto name : { "ISO-8859-3"_s, "ISO-8859-6"_s, "ISO-8859-7"_s, "ISO-8859-8"_s, "windows-874"_s, "windows-1253"_s, "windows-1255"_s, "windows-1257"_s, "IBM866"_s, "KOI8-U"_s }) {
         for (unsigned byte = 0x80; byte < 0x100; ++byte) {
-            auto codec = newTextCodec(PAL::TextEncoding { name });
+            auto codec = TestCodec(PAL::TextEncoding { name });
             uint8_t value = byte;
             bool sawError = false;
             String decoded = codec->decode(std::span<const uint8_t> { &value, 1 }, true, false, sawError);
@@ -876,6 +900,577 @@ TEST(TextCodec, Windows1252DecodeFromOddOffset)
     ASSERT_EQ(bytes.size() - 1, decoded.length());
     for (size_t i = 1; i < bytes.size(); ++i)
         EXPECT_EQ(bytes[i] == 0x80 ? 0x20AC : bytes[i], decoded[i - 1]) << i;
+}
+
+static void appendUTF8Character(Vector<uint8_t>& bytes, Vector<char16_t>& units, char32_t character)
+{
+    if (character < 0x80)
+        bytes.append(static_cast<uint8_t>(character));
+    else if (character < 0x800) {
+        bytes.append(static_cast<uint8_t>(0xC0 | (character >> 6)));
+        bytes.append(static_cast<uint8_t>(0x80 | (character & 0x3F)));
+    } else if (character < 0x10000) {
+        bytes.append(static_cast<uint8_t>(0xE0 | (character >> 12)));
+        bytes.append(static_cast<uint8_t>(0x80 | ((character >> 6) & 0x3F)));
+        bytes.append(static_cast<uint8_t>(0x80 | (character & 0x3F)));
+    } else {
+        bytes.append(static_cast<uint8_t>(0xF0 | (character >> 18)));
+        bytes.append(static_cast<uint8_t>(0x80 | ((character >> 12) & 0x3F)));
+        bytes.append(static_cast<uint8_t>(0x80 | ((character >> 6) & 0x3F)));
+        bytes.append(static_cast<uint8_t>(0x80 | (character & 0x3F)));
+    }
+    if (character >= 0x10000) {
+        units.append(static_cast<char16_t>((character >> 10) + 0xD7C0));
+        units.append(static_cast<char16_t>((character & 0x3FF) | 0xDC00));
+    } else
+        units.append(static_cast<char16_t>(character));
+}
+
+// The decoder gives each run the room of the bytes it has not read, and the string has one unit for each byte.
+// ASCII, then a character of each length, then each kind of run, in one chunk: every run must fit that room to the
+// last byte. The input is also split inside the first multi-byte character, so that held bytes meet a run.
+TEST(TextCodec, UTF8RunsAtTheCapacityEdge)
+{
+    enum class Run { TwoByte, ThreeByte, FourByte, Mixed, Replacement };
+    for (Run run : { Run::TwoByte, Run::ThreeByte, Run::FourByte, Run::Mixed, Run::Replacement }) {
+        for (char32_t first : { 0xE9u, 0x2603u, 0x1F4A9u }) {
+            for (size_t asciiCount : { 0u, 1u, 2u, 7u, 15u, 16u, 17u, 40u }) {
+                Vector<uint8_t> bytes;
+                Vector<char16_t> expected;
+                for (size_t i = 0; i < asciiCount; ++i)
+                    appendUTF8Character(bytes, expected, static_cast<char32_t>('a' + i % 26));
+                appendUTF8Character(bytes, expected, first);
+                size_t firstEnd = bytes.size();
+                bool expectError = run == Run::Replacement;
+                for (size_t i = 0; i < 40; ++i) {
+                    switch (run) {
+                    case Run::TwoByte:
+                        appendUTF8Character(bytes, expected, 0x416);
+                        break;
+                    case Run::ThreeByte:
+                        appendUTF8Character(bytes, expected, 0x2603);
+                        break;
+                    case Run::FourByte:
+                        appendUTF8Character(bytes, expected, 0x1F4A9);
+                        break;
+                    case Run::Mixed:
+                        appendUTF8Character(bytes, expected, std::array<char32_t, 4> { 'x', 0x416, 0x2603, 0x1F4A9 }[i % 4]);
+                        break;
+                    case Run::Replacement:
+                        bytes.append(0x80);
+                        expected.append(0xFFFD);
+                        break;
+                    }
+                }
+                auto codec = TestCodec(PAL::TextEncoding { "UTF-8"_s });
+                bool sawError = false;
+                String decoded = codec->decode(bytes.span(), true, false, sawError);
+                EXPECT_EQ(expectError, sawError) << static_cast<int>(run) << " " << static_cast<uint32_t>(first) << " " << asciiCount;
+                EXPECT_TRUE(StringView { decoded } == StringView { expected.span() }) << static_cast<int>(run) << " " << static_cast<uint32_t>(first) << " " << asciiCount;
+                for (size_t split = asciiCount + 1; split < firstEnd; ++split) {
+                    auto splitCodec = TestCodec(PAL::TextEncoding { "UTF-8"_s });
+                    bool sawSplitError = false;
+                    StringBuilder builder;
+                    builder.append(splitCodec->decode(bytes.span().first(split), false, false, sawSplitError));
+                    builder.append(splitCodec->decode(bytes.span().subspan(split), true, false, sawSplitError));
+                    EXPECT_EQ(expectError, sawSplitError) << static_cast<int>(run) << " " << static_cast<uint32_t>(first) << " " << asciiCount << " split " << split;
+                    String splitDecoded = builder.toString();
+                    EXPECT_TRUE(StringView { splitDecoded } == StringView { expected.span() }) << static_cast<int>(run) << " " << static_cast<uint32_t>(first) << " " << asciiCount << " split " << split;
+                }
+            }
+        }
+    }
+}
+
+// The ICU encodings of the registry, which ICU decodes and encodes.
+static constexpr ASCIILiteral icuEncodingNames[] = { "ISO-8859-2"_s, "ISO-8859-4"_s, "ISO-8859-5"_s, "ISO-8859-10"_s, "ISO-8859-13"_s, "ISO-8859-14"_s, "ISO-8859-15"_s, "ISO-8859-16"_s, "KOI8-R"_s, "macintosh"_s, "windows-1250"_s, "windows-1251"_s, "windows-1254"_s, "windows-1256"_s, "windows-1258"_s, "x-mac-cyrillic"_s, "x-mac-greek"_s, "x-mac-centraleurroman"_s, "x-mac-turkish"_s, "EUC-TW"_s };
+
+// The registry's ICU converter name of each ICU encoding is the name of the converter ICU opens for it. For the names with
+// an IANA alias in ICU (ucnv_getCanonicalName) the expectation is that alias; the others (the x-mac-* encodings and EUC-TW)
+// have none, so the expectation is the name of the converter ucnv_open opens, which only those names pin.
+TEST(TextCodec, ICUConverterNamesAreTheConvertersOwn)
+{
+    for (auto name : icuEncodingNames) {
+        UErrorCode error = U_ZERO_ERROR;
+        std::string expected;
+        if (auto* canonical = ucnv_getCanonicalName(name.characters(), "IANA", &error))
+            expected = canonical;
+        else {
+            error = U_ZERO_ERROR;
+            auto converter = std::unique_ptr<UConverter, decltype(&ucnv_close)> { ucnv_open(name.characters(), &error), ucnv_close };
+            ASSERT_TRUE(U_SUCCESS(error) && converter) << name.characters();
+            expected = ucnv_getName(converter.get(), &error);
+        }
+        auto resolved = PAL::TextEncoding { name }.lookup().icuConverterName;
+        ASSERT_FALSE(resolved.isNull()) << name.characters();
+        EXPECT_STREQ(expected.c_str(), resolved.characters()) << name.characters();
+    }
+    // A name that is no encoding of the registry has no ICU converter name.
+    EXPECT_TRUE(PAL::TextEncoding { "no-such-encoding"_s }.lookup().icuConverterName.isNull());
+}
+
+// ICU encodes a backslash as itself in every ICU encoding of the registry: none has the currency-symbol flag.
+TEST(TextCodec, ICUEncodeBackslash)
+{
+    for (auto name : icuEncodingNames) {
+        PAL::TextEncoding encoding { name };
+        EXPECT_FALSE(encoding.lookup().backslashAsCurrencySymbol) << name.characters();
+        auto bytes = encoding.encode("a\\b"_s, PAL::UnencodableHandling::Entities);
+        EXPECT_EQ((Vector<uint8_t> { 'a', 0x5C, 'b' }), bytes) << name.characters();
+    }
+}
+
+// The rules for inputs too long to decode, read without allocating the input.
+TEST(TextCodec, DecodeCapacityOfVeryLongInputs)
+{
+    PAL::TextCodecDecoderState state { };
+    PAL::TextCodecID utf8 = PAL::textCodecID(PAL::TextEncoding { "UTF-8"_s });
+    PAL::TextCodecID latin1 = PAL::textCodecID(PAL::TextEncoding { "windows-1252"_s });
+
+    // Neither codec reserves capacity.
+    EXPECT_EQ(0u, PAL::textCodecDecodeCapacityForTesting(utf8, state, 1u << 30, true).reservedCapacity);
+    EXPECT_EQ(0u, PAL::textCodecDecodeCapacityForTesting(latin1, state, 1u << 30, true).reservedCapacity);
+
+    // Above what an inline string holds, up to UInt32.max bytes, UTF-8 still decodes.
+    auto large = PAL::textCodecDecodeCapacityForTesting(utf8, state, static_cast<size_t>(1) << 31, true);
+    EXPECT_EQ(PAL::TextCodecDecodeEarlyError::None, large.earlyError);
+    EXPECT_EQ(static_cast<size_t>(1) << 31, large.capacity);
+    auto largest = PAL::textCodecDecodeCapacityForTesting(utf8, state, std::numeric_limits<uint32_t>::max(), true);
+    EXPECT_EQ(PAL::TextCodecDecodeEarlyError::None, largest.earlyError);
+
+    // Past UInt32.max bytes it is a null string with an error, a held byte counting.
+    auto tooLarge = PAL::textCodecDecodeCapacityForTesting(utf8, state, static_cast<size_t>(std::numeric_limits<uint32_t>::max()) + 1, true);
+    EXPECT_EQ(PAL::TextCodecDecodeEarlyError::NullString, tooLarge.earlyError);
+    state.utf8HeldByteCount = 1;
+    EXPECT_EQ(PAL::TextCodecDecodeEarlyError::NullString, PAL::textCodecDecodeCapacityForTesting(utf8, state, std::numeric_limits<uint32_t>::max(), true).earlyError);
+}
+
+// An encoding built from a name the registry does not know is invalid, and is neither EUC-KR nor visual order.
+TEST(TextCodec, InvalidEncodingHasNoNameAndNoVisualOrdering)
+{
+    PAL::TextEncoding bogus { "bogus"_s };
+    EXPECT_FALSE(bogus.isValid());
+    EXPECT_TRUE(bogus.domName().isNull());
+    EXPECT_FALSE(bogus.usesVisualOrdering());
+}
+
+// Every name the registry holds and what it resolves to: the base names, then the extended ones (`icu` is the group of
+// ICU's table, decoded as UTF-8 when ICU has no converter for its name).
+struct RegistryName {
+    ASCIILiteral name;
+    ASCIILiteral canonical;
+    bool extended;
+    bool icu;
+};
+static constexpr RegistryName registryNames[] = {
+    { "windows-1252"_s, "windows-1252"_s, false, false },
+    { "ansi_x3.4-1968"_s, "windows-1252"_s, false, false },
+    { "ascii"_s, "windows-1252"_s, false, false },
+    { "cp1252"_s, "windows-1252"_s, false, false },
+    { "cp819"_s, "windows-1252"_s, false, false },
+    { "csisolatin1"_s, "windows-1252"_s, false, false },
+    { "ibm819"_s, "windows-1252"_s, false, false },
+    { "iso-8859-1"_s, "windows-1252"_s, false, false },
+    { "iso-ir-100"_s, "windows-1252"_s, false, false },
+    { "iso8859-1"_s, "windows-1252"_s, false, false },
+    { "iso88591"_s, "windows-1252"_s, false, false },
+    { "iso_8859-1"_s, "windows-1252"_s, false, false },
+    { "iso_8859-1:1987"_s, "windows-1252"_s, false, false },
+    { "l1"_s, "windows-1252"_s, false, false },
+    { "latin1"_s, "windows-1252"_s, false, false },
+    { "us-ascii"_s, "windows-1252"_s, false, false },
+    { "x-cp1252"_s, "windows-1252"_s, false, false },
+    { "UTF-8"_s, "UTF-8"_s, false, false },
+    { "utf8"_s, "UTF-8"_s, false, false },
+    { "unicode-1-1-utf-8"_s, "UTF-8"_s, false, false },
+    { "unicode11utf8"_s, "UTF-8"_s, false, false },
+    { "unicode20utf8"_s, "UTF-8"_s, false, false },
+    { "x-unicode20utf8"_s, "UTF-8"_s, false, false },
+    { "UTF-16LE"_s, "UTF-16LE"_s, false, false },
+    { "UTF-16BE"_s, "UTF-16BE"_s, false, false },
+    { "ISO-10646-UCS-2"_s, "UTF-16LE"_s, false, false },
+    { "UCS-2"_s, "UTF-16LE"_s, false, false },
+    { "UTF-16"_s, "UTF-16LE"_s, false, false },
+    { "Unicode"_s, "UTF-16LE"_s, false, false },
+    { "csUnicode"_s, "UTF-16LE"_s, false, false },
+    { "unicodeFEFF"_s, "UTF-16LE"_s, false, false },
+    { "unicodeFFFE"_s, "UTF-16BE"_s, false, false },
+    { "x-user-defined"_s, "x-user-defined"_s, false, false },
+    { "replacement"_s, "replacement"_s, true, false },
+    { "csiso2022kr"_s, "replacement"_s, true, false },
+    { "hz-gb-2312"_s, "replacement"_s, true, false },
+    { "iso-2022-cn"_s, "replacement"_s, true, false },
+    { "iso-2022-cn-ext"_s, "replacement"_s, true, false },
+    { "iso-2022-kr"_s, "replacement"_s, true, false },
+    { "ISO-8859-2"_s, "ISO-8859-2"_s, true, true },
+    { "csisolatin2"_s, "ISO-8859-2"_s, true, true },
+    { "iso-ir-101"_s, "ISO-8859-2"_s, true, true },
+    { "iso8859-2"_s, "ISO-8859-2"_s, true, true },
+    { "iso88592"_s, "ISO-8859-2"_s, true, true },
+    { "iso_8859-2"_s, "ISO-8859-2"_s, true, true },
+    { "iso_8859-2:1987"_s, "ISO-8859-2"_s, true, true },
+    { "l2"_s, "ISO-8859-2"_s, true, true },
+    { "latin2"_s, "ISO-8859-2"_s, true, true },
+    { "ISO-8859-4"_s, "ISO-8859-4"_s, true, true },
+    { "csisolatin4"_s, "ISO-8859-4"_s, true, true },
+    { "iso-ir-110"_s, "ISO-8859-4"_s, true, true },
+    { "iso8859-4"_s, "ISO-8859-4"_s, true, true },
+    { "iso88594"_s, "ISO-8859-4"_s, true, true },
+    { "iso_8859-4"_s, "ISO-8859-4"_s, true, true },
+    { "iso_8859-4:1988"_s, "ISO-8859-4"_s, true, true },
+    { "l4"_s, "ISO-8859-4"_s, true, true },
+    { "latin4"_s, "ISO-8859-4"_s, true, true },
+    { "ISO-8859-5"_s, "ISO-8859-5"_s, true, true },
+    { "csisolatincyrillic"_s, "ISO-8859-5"_s, true, true },
+    { "cyrillic"_s, "ISO-8859-5"_s, true, true },
+    { "iso-ir-144"_s, "ISO-8859-5"_s, true, true },
+    { "iso8859-5"_s, "ISO-8859-5"_s, true, true },
+    { "iso88595"_s, "ISO-8859-5"_s, true, true },
+    { "iso_8859-5"_s, "ISO-8859-5"_s, true, true },
+    { "iso_8859-5:1988"_s, "ISO-8859-5"_s, true, true },
+    { "ISO-8859-10"_s, "ISO-8859-10"_s, true, true },
+    { "csisolatin6"_s, "ISO-8859-10"_s, true, true },
+    { "iso-ir-157"_s, "ISO-8859-10"_s, true, true },
+    { "iso8859-10"_s, "ISO-8859-10"_s, true, true },
+    { "iso885910"_s, "ISO-8859-10"_s, true, true },
+    { "l6"_s, "ISO-8859-10"_s, true, true },
+    { "latin6"_s, "ISO-8859-10"_s, true, true },
+    { "iso8859101992"_s, "ISO-8859-10"_s, true, true },
+    { "isoir157"_s, "ISO-8859-10"_s, true, true },
+    { "ISO-8859-13"_s, "ISO-8859-13"_s, true, true },
+    { "iso8859-13"_s, "ISO-8859-13"_s, true, true },
+    { "iso885913"_s, "ISO-8859-13"_s, true, true },
+    { "ISO-8859-14"_s, "ISO-8859-14"_s, true, true },
+    { "iso8859-14"_s, "ISO-8859-14"_s, true, true },
+    { "iso885914"_s, "ISO-8859-14"_s, true, true },
+    { "isoceltic"_s, "ISO-8859-14"_s, true, true },
+    { "iso8859141998"_s, "ISO-8859-14"_s, true, true },
+    { "isoir199"_s, "ISO-8859-14"_s, true, true },
+    { "latin8"_s, "ISO-8859-14"_s, true, true },
+    { "l8"_s, "ISO-8859-14"_s, true, true },
+    { "ISO-8859-15"_s, "ISO-8859-15"_s, true, true },
+    { "csisolatin9"_s, "ISO-8859-15"_s, true, true },
+    { "iso8859-15"_s, "ISO-8859-15"_s, true, true },
+    { "iso885915"_s, "ISO-8859-15"_s, true, true },
+    { "iso_8859-15"_s, "ISO-8859-15"_s, true, true },
+    { "l9"_s, "ISO-8859-15"_s, true, true },
+    { "ISO-8859-16"_s, "ISO-8859-16"_s, true, true },
+    { "isoir226"_s, "ISO-8859-16"_s, true, true },
+    { "iso8859162001"_s, "ISO-8859-16"_s, true, true },
+    { "l10"_s, "ISO-8859-16"_s, true, true },
+    { "latin10"_s, "ISO-8859-16"_s, true, true },
+    { "KOI8-R"_s, "KOI8-R"_s, true, true },
+    { "cskoi8r"_s, "KOI8-R"_s, true, true },
+    { "koi"_s, "KOI8-R"_s, true, true },
+    { "koi8"_s, "KOI8-R"_s, true, true },
+    { "koi8_r"_s, "KOI8-R"_s, true, true },
+    { "macintosh"_s, "macintosh"_s, true, true },
+    { "csmacintosh"_s, "macintosh"_s, true, true },
+    { "mac"_s, "macintosh"_s, true, true },
+    { "x-mac-roman"_s, "macintosh"_s, true, true },
+    { "macroman"_s, "macintosh"_s, true, true },
+    { "x-macroman"_s, "macintosh"_s, true, true },
+    { "windows-1250"_s, "windows-1250"_s, true, true },
+    { "cp1250"_s, "windows-1250"_s, true, true },
+    { "x-cp1250"_s, "windows-1250"_s, true, true },
+    { "winlatin2"_s, "windows-1250"_s, true, true },
+    { "windows-1251"_s, "windows-1251"_s, true, true },
+    { "cp1251"_s, "windows-1251"_s, true, true },
+    { "wincyrillic"_s, "windows-1251"_s, true, true },
+    { "x-cp1251"_s, "windows-1251"_s, true, true },
+    { "windows-1254"_s, "windows-1254"_s, true, true },
+    { "winturkish"_s, "windows-1254"_s, true, true },
+    { "cp1254"_s, "windows-1254"_s, true, true },
+    { "csisolatin5"_s, "windows-1254"_s, true, true },
+    { "iso-8859-9"_s, "windows-1254"_s, true, true },
+    { "iso-ir-148"_s, "windows-1254"_s, true, true },
+    { "iso8859-9"_s, "windows-1254"_s, true, true },
+    { "iso88599"_s, "windows-1254"_s, true, true },
+    { "iso_8859-9"_s, "windows-1254"_s, true, true },
+    { "iso_8859-9:1989"_s, "windows-1254"_s, true, true },
+    { "l5"_s, "windows-1254"_s, true, true },
+    { "latin5"_s, "windows-1254"_s, true, true },
+    { "x-cp1254"_s, "windows-1254"_s, true, true },
+    { "windows-1256"_s, "windows-1256"_s, true, true },
+    { "winarabic"_s, "windows-1256"_s, true, true },
+    { "cp1256"_s, "windows-1256"_s, true, true },
+    { "x-cp1256"_s, "windows-1256"_s, true, true },
+    { "windows-1258"_s, "windows-1258"_s, true, true },
+    { "winvietnamese"_s, "windows-1258"_s, true, true },
+    { "cp1258"_s, "windows-1258"_s, true, true },
+    { "x-cp1258"_s, "windows-1258"_s, true, true },
+    { "x-mac-cyrillic"_s, "x-mac-cyrillic"_s, true, true },
+    { "maccyrillic"_s, "x-mac-cyrillic"_s, true, true },
+    { "x-mac-ukrainian"_s, "x-mac-cyrillic"_s, true, true },
+    { "windows-10007"_s, "x-mac-cyrillic"_s, true, true },
+    { "mac-cyrillic"_s, "x-mac-cyrillic"_s, true, true },
+    { "maccy"_s, "x-mac-cyrillic"_s, true, true },
+    { "x-MacCyrillic"_s, "x-mac-cyrillic"_s, true, true },
+    { "x-MacUkraine"_s, "x-mac-cyrillic"_s, true, true },
+    { "x-mac-greek"_s, "x-mac-greek"_s, true, true },
+    { "windows-10006"_s, "x-mac-greek"_s, true, true },
+    { "macgr"_s, "x-mac-greek"_s, true, true },
+    { "x-MacGreek"_s, "x-mac-greek"_s, true, true },
+    { "x-mac-centraleurroman"_s, "x-mac-centraleurroman"_s, true, true },
+    { "windows-10029"_s, "x-mac-centraleurroman"_s, true, true },
+    { "x-mac-ce"_s, "x-mac-centraleurroman"_s, true, true },
+    { "macce"_s, "x-mac-centraleurroman"_s, true, true },
+    { "maccentraleurope"_s, "x-mac-centraleurroman"_s, true, true },
+    { "x-MacCentralEurope"_s, "x-mac-centraleurroman"_s, true, true },
+    { "x-mac-turkish"_s, "x-mac-turkish"_s, true, true },
+    { "windows-10081"_s, "x-mac-turkish"_s, true, true },
+    { "mactr"_s, "x-mac-turkish"_s, true, true },
+    { "x-MacTurkish"_s, "x-mac-turkish"_s, true, true },
+    { "EUC-TW"_s, "EUC-TW"_s, true, true },
+    { "Big5"_s, "Big5"_s, true, false },
+    { "big5-hkscs"_s, "Big5"_s, true, false },
+    { "cn-big5"_s, "Big5"_s, true, false },
+    { "csbig5"_s, "Big5"_s, true, false },
+    { "x-x-big5"_s, "Big5"_s, true, false },
+    { "EUC-JP"_s, "EUC-JP"_s, true, false },
+    { "cseucpkdfmtjapanese"_s, "EUC-JP"_s, true, false },
+    { "x-euc-jp"_s, "EUC-JP"_s, true, false },
+    { "Shift_JIS"_s, "Shift_JIS"_s, true, false },
+    { "csshiftjis"_s, "Shift_JIS"_s, true, false },
+    { "ms932"_s, "Shift_JIS"_s, true, false },
+    { "ms_kanji"_s, "Shift_JIS"_s, true, false },
+    { "shift-jis"_s, "Shift_JIS"_s, true, false },
+    { "sjis"_s, "Shift_JIS"_s, true, false },
+    { "windows-31j"_s, "Shift_JIS"_s, true, false },
+    { "x-sjis"_s, "Shift_JIS"_s, true, false },
+    { "EUC-KR"_s, "EUC-KR"_s, true, false },
+    { "cseuckr"_s, "EUC-KR"_s, true, false },
+    { "csksc56011987"_s, "EUC-KR"_s, true, false },
+    { "iso-ir-149"_s, "EUC-KR"_s, true, false },
+    { "korean"_s, "EUC-KR"_s, true, false },
+    { "ks_c_5601-1987"_s, "EUC-KR"_s, true, false },
+    { "ks_c_5601-1989"_s, "EUC-KR"_s, true, false },
+    { "ksc5601"_s, "EUC-KR"_s, true, false },
+    { "ksc_5601"_s, "EUC-KR"_s, true, false },
+    { "windows-949"_s, "EUC-KR"_s, true, false },
+    { "x-windows-949"_s, "EUC-KR"_s, true, false },
+    { "x-uhc"_s, "EUC-KR"_s, true, false },
+    { "ISO-2022-JP"_s, "ISO-2022-JP"_s, true, false },
+    { "csiso2022jp"_s, "ISO-2022-JP"_s, true, false },
+    { "GBK"_s, "GBK"_s, true, false },
+    { "chinese"_s, "GBK"_s, true, false },
+    { "csgb2312"_s, "GBK"_s, true, false },
+    { "csiso58gb231280"_s, "GBK"_s, true, false },
+    { "gb2312"_s, "GBK"_s, true, false },
+    { "gb_2312"_s, "GBK"_s, true, false },
+    { "gb_2312-80"_s, "GBK"_s, true, false },
+    { "iso-ir-58"_s, "GBK"_s, true, false },
+    { "x-gbk"_s, "GBK"_s, true, false },
+    { "cn-gb"_s, "GBK"_s, true, false },
+    { "csgb231280"_s, "GBK"_s, true, false },
+    { "x-euc-cn"_s, "GBK"_s, true, false },
+    { "euc-cn"_s, "GBK"_s, true, false },
+    { "cp936"_s, "GBK"_s, true, false },
+    { "ms936"_s, "GBK"_s, true, false },
+    { "gb2312-1980"_s, "GBK"_s, true, false },
+    { "windows-936"_s, "GBK"_s, true, false },
+    { "windows-936-2000"_s, "GBK"_s, true, false },
+    { "gb18030"_s, "gb18030"_s, true, false },
+    { "ibm-1392"_s, "gb18030"_s, true, false },
+    { "windows-54936"_s, "gb18030"_s, true, false },
+    { "ISO-8859-3"_s, "ISO-8859-3"_s, true, false },
+    { "csisolatin3"_s, "ISO-8859-3"_s, true, false },
+    { "iso-ir-109"_s, "ISO-8859-3"_s, true, false },
+    { "iso8859-3"_s, "ISO-8859-3"_s, true, false },
+    { "iso88593"_s, "ISO-8859-3"_s, true, false },
+    { "iso_8859-3"_s, "ISO-8859-3"_s, true, false },
+    { "iso_8859-3:1988"_s, "ISO-8859-3"_s, true, false },
+    { "l3"_s, "ISO-8859-3"_s, true, false },
+    { "latin3"_s, "ISO-8859-3"_s, true, false },
+    { "ISO-8859-6"_s, "ISO-8859-6"_s, true, false },
+    { "arabic"_s, "ISO-8859-6"_s, true, false },
+    { "asmo-708"_s, "ISO-8859-6"_s, true, false },
+    { "csiso88596e"_s, "ISO-8859-6"_s, true, false },
+    { "csiso88596i"_s, "ISO-8859-6"_s, true, false },
+    { "csisolatinarabic"_s, "ISO-8859-6"_s, true, false },
+    { "ecma-114"_s, "ISO-8859-6"_s, true, false },
+    { "iso-8859-6-e"_s, "ISO-8859-6"_s, true, false },
+    { "iso-8859-6-i"_s, "ISO-8859-6"_s, true, false },
+    { "iso-ir-127"_s, "ISO-8859-6"_s, true, false },
+    { "iso8859-6"_s, "ISO-8859-6"_s, true, false },
+    { "iso88596"_s, "ISO-8859-6"_s, true, false },
+    { "iso_8859-6"_s, "ISO-8859-6"_s, true, false },
+    { "iso_8859-6:1987"_s, "ISO-8859-6"_s, true, false },
+    { "ISO-8859-7"_s, "ISO-8859-7"_s, true, false },
+    { "csisolatingreek"_s, "ISO-8859-7"_s, true, false },
+    { "ecma-118"_s, "ISO-8859-7"_s, true, false },
+    { "elot_928"_s, "ISO-8859-7"_s, true, false },
+    { "greek"_s, "ISO-8859-7"_s, true, false },
+    { "greek8"_s, "ISO-8859-7"_s, true, false },
+    { "iso-ir-126"_s, "ISO-8859-7"_s, true, false },
+    { "iso8859-7"_s, "ISO-8859-7"_s, true, false },
+    { "iso88597"_s, "ISO-8859-7"_s, true, false },
+    { "iso_8859-7"_s, "ISO-8859-7"_s, true, false },
+    { "iso_8859-7:1987"_s, "ISO-8859-7"_s, true, false },
+    { "sun_eu_greek"_s, "ISO-8859-7"_s, true, false },
+    { "ISO-8859-8"_s, "ISO-8859-8"_s, true, false },
+    { "csiso88598e"_s, "ISO-8859-8"_s, true, false },
+    { "csisolatinhebrew"_s, "ISO-8859-8"_s, true, false },
+    { "hebrew"_s, "ISO-8859-8"_s, true, false },
+    { "iso-8859-8-e"_s, "ISO-8859-8"_s, true, false },
+    { "iso-ir-138"_s, "ISO-8859-8"_s, true, false },
+    { "iso8859-8"_s, "ISO-8859-8"_s, true, false },
+    { "iso88598"_s, "ISO-8859-8"_s, true, false },
+    { "iso_8859-8"_s, "ISO-8859-8"_s, true, false },
+    { "iso_8859-8:1988"_s, "ISO-8859-8"_s, true, false },
+    { "visual"_s, "ISO-8859-8"_s, true, false },
+    { "ISO-8859-8-I"_s, "ISO-8859-8-I"_s, true, false },
+    { "csiso88598i"_s, "ISO-8859-8-I"_s, true, false },
+    { "logical"_s, "ISO-8859-8-I"_s, true, false },
+    { "windows-874"_s, "windows-874"_s, true, false },
+    { "dos-874"_s, "windows-874"_s, true, false },
+    { "iso-8859-11"_s, "windows-874"_s, true, false },
+    { "iso8859-11"_s, "windows-874"_s, true, false },
+    { "iso885911"_s, "windows-874"_s, true, false },
+    { "tis-620"_s, "windows-874"_s, true, false },
+    { "windows-1253"_s, "windows-1253"_s, true, false },
+    { "cp1253"_s, "windows-1253"_s, true, false },
+    { "x-cp1253"_s, "windows-1253"_s, true, false },
+    { "windows-1255"_s, "windows-1255"_s, true, false },
+    { "cp1255"_s, "windows-1255"_s, true, false },
+    { "x-cp1255"_s, "windows-1255"_s, true, false },
+    { "windows-1257"_s, "windows-1257"_s, true, false },
+    { "cp1257"_s, "windows-1257"_s, true, false },
+    { "x-cp1257"_s, "windows-1257"_s, true, false },
+    { "KOI8-U"_s, "KOI8-U"_s, true, false },
+    { "koi8-ru"_s, "KOI8-U"_s, true, false },
+    { "IBM866"_s, "IBM866"_s, true, false },
+    { "866"_s, "IBM866"_s, true, false },
+    { "cp866"_s, "IBM866"_s, true, false },
+    { "csibm866"_s, "IBM866"_s, true, false },
+};
+
+// The Japanese encodings (14 names), and those that show a backslash as a currency symbol (5 names).
+static constexpr ASCIILiteral japaneseNames[] = { "EUC-JP"_s, "ISO-2022-JP"_s, "ISO-2022-JP-1"_s, "ISO-2022-JP-2"_s, "ISO-2022-JP-3"_s, "JIS_C6226-1978"_s, "JIS_X0201"_s, "JIS_X0208-1983"_s, "JIS_X0208-1990"_s, "JIS_X0212-1990"_s, "Shift_JIS"_s, "Shift_JIS_X0213-2000"_s, "cp932"_s, "x-mac-japanese"_s };
+static constexpr ASCIILiteral backslashNames[] = { "x-mac-japanese"_s, "ISO-2022-JP"_s, "EUC-JP"_s, "Shift_JIS"_s, "Shift_JIS_X0213-2000"_s };
+
+template<size_t size> static bool containsIgnoringASCIICase(const ASCIILiteral (&names)[size], ASCIILiteral name)
+{
+    for (auto candidate : names) {
+        if (equalIgnoringASCIICase(candidate, name))
+            return true;
+    }
+    return false;
+}
+
+static String lowercased(ASCIILiteral name) { return String(name).convertToASCIILowercase(); }
+static String uppercased(ASCIILiteral name) { return String(name).convertToASCIIUppercase(); }
+
+// Every name resolves to its canonical name without regard to case, through the 8-bit and the
+// 16-bit lookups. No name is repeated, none has a comma or is "8859_1" or is over 63 bytes, and the flags and codecs are
+// those of the group.
+TEST(TextCodec, TextEncodingRegistryNames)
+{
+    HashSet<String> seen;
+    for (auto& entry : registryNames) {
+        EXPECT_TRUE(seen.add(lowercased(entry.name)).isNewEntry) << entry.name.characters() << " is repeated";
+        EXPECT_LE(entry.name.length(), 63u);
+        EXPECT_FALSE(String(entry.name).contains(','));
+        EXPECT_NE(entry.name, "8859_1"_s);
+
+        for (auto& spelling : { String(entry.name), lowercased(entry.name), uppercased(entry.name) }) {
+            PAL::TextEncoding encoding { spelling };
+            EXPECT_TRUE(encoding.isValid()) << spelling.ascii().data();
+            EXPECT_EQ(encoding.name(), entry.canonical) << spelling.ascii().data();
+            // The 16-bit lookup.
+            Vector<char16_t> wide;
+            for (auto character : StringView(spelling).codeUnits())
+                wide.append(character);
+            PAL::TextEncoding wideEncoding { StringView(wide.span()) };
+            EXPECT_EQ(wideEncoding.name(), entry.canonical) << spelling.ascii().data();
+        }
+
+        PAL::TextEncoding encoding { entry.name };
+        auto kind = PAL::textCodecID(encoding).kind;
+        if (!entry.icu)
+            EXPECT_NE(kind, PAL::TextCodecKind::ICU) << entry.name.characters();
+        else if (entry.canonical == "EUC-TW"_s) {
+            // ICU finds EUC-TW only by opening it, and some ICU builds have no such converter: UTF-8 decodes it then.
+            EXPECT_TRUE(kind == PAL::TextCodecKind::ICU || kind == PAL::TextCodecKind::UTF8) << entry.name.characters();
+        } else {
+            // Every other name of ICU's group is in its IANA table.
+            EXPECT_EQ(kind, PAL::TextCodecKind::ICU) << entry.name.characters();
+        }
+
+        // The flags are those of the canonical name.
+        bool japanese = containsIgnoringASCIICase(japaneseNames, entry.canonical);
+        bool backslash = containsIgnoringASCIICase(backslashNames, entry.canonical);
+        EXPECT_EQ(encoding.isJapanese(), japanese) << entry.name.characters();
+        EXPECT_EQ(encoding.backslashAsCurrencySymbol() == 0x00A5, backslash) << entry.name.characters();
+    }
+}
+
+// What the registry does not resolve: a name with a NUL, an empty, non-ASCII or over-long name, a comma-separated list,
+// "8859_1", and the three encodings the extended names never keep.
+TEST(TextCodec, TextEncodingRegistryUnresolvedNames)
+{
+    // A NUL inside a name is a character no name has, even after a name that resolves.
+    constexpr std::array<Latin1Character, 7> utf8WithTail { 'u', 't', 'f', '-', '8', 0, 'x' };
+    EXPECT_FALSE(PAL::TextEncoding { String(std::span<const Latin1Character> { utf8WithTail }) }.isValid());
+    constexpr std::array<Latin1Character, 7> extendedWithNul { 'i', 'b', 'm', '8', '6', '6', 0 };
+    EXPECT_FALSE(PAL::TextEncoding { String(std::span<const Latin1Character> { extendedWithNul }) }.isValid());
+
+    EXPECT_FALSE(PAL::TextEncoding { ""_s }.isValid());
+    EXPECT_FALSE(PAL::TextEncoding { String::fromUTF8("utf-8\xC3\xA9") }.isValid());
+    EXPECT_FALSE(PAL::TextEncoding { "iso-8859-1,utf-8"_s }.isValid());
+    EXPECT_FALSE(PAL::TextEncoding { "8859_1"_s }.isValid());
+    EXPECT_FALSE(PAL::TextEncoding { "UTF-7"_s }.isValid());
+    EXPECT_FALSE(PAL::TextEncoding { "BOCU-1"_s }.isValid());
+    EXPECT_FALSE(PAL::TextEncoding { "SCSU"_s }.isValid());
+    EXPECT_FALSE(PAL::TextEncoding { "utf-7"_s }.isValid());
+
+    // A 64-character name is not a name.
+    StringBuilder sixtyFour;
+    for (unsigned i = 0; i < 64; ++i)
+        sixtyFour.append('a');
+    EXPECT_FALSE(PAL::TextEncoding { sixtyFour.toString() }.isValid());
+}
+
+// A name that is not a base name is found among the extended names, and a base name still is after that. The lookup that
+// missed the base names records it: the visual-order test then answers from the extended names, as it did not before.
+TEST(TextCodec, TextEncodingRegistryFindsExtendedNames)
+{
+    EXPECT_TRUE(PAL::TextEncoding { "latin1"_s }.isValid());
+    PAL::TextEncoding ibm { "ibm866"_s };
+    EXPECT_TRUE(ibm.isValid());
+    EXPECT_EQ(PAL::TextEncoding { "UTF-8"_s }.name(), "UTF-8"_s);
+    EXPECT_EQ(PAL::TextEncoding { "utf8"_s }.name(), "UTF-8"_s);
+
+    // Only ISO-8859-8 is in visual order, and it is a name that is not a base name.
+    EXPECT_TRUE(PAL::TextEncoding { "ISO-8859-8"_s }.usesVisualOrdering());
+    EXPECT_TRUE(PAL::TextEncoding { "visual"_s }.usesVisualOrdering());
+    EXPECT_FALSE(PAL::TextEncoding { "ISO-8859-8-I"_s }.usesVisualOrdering());
+    EXPECT_FALSE(PAL::TextEncoding { "UTF-8"_s }.usesVisualOrdering());
+}
+
+// A 16-bit name of more than 63 characters is not looked up. No name is that long, so neither it nor a name of 62 or 63
+// characters is a name, however it is spelled.
+TEST(TextCodec, TextEncodingRegistryLongWideNames)
+{
+    for (unsigned length : { 62u, 63u, 64u, 65u }) {
+        Vector<char16_t> letters(length, [](size_t) { return u'a'; });
+        EXPECT_FALSE((PAL::TextEncoding { StringView(letters.span()) }.isValid())) << length;
+
+        // A name followed by padding is not that name, even when the padding ends at the cap.
+        Vector<char16_t> padded(length, [](size_t) {
+            return u' ';
+        });
+        for (size_t i = 0; i < 5; ++i)
+            padded[i] = "utf-8"_s.span8()[i];
+        EXPECT_FALSE((PAL::TextEncoding { StringView(padded.span()) }.isValid())) << length;
+    }
+    // The name itself is found through the 16-bit lookup.
+    Vector<char16_t> utf8(5, [](size_t) {
+        return u'x';
+    });
+    for (size_t i = 0; i < 5; ++i)
+        utf8[i] = "utf-8"_s.span8()[i];
+    EXPECT_EQ(PAL::TextEncoding { StringView(utf8.span()) }.name(), "UTF-8"_s);
 }
 
 }

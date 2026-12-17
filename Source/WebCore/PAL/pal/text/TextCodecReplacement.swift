@@ -29,8 +29,7 @@
 /// and sets `sentEOF`, whether a call has yielded it.
 ///
 /// The first call yields U+FFFD and every later call yields nothing.
-@_expose(Cxx)
-public func textCodecReplacementStep(_ sentEOF: inout Bool) -> UInt16 {
+func textCodecReplacementStep(_ sentEOF: inout Bool) -> UInt16 {
     let character: UInt16 = sentEOF ? 0 : 0xFFFD
     sentEOF = true
     return character

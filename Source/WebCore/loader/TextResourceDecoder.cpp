@@ -28,8 +28,10 @@
 #include "Logging.h"
 #include "MIMETypeRegistry.h"
 #include "WebCore-Swift.h"
+#include <pal/text/TextCodec.h>
 #include <pal/text/TextEncoding.h>
 #include <pal/text/TextEncodingDetector.h>
+#include <pal/text/TextEncodingRegistry.h>
 #include <wtf/text/MakeString.h>
 
 namespace WebCore {
@@ -84,7 +86,6 @@ Ref<TextResourceDecoder> TextResourceDecoder::createUTF8()
     return adoptRef(*new TextResourceDecoder);
 }
 
-// https://encoding.spec.whatwg.org/#utf-8-decode
 String TextResourceDecoder::textFromUTF8(std::span<const uint8_t> data)
 {
     return createUTF8()->decodeAndFlush(data);

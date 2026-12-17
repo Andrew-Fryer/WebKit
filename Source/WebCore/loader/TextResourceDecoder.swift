@@ -18,6 +18,7 @@
 // Boston, MA 02110-1301, USA.
 
 internal import WebCore_Private.Core.TextResourceDecoder
+internal import pal
 // Defines the types the operators in WebCore's headers use.
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
 internal import JavaScriptCore_Private.Cxx.Snippet
@@ -39,6 +40,17 @@ extension ASCIILiteral {
 
 // MARK: - Decoding
 
+// The encoding's registry answer, which its class keeps private to this file (SWIFT_PRIVATE_FILEID).
+extension PAL.TextEncoding {
+    fileprivate init(lookup: PAL.TextEncodingLookup) {
+        self.init(lookup)
+    }
+
+    fileprivate var registryLookup: PAL.TextEncodingLookup {
+        lookup()
+    }
+}
+
 /// TextResourceDecoder::decode's body.
 // FIXME: Take a Span once a std::span can cross safely (rdar://186723514).
 @_expose(Cxx)
@@ -49,6 +61,51 @@ func decodeTextResource(_ decoder: WebCore.TextResourceDecoder, _ data: PAL.Text
 }
 
 extension WebCore.TextResourceDecoder {
+    /// The decoder's codec ID, made from its encoding on first use with a fresh state.
+    @inline(always)
+    fileprivate func makeCodecIfNeeded() -> PAL.TextCodecID {
+        if m_hasCodecID {
+            return m_codecID
+        }
+        assert(m_encoding.isValid())
+        let codecID = m_encoding.registryLookup.codecID
+        m_codecID = codecID
+        m_hasCodecID = true
+        m_codecState = PAL.textCodecInitialDecoderState
+        return codecID
+    }
+
+    /// Decodes `data` with the decoder's codec, made from its encoding on first use, and continues from the state the
+    /// last call left in it.
+    @inline(always)
+    fileprivate func decodeWithCodec(_ data: Span<UInt8>, _ shouldFlush: Bool, _ stopOnError: Bool) -> WTF.String {
+        let codecID = makeCodecIfNeeded()
+        if codecID.kind == .ICU {
+            return decodeWithICUCodec(data, shouldFlush, stopOnError)
+        }
+        // The state and the error flag are copied out and back, since a member of the C++ object cannot be passed inout.
+        var state = m_codecState
+        var sawError = m_sawError
+        let result = PAL.decodeWithState(codecID, &state, data, shouldFlush, stopOnError, &sawError)
+        m_codecState = state
+        m_sawError = sawError
+        return result
+    }
+
+    /// Decodes the bytes the decoder holds, from `offset`, as `decodeWithCodec` does, where they lie.
+    fileprivate func decodeBuffer(_ offset: Int, _ shouldFlush: Bool, _ stopOnError: Bool) -> WTF.String {
+        _ = makeCodecIfNeeded()
+        return decodeBufferedBytes(offset, shouldFlush, stopOnError)
+    }
+
+    /// Forgets the codec and its state: the next decode makes them from the encoding.
+    fileprivate func clearCodec() {
+        if m_hasCodecID && m_codecID.kind == .ICU {
+            clearICUCodec()
+        }
+        m_hasCodecID = false
+    }
+
     @inline(always)
     fileprivate func decode(chunk data: Span<UInt8>) -> WTF.String {
         if m_checkedForBOM && isBufferEmpty()
@@ -90,14 +147,12 @@ extension WebCore.TextResourceDecoder {
 
         // FIXME: It is wrong to change the encoding downstream after we have already done some decoding.
         if shouldAutoDetect() {
-            if m_encoding.isJapanese() {
+            if m_encoding.registryLookup.isJapanese {
                 detectJapaneseEncoding(data) // FIXME: We should use detectTextEncoding() for all languages.
             } else {
                 setEncoding(detectEncoding(data), .AutoDetected)
             }
         }
-
-        assert(m_encoding.isValid())
 
         if isBufferEmpty() {
             // A chunk a charset check read in place is decoded as buffered bytes are.
@@ -132,11 +187,12 @@ extension WebCore.TextResourceDecoder {
 
         // When encoding comes from meta tag (i.e. it cannot be XML files sent via XHR),
         // treat x-user-defined as windows-1252 (bug 18270).
-        // The name is the registry's canonical one, in lowercase.
-        if source == .MetaTag && encoding.name() == ASCIILiteral("x-user-defined") {
-            m_encoding = PAL.TextEncoding(ASCIILiteral("windows-1252"))
+        let kind = encoding.registryLookup.codecID.kind
+        if source == .MetaTag && kind == .UserDefined {
+            m_encoding = PAL.TextEncoding(lookup: textEncodingLatin1)
         } else if source == .MetaTag || source == .XMLHeader || source == .CSSCharset {
-            m_encoding = WebCore.TextResourceDecoder.closestByteBasedEquivalent(encoding)
+            // The closest byte-based equivalent of a UTF-16 encoding is UTF-8.
+            m_encoding = kind == .UTF16LE || kind == .UTF16BE ? PAL.TextEncoding(lookup: textEncodingUTF8) : encoding
         } else {
             m_encoding = encoding
         }
@@ -152,7 +208,17 @@ extension WebCore.TextResourceDecoder {
         if m_alwaysUseUTF8 {
             return false
         }
-        return !(WebCore.TextResourceDecoder.defaultEncoding(m_contentType, PAL.TextEncoding(charset)) == m_encoding)
+        // The same rule as create()'s default encoding: XML is UTF-8, and a name that is not valid is Latin-1.
+        let named = PAL.TextEncoding(charset)
+        let resolved: PAL.TextEncoding
+        if m_contentType == .XML {
+            resolved = PAL.TextEncoding(lookup: textEncodingUTF8)
+        } else if named.isValid() {
+            resolved = named
+        } else {
+            resolved = PAL.TextEncoding(lookup: textEncodingLatin1)
+        }
+        return !(resolved == m_encoding)
     }
 
     /// Decodes the bytes the decoder still holds, ends the codec's state and returns the text.
@@ -219,20 +285,14 @@ extension WebCore.TextResourceDecoder {
 
         // Check for the BOM.
         if c1 == 0xEF && c2 == 0xBB && c3 == 0xBF {
-            let utf8 = PAL.TextEncoding(ASCIILiteral("UTF-8"))
-            assert(utf8.isValid())
-            setEncoding(utf8, .AutoDetected)
+            setEncoding(PAL.TextEncoding(lookup: textEncodingUTF8), .AutoDetected)
             lengthOfBOM = 3
         } else if !m_alwaysUseUTF8 {
             if c1 == 0xFF && c2 == 0xFE {
-                let utf16LittleEndian = PAL.TextEncoding(ASCIILiteral("UTF-16LE"))
-                assert(utf16LittleEndian.isValid())
-                setEncoding(utf16LittleEndian, .AutoDetected)
+                setEncoding(PAL.TextEncoding(lookup: textEncodingUTF16LE), .AutoDetected)
                 lengthOfBOM = 2
             } else if c1 == 0xFE && c2 == 0xFF {
-                let utf16BigEndian = PAL.TextEncoding(ASCIILiteral("UTF-16BE"))
-                assert(utf16BigEndian.isValid())
-                setEncoding(utf16BigEndian, .AutoDetected)
+                setEncoding(PAL.TextEncoding(lookup: textEncodingUTF16BE), .AutoDetected)
                 lengthOfBOM = 2
             }
         }
@@ -314,10 +374,10 @@ extension WebCore.TextResourceDecoder {
         case .needsMoreData:
             return false
         case .utf16LittleEndian:
-            setEncoding(PAL.TextEncoding(ASCIILiteral("UTF-16LE")), .AutoDetected)
+            setEncoding(PAL.TextEncoding(lookup: textEncodingUTF16LE), .AutoDetected)
             return true
         case .utf16BigEndian:
-            setEncoding(PAL.TextEncoding(ASCIILiteral("UTF-16BE")), .AutoDetected)
+            setEncoding(PAL.TextEncoding(lookup: textEncodingUTF16BE), .AutoDetected)
             return true
         case .other(let declaredEncoding):
             // Continue looking for a charset after this: it may be specified in an HTTP-Equiv meta.
@@ -337,11 +397,14 @@ extension WebCore.TextResourceDecoder {
     fileprivate func detectJapaneseEncoding(_ data: Span<UInt8>) {
         switch KanjiCode.judge(data) {
         case .jis:
-            setEncoding(PAL.TextEncoding(ASCIILiteral("ISO-2022-JP")), .AutoDetected)
+            let name = "ISO-2022-JP"
+            setEncoding(PAL.TextEncoding(lookup: textEncodingLookup8(name.utf8.span)), .AutoDetected)
         case .euc:
-            setEncoding(PAL.TextEncoding(ASCIILiteral("EUC-JP")), .AutoDetected)
+            let name = "EUC-JP"
+            setEncoding(PAL.TextEncoding(lookup: textEncodingLookup8(name.utf8.span)), .AutoDetected)
         case .sjis:
-            setEncoding(PAL.TextEncoding(ASCIILiteral("Shift_JIS")), .AutoDetected)
+            let name = "Shift_JIS"
+            setEncoding(PAL.TextEncoding(lookup: textEncodingLookup8(name.utf8.span)), .AutoDetected)
         case .ascii:
             break
         }
@@ -523,7 +586,7 @@ private func headCharsetStartOf(_ buffered: Span<UInt8>) -> HeadCharsetStart {
 }
 
 private func findTextEncoding(_ encodingName: Span<UInt8>) -> PAL.TextEncoding {
-    PAL.TextEncoding(WTF.String(WTF.latin1CharactersOfBytes(encodingName)))
+    PAL.TextEncoding(lookup: textEncodingLookup8(encodingName))
 }
 
 // Returns the position of the encoding string.

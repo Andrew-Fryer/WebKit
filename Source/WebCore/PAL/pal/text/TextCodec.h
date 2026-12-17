@@ -28,14 +28,15 @@
 
 #include <array>
 #include <memory>
+#include <pal/ExportMacros.h>
 #include <pal/text/TextCodecBoundaryTypes.h>
 #include <pal/text/UnencodableHandling.h>
 #include <span>
 #include <unicode/umachine.h>
 #include <wtf/Forward.h>
-#include <wtf/Function.h>
 #include <wtf/Noncopyable.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/text/WTFString.h>
 
 namespace PAL {
 
@@ -61,19 +62,15 @@ public:
     static std::span<char> getUnencodableReplacement(char32_t, UnencodableHandling, UnencodableReplacementArray& replacement LIFETIME_BOUND);
 };
 
-enum class WritesOnlyReplacementCharacters : bool { No, Yes };
-
 // Decodes `data` with the Swift decoder of `codec`, from `state`, which then holds the state for the next
-// call. `capacity` is the most characters it writes; the two defaults are for the codecs that need them.
+// call. It allocates the string from textCodecDecodeCapacity, so the codec's own limits and errors apply.
 // FIXME: (rdar://186723514) An @_expose(Cxx) function cannot take a Span, so the decode buffers are C++'s.
-String decodeWithState(TextCodecID, TextCodecDecoderState&, std::span<const uint8_t> data, bool flush, bool stopOnError, bool& sawError, size_t capacity, WritesOnlyReplacementCharacters = WritesOnlyReplacementCharacters::No, size_t reservedCapacity = 0);
+PAL_EXPORT String decodeWithState(TextCodecID, TextCodecDecoderState&, std::span<const uint8_t> data NOESCAPE, bool flush, bool stopOnError, bool& sawError);
+
+// What decodeWithState allocates for `byteCount` bytes: for the unit tests of the rules for inputs too long to decode.
+PAL_EXPORT TextCodecDecodeCapacity textCodecDecodeCapacityForTesting(TextCodecID, const TextCodecDecoderState&, size_t byteCount, bool flush);
 
 // Encodes `string` with the Swift encoder of `codec`, from its 8-bit or its 16-bit characters.
 Vector<uint8_t> encodeWithCodec(TextCodecID, StringView, UnencodableHandling);
-
-using EncodingNameRegistrar = void (*)(ASCIILiteral alias, ASCIILiteral name);
-
-using NewTextCodecFunction = Function<std::unique_ptr<TextCodec>()>;
-using TextCodecRegistrar = void (*)(ASCIILiteral name, NewTextCodecFunction&&);
 
 } // namespace PAL

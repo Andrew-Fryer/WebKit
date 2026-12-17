@@ -25,13 +25,16 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <pal/ExportMacros.h>
 #include <pal/text/TextCodecUTF8DecoderTypes.h>
 #include <pal/text/UnencodableHandling.h>
 #include <span>
 #include <type_traits>
+#include <wtf/text/ASCIILiteral.h>
 
 // The values that cross between the C++ text codecs and their Swift decoders and encoders
 // (TextCodecs.swift). Swift keeps nothing between calls: a codec's decoding state lives in its
@@ -43,7 +46,7 @@
 
 namespace PAL {
 
-enum class TextCodecKind : uint8_t { Latin1, UserDefined, UTF16LE, UTF16BE, SingleByte, CJK }; // NOLINT.
+enum class TextCodecKind : uint8_t { Latin1, UserDefined, UTF16LE, UTF16BE, SingleByte, CJK, UTF8, Replacement, ICU }; // NOLINT.
 
 enum class TextCodecSingleByteEncoding : uint8_t { ISO_8859_3, ISO_8859_6, ISO_8859_7, ISO_8859_8, Windows_874, Windows_1253, Windows_1255, Windows_1257, IBM866, KOI8U }; // NOLINT.
 
@@ -85,6 +88,12 @@ struct TextCodecDecoderState {
     uint8_t gb18030Third;
     uint8_t lead;
     std::optional<uint8_t> prependedByte;
+    // UTF-8: the bytes of a sequence cut off by the end of a chunk, or held after an error with stopOnError, and how many
+    // (at most 4).
+    std::array<uint8_t, 4> utf8HeldBytes;
+    uint8_t utf8HeldByteCount;
+    // Replacement: the one replacement character has been returned.
+    bool sentEOF;
 };
 static_assert(std::is_trivially_copyable_v<TextCodecDecoderState>);
 
@@ -99,6 +108,39 @@ struct TextCodecDecodeResult {
     // The 8-bit decoder stopped at a character that is not Latin-1; decoding continues with the
     // 16-bit decoder from `state` and `bytesRead`, even when no bytes remain.
     bool needsUpconvert;
+};
+
+// What the registry knows of an encoding name: its canonical name (a null ASCIILiteral when the name is unknown), the codec
+// that decodes it, and the two flags TextEncoding keeps. `icuConverterName` is the name of the ICU converter of an encoding
+// the ICU codec decodes, and null for the others.
+struct TextEncodingLookup {
+    ASCIILiteral canonicalName;
+    TextCodecID codecID;
+    bool isJapanese;
+    bool backslashAsCurrencySymbol;
+    ASCIILiteral icuConverterName;
+};
+
+// The registry's answer for an unknown name: a null canonical name and false flags.
+inline constexpr TextEncodingLookup textEncodingNotFound { };
+
+// The name of ICU's converter for the encoding `name`, or a null ASCIILiteral for an encoding ICU has none for, in which case
+// it logs that the encoding is decoded as UTF-8. The registry gives an ICU-group encoding that has none the UTF-8 codec;
+// newTextCodec asserts the lookup of any other has one.
+ASCIILiteral resolveICUConverterName(ASCIILiteral);
+
+// A codec's initial decoding state.
+inline constexpr TextCodecDecoderState textCodecInitialDecoderState { };
+
+// How decodeWithState allocates its result for one call. When `earlyError` is not None the call ends there, with a null or empty
+// String, and decodeWithState sets its caller's `sawError`.
+enum class TextCodecDecodeEarlyError : uint8_t { None, NullString, EmptyString }; // NOLINT.
+
+struct TextCodecDecodeCapacity {
+    size_t capacity;
+    size_t reservedCapacity;
+    bool writesOnlyReplacementCharacters;
+    TextCodecDecodeEarlyError earlyError;
 };
 
 } // namespace PAL

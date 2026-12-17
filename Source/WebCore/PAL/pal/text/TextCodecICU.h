@@ -39,10 +39,7 @@ using ICUConverterPtr = std::unique_ptr<UConverter, ICUDeleter<ucnv_close>>;
 class TextCodecICU final : public TextCodec {
     WTF_MAKE_TZONE_ALLOCATED(TextCodecICU);
 public:
-    static void registerEncodingNames(EncodingNameRegistrar);
-    static void registerCodecs(TextCodecRegistrar);
-
-    explicit TextCodecICU(ASCIILiteral encoding, ASCIILiteral canonicalConverterName);
+    explicit TextCodecICU(ASCIILiteral canonicalConverterName, bool backslashAsCurrencySymbol);
     virtual ~TextCodecICU();
 
 private:
@@ -54,8 +51,8 @@ private:
 
     int decodeToBuffer(std::span<char16_t> buffer, std::span<const uint8_t>& source, int32_t* offsets, bool flush, UErrorCode&);
 
-    ASCIILiteral m_encodingName;
     ASCIILiteral const m_canonicalConverterName;
+    bool const m_backslashAsCurrencySymbol;
     mutable ICUConverterPtr m_converter;
 };
 

@@ -21,6 +21,13 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+internal import WebCore_Private.Core.HTMLMicrosyntaxesSwiftTypes
+internal import WebCore_Private.Core.HTMLToken
+internal import WebCore_Private.Core.HTMLTokenizer
+internal import WebCore_Private.Core.SegmentedString
+internal import wtf.Core.StdLibExtras
+internal import wtf.Core.Stopwatch
+
 // WebCore_Private.Core's headers use types defined in these JavaScriptCore_Private.Cxx submodules and in
 // wtf.Core.Stopwatch.
 #if canImport(JavaScriptCore_Private) // Not a module outside Apple platforms, where the headers are textual.
@@ -31,9 +38,6 @@ internal import JavaScriptCore_Private.Cxx.WasmCalleeGroup
 internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
-internal import wtf.Core.Stopwatch
-internal import wtf.Core.StdLibExtras
-internal import WebCore_Private.Core.HTMLMicrosyntaxesSwiftTypes
 
 // The functions exposed to C++ only make Spans of their arguments and call a function marked @inline(never). That
 // keeps them small enough for link-time optimization to inline them into their C++ caller, where the std::span
@@ -330,4 +334,145 @@ extension Span where Element: HTMLMicrosyntaxCodeUnit {
         return character.htmlMicrosyntaxCodeUnit <= 0x20 || character.htmlMicrosyntaxMatches("\"") || character.htmlMicrosyntaxMatches("'")
             || character.htmlMicrosyntaxMatches(";")
     }
+}
+
+// MARK: - Prescan
+
+/// HTMLMetaCharsetParser::checkForMetaCharset's loop: decodes `bytes` as Latin-1 into `input`, tokenizes it with
+/// `tokenizer`, and looks for a <meta> tag that gives the encoding. `inHead` is whether the scan is still in the head
+/// section, and is updated. `done` is set to whether checking is done, whether or not an encoding was found, and the
+/// result is the encoding a <meta> tag gives, which is not valid when none does.
+///
+/// We still don't have an encoding, and are in the head. The following tags are allowed in <head>:
+/// SCRIPT|STYLE|META|LINK|OBJECT|TITLE|BASE
+///
+/// We stop scanning when a tag that is not permitted in <head> is seen, rather when </head> is seen, because that
+/// more closely matches behavior in other browsers; more details in <http://bugs.webkit.org/show_bug.cgi?id=3590>.
+///
+/// Additionally, we ignore things that looks like tags in <title>, <script> and <noscript>; see
+/// <http://bugs.webkit.org/show_bug.cgi?id=4560>, <http://bugs.webkit.org/show_bug.cgi?id=12165> and
+/// <http://bugs.webkit.org/show_bug.cgi?id=12389>.
+///
+/// Since many sites have charset declarations after <body> or other tags that are disallowed in <head>, we don't bail
+/// out until we've checked at least `bytesToCheckUnconditionally` bytes of input.
+///
+/// `bytes` is the caller's, allocated and unchanged for the call.
+/// FIXME: Take a `Span` parameter once a `std::span` can be received safely (rdar://186723514).
+@_expose(Cxx)
+func htmlMetaCharsetPrescan(
+    _ tokenizer: inout WebCore.HTMLTokenizer,
+    _ input: inout WebCore.SegmentedString,
+    _ bytes: PAL.TextCodecByteSpan,
+    _ inHead: inout Bool,
+    _ done: inout Bool
+) -> PAL.TextEncoding {
+    let bytesToCheckUnconditionally: UInt32 = 1024
+
+    // Safety: the caller keeps the bytes allocated and unchanged for the call, as the comment above states.
+    let characters = unsafe Span<UInt8>(_unsafeCxxSpan: bytes)
+    input.append(WTF.String(WTF.latin1CharactersOfBytes(characters)))
+
+    var foundEncoding = PAL.TextEncoding()
+    while true {
+        let hasToken = tokenizer.nextPreloadScannerToken(
+            &input,
+            { token in
+                let type = token.type()
+                let isEnd = type == .EndTag
+                guard isEnd || type == .StartTag else {
+                    return
+                }
+                let tag = MetaPrescanTag(WebCore.htmlTokenName(token))
+                if !isEnd && tag == .meta {
+                    let encoding = encodingOfMeta(token)
+                    if encoding.isValid() {
+                        foundEncoding = encoding
+                        return
+                    }
+                }
+                switch tag {
+                case .meta, .allowedInHead:
+                    break
+                case .html, .head:
+                    if isEnd {
+                        inHead = false
+                    }
+                case .other:
+                    inHead = false
+                }
+            }
+        )
+        if !hasToken {
+            done = false
+            return foundEncoding
+        }
+        // A <meta> tag that gave an encoding ends the check, with the section as it was.
+        if foundEncoding.isValid() || (!inHead && input.numberOfCharactersConsumed() >= bytesToCheckUnconditionally) {
+            done = true
+            return foundEncoding
+        }
+    }
+}
+
+/// The tags the prescan tells apart.
+private enum MetaPrescanTag {
+    case meta
+    /// script, noscript, style, link, object, title or base
+    case allowedInHead
+    case html
+    case head
+    case other
+
+    init(_ name: Span<UInt16>) {
+        if Self.matches(name, "meta") {
+            self = .meta
+        } else if Self.matches(name, "html") {
+            self = .html
+        } else if Self.matches(name, "head") {
+            self = .head
+        } else if Self.matches(name, "script") || Self.matches(name, "noscript") || Self.matches(name, "style")
+            || Self.matches(name, "link") || Self.matches(name, "object") || Self.matches(name, "title")
+            || Self.matches(name, "base")
+        {
+            self = .allowedInHead
+        } else {
+            self = .other
+        }
+    }
+
+    private static func matches(_ name: Span<UInt16>, _ text: Swift.String) -> Bool {
+        let expected = text.utf8.span
+        guard name.count == expected.count else {
+            return false
+        }
+        for index in 0..<name.count where name[index] != UInt16(expected[index]) {
+            return false
+        }
+        return true
+    }
+}
+
+/// HTMLMetaCharsetParser::encodingFromMetaAttributes for the attributes of `token`: the encoding it gives, which is not
+/// valid when it gives none.
+private func encodingOfMeta(_ token: borrowing WebCore.HTMLToken) -> PAL.TextEncoding {
+    var scan = WebCore.HTMLMicrosyntaxMetaCharsetScan()
+    let attributeCount = token.attributeCount()
+    for index in 0..<attributeCount {
+        let name: Span<UInt16> = token.attributeName(index)
+        let value: Span<UInt16> = token.attributeValue(index)
+        if !scan.read(MetaCharsetAttributeName(name), UInt32(truncatingIfNeeded: index), value) {
+            break
+        }
+    }
+    guard scan.hasEncoding else {
+        return PAL.TextEncoding()
+    }
+    let value: Span<UInt16> = token.attributeValue(Int(scan.attribute))
+    precondition(Int(scan.attribute) < attributeCount)
+    let start = Int(scan.start)
+    let end = start + Int(scan.length)
+    // The scan's range lies in the value, as in `encodingFromMetaAttributes`, whose substring would otherwise clamp it.
+    precondition(end <= value.count)
+    // A String, not a StringView: a StringView of a span needs unsafe, and this runs only for a <meta> that names an encoding.
+    return PAL.TextEncoding(WTF.String(value.extracting(start..<end)))
 }
