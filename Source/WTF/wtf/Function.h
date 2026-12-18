@@ -126,7 +126,9 @@ public:
 #else
     __attribute__((swift_attr("@_disfavoredOverload")))
     Function(Out (^ WTF_NONNULL block)(In... args))
-        : m_callableWrapper(makeCallableWrapper(std::forward<Out (^ WTF_NONNULL)(In...)>(block)))
+        // Move a copy of the block: under ARC, moving from the strong parameter itself sets it to nil, which would fail
+        // the assertion below for every block.
+        : m_callableWrapper(makeCallableWrapper(static_cast<Out (^ WTF_NONNULL)(In...)>(block)))
     {
         RELEASE_ASSERT(block);
     }
