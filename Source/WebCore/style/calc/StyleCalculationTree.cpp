@@ -80,6 +80,30 @@ Child blend(Child&& from, Child&& to, double progress)
     return combine(StyleCalcCombination::Blend, from, to, progress);
 }
 
+// A node of `kind` over `children`, in the records' pre-order: the node, then each child's records.
+static Child operation(StyleCalcNodeKind kind, std::initializer_list<const Child*> children)
+{
+    uint32_t subtreeSize = 1;
+    for (auto* child : children)
+        subtreeSize += child->nodes.size();
+    Vector<StyleCalcNodeRecord, 4> nodes;
+    nodes.reserveInitialCapacity(subtreeSize);
+    nodes.append({ static_cast<uint8_t>(kind), 0, 0, subtreeSize, 0 });
+    for (auto* child : children)
+        nodes.appendVector(child->nodes);
+    return Child { WTF::move(nodes) };
+}
+
+Child clamp(Child&& min, Child&& value, Child&& max)
+{
+    return operation(StyleCalcNodeKind::Clamp, { &min, &value, &max });
+}
+
+Child sign(Child&& value)
+{
+    return operation(StyleCalcNodeKind::Sign, { &value });
+}
+
 size_t computeDepth(const Tree& tree)
 {
     return styleCalcDepth(tree.root.nodes.span());

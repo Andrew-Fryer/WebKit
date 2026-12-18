@@ -3981,9 +3981,10 @@ extension WebCore.WebGL2RenderingContext {
             return WebCore.webGLAnyString(WTF.String(ASCIILiteral("WebGL GLSL ES 3.00")))
         case GLenum(GL_VERSION):
             return WebCore.webGLAnyString(WTF.String(ASCIILiteral("WebGL 2.0")))
-        case GLenum(GL_COPY_READ_BUFFER_BINDING):
+        // Values, not ANGLE's macros, which Mac Catalyst's OpenGLES headers also define (GraphicsContextGL.h has them).
+        case GLenum(0x8F36): // GL_COPY_READ_BUFFER_BINDING
             return WebCore.webGLAnyNullableBuffer(m_boundCopyReadBuffer.get())
-        case GLenum(GL_COPY_WRITE_BUFFER_BINDING):
+        case GLenum(0x8F37): // GL_COPY_WRITE_BUFFER_BINDING
             return WebCore.webGLAnyNullableBuffer(m_boundCopyWriteBuffer.get())
         // Named in full: TextResourceDecoder.swift's import of pal makes OpenGL's alias of this constant visible too.
         case GLenum(WebCoreANGLE.GL_DRAW_FRAMEBUFFER_BINDING):

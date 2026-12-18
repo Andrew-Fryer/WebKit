@@ -28,6 +28,23 @@ internal import JavaScriptCore_Private.Cxx.WasmCalleeGroup
 internal import JavaScriptCore_Private.Cxx.WasmModule
 internal import JavaScriptCore_Private.Cxx.WasmModuleDebugInfo
 #endif
+internal import wtf.Core.text.ASCIILiteral
+
+// In WebCore, not WTF's Swift module: B&I's build of WTF's Swift fails once wtf.swift imports one of WTF's own clang
+// submodules ("foreign reference type 'WorkQueue' has unreachable definition", "definition of 'PromiseDispatchMode'
+// must be imported from module 'wtf.Core.NativePromise'"). TextResourceDecoder and the WebGL Swift use it.
+extension WTF.ASCIILiteral {
+    /// Creates an ASCII literal from an ASCII string literal, as `"..."_s` does in C++.
+    init(_ literal: StaticString) {
+        self = WTF.ASCIILiteral.checked(literal)
+    }
+
+    private static func checked(_ literal: StaticString) -> WTF.ASCIILiteral {
+        precondition(literal.hasPointerRepresentation && literal.isASCII, "ASCIILiteral needs an ASCII string literal")
+        // A StaticString with a pointer representation points to its null-terminated literal in the binary.
+        return unsafe WTF.ASCIILiteral.fromStaticUTF8Unsafe(literal.utf8Start, literal.utf8CodeUnitCount)
+    }
+}
 
 #if !canImport(Darwin)
 extension ASCIILiteral {

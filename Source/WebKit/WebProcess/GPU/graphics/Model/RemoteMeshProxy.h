@@ -167,7 +167,10 @@ private:
     void setScale(float) final;
     void setFOV(float);
     void setViewportSize(float, float) final;
+#if ENABLE(MODEL_ELEMENT_STAGE_MODE)
+    // Only where StageModeOperations.h defines the enum, which Swift cannot import from Mesh.h's opaque declaration.
     void setStageMode(WebCore::StageModeOperation) final;
+#endif
     void processRemovals(Vector<WebModel::TypedResourceId>&& meshRemovals, Vector<WebModel::TypedResourceId>&& materialRemovals, Vector<WebModel::TypedResourceId>&& textureRemovals, CompletionHandler<void(bool)>&&) final;
 #if ENABLE(GPU_PROCESS_MODEL)
     void computeTransform();

@@ -57,7 +57,7 @@ public struct SourceText: Sendable {
     public init(decodingUTF8WithLatin1Fallback bytes: [UInt8]) {
         if bytes.allSatisfy({ $0 < 0x80 }) {
             storage = .latin1(ContiguousArray(bytes))
-        } else if let decoded = String(validating: bytes, as: UTF8.self) {
+        } else if let decoded = String(validating: bytes, as: Unicode.UTF8.self) {
             storage = .utf16(ContiguousArray(decoded.utf16))
         } else {
             storage = .latin1(ContiguousArray(bytes))
@@ -99,7 +99,7 @@ public struct Name: Hashable, Sendable, CustomStringConvertible {
     public init(_ string: String) { utf16 = ContiguousArray(string.utf16) }
 
     /// The name decoded for tools and tests; a lone surrogate decodes as U+FFFD.
-    public var description: String { String(decoding: utf16, as: UTF16.self) }
+    public var description: String { String(decoding: utf16, as: Unicode.UTF16.self) }
 
     /// Hashes the length and the code units, four to a word (the prepare passes look each entry point up by name).
     public func hash(into hasher: inout Hasher) {
@@ -821,7 +821,7 @@ public struct MetalSource: Sendable {
     public init(utf8: ContiguousArray<UInt8>) { self.utf8 = utf8 }
 
     /// The source decoded for tools and tests.
-    public var string: String { String(decoding: utf8, as: UTF8.self) }
+    public var string: String { String(decoding: utf8, as: Unicode.UTF8.self) }
 }
 
 /// What generate() produces.

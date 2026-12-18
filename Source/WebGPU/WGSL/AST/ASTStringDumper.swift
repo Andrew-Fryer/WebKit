@@ -968,13 +968,13 @@ public enum ASTStringDumper {
     public static func dump(_ shaderModule: borrowing ShaderModule) -> String {
         var dumper = StringDumper()
         dumper.visit(shaderModule)
-        return String(decoding: dumper.toString().codeUnits, as: UTF16.self)
+        return String(decoding: dumper.toString().codeUnits, as: Unicode.UTF16.self)
     }
 
     @_spi(Testing)
     public static func dump(_ shaderModule: borrowing ShaderModule, _ expression: ExpressionID) -> String {
         var dumper = StringDumper()
         dumper.visit(shaderModule, expression)
-        return String(decoding: dumper.toString().codeUnits, as: UTF16.self)
+        return String(decoding: dumper.toString().codeUnits, as: Unicode.UTF16.self)
     }
 }

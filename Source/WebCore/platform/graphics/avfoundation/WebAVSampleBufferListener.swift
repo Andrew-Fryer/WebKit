@@ -241,6 +241,8 @@ protocol WebAVSampleBufferListenerClient: AnyObject, Sendable {
 private let errorKeyPath = "error"
 private let outputObscuredDueToInsufficientExternalProtectionKeyPath = "outputObscuredDueToInsufficientExternalProtection"
 
+// An Objective-C name with WebCore's "Web" prefix, not Swift's mangled one (check-for-inappropriate-objc-class-names).
+@objc(WebAVSampleBufferListener)
 final class WebAVSampleBufferListener: NSObject, @unchecked Sendable {
     private weak var client: (any WebAVSampleBufferListenerClient)?
     // Main.

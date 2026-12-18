@@ -98,7 +98,8 @@ SWIFT_OBJC_INTEROP_MODE = $(SWIFT_OBJC_INTEROP_MODE_$(JSC_SUPPORTS_SWIFT));
 SWIFT_OBJC_INTEROP_MODE_YES = objcxx;
 
 // JavaScriptCore exports libWTF.a's Swift symbols, so its Swift TBD has to include them for InstallAPI.
-WK_OTHER_SWIFT_FLAGS_WK_HAS_VALID_JSC_PRIVATE_MODULE_YES = -Xcc -std=c++2b -Xfrontend -embed-tbd-for-module -Xfrontend wtf -Xcc -fno-exceptions -Xcc -fignore-exceptions $(WK_SWIFT_IMPORTED_CXX_OPTIMIZATION_FLAGS) -Xllvm -enable-dfa-jump-thread -Xfrontend -clang-header-expose-decls=has-expose-attr-or-stdlib -Xfrontend -emit-clang-header-min-access -Xfrontend internal -enable-experimental-feature SafeInteropWrappers -Xcc -O2;
+// It also exports the Cxx overlay's symbols, from the libswiftCxx.a that libJavaScriptCore's Swift links (CxxStdlib).
+WK_OTHER_SWIFT_FLAGS_WK_HAS_VALID_JSC_PRIVATE_MODULE_YES = -Xcc -std=c++2b -Xfrontend -embed-tbd-for-module -Xfrontend wtf -Xfrontend -embed-tbd-for-module -Xfrontend Cxx -Xcc -fno-exceptions -Xcc -fignore-exceptions $(WK_SWIFT_IMPORTED_CXX_OPTIMIZATION_FLAGS) -Xllvm -enable-dfa-jump-thread -Xfrontend -clang-header-expose-decls=has-expose-attr-or-stdlib -Xfrontend -emit-clang-header-min-access -Xfrontend internal -enable-experimental-feature SafeInteropWrappers -Xcc -O2;
 
 // WTF's Swift module is in the build products' or SDK's library Swift folder (see WTF.xcconfig).
 SWIFT_INCLUDE_PATHS = $(inherited) $(BUILT_PRODUCTS_DIR)/swift $(WK_PRIVATE_SDK_DIR)$(WK_ALTERNATE_WEBKIT_SDK_PATH)$(WK_LIBRARY_INSTALL_PATH)/swift;

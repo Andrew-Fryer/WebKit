@@ -27,6 +27,7 @@
 #if WTF_PLATFORM_IOS_FAMILY
 
 import WebKit_Internal
+import WebCore_Private
 
 extension WebKit.ScrollingTreeFrameScrollingNodeRemoteIOS {
     @cxx

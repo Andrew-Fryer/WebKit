@@ -24,17 +24,3 @@
 // The Swift module shadows the Clang module and the Swift module therefore needs to publicly import and re-export the underlying Clang module.
 
 @_exported public import wtf
-internal import wtf.Core.text.ASCIILiteral
-
-extension ASCIILiteral {
-    /// Creates an ASCII literal from an ASCII string literal, as `"..."_s` does in C++.
-    public init(_ literal: StaticString) {
-        self = ASCIILiteral.checked(literal)
-    }
-
-    private static func checked(_ literal: StaticString) -> ASCIILiteral {
-        precondition(literal.hasPointerRepresentation && literal.isASCII, "ASCIILiteral needs an ASCII string literal")
-        // A StaticString with a pointer representation points to its null-terminated literal in the binary.
-        return unsafe ASCIILiteral.fromStaticUTF8Unsafe(literal.utf8Start, literal.utf8CodeUnitCount)
-    }
-}

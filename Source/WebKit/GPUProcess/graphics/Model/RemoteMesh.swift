@@ -29,6 +29,7 @@ import IOSurface
 import Synchronization
 @_spi(WebKitGPU) internal import WebCore
 import WebKit_Internal
+internal import WebGPU_Private
 
 // The meshes of a GPU's model receiver, each with the registration of its messages, by identifier. Only used on the
 // owner's work queue.

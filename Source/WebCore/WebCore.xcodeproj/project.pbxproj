@@ -52982,6 +52982,7 @@
 				D88C08B2320B4F72A5CB6C40 /* Public SDK gate */,
 				CFD4752108B143D383EEA19D /* Sources */,
 				7BCDFF38326D45F89E489E6B /* Frameworks */,
+				C39A546047731E0C5A44BD26 /* Install WebCoreSwiftSupport module for WebKit */,
 			);
 			buildRules = (
 			);
@@ -52998,6 +52999,7 @@
 			buildPhases = (
 				77FCCBA6045B509A72142E97 /* Sources */,
 				9AE6342BCE6F8B4DC59ACDF1 /* Frameworks */,
+				EB7B6A079A9EB6C7A4E11748 /* Install WebCoreEME module for WebKit */,
 			);
 			buildRules = (
 			);
@@ -53014,6 +53016,7 @@
 			buildConfigurationList = BCE28E5BAEA8449A9037223B /* Build configuration list for PBXNativeTarget "WebCoreWebGL" */;
 			buildPhases = (
 				5FD1942B44B1406CB5AC75BD /* Sources */,
+				6E4EEFA583635A9DF82374E1 /* Install WebCoreWebGL module for WebKit */,
 			);
 			buildRules = (
 			);
@@ -53450,6 +53453,71 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "if [ \"${ACTION}\" = \"installhdrs\" -o \"${ACTION}\" = \"installapi\" ]; then\n    echo \"dependencies: \" > \"${DERIVED_FILES_DIR}/copy-profiling-data.d\"\n    exit 0;\nfi\n\"${SCRIPT_INPUT_FILE_2}\"\n";
+		};
+		6E4EEFA583635A9DF82374E1 /* Install WebCoreWebGL module for WebKit */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/$(SWIFT_MODULE_NAME).swiftmodule",
+				"$(SRCROOT)/platform/graphics/angle/swift",
+			);
+			name = "Install WebCoreWebGL module for WebKit";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(WK_INSTALLED_SWIFT_MODULES_DIR)/$(SWIFT_MODULE_NAME).swiftmodule",
+				"$(WK_INSTALLED_MODULE_MAPS_DIR)/WebCoreWebGL",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# WebKit's Swift imports WebCoreWebGL from the library Swift folder WTF installs its Swift module in (WTF.xcconfig), and\n# names the module map of its clang modules, WebCoreWebGL and WebCoreANGLE, installed with their headers and API notes\n# (WK_INSTALLED_MODULE_MAPS_DIR), since a build of WebKit on its own, as B&I's, has neither WebCore's build directory nor\n# WebCore's sources.\nif [ \"${ACTION}\" = \"installhdrs\" ] || [ ! -d \"${SCRIPT_INPUT_FILE_0}\" ]; then\n    exit 0\nfi\nrm -rf \"${SCRIPT_OUTPUT_FILE_0}\"\nmkdir -p \"$(dirname \"${SCRIPT_OUTPUT_FILE_0}\")\"\nditto \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_OUTPUT_FILE_0}\"\nrm -rf \"${SCRIPT_OUTPUT_FILE_1}\"\nmkdir -p \"${SCRIPT_OUTPUT_FILE_1}/cocoa\"\ncp \"${SCRIPT_INPUT_FILE_1}\"/*.h \"${SCRIPT_INPUT_FILE_1}\"/*.apinotes \"${SCRIPT_OUTPUT_FILE_1}/\"\ncp \"${SCRIPT_INPUT_FILE_1}\"/cocoa/*.h \"${SCRIPT_OUTPUT_FILE_1}/cocoa/\"\ncp \"${SCRIPT_INPUT_FILE_1}/module.modulemap\" \"${SCRIPT_OUTPUT_FILE_1}/WebCoreWebGL.modulemap\"\n";
+		};
+		EB7B6A079A9EB6C7A4E11748 /* Install WebCoreEME module for WebKit */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/$(PRODUCT_MODULE_NAME).swiftmodule",
+			);
+			name = "Install WebCoreEME module for WebKit";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(WK_INSTALLED_SWIFT_MODULES_DIR)/$(PRODUCT_MODULE_NAME).swiftmodule",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# WebKit's Swift imports WebCore's Swift module, which needs this module, from the library Swift folder WTF installs its\n# Swift module in (WTF.xcconfig), since a build of WebKit on its own, as B&I's, has no WebCore build directory.\nif [ \"${ACTION}\" = \"installhdrs\" ] || [ ! -d \"${SCRIPT_INPUT_FILE_0}\" ]; then\n    exit 0\nfi\nrm -rf \"${SCRIPT_OUTPUT_FILE_0}\"\nmkdir -p \"$(dirname \"${SCRIPT_OUTPUT_FILE_0}\")\"\nditto \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_OUTPUT_FILE_0}\"\n# Only the binary module: Swift rebuilds a module in the SDK from its interface when it has one.\nrm -f \"${SCRIPT_OUTPUT_FILE_0}\"/*.swiftinterface\n";
+		};
+		C39A546047731E0C5A44BD26 /* Install WebCoreSwiftSupport module for WebKit */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/$(PRODUCT_MODULE_NAME).swiftmodule",
+			);
+			name = "Install WebCoreSwiftSupport module for WebKit";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(WK_INSTALLED_SWIFT_MODULES_DIR)/$(PRODUCT_MODULE_NAME).swiftmodule",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# WebKit's Swift imports WebCore's Swift module, which needs this module, from the library Swift folder WTF installs its\n# Swift module in (WTF.xcconfig), since a build of WebKit on its own, as B&I's, has no WebCore build directory.\nif [ \"${ACTION}\" = \"installhdrs\" ] || [ ! -d \"${SCRIPT_INPUT_FILE_0}\" ]; then\n    exit 0\nfi\nrm -rf \"${SCRIPT_OUTPUT_FILE_0}\"\nmkdir -p \"$(dirname \"${SCRIPT_OUTPUT_FILE_0}\")\"\nditto \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_OUTPUT_FILE_0}\"\n# Only the binary module: Swift rebuilds a module in the SDK from its interface when it has one.\nrm -f \"${SCRIPT_OUTPUT_FILE_0}\"/*.swiftinterface\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

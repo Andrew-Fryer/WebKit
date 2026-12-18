@@ -6526,7 +6526,8 @@ extension WebCore.RenderLayerCompositor {
         let frameView = m_renderView.get().frameView()
         let visibleRect = WebCore.FloatRect(frameView.visibleContentRect())
         #if WTF_PLATFORM_IOS_FAMILY
-        var coverageRect = frameView.exposedContentRect().raw()
+        // Safety: copies the rect out of the temporary that exposedContentRect() returns, which lives to the end of the statement.
+        var coverageRect = unsafe frameView.exposedContentRect().raw().pointee
         #else
         var coverageRect = visibleRect
         #endif
@@ -6674,7 +6675,8 @@ extension WebCore.RenderLayerCompositor {
     public func visibleRectForLayerFlushing() -> WebCore.FloatRect {
         let frameView = m_renderView.get().frameView()
         #if WTF_PLATFORM_IOS_FAMILY
-        return frameView.exposedContentRect().raw()
+        // Safety: copies the rect out of the temporary that exposedContentRect() returns, which lives to the end of the statement.
+        return unsafe frameView.exposedContentRect().raw().pointee
         #else
         // Having a m_scrolledContentsLayer indicates that we're doing scrolling via GraphicsLayers.
         var visibleRect = WebCore.FloatRect()
@@ -7437,7 +7439,8 @@ extension WebCore.RenderLayerCompositor {
     public func enclosingFrameViewVisibleSize() -> WebCore.FloatSize {
         let frameView = m_renderView.get().frameView()
         #if WTF_PLATFORM_IOS_FAMILY
-        return frameView.exposedContentRect().raw().size()
+        // Safety: reads the rect in the temporary that exposedContentRect() returns, which lives to the end of the statement.
+        return unsafe frameView.exposedContentRect().raw().pointee.size()
         #else
         if graphicsLayerForSwift(.FrameScrolledContents) != nil {
             let size = frameView.sizeForVisibleContent(includeScrollbarsInVisibleRect() ? .Yes : .No)
@@ -7636,7 +7639,7 @@ extension WebCore.RenderLayerCompositor {
     ) -> Bool {
         assert(layer.renderer().isStickilyPositioned())
 
-        let enclosingOverflowLayer = layer.enclosingOverflowClipLayer(.ExcludeSelf)
+        let enclosingOverflowLayer = layer.enclosingOverflowClipLayer(WebCore.ExcludeSelf)
 
         if let enclosingOverflowLayer, enclosingOverflowLayer.hasCompositedScrollableOverflow() {
             enclosingAcceleratedOverflowLayer = enclosingOverflowLayer

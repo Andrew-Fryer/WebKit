@@ -28,7 +28,12 @@ AD_HOC_CODE_SIGNING_ALLOWED = YES;
 
 ALWAYS_SEARCH_USER_PATHS = NO;
 ENABLE_USER_SCRIPT_SANDBOXING = YES;
-EXCLUDED_USER_SCRIPT_SANDBOXING_PHASE_NAMES = $(inherited) "Generate Unified Sources" "Generate Derived Sources" "Generate <wtf/Platform.h> args" "Check For Inappropriate Files In Framework" "Check For Inappropriate Macros in External Headers" "Check .xcfilelists" "Copy Profiling Data" "Audit SPI use";
+
+// B&I's environment sets RUN_SYMBOL_GRAPH_EXTRACT, so emitting a Swift module also writes its symbol graph, and
+// swiftlang-6.5.0.113.4 crashes there (SymbolGraphASTWalker, AccessScope::allowsPrivateAccess) on private members of
+// WebCore's Swift extensions of C++ classes. WebCore has no public Swift API to document.
+RUN_SYMBOL_GRAPH_EXTRACT = NO;
+EXCLUDED_USER_SCRIPT_SANDBOXING_PHASE_NAMES = $(inherited) "Generate Unified Sources" "Install WebCoreWebGL module for WebKit" "Install WebCoreEME module for WebKit" "Install WebCoreSwiftSupport module for WebKit" "Generate Derived Sources" "Generate <wtf/Platform.h> args" "Check For Inappropriate Files In Framework" "Check For Inappropriate Macros in External Headers" "Check .xcfilelists" "Copy Profiling Data" "Audit SPI use";
 
 CLANG_CXX_LANGUAGE_STANDARD = c++2b;
 CLANG_CXX_LIBRARY = libc++;

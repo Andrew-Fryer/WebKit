@@ -32,6 +32,7 @@ import Dispatch
 import Foundation
 import Synchronization
 import WebKit_Internal
+import WebCore_Private
 @_spi(WebKitGPU) internal import WebCore
 import os
 

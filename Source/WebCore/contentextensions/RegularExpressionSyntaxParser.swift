@@ -695,10 +695,10 @@ struct RegularExpressionSyntaxParser<Delegate: RegularExpressionSyntaxDelegate &
         }
 
         // If we have the first of a surrogate pair, look for the second.
-        if UTF16.isLeadSurrogate(UInt16(codeUnit)) && pattern.count - index >= 6 && peek() == "\\" {
+        if Unicode.UTF16.isLeadSurrogate(UInt16(codeUnit)) && pattern.count - index >= 6 && peek() == "\\" {
             let state = index
             consume()
-            if tryConsume("u"), let trail = tryConsumeHex(count: 4), UTF16.isTrailSurrogate(UInt16(trail)) {
+            if tryConsume("u"), let trail = tryConsumeHex(count: 4), Unicode.UTF16.isTrailSurrogate(UInt16(trail)) {
                 return Self.supplementary(lead: codeUnit, trail: trail)
             }
             index = state

@@ -612,7 +612,7 @@ func cqAsciiLowercase(_ text: Swift.String) -> Swift.String {
         let b = span[i]
         bytes.append((b >= 0x41 && b <= 0x5A) ? (b &+ 0x20) : b)
     }
-    return Swift.String(decoding: bytes, as: UTF8.self)
+    return Swift.String(decoding: bytes, as: Unicode.UTF8.self)
 }
 
 @inline(always)
@@ -797,7 +797,7 @@ private func cqSliceUTF8(_ bytes: Span<UInt8>, _ start: Int, _ end: Int) -> Swif
     for k in start..<end {
         buf.append(bytes[k])
     }
-    return Swift.String(decoding: buf, as: UTF8.self)
+    return Swift.String(decoding: buf, as: Unicode.UTF8.self)
 }
 
 private func cqConsumeUTF8Scalar(_ bytes: Span<UInt8>, _ index: inout Int) -> UnicodeScalar {
@@ -829,7 +829,7 @@ private func cqConsumeUTF8Scalar(_ bytes: Span<UInt8>, _ index: inout Int) -> Un
         b3: rem > 3 ? bytes[index + 3] : 0,
         len: UInt8(rem)
     )
-    var dec = UTF8()
+    var dec = Unicode.UTF8()
     switch dec.decode(&iter) {
     case .scalarValue(let scalar):
         index += scalar.utf8.count
@@ -921,7 +921,7 @@ private func cqConsumeIdentSequence(_ bytes: Span<UInt8>, _ index: inout Int) ->
             break
         }
     }
-    return Swift.String(decoding: out, as: UTF8.self)
+    return Swift.String(decoding: out, as: Unicode.UTF8.self)
 }
 
 private func cqWouldStartNumber(_ bytes: Span<UInt8>, at pos: Int) -> Bool {
@@ -1006,7 +1006,7 @@ func cqTokenizeWithSpans(
                     index += 1
                 }
             }
-            tokens.append(.whitespace(Swift.String(decoding: wsBytes, as: UTF8.self)))
+            tokens.append(.whitespace(Swift.String(decoding: wsBytes, as: Unicode.UTF8.self)))
             continue
         }
         if ch == 0x22 || ch == 0x27 {
@@ -1043,7 +1043,7 @@ func cqTokenizeWithSpans(
                     cqAppendUTF8Scalar(cqConsumeUTF8Scalar(bytes, &index), into: &out)
                 }
             }
-            tokens.append(isBad ? .badString : .string(Swift.String(decoding: out, as: UTF8.self)))
+            tokens.append(isBad ? .badString : .string(Swift.String(decoding: out, as: Unicode.UTF8.self)))
             continue
         }
         if cqWouldStartNumber(bytes, at: index) {
@@ -4685,7 +4685,7 @@ private func cqSwiftString(from wtfString: borrowing WTF.String) -> Swift.String
     for index in units.indices {
         array.append(units[index])
     }
-    return Swift.String(decoding: array, as: UTF16.self)
+    return Swift.String(decoding: array, as: Unicode.UTF16.self)
 }
 
 private func cqConditionContainsStyleFeature(_ condition: CQCondition) -> Bool {
@@ -4907,7 +4907,7 @@ private func cqDecodeInlineCustomPropHint(_ hint: UInt32) -> [Swift.String]? {
         }
     }
     guard bytes.count > 2 else { return nil }
-    return [Swift.String(decoding: bytes, as: UTF8.self)]
+    return [Swift.String(decoding: bytes, as: Unicode.UTF8.self)]
 }
 
 private func cqStoreStylePropNamesHint(_ names: [Swift.String]) -> UInt32 {

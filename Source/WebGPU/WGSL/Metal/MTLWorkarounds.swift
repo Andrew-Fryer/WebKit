@@ -667,7 +667,7 @@ extension MSLHelperText {
 public func hdrToSDRMetalSource() -> String {
     var writer = MSLWriter()
     writer.append(MSLHelperText.hdrToSDR)
-    return String(decoding: writer.bytes, as: UTF8.self)
+    return String(decoding: writer.bytes, as: Unicode.UTF8.self)
 }
 
 /// Emits `helper` through its `HelperGenerator` function into an empty writer (WorkaroundGoldenTests).

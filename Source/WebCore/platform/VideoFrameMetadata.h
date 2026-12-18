@@ -47,6 +47,10 @@ struct VideoFrameMetadata {
     std::optional<unsigned> rtpTimestamp;
 };
 
+// For Swift, which cannot spell a class template specialization: MediaPlayerPrivateAVFoundation.swift and
+// MediaPlayerPrivateMediaStreamAVFObjC. FIXME: (rdar://170854276) Goes when Swift can.
+using OptionalVideoFrameMetadata = std::optional<VideoFrameMetadata>;
+
 }
 
 #endif // ENABLE(VIDEO)

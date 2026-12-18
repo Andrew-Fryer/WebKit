@@ -91,6 +91,9 @@ import pal.spi.mac.NSServicesRolloverButtonCellSPI
 #endif
 import pal.spi.mac.NSTextFieldCellSPI
 import pal.spi.mac.NSViewSPI
+#if USE_APPLE_INTERNAL_SDK
+import pal.spi.mac.NSWindowSPI // NSWindow_Private.h, for WebControlWindow's overrides.
+#endif
 import wtf.Core.RuntimeApplicationChecks
 
 // MARK: Entering the drawing
@@ -2614,8 +2617,7 @@ private func withLocalDefaultSystemAppearance(_ usesDarkAppearance: Bool, _ tint
 private final class WebControlWindow: NSWindow {
     private let keyAppearance = Mutex(false)
 
-    @objc
-    nonisolated var hasKeyAppearance: Bool {
+    nonisolated var controlHasKeyAppearance: Bool {
         get {
             keyAppearance.withLock { $0 }
         }
@@ -2624,7 +2626,26 @@ private final class WebControlWindow: NSWindow {
         }
     }
 
-    nonisolated override var isKeyWindow: Bool { hasKeyAppearance }
+    nonisolated override var isKeyWindow: Bool { controlHasKeyAppearance }
+
+    #if USE_APPLE_INTERNAL_SDK
+    // NSWindow_Private.h declares these as methods.
+    nonisolated override func hasKeyAppearance() -> Bool { controlHasKeyAppearance }
+
+    // FIXME: rdar://105250168 - Remove this code once viewless NSCell drawing is complete.
+    nonisolated override func _needsToResetDragMargins() -> Bool { false }
+
+    nonisolated override func _setNeeds(toResetDragMargins flag: Bool) {}
+    #else
+    @objc
+    nonisolated var hasKeyAppearance: Bool {
+        get {
+            controlHasKeyAppearance
+        }
+        set {
+            controlHasKeyAppearance = newValue
+        }
+    }
 
     // FIXME: rdar://105250168 - Remove this code once viewless NSCell drawing is complete.
     @objc(_needsToResetDragMargins)
@@ -2632,6 +2653,7 @@ private final class WebControlWindow: NSWindow {
 
     @objc(_setNeedsToResetDragMargins:)
     nonisolated func setNeedsToResetDragMargins(_ needs: Bool) {}
+    #endif
 }
 
 @objc(WebControlView)
@@ -2649,10 +2671,10 @@ private final class WebControlView: NSControl {
 
     nonisolated var hasKeyAppearance: Bool {
         get {
-            controlWindow.hasKeyAppearance
+            controlWindow.controlHasKeyAppearance
         }
         set {
-            controlWindow.hasKeyAppearance = newValue
+            controlWindow.controlHasKeyAppearance = newValue
         }
     }
 
@@ -2685,8 +2707,7 @@ private final class WebControlView: NSControl {
     @objc(_automaticFocusRingDisabled)
     nonisolated var automaticFocusRingDisabled: Bool { true }
 
-    @objc(_focusRingVisibleRect)
-    nonisolated var focusRingVisibleRect: NSRect {
+    private nonisolated var controlFocusRingVisibleRect: NSRect {
         let bounds = clipBounds
         if NSIsEmptyRect(bounds) {
             return enterControlDrawing(self) { view in view.visibleRect }
@@ -2694,8 +2715,18 @@ private final class WebControlView: NSControl {
         return bounds
     }
 
+    #if USE_APPLE_INTERNAL_SDK
+    // NSView_Private.h declares these as methods.
+    nonisolated override func _focusRingVisibleRect() -> NSRect { controlFocusRingVisibleRect }
+
+    nonisolated override func _focusRingClipAncestor() -> NSView { self }
+    #else
+    @objc(_focusRingVisibleRect)
+    nonisolated var focusRingVisibleRect: NSRect { controlFocusRingVisibleRect }
+
     @objc(_focusRingClipAncestor)
     nonisolated var focusRingClipAncestor: NSView { self }
+    #endif
 
     @objc(_viewRoot)
     nonisolated var viewRoot: NSWindow? { controlWindow }

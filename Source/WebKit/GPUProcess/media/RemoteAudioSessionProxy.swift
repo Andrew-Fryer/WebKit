@@ -24,6 +24,7 @@
 #if ENABLE_GPU_PROCESS && USE_AUDIO_SESSION
 
 import WebKit_Internal
+import WebCore_Private
 
 @MainActor
 private var lastAudioSessionProxyIdentifier: UInt64 = 0

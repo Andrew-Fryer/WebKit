@@ -1999,9 +1999,6 @@ protected:
     XRView() = default;
 } DERIVED_CLASS_SWIFT_SHARED_REFERENCE(refWebGPUXRView, derefWebGPUXRView);
 
-// The root of the implementation.
-WEBGPU_EXPORT RefPtr<Instance> createInstance(InstanceDescriptor&&);
-
 } // namespace WebGPU
 
 #if !ENABLE(SWIFT_BASE_CLASS_ANNOTATIONS)

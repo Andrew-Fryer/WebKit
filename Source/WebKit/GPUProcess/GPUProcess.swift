@@ -27,6 +27,7 @@
 #if ENABLE_GPU_PROCESS
 
 import WebKit_Internal
+import WebCore_Private
 #if hasFeature(Embedded)
 import _Concurrency
 #endif

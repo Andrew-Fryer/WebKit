@@ -922,6 +922,32 @@ TextStream& operator<<(TextStream& ts, CompositingReason compositingReason)
 }
 
 #if PLATFORM(IOS_FAMILY)
+// The form C++ calls, with the enclosing accelerated overflow layer as an out-parameter. RenderLayerCompositor.swift has
+// its own for the Swift callers.
+bool RenderLayerCompositor::isAsyncScrollableStickyLayer(const RenderLayer& layer, const RenderLayer** enclosingAcceleratedOverflowLayer) const
+{
+    ASSERT(layer.renderer().isStickilyPositioned());
+
+    auto* enclosingOverflowLayer = layer.enclosingOverflowClipLayer(ExcludeSelf);
+
+    if (enclosingOverflowLayer && enclosingOverflowLayer->hasCompositedScrollableOverflow()) {
+        if (enclosingAcceleratedOverflowLayer)
+            *enclosingAcceleratedOverflowLayer = enclosingOverflowLayer;
+        return true;
+    }
+
+    // If the layer is inside normal overflow, it's not async-scrollable.
+    if (enclosingOverflowLayer)
+        return false;
+
+    // No overflow ancestor, so see if the frame supports async scrolling.
+    if (hasCoordinatedScrolling())
+        return true;
+
+    // iOS WK1 has fixed/sticky support in the main frame via WebFixedPositionContent.
+    return isMainFrameCompositor();
+}
+
 typedef HashMap<PlatformLayer*, std::unique_ptr<ViewportConstraints>> LayerMap;
 typedef HashMap<PlatformLayer*, PlatformLayer*> StickyContainerMap;
 

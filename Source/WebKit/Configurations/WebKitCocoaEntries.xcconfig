@@ -38,7 +38,10 @@ SWIFT_INCLUDE_PATHS = $(SRCROOT)/WebKitCocoaEntries/Headers $(inherited);
 // would depend on WebKit.framework/Modules, which the WebKit target writes after linking this one.
 // The shared directory is the project's, whichever the build or install sets, so it is this one's parent.
 CONFIGURATION_BUILD_DIR = $(inherited)/WebKitCocoaEntries;
-WK_SHARED_BUILT_PRODUCTS_DIR = $(BUILT_PRODUCTS_DIR)/..;
+WK_SHARED_BUILT_PRODUCTS_DIR = $(WK_SHARED_BUILT_PRODUCTS_DIR_XBS_$(RC_XBS));
+WK_SHARED_BUILT_PRODUCTS_DIR_XBS_ = $(BUILT_PRODUCTS_DIR)/..;
+// B&I's BUILT_PRODUCTS_DIR is the configuration build directory's BuiltProducts.
+WK_SHARED_BUILT_PRODUCTS_DIR_XBS_YES = $(CONFIGURATION_BUILD_DIR)/../BuiltProducts;
 USE_HEADERMAP = NO;
 
 SWIFT_INSTALL_OBJC_HEADER = NO;

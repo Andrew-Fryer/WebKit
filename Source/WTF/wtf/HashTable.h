@@ -1360,7 +1360,10 @@ static_assert(std::is_trivial_v<StatusBytes>);
             if (aboveThresholdForEagerExpansion(largeLoadFactor, keyCount, bestTableSize))
                 bestTableSize *= 2;
         }
-        return std::max(bestTableSize.value(), KeyTraits::minimumTableSize);
+        // A copy, so that std::max() doesn't ODR-use minimumTableSize: Swift that instantiates this (WebKit's, for
+        // SecurityOriginData) leaves the object referencing that static member, which no object then defines.
+        unsigned minimumTableSize = KeyTraits::minimumTableSize;
+        return std::max(bestTableSize.value(), minimumTableSize);
     }
 
     template<typename Key, typename Value, typename Extractor, typename HashFunctions, typename Traits, typename KeyTraits, typename Malloc>

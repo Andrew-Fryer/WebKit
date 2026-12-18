@@ -5,6 +5,15 @@ module JSCSwiftBoundary {
     header "runtime/TemporalSwiftBoundary.h"
     header "yarr/YarrInterpreterSwiftTypes.h"
     header "bytecompiler/ProfileTypeBytecodeFlag.h"
+    // Defines a class the headers above forward-declare. Swift needs the definition reachable to import the
+    // type, and the framework's JavaScriptCore_Private module is not built yet when libJavaScriptCore is.
+    header "domjit/DOMJITCallDOMGetterSnippet.h"
+    // The definitions the Swift bytecode generator and its generated emitters use that no header above includes.
+    header "builtins/BuiltinNames.h"
+    header "bytecode/LinkTimeConstant.h"
+    header "runtime/PrivateFieldPutKind.h"
+    header "bytecode/PutByIdFlags.h"
+    header "runtime/SymbolTableOrScopeDepth.h"
     requires cplusplus
     export *
 }

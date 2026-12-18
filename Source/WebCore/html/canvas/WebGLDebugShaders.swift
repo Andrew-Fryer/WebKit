@@ -61,7 +61,7 @@ extension WebCore.WebGLDebugShaders {
         guard let characters = try? UTF8Span(validating: bytes) else {
             return WTF.String()
         }
-        return makeWTFString(Swift.String(copying: characters))
+        return WTF.String(swiftString: Swift.String(copying: characters))
     }
 }
 

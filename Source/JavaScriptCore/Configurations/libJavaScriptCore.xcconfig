@@ -91,5 +91,9 @@ SWIFT_STRICT_CONCURRENCY = complete;
 // markers clang's optimized code generation emits, and the backend cannot select them.
 WK_SWIFT_IMPORTED_CXX_OPTIMIZATION_FLAGS = -Xcc -O2;
 WK_SWIFT_IMPORTED_CXX_OPTIMIZATION_FLAGS[config=Debug] = ;
-OTHER_SWIFT_FLAGS = $(inherited) -Xcc -fmodule-map-file=$(SRCROOT)/JSCSwiftBoundary.modulemap -Xcc -std=c++2b -Xcc -fno-exceptions -Xcc -fignore-exceptions $(WK_SWIFT_IMPORTED_CXX_OPTIMIZATION_FLAGS) -Xllvm -enable-dfa-jump-thread -Xfrontend -clang-header-expose-decls=has-expose-attr-or-stdlib -Xfrontend -emit-clang-header-min-access -Xfrontend internal -enable-experimental-feature SafeInteropWrappers $(WK_SWIFT_PGO_USE_FLAGS) $(WK_SWIFT_PGO_GEN_FLAGS) -Xcc -O2 -enable-experimental-feature CxxImplementation;
+// The boundary's headers include JavaScriptCore's framework headers as <JavaScriptCore/X.h>. Clang finds those in the
+// target's all-target-headers header map, as the C++ does, and not in a JavaScriptCore.framework: the built one does
+// not exist yet, and the SDK's (on the lab's builders, this build's own installed headers) is a second copy of each.
+WK_JSC_SWIFT_FRAMEWORK_HEADER_MAP_FLAGS = -Xcc -I$(TARGET_TEMP_DIR)/$(PROJECT_NAME)-all-target-headers.hmap;
+OTHER_SWIFT_FLAGS = $(inherited) $(WK_JSC_SWIFT_FRAMEWORK_HEADER_MAP_FLAGS) -Xcc -fmodule-map-file=$(SRCROOT)/JSCSwiftBoundary.modulemap -Xcc -std=c++2b -Xcc -fno-exceptions -Xcc -fignore-exceptions $(WK_SWIFT_IMPORTED_CXX_OPTIMIZATION_FLAGS) -Xllvm -enable-dfa-jump-thread -Xfrontend -clang-header-expose-decls=has-expose-attr-or-stdlib -Xfrontend -emit-clang-header-min-access -Xfrontend internal -enable-experimental-feature SafeInteropWrappers $(WK_SWIFT_PGO_USE_FLAGS) $(WK_SWIFT_PGO_GEN_FLAGS) -Xcc -O2 -enable-experimental-feature CxxImplementation;
 EXCLUDED_SOURCE_FILE_NAMES[sdk=iphone*] = $(inherited) framework.sb;

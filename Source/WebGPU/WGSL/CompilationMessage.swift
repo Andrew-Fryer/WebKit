@@ -46,7 +46,7 @@ public struct CompilationMessage: Hashable, Sendable, Error {
     }
 
     /// For tests and tools; a lone surrogate decodes as U+FFFD.
-    public var message: String { String(decoding: utf16, as: UTF16.self) }
+    public var message: String { String(decoding: utf16, as: Unicode.UTF16.self) }
 
     /// Appends "line:lineOffset: message".
     @_spi(Testing)
@@ -59,6 +59,6 @@ public struct CompilationMessage: Hashable, Sendable, Error {
     public var dumpDescription: String {
         var text: MessageText = ""
         self.dump(&text)
-        return String(decoding: text.codeUnits, as: UTF16.self)
+        return String(decoding: text.codeUnits, as: Unicode.UTF16.self)
     }
 }

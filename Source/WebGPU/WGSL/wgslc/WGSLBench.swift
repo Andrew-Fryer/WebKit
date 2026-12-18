@@ -57,7 +57,7 @@ struct WGSLBench: Sendable {
                 continue
             }
             if argument.utf8.starts(with: "--bench=".utf8) {
-                guard let count = Int(String(decoding: argument.utf8.dropFirst(8), as: UTF8.self)), count > 0 else {
+                guard let count = Int(String(decoding: argument.utf8.dropFirst(8), as: Unicode.UTF8.self)), count > 0 else {
                     Self.printUsageStatement("Invalid repetition count: \(argument)")
                 }
                 repetitions = count

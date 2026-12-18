@@ -571,8 +571,9 @@ struct GetBufferSubDataInlineResult {
     bool valid { false };
 };
 GetBufferSubDataInlineResult sendGetBufferSubDataInline(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, GCGLenum target, uint64_t offset, std::span<uint8_t> data NOESCAPE, size_t dataOffset, size_t dataSize);
-// Copies the reply's rows of its read area into data's rows, dataRowBytes apart.
-bool sendReadPixelsInline(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, const WebCore::IntRect&, GCGLenum format, GCGLenum type, bool packReverseRowOrder, unsigned bytesPerGroup, std::span<uint8_t> data NOESCAPE, size_t dataOffset, unsigned dataRowBytes);
+// Copies the reply's rows of its read area into data's rows, dataRowBytes apart. The rect is by value: Swift (6.5.0.113.4)
+// makes no Span overload of a function with a const reference parameter.
+bool sendReadPixelsInline(IPC::StreamClientConnection&, RemoteGraphicsContextGLIdentifier, WebCore::IntRect, GCGLenum format, GCGLenum type, bool packReverseRowOrder, unsigned bytesPerGroup, std::span<uint8_t> data NOESCAPE, size_t dataOffset, unsigned dataRowBytes);
 // Copies rows rows of rowBytes bytes, sourceRowBytes apart in source, into data from dataOffset, dataRowBytes apart: Swift
 // cannot hold the span of shared memory.
 // FIXME: Remove when Swift can borrow the span of a SharedMemory.

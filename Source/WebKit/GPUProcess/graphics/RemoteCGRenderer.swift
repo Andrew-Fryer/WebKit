@@ -1394,7 +1394,12 @@ final class RemoteCGRenderer {
                 return
             }
             run.withFontGlyphsAndAdvances { font, glyphs, advances in
-                state.receiveDrawGlyphs(CGRendererMakeGlyphRun(font, glyphs, advances), facts, smoothingMode.rawValue, localAnchor.x, localAnchor.y)
+                // Lend the spans as std::spans: swiftlang-6.5.0.113 doesn't import CGRendererMakeGlyphRun's Span overload.
+                glyphs.withUnsafeBufferPointer { glyphBuffer in
+                    advances.withUnsafeBufferPointer { advanceBuffer in
+                        state.receiveDrawGlyphs(unsafe CGRendererMakeGlyphRun(font, .init(glyphBuffer), .init(advanceBuffer)), facts, smoothingMode.rawValue, localAnchor.x, localAnchor.y)
+                    }
+                }
             }
             return
         case .live(let liveStorage, let liveCount):
@@ -1411,7 +1416,12 @@ final class RemoteCGRenderer {
         }
         let facts = cachedFont.factsForGlyphs(glyphs)
         _ = cachedFont.withCTFont { font in
-            state.receiveDrawGlyphs(CGRendererMakeGlyphRun(font, glyphs, advances), facts, smoothingMode.rawValue, localAnchor.x, localAnchor.y)
+            // Lend the spans as std::spans: swiftlang-6.5.0.113 doesn't import CGRendererMakeGlyphRun's Span overload.
+            glyphs.withUnsafeBufferPointer { glyphBuffer in
+                advances.withUnsafeBufferPointer { advanceBuffer in
+                    state.receiveDrawGlyphs(unsafe CGRendererMakeGlyphRun(font, .init(glyphBuffer), .init(advanceBuffer)), facts, smoothingMode.rawValue, localAnchor.x, localAnchor.y)
+                }
+            }
         }
     }
 

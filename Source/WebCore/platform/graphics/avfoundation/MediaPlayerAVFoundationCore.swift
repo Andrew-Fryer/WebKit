@@ -959,6 +959,8 @@ private let timeControlStatusKeyPath = "timeControlStatus"
 
 // Observes the AVPlayerItem's and AVPlayer's keys that the core caches, the item's end of playback and the video layer's
 // readiness for display, and hands what they report to the core on the main thread.
+// An Objective-C name with WebCore's "Web" prefix, not Swift's mangled one (check-for-inappropriate-objc-class-names).
+@objc(WebMediaPlayerItemListener)
 final class MediaPlayerItemListener: NSObject, @unchecked Sendable {
     fileprivate weak var core: MediaPlayerAVFoundationCore?
     private let backgroundQueue = DispatchQueue(label: "MediaPlayerAVFoundationCore Background Queue")

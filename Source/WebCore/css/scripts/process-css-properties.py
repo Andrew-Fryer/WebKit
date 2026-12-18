@@ -7237,7 +7237,7 @@ class ComputedStylePropertyColorResolverGetter(ComputedStylePropertyColorResolvi
             ComputedStylePropertyFunctionSignature(
                 function_name=f"{property.codegen_properties.computed_style_getter}Resolver",
                 function_inline=True,
-                function_return_type='decltype(auto)',
+                function_return_type=f"ColorPropertyResolver<ColorPropertyTraits<PropertyNameConstant<{property.id}>>>",
                 function_arguments=[],
                 function_qualifiers=['const']
             )
@@ -8742,7 +8742,9 @@ class GenerateUsedStyle:
                     to=to,
                     function_name=f"{property.codegen_properties.computed_style_getter}Resolver",
                     function_specifiers=['inline'],
-                    return_type="decltype(auto)",
+                    # Not decltype(auto): a deduced return type differs between a clang module that has the inline
+                    # definition and one that doesn't, which clang reports as an ODR violation when Swift imports both.
+                    return_type=f"ColorPropertyResolver<ColorPropertyTraits<PropertyNameConstant<{property.id}>>>",
                     function_qualifiers=['const']
                 )
 

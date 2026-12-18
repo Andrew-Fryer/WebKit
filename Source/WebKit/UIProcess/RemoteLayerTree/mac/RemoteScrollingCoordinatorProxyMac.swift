@@ -25,6 +25,7 @@
 #if os(macOS)
 
 import WebKit_Internal
+import WebCore_Private
 
 // RemoteScrollingCoordinatorProxyMac's members are called on the main thread. The ones that hand on to the event
 // dispatcher call one of its members; the dispatcher takes its own locks.

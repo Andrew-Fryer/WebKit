@@ -654,12 +654,16 @@ protected:
 
     void destroyGraphicsContextGL();
 
+public:
+    // Public, not protected or private: Swift (ImportNonPublicCxxMembers) crashes serializing references to the
+    // non-public nested types it uses into WebCore's x86_64 module (swiftlang-6.5.0.112.7, SerializeSILPass).
     enum CallerType {
         // Caller is a user-level draw or clear call.
         CallerTypeDrawOrClear,
         // Caller is anything else, including blits, readbacks or copies.
         CallerTypeOther,
     };
+protected:
 
     void willUpdateDrawingBufferContents(CallerType = CallerTypeDrawOrClear);
 
@@ -707,6 +711,9 @@ protected:
     void scheduleMemoryCostUpdate();
     void updateMemoryCost() const;
 
+public:
+    // Public, not protected: Swift (ImportNonPublicCxxMembers) crashes serializing a reference to the protected type
+    // into WebCore's x86_64 module (swiftlang-6.5.0.112.7, SerializeSILPass).
     struct ContextLostState {
         ContextLostState(LostContextMode mode)
             : mode(mode)
@@ -716,6 +723,8 @@ protected:
         LostContextMode mode { LostContextMode::RealLostContext };
         bool restoreRequested { false };
     };
+
+protected:
 
     RefPtr<GraphicsContextGL> m_context;
     Lock m_objectGraphLock;
@@ -739,6 +748,7 @@ protected:
         setBoundVertexArrayObject(held.locker(), RefPtr { arrayObject });
     }
 
+public:
     class VertexAttribValue {
     public:
         VertexAttribValue()
@@ -762,23 +772,27 @@ protected:
             std::array<GCGLuint, 4> uiValue;
         };
     };
+protected:
     Vector<VertexAttribValue> m_vertexAttribValue;
 
     RefPtr<WebGLProgram> m_currentProgram;
     WebGLBindingPoint<WebGLFramebuffer> m_framebufferBinding;
     WebGLBindingPoint<WebGLRenderbuffer> m_renderbufferBinding;
+public:
     struct TextureUnitState {
         WebGLBindingPoint<WebGLTexture, GraphicsContextGL::TEXTURE_2D> texture2DBinding;
         WebGLBindingPoint<WebGLTexture, GraphicsContextGL::TEXTURE_CUBE_MAP> textureCubeMapBinding;
         WebGLBindingPoint<WebGLTexture, GraphicsContextGL::TEXTURE_3D> texture3DBinding;
         WebGLBindingPoint<WebGLTexture, GraphicsContextGL::TEXTURE_2D_ARRAY> texture2DArrayBinding;
     };
+protected:
     Vector<TextureUnitState> m_textureUnits;
     unsigned long m_activeTextureUnit;
 
     Vector<GCGLenum> m_compressedTextureFormats;
 
     // Fixed-size cache of reusable image buffers for video texImage2D calls.
+public:
     class LRUImageBufferCache {
     public:
         LRUImageBufferCache(int capacity);
@@ -789,6 +803,7 @@ protected:
         void bubbleToFront(size_t idx);
         Vector<std::optional<std::pair<ColorSpace, Ref<ImageBuffer>>>> m_buffers;
     };
+protected:
     LRUImageBufferCache m_generatedImageCache { 0 };
 
     GCGLint m_maxTextureSize;
@@ -837,6 +852,7 @@ protected:
 
     // Temporary holder for both ImageBuffer and NativeImage requests.
     // Once ImageBuffer requests have been removed, this will be reverted to RefPtr<NativeImage>.
+public:
     struct ReadSurfaceBuffer {
         RefPtr<NativeImage> image;
         RefPtr<ImageBuffer> buffer;
@@ -845,6 +861,7 @@ protected:
         void clear();
         size_t memoryCost() const;
     };
+protected:
     NODELETE ReadSurfaceBuffer& readSurfaceBuffer(SurfaceBuffer);
 
     ReadSurfaceBuffer m_readDrawingBuffer;
@@ -937,12 +954,14 @@ protected:
     // must not use the default framebuffer.
     [[nodiscard]] bool ensureDefaultFramebufferSize();
 
+public:
     enum class TexImageFunctionType {
         TexImage,
         TexSubImage,
         CopyTexImage,
         CompressedTexImage
     };
+protected:
 
 public:
     enum class TexImageFunctionID {
@@ -977,16 +996,20 @@ public:
         SourceUnpackBuffer,
     };
 protected:
+public:
     enum class ArrayBufferViewFunctionType {
         TexImage,
         ReadPixels
     };
+protected:
 
+public:
     enum NullDisposition {
         NullAllowed,
         NullNotAllowed,
         NullNotReachable
     };
+protected:
 
     // Validates size and pack sizes.
     bool validateReadPixelsDimensions(GCGLint width, GCGLint height);
@@ -1231,10 +1254,13 @@ private:
 
     std::optional<VideoUploadDecision> videoUploadGate(TexImageFunctionID, bool sourceImageRectIsDefault, GCGLint internalformat, GCGLenum format, GCGLenum type) const;
     // Done: the frame was copied, or the software path is not allowed and the upload failed.
+public:
     enum class VideoUploadStatus : bool { Done, UseSoftwarePath };
+private:
     VideoUploadStatus copyVideoFrameToTexture(VideoFrame&, WebGLTexture&, ASCIILiteral functionName, GCGLenum target, GCGLint level, GCGLint internalformat, GCGLenum type);
     VideoUploadStatus recordSoftwareVideoUpload(VideoUploadDecision, ASCIILiteral functionName);
 
+public:
     struct LastVideoUploadForTesting {
         uint64_t sequence { 0 };
         VideoUploadDecision decision { VideoUploadDecision::Copy };
@@ -1242,6 +1268,7 @@ private:
         bool copied { false };
         uint64_t copyNumber { 0 };
     };
+private:
     LastVideoUploadForTesting m_lastVideoUploadForTesting;
     uint64_t m_videoCopiesForTesting { 0 };
     VideoUploadPathForTesting m_videoUploadPathForTesting { VideoUploadPathForTesting::Default };

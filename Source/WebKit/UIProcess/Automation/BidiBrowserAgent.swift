@@ -41,7 +41,7 @@ private func userContextIDProtocolString(for sessionID: UInt64) -> Swift.String 
         let nibble = Int((sessionID >> nibbleIndex) & 0xF)
         bytes.append(uppercaseHexDigits[nibble])
     }
-    return Swift.String(decoding: bytes, as: UTF8.self)
+    return Swift.String(decoding: bytes, as: Unicode.UTF8.self)
 }
 
 private struct PendingUserContextDeletion {

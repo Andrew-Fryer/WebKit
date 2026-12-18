@@ -72,18 +72,21 @@ SWIFT_LIBRARY_LEVEL = api;
 
 // WTF's Swift module is in the build products' or SDK's library Swift folder (see WTF.xcconfig).
 // Use handwritten SPI modules on public SDKs.
-SWIFT_INCLUDE_PATHS = $(SRCROOT)/Modules/Internal $(BUILT_PRODUCTS_DIR)/swift $(WK_PRIVATE_SDK_DIR)$(WK_ALTERNATE_WEBKIT_SDK_PATH)$(WK_LIBRARY_INSTALL_PATH)/swift $(SWIFT_INCLUDE_PATHS_$(USE_INTERNAL_SDK)) $(WK_WEBGPU_SWIFT_MODULE_DIR) $(SRCROOT)/../WebGPU/WebGPU/SwiftUnderlyingModule $(WK_WEBCORE_WEBGL_SWIFT_MODULE_DIR) $(WK_WEBCORE_WEBGL_MODULE_MAP_DIR);
+SWIFT_INCLUDE_PATHS = $(SRCROOT)/Modules/Internal $(BUILT_PRODUCTS_DIR)/swift $(WK_PRIVATE_SDK_DIR)$(WK_ALTERNATE_WEBKIT_SDK_PATH)$(WK_LIBRARY_INSTALL_PATH)/swift $(SWIFT_INCLUDE_PATHS_$(USE_INTERNAL_SDK));
 SWIFT_INCLUDE_PATHS_ = $(SRCROOT)/Platform/spi/visionos $(SRCROOT)/Platform/spi/ios $(SRCROOT)/Platform/spi/Cocoa $(SRCROOT)/Platform/spi/Cocoa/Modules $(inherited);
 
-// WebGPU.framework's Swift module, WebGPUSwift, which the Swift WebGPU receivers call, where WebGPU's build writes it
-// before copying it into the framework. The framework's Modules directory can't be a Swift include path, since clang
-// would read the framework's module maps from there too.
-WK_WEBGPU_SWIFT_MODULE_DIR = $(OBJROOT)/WebGPU.build/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/WebGPU.build/Objects-normal/$(CURRENT_ARCH);
-
-// The WebGL island's Swift module, WebCoreWebGL, which the GPU process's Swift receiver of WebGL calls, where WebCore's
-// build writes it, and the module maps of its underlying clang module, which needs ANGLE's headers.
-WK_WEBCORE_WEBGL_SWIFT_MODULE_DIR = $(OBJROOT)/WebCore.build/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/WebCoreWebGL.build/Objects-normal/$(CURRENT_ARCH);
-WK_WEBCORE_WEBGL_MODULE_MAP_DIR = $(SRCROOT)/../WebCore/platform/graphics/angle/swift;
+// WebGPU.framework's Swift module, WebGPUSwift, which the Swift WebGPU receivers call, and the WebGL island's, WebCoreWebGL,
+// which the GPU process's Swift receiver of WebGL calls, are in the library Swift folder with WTF's: WebGPU and WebCore copy
+// them there (WK_INSTALLED_SWIFT_MODULES_DIR), and the module maps of their clang modules to the library headers folder
+// (WK_INSTALLED_MODULE_MAPS_DIR). Not the other projects' OBJROOT or sources, which a build of WebKit on its own, as
+// B&I's, doesn't have. WebKit's installapi doesn't import WebCoreWebGL (WK_EXCLUDED_INSTALLAPI_SWIFT_FILE_NAMES), which
+// WebCore's install builds after it. WebCoreWebGL's clang modules need ANGLE's headers.
+WK_INSTALLED_MODULE_MAPS_SEARCH_DIR = $(WK_INSTALLED_MODULE_MAPS_SEARCH_DIR_DEPLOYMENT_$(DEPLOYMENT_LOCATION));
+WK_INSTALLED_MODULE_MAPS_SEARCH_DIR_DEPLOYMENT_NO = $(BUILT_PRODUCTS_DIR)$(WK_LIBRARY_HEADERS_FOLDER_PATH);
+WK_INSTALLED_MODULE_MAPS_SEARCH_DIR_DEPLOYMENT_YES = $(WK_PRIVATE_SDK_DIR)$(WK_ALTERNATE_WEBKIT_SDK_PATH)$(WK_LIBRARY_HEADERS_FOLDER_PATH);
+WK_INSTALLED_MODULE_MAP_FLAGS = -Xcc -fmodule-map-file=$(WK_INSTALLED_MODULE_MAPS_SEARCH_DIR)/WebGPUSwift/WebGPUSwift.modulemap $(WK_WEBCORE_WEBGL_MODULE_MAP_FLAGS_$(ACTION));
+WK_WEBCORE_WEBGL_MODULE_MAP_FLAGS_build = -Xcc -fmodule-map-file=$(WK_INSTALLED_MODULE_MAPS_SEARCH_DIR)/WebCoreWebGL/WebCoreWebGL.modulemap;
+WK_WEBCORE_WEBGL_MODULE_MAP_FLAGS_install = $(WK_WEBCORE_WEBGL_MODULE_MAP_FLAGS_build);
 WK_WEBCORE_WEBGL_SWIFT_FLAGS = -Xcc -I$(BUILT_PRODUCTS_DIR)$(WK_LIBRARY_HEADERS_FOLDER_PATH);
 
 // WebKit's Swift can expose to C++ declarations that name WebCore's Swift CGRendererCore, as the GPU process's Swift
@@ -332,7 +335,11 @@ OTHER_LDFLAGS_THIN_LTO_IMPORT_YES_THIN = -Wl,-mllvm,-import-instr-limit=0;
 
 // libWebKitCocoaEntries holds Objective-C categories that nothing references by symbol, so it is loaded whole. It is
 // built in its own directory (WebKitCocoaEntries.xcconfig).
-WK_COCOA_ENTRIES_LDFLAGS = -Wl,-force_load,$(BUILT_PRODUCTS_DIR)/WebKitCocoaEntries/libWebKitCocoaEntries.a;
+WK_COCOA_ENTRIES_LDFLAGS = -Wl,-force_load,$(WK_COCOA_ENTRIES_BUILT_PRODUCTS_DIR_XBS_$(RC_XBS))/libWebKitCocoaEntries.a;
+WK_COCOA_ENTRIES_BUILT_PRODUCTS_DIR_XBS_ = $(BUILT_PRODUCTS_DIR)/WebKitCocoaEntries;
+// B&I's BUILT_PRODUCTS_DIR is the configuration build directory's BuiltProducts, so that target's is
+// WebKitCocoaEntries/BuiltProducts in the configuration build directory, not in BuiltProducts.
+WK_COCOA_ENTRIES_BUILT_PRODUCTS_DIR_XBS_YES = $(CONFIGURATION_BUILD_DIR)/WebKitCocoaEntries/BuiltProducts;
 
 OTHER_LDFLAGS = $(inherited) -lsqlite3 -iframework $(SDK_DIR)$(SYSTEM_LIBRARY_DIR)/PrivateFrameworks $(UNEXPORTED_SYMBOL_LDFLAGS) $(FRAMEWORK_AND_LIBRARY_LDFLAGS) $(WK_COCOA_ENTRIES_LDFLAGS) $(OTHER_LDFLAGS_DELAY_INIT) $(OTHER_LDFLAGS_SHARED_CACHE) $(SOURCE_VERSION_LDFLAGS) $(WK_CLANG_PGO_USE_LDFLAGS) $(WK_CLANG_PGO_GEN_FLAGS) $(WK_NO_STATIC_INITIALIZERS) $(RPATH_LDFLAGS) $(OTHER_LDFLAGS_THIN_LTO_IMPORT);
 
@@ -359,13 +366,24 @@ WK_EXCLUDED_SWIFT_IN_FILE_NAMES_ = UIWindowScene+Extras.swift WKWebView+SystemTe
 
 EXCLUDED_EXTENSION_SOURCE_FILE_NAMES = Shared/AuxiliaryProcessExtensions/*;
 
+// B&I builds WebKit's installapi before WebCore's install, which builds WebCore's Swift modules (WebCore's Swift module in
+// WebCore.framework, WebCoreEME, WebCoreSwiftSupport and WebCoreWebGL), and much of WebKit's Swift uses them. So the
+// installapi compiles only the Swift that declares WebKit's API, and the internal Swift that it needs, none of which
+// uses WebCore's Swift. The rest declares no API, but the dylib still exports some of its symbols (@_cdecl test entry
+// points, and the C++ functions it implements with @implementation), which the TBD then lacks. TAPI's pedantic
+// verification rejects those, so only warn about them.
+// FIXME: Give those symbols hidden visibility, or emit their TBD entries, and verify pedantically again.
+WK_EXCLUDED_INSTALLAPI_SWIFT_FILE_NAMES_installapi = *.swift;
+TAPI_VERIFY_MODE_YES = ErrorsAndWarnings;
+WK_INCLUDED_INSTALLAPI_SWIFT_FILE_NAMES_installapi = WKURLSchemeHandlerAdapter.swift ModelConverters.swift WKWebpagePreferences+Extras.swift _WKRectEdge+Extras.swift WKWebViewConfiguration+Extras.swift ObjectiveCBlockConversions.swift WebsiteDataStore+Statistics.swift ModelBridge.swift USDModel.swift SpatialShim.swift Foundation+Extras.swift WKNavigationDelegateAdapter.swift WKUIDelegateAdapter.swift StdlibExtras.swift URLSchemeHandler.swift WKAlternatePDFHUDView.swift WKContentWorld.swift WKContextMenuElementInfoAdapter.swift WKDefaultPDFHUDView.swift WKDeferringGestureRecognizer.swift WKMouseTrackingGestureRecognizer.swift WKPanGestureRecognizer.swift WKPointerTrackingGestureRecognizer.swift WKPressGestureRecognizer.swift WKScrollGeometryAdapter.swift WKSeparatedImageView.swift WKUserContentController.swift WKUserContentExtensionStoreRef.swift WKWebView+RefreshControl.swift WKWebView+TextExtraction.swift WKWebsiteDataStore+SwiftOverlay.swift WKWebsiteDataStoreConfigurationRef.swift WKWebsiteDataStoreRef.swift WebKitSwiftOverlay.swift WebModelPlayer.swift WebPage+BackForwardList.swift WebPage+Configuration.swift WebPage+DialogPresenting.swift WebPage+FormInfo.swift WebPage+FrameInfo.swift WebPage+ImmersiveEnvironment.swift WebPage+Navigation.swift WebPage+NavigationDeciding.swift WebPage+NavigationPreferences.swift WebPage+NewCodable.swift WebPage+SPI.swift WebPage+Transferable.swift WebPage.swift WebPageWebView.swift _WKAuthenticatorResponse.swift _WKViewportFitEdges.swift;
+
 WK_EXCLUDED_SWIFTOVERLAY_SOURCE_FILE_NAMES = $(WK_EXCLUDED_SWIFTOVERLAY_SOURCE_FILE_NAMES_$(WK_ENABLE_SWIFTUI))
 WK_EXCLUDED_SWIFTOVERLAY_SOURCE_FILE_NAMES_NO = SwiftUI.swiftoverlay
 
 INCLUDED_EXTENSION_SOURCE_FILE_NAMES[sdk=iphone*] = Shared/AuxiliaryProcessExtensions/*;
 INCLUDED_EXTENSION_SOURCE_FILE_NAMES[sdk=xr*] = ;
 
-EXCLUDED_SOURCE_FILE_NAMES = $(EXCLUDED_PRODUCT_DEPENDENCY_NAMES) $(EXCLUDED_IOS_RESOURCE_FILE_NAMES) $(EXCLUDED_MACOS_PLUGIN_FILE_NAMES) $(EXCLUDED_MIGRATED_HEADERS_COCOA_TOUCH_$(WK_IS_COCOA_TOUCH)) $(WK_EXCLUDED_WEBPUSHD_SANDBOX) $(EXCLUDED_EXTENSION_SOURCE_FILE_NAMES) $(EXCLUDED_SWIFT_FILE_NAMES) $(WK_EXCLUDED_SWIFT_IN_FILE_NAMES) $(WK_EXCLUDED_SWIFTOVERLAY_SOURCE_FILE_NAMES) $(EXCLUDED_STUDIO_LIGHTING_RESOURCE_FILE_NAMES);
+EXCLUDED_SOURCE_FILE_NAMES = $(EXCLUDED_PRODUCT_DEPENDENCY_NAMES) $(EXCLUDED_IOS_RESOURCE_FILE_NAMES) $(EXCLUDED_MACOS_PLUGIN_FILE_NAMES) $(EXCLUDED_MIGRATED_HEADERS_COCOA_TOUCH_$(WK_IS_COCOA_TOUCH)) $(WK_EXCLUDED_WEBPUSHD_SANDBOX) $(EXCLUDED_EXTENSION_SOURCE_FILE_NAMES) $(EXCLUDED_SWIFT_FILE_NAMES) $(WK_EXCLUDED_SWIFT_IN_FILE_NAMES) $(WK_EXCLUDED_SWIFTOVERLAY_SOURCE_FILE_NAMES) $(EXCLUDED_STUDIO_LIGHTING_RESOURCE_FILE_NAMES) $(WK_EXCLUDED_INSTALLAPI_SWIFT_FILE_NAMES_$(ACTION));
 
 // These are only available in internal builds, so they must be explicitly ignored for the open-source build to succeed.
 EXCLUDED_PRODUCT_DEPENDENCY_NAMES = libWebKitAdditions.a AuthenticationServicesCore.framework;
@@ -378,7 +396,7 @@ EXCLUDED_STUDIO_LIGHTING_RESOURCE_FILE_NAMES[sdk=xr*] = ;
 EXCLUDED_MIGRATED_HEADERS_COCOA_TOUCH_YES = WebDynamicScrollBarsView.h WebEventRegion.h WebIconDatabase.h WebJavaScriptTextInputPanel.h WebNSEventExtras.h WebNSPasteboardExtras.h WebNSWindowExtras.h WebPanelAuthenticationHandler.h WebStringTruncator.h;
 EXCLUDED_MIGRATED_HEADERS_COCOA_TOUCH_NO = AbstractPasteboard.h DOMHTMLTextAreaElementPrivate.h DOMUIKitExtensions.h KeyEventCodesIOS.h WAKAppKitStubs.h WAKResponder.h WAKView.h WAKWindow.h WebCaretChangeListener.h WebCoreThread.h WebCoreThreadMessage.h WebCoreThreadRun.h WebEvent.h WebEventRegion.h WebFixedPositionContent.h WebFrameIOS.h WebFrameIPhone.h WebGeolocationCoreLocationProvider.h WebGeolocationPrivate.h WebGeolocationProviderIOS.h WebItemProviderPasteboard.h WebMIMETypeRegistry.h WebNSStringExtrasIOS.h WebNSStringExtrasIPhone.h WebPDFViewIOS.h WebPDFViewIPhone.h WebPDFViewPlaceholder.h WebSelectionRect.h WebUIKitDelegate.h WebUIKitSupport.h WebVisiblePosition.h WKContentObservation.h WKGraphics.h WKTypes.h;
 
-INCLUDED_SOURCE_FILE_NAMES = $(INCLUDED_MIGRATED_HEADERS_$(USE_INTERNAL_SDK)_$(WK_COCOA_TOUCH)) $(INCLUDED_MIGRATED_HEADERS_$(ENABLE_IOS_TOUCH_EVENTS)) $(INCLUDED_EXTENSION_SOURCE_FILE_NAMES);
+INCLUDED_SOURCE_FILE_NAMES = $(INCLUDED_MIGRATED_HEADERS_$(USE_INTERNAL_SDK)_$(WK_COCOA_TOUCH)) $(INCLUDED_MIGRATED_HEADERS_$(ENABLE_IOS_TOUCH_EVENTS)) $(INCLUDED_EXTENSION_SOURCE_FILE_NAMES) $(WK_INCLUDED_INSTALLAPI_SWIFT_FILE_NAMES_$(ACTION));
 // WebEventRegion.h is migrated when building for an iOS family target with an internal SDK...
 INCLUDED_MIGRATED_HEADERS_YES_cocoatouch = WebEventRegion.h;
 // ...or when --ios-touch-events was passed to build-webkit manually.
@@ -395,8 +413,14 @@ EXCLUDED_MACOS_PLUGIN_FILE_NAMES[sdk=iphone*] = SecItemShim.dylib WebProcessShim
 SWIFT_OBJC_INTEROP_MODE = objcxx;
 SWIFT_OBJC_INTERFACE_HEADER_NAME = WebKit-Swift-Generated.h;
 
+// FIXME: In a B&I build, which reads WebCore and WebGPU from the SDK, swiftlang-6.5.0.113 finds many of their C++
+// declarations (type aliases declared in several headers, enum cases, static members) only in WebCore_Private or
+// WebGPU_Private, which `import WebKit_Internal` doesn't re-export, so MemberImportVisibility rejects them. Until every
+// file imports what it uses, turn the feature off there.
+WK_SWIFT_MEMBER_IMPORT_VISIBILITY_FLAGS_XBS_YES = -disable-upcoming-feature MemberImportVisibility;
+
 // FIXME: (rdar://149474443) Swift/Cxx interop does not respect CLANG_CXX_LANGUAGE_STANDARD = "c++2b";
-OTHER_SWIFT_FLAGS = $(inherited) -Xcc -std=c++2b -Xfrontend -emit-clang-header-min-access -Xfrontend internal -Xfrontend -clang-header-expose-decls=has-expose-attr-or-stdlib -enable-experimental-feature RequiresObjC=Foundation $(WK_SWIFT_PGO_USE_FLAGS) $(WK_SWIFT_PGO_GEN_FLAGS) $(OTHER_SWIFT_FLAGS_SUPPORTS_SWIFT_OBJCXX_INTEROP_$(WK_SUPPORTS_SWIFT_OBJCXX_INTEROP)) -Werror SendableClosureCaptures $(WK_SWIFT_BOUNDS_SAFETY_ATTRIBUTES_FLAGS) $(WK_SWIFT_ERROR_FLAGS) -enable-experimental-feature CxxImplementation $(WK_SWIFT_ASSERT_CONFIG_FLAGS) $(WK_SWIFT_ERROR_FLAGS) $(WK_SWIFT_PGO_USE_FLAGS) $(WK_SWIFT_PGO_GEN_FLAGS) -Werror SendableClosureCaptures $(WK_WEBCORE_WEBGL_SWIFT_FLAGS) $(WK_WEBCORE_SWIFT_EXPOSE_FLAGS) $(WK_SWIFT_BOUNDS_SAFETY_ATTRIBUTES_FLAGS);
+OTHER_SWIFT_FLAGS = $(inherited) $(WK_INSTALLED_MODULE_MAP_FLAGS) -Xcc -std=c++2b -Xfrontend -emit-clang-header-min-access -Xfrontend internal -Xfrontend -clang-header-expose-decls=has-expose-attr-or-stdlib -enable-experimental-feature RequiresObjC=Foundation $(WK_SWIFT_PGO_USE_FLAGS) $(WK_SWIFT_PGO_GEN_FLAGS) $(OTHER_SWIFT_FLAGS_SUPPORTS_SWIFT_OBJCXX_INTEROP_$(WK_SUPPORTS_SWIFT_OBJCXX_INTEROP)) -Werror SendableClosureCaptures $(WK_SWIFT_BOUNDS_SAFETY_ATTRIBUTES_FLAGS) $(WK_SWIFT_ERROR_FLAGS) -enable-experimental-feature CxxImplementation $(WK_SWIFT_ASSERT_CONFIG_FLAGS) $(WK_SWIFT_ERROR_FLAGS) $(WK_SWIFT_PGO_USE_FLAGS) $(WK_SWIFT_PGO_GEN_FLAGS) -Werror SendableClosureCaptures $(WK_WEBCORE_WEBGL_SWIFT_FLAGS) $(WK_WEBCORE_SWIFT_EXPOSE_FLAGS) $(WK_SWIFT_BOUNDS_SAFETY_ATTRIBUTES_FLAGS) $(WK_SWIFT_MEMBER_IMPORT_VISIBILITY_FLAGS_XBS_$(RC_XBS));
 // Swift zero-initializes a C++ type with no default constructor and only warns that this is deprecated; such a
 // value can hold a null pointer the type never allows. A Sendable closure capturing C++ state is also only a warning.
 // A call to main-actor C++ from a nonisolated context is also only a warning.

@@ -31,6 +31,7 @@ internal import WebCore_Private.Core.MediaParsersCxxBridging
 internal import WebCore_Private.Core.MediaPlayer
 internal import WebCore_Private.Core.PlatformTextTrack
 internal import WebCore_Private.Core.SecurityOriginData
+internal import WebCore_Private.Core.VideoFrameMetadata
 internal import WebCore_Private.Core.WebCoreNSURLExtras
 internal import pal.spi.cocoa.AVFoundationSPI
 import WebCore_Private.Core.MediaPlayerPrivateAVFoundation
@@ -73,12 +74,21 @@ private func makeWTFString(_ string: NSString?) -> WTF.String {
 
 // A number as WTF's logging prints it, which differs from Swift's description of a Float or Double.
 private func logNumber(_ value: Float) -> Swift.String {
-    makeSwiftString(WTF.String.number(value))
+    makeLogString(WTF.String.number(value))
 }
 
 private func logNumber(_ value: Double) -> Swift.String {
-    makeSwiftString(WTF.String.number(value))
+    makeLogString(WTF.String.number(value))
 }
+
+
+#if WTF_PLATFORM_IOS_FAMILY && !WTF_PLATFORM_WATCHOS
+// -[AVPlayerLayer setPIPModeEnabled:], by key-value coding: with the internal SDK it is the setter of a private property,
+// which Swift imports under another name, and AVFoundationSPI.h declares it as a method only for the public SDK.
+private func setPIPModeEnabled(_ layer: AVPlayerLayer, _ enabled: Bool) {
+    layer.setValue(enabled, forKey: "PIPModeEnabled")
+}
+#endif
 
 // The player and its core's host, which both log through the player's logger. The method form is the player's own sites,
 // which the C++ logged with macros; the host's gate is the one the C++ gave the host.
@@ -177,7 +187,7 @@ extension WebCore.MediaPlayerPrivateAVFoundation {
             return
         }
 
-        let name = makeSwiftString(WebCore.convertEnumerationToString(visibility))
+        let name = makeLogString(WebCore.convertEnumerationToString(visibility))
         log(.Always, "MediaPlayerPrivateAVFoundation::setViewportVisibility \(name)")
         m_viewportVisibility = visibility
         platformViewportVisibilityChanged(visibility)
@@ -518,13 +528,13 @@ extension WebCore.MediaPlayerPrivateAVFoundation {
         }
 
         if m_networkState != newNetworkState {
-            let entered = makeSwiftString(WebCore.convertEnumerationToString(m_networkState))
-            let exiting = makeSwiftString(WebCore.convertEnumerationToString(newNetworkState))
+            let entered = makeLogString(WebCore.convertEnumerationToString(m_networkState))
+            let exiting = makeLogString(WebCore.convertEnumerationToString(newNetworkState))
             log(.Always, "MediaPlayerPrivateAVFoundation::updateStates entered with networkState \(entered), exiting with \(exiting)")
         }
         if m_readyState != newReadyState {
-            let entered = makeSwiftString(WebCore.convertEnumerationToString(m_readyState))
-            let exiting = makeSwiftString(WebCore.convertEnumerationToString(newReadyState))
+            let entered = makeLogString(WebCore.convertEnumerationToString(m_readyState))
+            let exiting = makeLogString(WebCore.convertEnumerationToString(newReadyState))
             log(.Always, "MediaPlayerPrivateAVFoundation::updateStates entered with readyState \(entered), exiting with \(exiting)")
         }
 
@@ -793,7 +803,7 @@ extension WebCore.MediaPlayerPrivateAVFoundation {
 
         currentTextTrack().get().get()?.beginSeeking()
 
-        log(.Always, method: "seekInternal", ["seeking to ", makeSwiftString(adjustedTarget.time.toJSONString())])
+        log(.Always, method: "seekInternal", ["seeking to ", makeLogString(adjustedTarget.time.toJSONString())])
 
         m_lastSeekTime = adjustedTarget.time
         seekToTargetInternal(adjustedTarget)
@@ -802,7 +812,7 @@ extension WebCore.MediaPlayerPrivateAVFoundation {
     @cxx
     @implementation
     func timeChanged(_ time: WTF.MediaTime) {
-        log(.Info, method: "timeChanged", ["- ", makeSwiftString(time.toJSONString())])
+        log(.Info, method: "timeChanged", ["- ", makeLogString(time.toJSONString())])
     }
 
     @cxx
@@ -1834,7 +1844,7 @@ extension WebCore.MediaPlayerPrivateAVFoundationObjC {
             return
         }
 
-        log(.Always, method: "setCurrentTextTrack", ["selecting track with language ", track.map { makeSwiftString($0.language()) } ?? ""])
+        log(.Always, method: "setCurrentTextTrack", ["selecting track with language ", track.map { makeLogString($0.language()) } ?? ""])
 
         guard let track else {
             storeCurrentTextTrackFromSwift(nil)
@@ -1908,7 +1918,7 @@ extension WebCore.MediaPlayerPrivateAVFoundationObjC {
         log(
             .Info,
             method: "metadataDidArrive",
-            ["adding ", "\(items?.count ?? 0)", " at time ", makeSwiftString(mediaTime.toJSONString())]
+            ["adding ", "\(items?.count ?? 0)", " at time ", makeLogString(mediaTime.toJSONString())]
         )
 
         #if ENABLE_DATACUE_VALUE
@@ -2441,7 +2451,7 @@ private func makeAssetCache(_ path: borrowing WTF.String) -> AVFoundation.AVAsse
     if path.isEmpty() {
         return nil
     }
-    let url = Foundation.URL(fileURLWithPath: makeSwiftString(path), isDirectory: true)
+    let url = Foundation.URL(fileURLWithPath: makeLogString(path), isDirectory: true)
     return AVFoundationClass.AVAssetCache.init(url: url)
 }
 
@@ -2591,7 +2601,7 @@ extension WebCore.MediaPlayerPrivateAVFoundationObjC {
         m_videoLayerManager.get().setVideoLayer(layer, WebCore.FloatSize(player.presentationSize()))
 
         #if WTF_PLATFORM_IOS_FAMILY && !WTF_PLATFORM_WATCHOS && !WTF_PLATFORM_APPLETV
-        layer.setPIPModeEnabled(player.fullscreenMode() & videoFullscreenModePictureInPicture != 0)
+        setPIPModeEnabled(layer, player.fullscreenMode() & videoFullscreenModePictureInPicture != 0)
         #endif
 
         updateLayerAttachment()
@@ -2640,7 +2650,9 @@ extension WebCore.MediaPlayerPrivateAVFoundationObjC {
         #if WTF_PLATFORM_IOS_FAMILY && !WTF_PLATFORM_WATCHOS
         assert(WTF.isMainThread())
 
-        m_videoLayer.get()?.setPIPModeEnabled(mode & videoFullscreenModePictureInPicture != 0)
+        if let videoLayer = m_videoLayer.get() {
+            setPIPModeEnabled(videoLayer, mode & videoFullscreenModePictureInPicture != 0)
+        }
         updateDisableExternalPlaybackBody()
         #endif
     }
@@ -3512,7 +3524,7 @@ extension WebCore.MediaPlayerPrivateAVFoundationObjC {
             return
         }
 
-        log(.Info, method: "durationDidChange", [makeSwiftString(duration.toJSONString())])
+        log(.Info, method: "durationDidChange", [makeLogString(duration.toJSONString())])
         let cachedDurationWasValid = cachedDurationFromSwift().isValid()
 
         setCachedDurationFromSwift(duration)
@@ -4574,7 +4586,7 @@ extension WebCore.MediaPlayerPrivateAVFoundationObjC {
         log(
             .Info,
             method: "languageOfPrimaryAudioTrack",
-            ["single audio track has language \"", makeSwiftString(m_languageOfPrimaryAudioTrack), "\""]
+            ["single audio track has language \"", makeLogString(m_languageOfPrimaryAudioTrack), "\""]
         )
         return m_languageOfPrimaryAudioTrack
     }

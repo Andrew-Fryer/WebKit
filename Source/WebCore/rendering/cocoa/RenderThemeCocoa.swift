@@ -2561,7 +2561,7 @@ extension WebCore.RenderThemeCocoa {
         // not have its used appearance set to none, resulting in this paint method still being called.
         // This is done in order to retain the control's decorations. Return false in this scenario to
         // indicate that we need the CSS background and border painted, still.
-        if box[.Style].nativeAppearanceDisabled() {
+        if WebCore.LentConstComputedStyle(box[.Style]).nativeAppearanceDisabled() {
             return false
         }
 

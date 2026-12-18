@@ -23,6 +23,10 @@
 
 // swift-format-ignore-file: UseEarlyExits
 
+internal import Cxx
+// The Span overloads SafeInteropWrappers generates for LiteralParserSwiftTypes.h's noescape std::span parameters
+// call the C++ members and std::span's Cxx initializers, so MemberImportVisibility needs both defining modules.
+internal import JavaScriptCore_Private
 internal import JavaScriptCore_Private.LiteralParserSwiftTypes
 
 // LiteralParser's lexer and grammar: JSON, the JSON subset eval accepts, and JSONP. The C++ entry points in

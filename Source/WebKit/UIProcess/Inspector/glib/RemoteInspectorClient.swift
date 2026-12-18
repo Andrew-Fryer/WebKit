@@ -131,7 +131,7 @@ private func wtfString(fromUTF8Bytes bytes: [UInt8], isASCII: Bool) -> WTF.Strin
     if isASCII {
         return WTF.String(WTF.latin1CharactersOfBytes(bytes.span))
     }
-    let decoded = Swift.String(decoding: bytes, as: UTF8.self)
+    let decoded = Swift.String(decoding: bytes, as: Unicode.UTF8.self)
     return WTF.String(utf16Units: Array(decoded.utf16))
 }
 

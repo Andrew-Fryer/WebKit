@@ -93,6 +93,8 @@ WEBCORE_EXPORT Child add(Child&& a, Child&& b);
 Child multiply(Child&& a, Child&& b);
 Child subtract(Child&& a, Child&& b);
 WEBCORE_EXPORT Child blend(Child&& from, Child&& to, double progress);
+Child clamp(Child&& min, Child&& value, Child&& max);
+Child sign(Child&&);
 
 // MARK: Dumping
 

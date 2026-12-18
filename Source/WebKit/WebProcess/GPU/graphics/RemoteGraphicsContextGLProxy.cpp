@@ -491,7 +491,7 @@ GetBufferSubDataInlineResult sendGetBufferSubDataInline(IPC::StreamClientConnect
     return { true, true };
 }
 
-bool sendReadPixelsInline(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, const IntRect& rect, GCGLenum format, GCGLenum type, bool packReverseRowOrder, unsigned bytesPerGroup, std::span<uint8_t> data NOESCAPE, size_t dataOffset, unsigned dataRowBytes)
+bool sendReadPixelsInline(IPC::StreamClientConnection& connection, RemoteGraphicsContextGLIdentifier identifier, IntRect rect, GCGLenum format, GCGLenum type, bool packReverseRowOrder, unsigned bytesPerGroup, std::span<uint8_t> data NOESCAPE, size_t dataOffset, unsigned dataRowBytes)
 {
     auto sendResult = connection.sendSync(Messages::RemoteGraphicsContextGLCompanion::ReadPixelsInline(rect, format, type, packReverseRowOrder), identifier);
     if (!sendResult.succeeded())

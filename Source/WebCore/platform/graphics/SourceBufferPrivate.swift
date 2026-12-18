@@ -21,6 +21,9 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+// MEDIA_SOURCE is off on Mac Catalyst, watchOS and tvOS.
+#if ENABLE_MEDIA_SOURCE
+
 import WebCore_Private.Core.SourceBufferPrivate
 import WebCore_Private.Core.TrackBuffer
 
@@ -811,3 +814,5 @@ extension WebCore.SourceBufferPrivate {
         )
     }
 }
+
+#endif // ENABLE_MEDIA_SOURCE

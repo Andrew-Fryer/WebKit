@@ -58,7 +58,6 @@ public:
     void storeSnapshot(Snapshot);
 
 private:
-    friend constexpr std::unique_ptr<SharedTimebase> std::make_unique<SharedTimebase>(Ref<WebCore::SharedMemory>&&);
     explicit SharedTimebase(Ref<SharedMemory>&&);
 
     struct Impl;

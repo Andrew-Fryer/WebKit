@@ -32,7 +32,7 @@ extension WTF.String {
         // a Sequence. For now, we want to avoid unsafe as much as possible.
         #if hasFeature(Embedded)
         // FIXME: Embedded Swift has no CxxStdlib overlay, so no String.init(std.string); this decodes its bytes.
-        Swift.String(decoding: WTF.makeUTF8CString(self).toStdString().map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        Swift.String(decoding: WTF.makeUTF8CString(self).toStdString().map { UInt8(bitPattern: $0) }, as: Unicode.UTF8.self)
         #else
         Swift.String(WTF.makeUTF8CString(self).toStdString())
         #endif

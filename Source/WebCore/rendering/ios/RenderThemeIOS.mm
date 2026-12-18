@@ -469,11 +469,10 @@ void RenderThemeIOS::adjustControlBorderRadius(Style::ComputedStyle& style, cons
         if (usesLargeButtonRadius()) {
             // calc(50% - (32.5% * clamp(0, sign(100% - 45px) + 1, 1)))
             namespace Calculation = Style::Calculation;
-            auto isLarge = Calculation::makeChild(Calculation::Clamp {
+            auto isLarge = Calculation::clamp(
                 Calculation::number(0),
-                Calculation::add(Calculation::makeChild(Calculation::Sign { Calculation::subtract(Calculation::percentage(100), Calculation::dimension(largeButtonSize)) }), Calculation::number(1)),
-                Calculation::number(1),
-            });
+                Calculation::add(Calculation::sign(Calculation::subtract(Calculation::percentage(100), Calculation::dimension(largeButtonSize))), Calculation::number(1)),
+                Calculation::number(1));
             return Style::LengthPercentage<CSS::Nonnegative>::Calc { Calculation::subtract(Calculation::percentage(50), Calculation::multiply(Calculation::percentage(50 - 100 * largeButtonBorderRadiusRatio), WTF::move(isLarge))) };
         }
         if (isPill())

@@ -33,6 +33,7 @@
 #include <WebCore/MediaPlayerPrivate.h>
 #include <WebCore/MediaStreamPrivate.h>
 #include <WebCore/SampleBufferDisplayLayer.h>
+#include <WebCore/VideoFrameMetadata.h>
 #include <wtf/Deque.h>
 #include <wtf/EscapableByteSpan.h>
 #include <wtf/Forward.h>
@@ -54,9 +55,6 @@ class VideoLayerManagerObjC;
 class VideoTrackPrivateMediaStream;
 
 enum class VideoFrameRotation : uint16_t;
-
-// FIXME: (rdar://170854276) Goes when Swift can spell a class template specialization.
-using OptionalVideoFrameMetadata = std::optional<VideoFrameMetadata>;
 
 class MediaPlayerPrivateMediaStreamAVFObjC final
     : public MediaPlayerPrivateInterface

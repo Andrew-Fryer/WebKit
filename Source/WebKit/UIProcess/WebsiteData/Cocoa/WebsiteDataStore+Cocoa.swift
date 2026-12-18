@@ -146,7 +146,7 @@ private func path(of url: URL, appending name: Swift.String, creating: Bool) -> 
             directoryLog.debug("Failed to create directory \(url.path)")
         }
     }
-    return makeWTFString(url.absoluteURL.path)
+    return WTF.String(url.absoluteURL.path)
 }
 
 private func tempDirectory(_ name: Swift.String, creating: Bool = true) -> WTF.String {
@@ -164,7 +164,7 @@ private func websiteDataDirectory(_ name: Swift.String, creating: Bool = true) -
 // The user's Library directory, which the C++ platformSetNetworkParameters (Mac) takes the default cookie file from.
 @_expose(Cxx)
 func libraryRootDirectory() -> WTF.String {
-    makeWTFString(libraryRootURL.absoluteURL.path)
+    WTF.String(libraryRootURL.absoluteURL.path)
 }
 
 // The base directory, when given, wins; otherwise the directory comes from `fallback`.
@@ -176,7 +176,7 @@ private func directory(
     if base.isEmpty() {
         return fallback()
     }
-    return makeWTFString(pathByAppendingComponents(base.description, component))
+    return WTF.String(pathByAppendingComponents(base.description, component))
 }
 
 private let oldGeneralStorageMigrated = Mutex<Bool>(false)
@@ -199,7 +199,7 @@ extension WebKit.WebsiteDataStore {
         if baseDirectory.isEmpty() {
             return WTF.String()
         }
-        return makeWTFString(pathByAppendingComponents(baseDirectory.description, "Cookies", "Cookies.binarycookies"))
+        return WTF.String(pathByAppendingComponents(baseDirectory.description, "Cookies", "Cookies.binarycookies"))
     }
 
     @cxx
@@ -334,7 +334,7 @@ extension WebKit.WebsiteDataStore {
 // defaultWebsiteDataStoreDirectory call this.
 @_expose(Cxx)
 func defaultWebsiteDataStoreRootDirectory() -> WTF.String {
-    makeWTFString(
+    WTF.String(
         appendingApplicationIdentifierIfUncontained(webKitLibraryURL)
             .appendingPathComponent("WebsiteDataStore", isDirectory: true).absoluteURL.path
     )
@@ -354,11 +354,11 @@ func defaultWebsiteDataStoreRootDirectory() -> WTF.String {
 func setNetworkParametersFromDefaults(_ parameters: inout WebKit.WebsiteDataStoreParameters, _ isSafari: Bool) {
     var sameSiteStrictEnforcementEnabled = WebCore.SameSiteStrictEnforcementEnabled.No
     var firstPartyWebsiteDataRemovalMode = WebCore.FirstPartyWebsiteDataRemovalMode.AllButCookies
-    if WebKit.experimentalFeatureEnabled(makeWTFString("IsSameSiteStrictEnforcementEnabled"), false) {
+    if WebKit.experimentalFeatureEnabled(WTF.String("IsSameSiteStrictEnforcementEnabled"), false) {
         sameSiteStrictEnforcementEnabled = .Yes
     }
 
-    if WebKit.experimentalFeatureEnabled(makeWTFString("IsFirstPartyWebsiteDataRemovalDisabled"), false) {
+    if WebKit.experimentalFeatureEnabled(WTF.String("IsFirstPartyWebsiteDataRemovalDisabled"), false) {
         firstPartyWebsiteDataRemovalMode = .None
     } else if internalDebugFeatureEnabled("IsFirstPartyWebsiteDataRemovalReproTestingEnabled") {
         firstPartyWebsiteDataRemovalMode = .AllButCookiesReproTestingTimeout
@@ -373,9 +373,9 @@ func setNetworkParametersFromDefaults(_ parameters: inout WebKit.WebsiteDataStor
     parameters.networkSessionParameters.resourceLoadStatisticsParameters.exemptAllowlistedCookiesFromITP =
         internalDebugFeatureEnabled("ExemptAllowlistedCookiesFromItp")
     parameters.networkSessionParameters.enablePrivateClickMeasurementDebugMode =
-        WebKit.experimentalFeatureEnabled(makeWTFString("PrivateClickMeasurementDebugModeEnabled"), false)
+        WebKit.experimentalFeatureEnabled(WTF.String("PrivateClickMeasurementDebugModeEnabled"), false)
     parameters.networkSessionParameters.enablePrivateClickMeasurementPrivateRelayEnforcement =
-        WebKit.experimentalFeatureEnabled(makeWTFString("PrivateClickMeasurementPrivateRelayEnforcementEnabled"), false)
+        WebKit.experimentalFeatureEnabled(WTF.String("PrivateClickMeasurementPrivateRelayEnforcementEnabled"), false)
 }
 
 private func internalDebugFeatureEnabled(_ key: Swift.String) -> Bool {

@@ -139,17 +139,18 @@ private:
     // FIXME: Move processChapterTrackFromSwift to Swift when Swift can hand a lambda to m_chapterTracks's ensure (no radar: not yet filed).
     void processChapterTrackFromSwift(id);
 
+    // FIXME: Remove these four when Swift can read a Vector member's size or one element without copying: size() copies the Vector, and [i] copies the element's Ref, a retain and release each (no radar: not yet filed).
+    size_t audioTrackCountFromSwift() const;
+    AudioTrackPrivateAVFObjC& audioTrackFromSwift(size_t) const;
+    size_t videoTrackCountFromSwift() const;
+    VideoTrackPrivateAVFObjC& videoTrackFromSwift(size_t) const;
+
 #if ENABLE(ENCRYPTED_MEDIA)
     // FIXME: This goes when Swift can downcast a CDMInstance (no radar: not yet filed).
     RefPtr<CDMInstanceFairPlayStreamingAVFObjC> newFairPlayInstance(CDMInstance&) const;
     // FIXME: Move addContentKeyRecipientFromSwift to Swift when attemptToDecryptWithInstance no longer sends AVContentKeySession a nil asset, which AVContentKeySession.h declares nonnull.
     void addContentKeyRecipientFromSwift(AVContentKeySession *) const;
 
-    // FIXME: Remove these four when Swift can read a Vector member's size or one element without copying: size() copies the Vector, and [i] copies the element's Ref, a retain and release each (no radar: not yet filed).
-    size_t audioTrackCountFromSwift() const;
-    AudioTrackPrivateAVFObjC& audioTrackFromSwift(size_t) const;
-    size_t videoTrackCountFromSwift() const;
-    VideoTrackPrivateAVFObjC& videoTrackFromSwift(size_t) const;
     // Implemented in Swift.
     void cdmInstanceAttached(CDMInstance&) final;
     void cdmInstanceDetached(CDMInstance&) final;

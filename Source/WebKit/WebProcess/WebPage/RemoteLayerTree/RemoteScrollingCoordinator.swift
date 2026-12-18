@@ -23,6 +23,7 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 import WebKit_Internal
+import WebCore_Private
 
 /// What RemoteScrollingCoordinator::scrollUpdateForNode() does with a scroll update from the UI process: drop it, apply
 /// it as it came, or apply it as a position update that sets the layer position, firing scrollend or not.

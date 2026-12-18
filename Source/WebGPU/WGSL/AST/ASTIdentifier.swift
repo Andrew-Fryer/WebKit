@@ -657,9 +657,9 @@ public struct SymbolTable: Sendable {
             scratch.removeAll(keepingCapacity: true)
         }
         if appendASCII(of: symbol, to: &scratch) {
-            return String(decoding: scratch, as: UTF8.self)
+            return String(decoding: scratch, as: Unicode.UTF8.self)
         }
-        return String(decoding: codeUnits(of: symbol), as: UTF16.self)
+        return String(decoding: codeUnits(of: symbol), as: Unicode.UTF16.self)
     }
 
     /// The text in place, for comparing it with the spellings of a closed set; the view shares the table's storage, so it must

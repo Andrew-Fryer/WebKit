@@ -3308,7 +3308,7 @@
 		4DA1AC01D71C47279D83AD97 /* RemoteTextDetectorMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1957C39F74A442097927E79 /* RemoteTextDetectorMessageReceiver.swift */; };
 		7FDE9360F9FB484D854BE3F9 /* RemoteGPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E75B780AC2843BF82E220D1 /* RemoteGPU.swift */; };
 		958DB16BF77E484586CBFE6C /* RemoteGPUMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5352BC963EAD4935A4834B0D /* RemoteGPUMessageReceiver.swift */; };
-		1C43EE1AA8574B4FC3AE98A2 /* ModelBoundaryTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = E1B1D079FB58A416F08765AC /* ModelBoundaryTypes.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		1C43EE1AA8574B4FC3AE98A2 /* ModelBoundaryTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = E1B1D079FB58A416F08765AC /* ModelBoundaryTypes.h */; };
 		395ECC49626C2CE74D403AD2 /* RemoteGPUModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 332D4A9F4F2DD199BEE5C567 /* RemoteGPUModel.swift */; };
 		47BEA61B5ED0F48E0532AF88 /* RemoteMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 326410C4F1CE3B3906B45761 /* RemoteMesh.swift */; };
 		F9C75AFC0715AD760D918950 /* RemoteGPUModelMessageReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED5FB9F1AB7C93A382BC153 /* RemoteGPUModelMessageReceiver.swift */; };

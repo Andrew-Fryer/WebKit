@@ -698,7 +698,7 @@ enum GenericMQTokenizer {
         for i in span.indices {
             bytes.append(mqLowerASCII(span[i]))
         }
-        return Swift.String(decoding: bytes, as: UTF8.self)
+        return Swift.String(decoding: bytes, as: Unicode.UTF8.self)
     }
 
     private static func isValidEscape(_ bytes: Span<UInt8>, at index: Int) -> Bool {
@@ -792,7 +792,7 @@ enum GenericMQTokenizer {
             b3: rem > 3 ? bytes[index + 3] : 0,
             len: UInt8(min(4, rem))
         )
-        var dec = UTF8()
+        var dec = Unicode.UTF8()
         switch dec.decode(&iter) {
         case .scalarValue(let scalar):
             index += scalar.utf8.count
@@ -859,7 +859,7 @@ enum GenericMQTokenizer {
             }
         }
         let escIdx = Int32(escapedStrings.count)
-        escapedStrings.append(Swift.String(decoding: out, as: UTF8.self))
+        escapedStrings.append(Swift.String(decoding: out, as: Unicode.UTF8.self))
         return (escIdx, 0, true)
     }
 
@@ -945,7 +945,7 @@ enum GenericMQTokenizer {
         for k in start..<index {
             numBytes.append(bytes[k])
         }
-        let repr = Swift.String(decoding: numBytes, as: UTF8.self)
+        let repr = Swift.String(decoding: numBytes, as: Unicode.UTF8.self)
         let parsed = Double(repr) ?? 0.0
         return (parsed, isInt, hasSign)
     }
@@ -1425,7 +1425,7 @@ struct GenericMQTokenCursor {
         for k in start..<end {
             buf.append(bytes[k])
         }
-        return Swift.String(decoding: buf, as: UTF8.self)
+        return Swift.String(decoding: buf, as: Unicode.UTF8.self)
     }
 
     func tokenText(_ tok: GenericMQToken) -> Swift.String {
@@ -1456,7 +1456,7 @@ struct GenericMQTokenCursor {
         for k in s..<e {
             buf.append(mqLowerASCII(sourceBytes[k]))
         }
-        return Swift.String(decoding: buf, as: UTF8.self)
+        return Swift.String(decoding: buf, as: Unicode.UTF8.self)
     }
 
     @inline(always)
@@ -2899,7 +2899,7 @@ enum MediaQueryKeywordTable {
         for k in start..<end {
             lowerBuf.append(mqLowerASCII(bytes[k]))
         }
-        return keywordId(forLower: Swift.String(decoding: lowerBuf, as: UTF8.self))
+        return keywordId(forLower: Swift.String(decoding: lowerBuf, as: Unicode.UTF8.self))
     }
 
     static func keywordId(forLower lower: Swift.String) -> UInt16? {
@@ -4755,7 +4755,7 @@ enum GenericMQSerializer {
             out.append(rev[i])
         }
         out.append(0x20)
-        return Swift.String(decoding: out, as: UTF8.self)
+        return Swift.String(decoding: out, as: Unicode.UTF8.self)
     }
 
     /// W3C CSSOM §2.1 `serialize an identifier` (`WebCore::serializeIdentifier`).
@@ -5107,7 +5107,7 @@ private func mqSwiftString(from wtfString: borrowing WTF.String) -> Swift.String
     for index in units.indices {
         array.append(units[index])
     }
-    return Swift.String(decoding: array, as: UTF16.self)
+    return Swift.String(decoding: array, as: Unicode.UTF16.self)
 }
 
 let mqEnvDepViewport: UInt16 = 1 << 0
@@ -8217,7 +8217,7 @@ private func formatCompiledConditionSpan(_ ops: Span<WebCore.MQ.CompiledQueryOp>
             var pArr: [UInt8] = []
             pArr.reserveCapacity(lengths.propLen)
             for i in 0..<lengths.propLen { pArr.append(pBuf[i]) }
-            let propStr = Swift.String(decoding: pArr, as: UTF8.self)
+            let propStr = Swift.String(decoding: pArr, as: Unicode.UTF8.self)
             let isBool = (op.cmpAndUnit & 1) != 0
             let hasOuterStyleFn = (op.cmpAndUnit & 2) != 0
             let wraps = Int(op.cmpAndUnit >> 2)
@@ -8228,7 +8228,7 @@ private func formatCompiledConditionSpan(_ ops: Span<WebCore.MQ.CompiledQueryOp>
                 var vArr: [UInt8] = []
                 vArr.reserveCapacity(lengths.valLen)
                 for i in 0..<lengths.valLen { vArr.append(vBuf[i]) }
-                interior = propStr + ": " + Swift.String(decoding: vArr, as: UTF8.self)
+                interior = propStr + ": " + Swift.String(decoding: vArr, as: Unicode.UTF8.self)
             }
             let base = hasOuterStyleFn ? ("style(" + interior + ")") : ("(" + interior + ")")
             stack.append(wrapFormattedQueryNode(base, wraps: wraps, fnWrapper: 0))

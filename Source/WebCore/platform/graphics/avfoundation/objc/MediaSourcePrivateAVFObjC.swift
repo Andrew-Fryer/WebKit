@@ -21,6 +21,9 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+// MEDIA_SOURCE is off on Mac Catalyst, watchOS and tvOS.
+#if ENABLE_MEDIA_SOURCE
+
 import CoreMedia
 import WebCore_Private.Core.MediaSourcePrivateAVFObjC
 import WebCore_Private.Core.MediaSourceSwiftTypes
@@ -231,3 +234,5 @@ extension WebCore.MediaSourcePrivateAVFObjC {
         )
     }
 }
+
+#endif // ENABLE_MEDIA_SOURCE

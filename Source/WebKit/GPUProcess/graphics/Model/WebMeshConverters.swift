@@ -28,6 +28,7 @@ import Foundation
 import Metal
 @_spi(WebKitGPU) internal import WebCore
 import WebKit_Internal
+internal import WebGPU_Private
 import simd
 
 // MARK: The IPC types into the backend's

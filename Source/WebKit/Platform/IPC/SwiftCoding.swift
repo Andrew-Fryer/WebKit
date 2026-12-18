@@ -618,7 +618,7 @@ enum IPCCoding {
         /// WebCore::DOMCacheEngine::CacheInfos.
         enum CacheInfos: IPCCoder {
             static func decode(from decoder: inout IPC.SwiftDecoder) throws(IPCDecodingError) -> WebCore.DOMCacheEngine.CacheInfos {
-                var infos = WebCore.DOMCacheEngine.CacheInfos()
+                var infos = WebCore.DOMCacheEngine.CacheInfos(infos: .init(), updateCounter: 0)
                 guard decoder.decodeCacheInfos(&infos) else {
                     throw IPCDecodingError()
                 }

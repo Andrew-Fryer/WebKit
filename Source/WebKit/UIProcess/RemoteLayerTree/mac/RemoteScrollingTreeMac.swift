@@ -25,6 +25,7 @@
 #if os(macOS)
 
 import WebKit_Internal
+import WebCore_Private
 internal import wtf.Core.cocoa.MainThreadBlocks
 
 // The tree calls these on the scrolling thread or the main thread, and they hand on to the coordinator proxy, which

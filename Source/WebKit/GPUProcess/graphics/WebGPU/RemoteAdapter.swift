@@ -25,6 +25,7 @@
 
 @_spi(WebKitGPU) import WebGPUSwift
 import WebKit_Internal
+internal import WebGPU_Private
 
 // Receives the messages of a WebGPU adapter, on its stream connection's work queue, and calls its AdapterImpl. The
 // devices it makes go in the registry, with their receivers and their queues'.

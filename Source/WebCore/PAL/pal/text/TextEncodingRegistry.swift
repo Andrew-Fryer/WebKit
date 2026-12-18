@@ -26,6 +26,18 @@ private import CxxStdlib
 private import Synchronization
 public import pal.Core.text.TextCodecBoundaryTypes
 internal import wtf
+internal import wtf.Core.text.ASCIILiteral
+
+// WTF's Swift module doesn't define this, as B&I's build of WTF's Swift fails once wtf.swift imports one of WTF's own
+// clang submodules; WebCore defines its own (TextResourceDecoder.swift).
+extension WTF.ASCIILiteral {
+    /// Creates an ASCII literal from an ASCII string literal, as `"..."_s` does in C++.
+    fileprivate init(_ literal: StaticString) {
+        precondition(literal.hasPointerRepresentation && literal.isASCII, "ASCIILiteral needs an ASCII string literal")
+        // A StaticString with a pointer representation points to its null-terminated literal in the binary.
+        self = unsafe WTF.ASCIILiteral.fromStaticUTF8Unsafe(literal.utf8Start, literal.utf8CodeUnitCount)
+    }
+}
 
 // The text encoding registry: an encoding name to its canonical name, its codec and its flags.
 //

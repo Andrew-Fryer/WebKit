@@ -25,6 +25,7 @@
 #if WTF_PLATFORM_IOS_FAMILY
 
 import WebKit_Internal
+import WebCore_Private
 
 // Called on the main thread, where iOS commits and scrolls its scrolling tree.
 extension WebKit.RemoteScrollingCoordinatorProxyIOS {

@@ -24,6 +24,9 @@
 // The WebKit headers WebKitCocoaEntries reads, from the source tree, so that it builds before WebKit's headers are
 // copied. WebKit/WKFoundation.h in this directory resolves their <WebKit/WKFoundation.h>.
 module WebKitCocoaEntriesHeaders [system] {
+    // First, so the source headers below have WKFoundation.h's WK_API_AVAILABLE and the rest of its availability macros,
+    // which an installed WKFoundation.h whose headers were postprocessed (as on Mac Catalyst) doesn't define.
+    header "../../Shared/API/Cocoa/WKFoundation.h"
     header "../../UIProcess/API/Cocoa/_WKWebsiteDataStoreConfiguration.h"
     header "../../UIProcess/API/Cocoa/_WKWebsiteDataStoreConfigurationStorage.h"
     header "../../UIProcess/API/Cocoa/WKWebsiteDataStoreEntries.h"

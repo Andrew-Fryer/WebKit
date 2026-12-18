@@ -49,9 +49,9 @@ namespace WTF {
         using pointer = const value_type*;
         using reference = const value_type&;
 
-    private:
+        // Public, not private: Swift (ImportNonPublicCxxMembers) crashes serializing a reference to the private
+        // typedef into WebCore's x86_64 module (swiftlang-6.5.0.112.7, SerializeSILPass).
         typedef KeyValuePair<KeyType, MappedType> ValueType;
-    public:
         typedef HashTableConstKeysIterator<HashTableType, KeyType, MappedType> Keys;
         typedef HashTableConstValuesIterator<HashTableType, KeyType, MappedType> Values;
 
@@ -79,9 +79,9 @@ namespace WTF {
         using pointer = value_type*;
         using reference = value_type&;
 
-    private:
+        // Public, not private: Swift (ImportNonPublicCxxMembers) crashes serializing a reference to the private
+        // typedef into WebCore's x86_64 module (swiftlang-6.5.0.112.7, SerializeSILPass).
         typedef KeyValuePair<KeyType, MappedType> ValueType;
-    public:
         typedef HashTableKeysIterator<HashTableType, KeyType, MappedType> Keys;
         typedef HashTableValuesIterator<HashTableType, KeyType, MappedType> Values;
 

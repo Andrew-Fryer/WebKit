@@ -424,6 +424,7 @@ enum class WebkitOverflowScrolling : bool;
 enum class WebkitTouchCallout : bool;
 
 template<typename> struct ColorPropertyTraits;
+template<typename> class ColorPropertyResolver;
 template<typename> struct CoordinatedValueList;
 template<typename> struct Shadows;
 

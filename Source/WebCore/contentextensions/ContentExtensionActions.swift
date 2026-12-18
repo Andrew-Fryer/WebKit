@@ -388,7 +388,7 @@ private enum SerializedActionBytes {
             bytes.append(utf8[index])
         }
         // Valid UTF-8 has no lone surrogates, so its code units are the same through Swift.String.
-        return Swift.String(validating: bytes, as: UTF8.self).map { ContentRuleListString(codeUnits: Array($0.utf16)) }
+        return Swift.String(validating: bytes, as: Unicode.UTF8.self).map { ContentRuleListString(codeUnits: Array($0.utf16)) }
     }
 
     /// A string serialized after its UTF-8 length, which `progress` moves past.

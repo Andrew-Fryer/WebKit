@@ -21,6 +21,9 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+// MEDIA_SOURCE is off on Mac Catalyst, watchOS and tvOS.
+#if ENABLE_MEDIA_SOURCE
+
 internal import AVFoundation
 import CoreMedia
 import Foundation
@@ -331,6 +334,11 @@ private class WebAVStreamDataParserListener: NSObject, AVStreamDataParserOutputH
         )
     }
 
+    // The internal SDK's AVStreamDataParser.h makes these NS_SWIFT_UNAVAILABLE (deprecated since macOS 10.11), so Swift
+    // can't implement them there. The parser uses the key specifier callback of the listener WebKit makes
+    // (WebAVStreamDataParserWithKeySpecifierListener) instead.
+    // FIXME: Implement these in Objective-C if a parser still calls them.
+    #if !USE_APPLE_INTERNAL_SDK
     @objc(streamDataParserWillProvideContentKeyRequestInitializationData:forTrackID:)
     nonisolated func streamDataParserWillProvideContentKeyRequestInitializationData(
         _ streamDataParser: AVStreamDataParser,
@@ -355,6 +363,7 @@ private class WebAVStreamDataParserListener: NSObject, AVStreamDataParserOutputH
         }
         strongParent.didProvideContentKeyRequestInitializationDataForTrackID(initData, UInt64(truncatingIfNeeded: trackID))
     }
+    #endif // !USE_APPLE_INTERNAL_SDK
 }
 
 @objc(WebAVStreamDataParserWithKeySpecifierListener)
@@ -375,3 +384,5 @@ private final class WebAVStreamDataParserWithKeySpecifierListener: WebAVStreamDa
         strongParent.didProvideContentKeyRequestSpecifierForTrackID(keySpecifier.initializationData, UInt64(truncatingIfNeeded: trackID))
     }
 }
+
+#endif // ENABLE_MEDIA_SOURCE

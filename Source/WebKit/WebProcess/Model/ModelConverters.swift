@@ -26,6 +26,8 @@
 import Foundation
 import Metal
 import WebKit_Internal
+// Defines the WebGPU enums this converts to, which WebCore's Swift module, absent from WebKit's installapi, would otherwise import.
+internal import WebGPU_Private
 import simd
 
 // The loader's values to the IPC values.

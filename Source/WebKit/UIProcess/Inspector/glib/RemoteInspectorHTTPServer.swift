@@ -164,7 +164,7 @@ private func parseDoubleToUInt64(_ bytes: ArraySlice<UInt8>) -> UInt64 {
     }
 
     end = cursor
-    let text = Swift.String(decoding: bytes[start..<end], as: UTF8.self)
+    let text = Swift.String(decoding: bytes[start..<end], as: Unicode.UTF8.self)
     guard let parsed = Double(text), parsed.isFinite, parsed >= 0, parsed < Double(UInt64.max) else {
         return 0
     }
@@ -229,7 +229,7 @@ func remoteInspectorFormatServerAddress(_ host: consuming WTF.String, _ port: UI
     if isASCII {
         return WTF.String(WTF.latin1CharactersOfBytes(output.span))
     }
-    let decoded = Swift.String(decoding: output, as: UTF8.self)
+    let decoded = Swift.String(decoding: output, as: Unicode.UTF8.self)
     return WTF.String(utf16Units: Array(decoded.utf16))
 }
 

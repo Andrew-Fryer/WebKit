@@ -766,6 +766,7 @@
 				1CEBD7E02716AFBA00A5254D /* Frameworks */,
 				1CEBD7E12716AFBA00A5254D /* Resources */,
 				6577FFC8276ACA060011AEC8 /* Create Symlink to Cryptex Path */,
+				7565B0F4A83A723D578C0F41 /* Install WebGPUSwift module for WebKit */,
 				DD725EBA2D8937A200E72544 /* Audit SPI use */,
 			);
 			buildRules = (
@@ -933,6 +934,29 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "if [ \"${ACTION}\" = installhdrs ]\nthen touch \"${DERIVED_FILES_DIR}/generate-platform-args.d\"\nelse \"${SCRIPT_INPUT_FILE_0}\"\nfi\n";
+		};
+		7565B0F4A83A723D578C0F41 /* Install WebGPUSwift module for WebKit */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(MODULES_FOLDER_PATH)/$(SWIFT_MODULE_NAME).swiftmodule",
+				"$(SRCROOT)/WebGPU/SwiftUnderlyingModule/module.modulemap",
+			);
+			name = "Install WebGPUSwift module for WebKit";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(WK_INSTALLED_SWIFT_MODULES_DIR)/$(SWIFT_MODULE_NAME).swiftmodule",
+				"$(WK_INSTALLED_MODULE_MAPS_DIR)/WebGPUSwift/WebGPUSwift.modulemap",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# WebKit's Swift imports WebGPUSwift from the library Swift folder WTF installs its Swift module in (WTF.xcconfig), and\n# names the module map of its underlying clang module (WK_INSTALLED_MODULE_MAPS_DIR). The framework's Modules directory\n# can't be a Swift include path, since clang would read the framework's module maps from there too, and a build of WebKit\n# on its own, as B&I's, has neither WebGPU's build directory nor WebGPU's sources.\n# The module map also in installhdrs, whose headers B&I always puts in the next project's SDK.\nmkdir -p \"$(dirname \"${SCRIPT_OUTPUT_FILE_1}\")\"\ncp \"${SCRIPT_INPUT_FILE_1}\" \"${SCRIPT_OUTPUT_FILE_1}\"\nif [ \"${ACTION}\" = \"installhdrs\" ] || [ ! -d \"${SCRIPT_INPUT_FILE_0}\" ]; then\n    exit 0\nfi\nrm -rf \"${SCRIPT_OUTPUT_FILE_0}\"\nmkdir -p \"$(dirname \"${SCRIPT_OUTPUT_FILE_0}\")\"\nditto \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_OUTPUT_FILE_0}\"\n# Only the binary module: Swift rebuilds a module in the SDK from its interface when it has one.\nrm -f \"${SCRIPT_OUTPUT_FILE_0}\"/*.swiftinterface\n";
 		};
 		DD725EBA2D8937A200E72544 /* Audit SPI use */ = {
 			isa = PBXShellScriptBuildPhase;

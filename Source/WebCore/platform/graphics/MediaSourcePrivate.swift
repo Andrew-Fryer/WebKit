@@ -21,6 +21,9 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+// MEDIA_SOURCE is off on Mac Catalyst, watchOS and tvOS.
+#if ENABLE_MEDIA_SOURCE
+
 import WebCore_Private.Core.MediaSourcePrivate
 
 extension WebCore.MediaSourcePrivate {
@@ -331,3 +334,5 @@ extension WebCore.MediaSourcePrivate {
         return ranges.start(0).isLessOrEqual(to: startGapAllowance) && time.isLess(than: ranges.start(0))
     }
 }
+
+#endif // ENABLE_MEDIA_SOURCE

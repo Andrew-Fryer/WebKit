@@ -26,7 +26,12 @@ import Darwin
 import Foundation
 import Synchronization
 import WebKit_Internal
+import WebCore_Private
 import XPC
+#if WTF_PLATFORM_IOS_FAMILY
+// Declares _set_user_dir_suffix, which Darwin's module doesn't export on Mac Catalyst.
+private import pal.spi.cocoa.CoreServicesSPI
+#endif
 
 #if ENABLE_CLOSE_WEBCONTENT_XPC_CONNECTION_POST_LAUNCH
 private let isWebProcess = Atomic<Bool>(false)

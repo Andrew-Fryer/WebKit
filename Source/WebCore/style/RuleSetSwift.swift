@@ -261,7 +261,7 @@ func ruleSetStylePseudoElementType(for pseudoElementRaw: UInt8) -> WebCore.Pseud
 /// Builds `AtomString("picker(" + argAtom + ")")` in safe Swift (`RuleSet.cpp:324`).
 private func rsMakePickerUserAgentPartAtom(_ argAtom: borrowing WTF.AtomString) -> WTF.AtomString {
     let limit = argAtom.length()
-    var units: [UTF16.CodeUnit] = []
+    var units: [Unicode.UTF16.CodeUnit] = []
     units.reserveCapacity(8 + Int(limit))
     // "picker("
     units.append(0x0070)

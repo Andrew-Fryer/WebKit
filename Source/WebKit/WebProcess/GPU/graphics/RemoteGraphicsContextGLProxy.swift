@@ -518,18 +518,23 @@ extension WebKit.RemoteGraphicsContextGLProxy {
             )
             return
         }
-        if !SpanSenders.sendReadPixelsInline(
-            connection,
-            m_identifier,
-            rect,
-            format,
-            type,
-            packReverseRowOrder,
-            bytesPerGroup,
-            &destination,
-            dataOffset,
-            dataRowBytes
-        ) {
+        // Swift (6.5.0.113.4) makes no Span overload of this sender, so it takes the span's buffer.
+        let sent = destination.withUnsafeMutableBufferPointer { buffer in
+            // Safety: the sender writes at most the span's bytes, which the buffer holds during the call.
+            unsafe SpanSenders.sendReadPixelsInline(
+                connection,
+                m_identifier,
+                rect,
+                format,
+                type,
+                packReverseRowOrder,
+                bytesPerGroup,
+                WTF.MutableSpanUInt8(buffer),
+                dataOffset,
+                dataRowBytes
+            )
+        }
+        if !sent {
             markContextLost()
         }
     }

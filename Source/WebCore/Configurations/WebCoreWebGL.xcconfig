@@ -40,6 +40,9 @@ WK_WEBCOREEME_TBD_FLAGS_ENABLE_WEBCORE_SWIFT = ;
 GCC_PREFIX_HEADER = ;
 GCC_PRECOMPILE_PREFIX_HEADER = NO;
 SUPPORTS_TEXT_BASED_API = NO;
+// No profile use: WebCore's Copy Profiling Data phase writes the profile, and WebCore builds after this target,
+// so on a clean build the profile doesn't exist yet when this target's Swift and C++ compile.
+WK_ENABLE_CLANG_PGO_USE = NO;
 
 // The island's own clang modules: WebCoreANGLE, and WebCoreWebGL, which its Swift module extends.
 DEFINES_MODULE = NO;

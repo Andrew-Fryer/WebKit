@@ -168,7 +168,7 @@ extension WebCore.RenderView {
         #if WTF_PLATFORM_IOS_FAMILY
         if view.useCustomFixedPositionLayoutRect() {
             let rect = view.customFixedPositionLayoutRect()
-            return isHorizontalWritingMode() ? rect.width() : rect.height()
+            return WebCore.LayoutUnit(isHorizontalWritingMode() ? rect.width() : rect.height())
         }
         #endif
 
@@ -193,7 +193,7 @@ extension WebCore.RenderView {
         #if WTF_PLATFORM_IOS_FAMILY
         if view.useCustomFixedPositionLayoutRect() {
             let rect = view.customFixedPositionLayoutRect()
-            return isHorizontalWritingMode() ? rect.height() : rect.width()
+            return WebCore.LayoutUnit(isHorizontalWritingMode() ? rect.height() : rect.width())
         }
         #endif
 

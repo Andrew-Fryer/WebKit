@@ -47,6 +47,21 @@ WK_LIBRARY_INSTALL_PATH = $(WK_LIBRARY_INSTALL_PATH_OVERRIDE_$(WK_USE_OVERRIDE_F
 WK_LIBRARY_INSTALL_PATH_OVERRIDE_NO = /usr/local/lib;
 WK_LIBRARY_INSTALL_PATH_OVERRIDE_YES = /usr/local/lib/safari-sdk;
 
+// The library Swift folder, where WTF installs its Swift module (WTF.xcconfig) and where WebGPU and WebCore copy the Swift
+// modules WebKit imports, WebGPUSwift and WebCoreWebGL. A project's Swift finds them at
+// $(BUILT_PRODUCTS_DIR)/swift, or, built on its own as B&I builds it, at
+// $(WK_PRIVATE_SDK_DIR)$(WK_ALTERNATE_WEBKIT_SDK_PATH)$(WK_LIBRARY_INSTALL_PATH)/swift.
+WK_INSTALLED_SWIFT_MODULES_DIR = $(WK_INSTALLED_SWIFT_MODULES_DIR_DEPLOYMENT_$(DEPLOYMENT_LOCATION));
+WK_INSTALLED_SWIFT_MODULES_DIR_DEPLOYMENT_NO = $(BUILT_PRODUCTS_DIR)/swift;
+WK_INSTALLED_SWIFT_MODULES_DIR_DEPLOYMENT_YES = $(DSTROOT)$(WK_ALTERNATE_WEBKIT_SDK_PATH)$(WK_LIBRARY_INSTALL_PATH)/swift;
+
+// The module maps of the clang modules under those Swift modules, which WebKit's Swift names with -fmodule-map-file. In
+// the library headers folder, since B&I's SDK for the next project has what earlier projects installed there, and named
+// after their module, not module.modulemap, so clang doesn't also find them by itself.
+WK_INSTALLED_MODULE_MAPS_DIR = $(WK_INSTALLED_MODULE_MAPS_DIR_DEPLOYMENT_$(DEPLOYMENT_LOCATION));
+WK_INSTALLED_MODULE_MAPS_DIR_DEPLOYMENT_NO = $(BUILT_PRODUCTS_DIR)$(WK_LIBRARY_HEADERS_FOLDER_PATH);
+WK_INSTALLED_MODULE_MAPS_DIR_DEPLOYMENT_YES = $(DSTROOT)$(WK_ALTERNATE_WEBKIT_SDK_PATH)$(WK_LIBRARY_HEADERS_FOLDER_PATH);
+
 // INSTALL_PATH_PREFIX adds the OS cryptex path as a prefix to products' install paths.
 // Leave it empty when USE_STAGING_INSTALL_PATH is set, as the effective prefix will
 // be baked into WK_OVERRIDE_FRAMEWORKS_DIR via WK_INSTALL_PATH_PREFIX instead.

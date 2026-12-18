@@ -22,6 +22,10 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 import WebCore_Private.Core.MediaSourceSwiftTypes
+#if WTF_PLATFORM_WATCHOS || WTF_PLATFORM_MACCATALYST
+internal import Foundation
+internal import wtf
+#endif
 
 // The sample buffer players' engine check. AVFoundation and CoreMedia load first, as PAL's checks do, then the player's
 // own classes, then the renderer classes.
@@ -61,23 +65,33 @@ extension WTF.MediaTime {
     }
 }
 
+// A logged WTF string as a Swift string. makeSwiftString (WebAuthnConversions.swift) is built only with ENABLE(WEB_AUTHN),
+// which watchOS and Mac Catalyst don't have.
+func makeLogString(_ string: borrowing WTF.String) -> Swift.String {
+    #if !WTF_PLATFORM_WATCHOS && !WTF_PLATFORM_MACCATALYST
+    makeSwiftString(string)
+    #else
+    string.createNSString().get().map { $0 as Swift.String } ?? ""
+    #endif
+}
+
 // A time in a log message: its JSON.
 extension WTF.MediaTime {
     var logJSONString: Swift.String {
-        makeSwiftString(toJSONString())
+        makeLogString(toJSONString())
     }
 }
 
 // A size and a sample in a log message: their JSON, as their LogArgument writes it.
 extension WebCore.FloatSize {
     var logJSONString: Swift.String {
-        makeSwiftString(toJSONString())
+        makeLogString(toJSONString())
     }
 }
 
 extension WebCore.MediaSample {
     var logJSONString: Swift.String {
-        makeSwiftString(toJSONString())
+        makeLogString(toJSONString())
     }
 }
 

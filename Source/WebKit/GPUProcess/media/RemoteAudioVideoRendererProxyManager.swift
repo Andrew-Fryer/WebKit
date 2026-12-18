@@ -25,6 +25,7 @@
 
 @_spi(WebKitGPU) internal import WebCore
 import WebKit_Internal
+import WebCore_Private
 
 private typealias RendererMessages = WebKit.RemoteAudioVideoRendererProxyManager.AudioVideoRendererRemoteMessageReceiverMessages
 // A NotifyTimeReachedAndStall's or a PrepareToSeek's reply.

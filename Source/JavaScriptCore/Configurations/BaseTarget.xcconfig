@@ -56,7 +56,13 @@ WK_HAS_VALID_JSC_PRIVATE_MODULE_FOR_CXX[sdk=bridgeos*] = ;
 WK_JSC_SUPPORTS_SWIFT_FOR_CXX = $(WK_JSC_SUPPORTS_SWIFT_FOR_CXX_$(WK_HAS_VALID_JSC_PRIVATE_MODULE_FOR_CXX)_$(CONFIGURATION));
 WK_JSC_SUPPORTS_SWIFT_FOR_CXX_YES_Debug = YES;
 WK_JSC_SUPPORTS_SWIFT_FOR_CXX_YES_Release = YES;
+WK_JSC_SUPPORTS_SWIFT_FOR_CXX_YES_Production = YES;
 OTHER_CFLAGS_JSC_SUPPORTS_SWIFT_YES = -DJSC_SUPPORTS_SWIFT=1;
+
+// installapi's lazy type checking checks SafeInteropWrappers' Span overloads of imported C++ outside any file's imports,
+// so MemberImportVisibility rejects LiteralParserSwift.swift's calls to the C++ members and Cxx initializers. JSC's Swift
+// imports only modules built before JSC's installapi, so it can be type-checked in full there.
+SWIFT_INSTALLAPI_LAZY_TYPECHECK = NO;
 
 OTHER_CFLAGS = $(inherited) -fno-slp-vectorize --system-header-prefix=unicode/ -D__STDC_WANT_LIB_EXT1__=1 $(WK_CLANG_PGO_GEN_FLAGS) $(OTHER_CFLAGS_JSC_SUPPORTS_SWIFT_$(WK_JSC_SUPPORTS_SWIFT_FOR_CXX));
 HEADER_SEARCH_PATHS = "${BUILT_PRODUCTS_DIR}/DerivedSources/JavaScriptCore" $(HEADER_SEARCH_PATHS);

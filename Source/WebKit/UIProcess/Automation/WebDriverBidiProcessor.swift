@@ -472,7 +472,7 @@ func bidiProcessorRewriteOutgoingMessage(_ message: borrowing WTF.String) -> WTF
             } else {
                 let units = internalMsg.utf16Units
                 if let divot = units.firstIndex(of: 0x3B) {
-                    let errorName = Swift.String(decoding: units[..<divot], as: UTF16.self)
+                    let errorName = Swift.String(decoding: units[..<divot], as: Unicode.UTF16.self)
                     let detailSlice = units[(divot + 1)...]
                     let errorDetail =
                         detailSlice.isEmpty

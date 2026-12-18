@@ -259,7 +259,7 @@ extension WebKit.CacheStorageManager {
     }
 
     private func cacheInfos() -> WebCore.DOMCacheEngine.CacheInfos {
-        var cacheInfos = WebCore.DOMCacheEngine.CacheInfos()
+        var cacheInfos = WebCore.DOMCacheEngine.CacheInfos(infos: .init(), updateCounter: 0)
         for cache in caches {
             let info = WebCore.DOMCacheEngine.CacheInfo(identifier: cache.cacheIdentifier(), name: cache.copiedName())
             cacheInfos.infos.append(consuming: info)

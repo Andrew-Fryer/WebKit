@@ -26,6 +26,8 @@
 
 import WebKit_Internal
 internal import QuartzCore
+// Its explicit submodule, which WebCore's Swift module, absent from WebKit's installapi, would otherwise import.
+internal import WebCore_Private.Core.ScrollingTree
 internal import Synchronization
 
 private let maxStartRenderingUpdateDelay = 0.001

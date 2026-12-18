@@ -24,6 +24,7 @@
 #if ENABLE_GPU_PROCESS && USE_AUDIO_SESSION
 
 import WebKit_Internal
+import WebCore_Private
 import os
 
 private let audioSessionLog = os.Logger(subsystem: "com.apple.WebKit", category: "WebRTC")

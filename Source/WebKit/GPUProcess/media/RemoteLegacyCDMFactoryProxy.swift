@@ -25,6 +25,7 @@
 
 @_spi(WebKitGPU) internal import WebCore
 import WebKit_Internal
+import WebCore_Private
 import wtf
 
 // Receives the legacy EME factory messages of one web process's connection to the GPU process, which owns it

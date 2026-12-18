@@ -34,7 +34,7 @@ internal import CoreVideo
 // bytes.
 extension Swift.String {
     init(_ string: std.string) {
-        self.init(decoding: string.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        self.init(decoding: string.map { UInt8(bitPattern: $0) }, as: Unicode.UTF8.self)
     }
 }
 

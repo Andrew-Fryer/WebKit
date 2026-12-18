@@ -486,6 +486,8 @@ extension WebKit.RemoteMeshProxy {
         #endif
     }
 
+    // ENABLE(MODEL_ELEMENT_STAGE_MODE): generate-platform-args passes Swift only macros that are 1 or name another macro.
+    #if ENABLE_MODEL_PROCESS || ENABLE_GPU_PROCESS_MODEL
     @cxx
     @implementation
     public override func setStageMode(_ stageMode: WebCore.StageModeOperation) {
@@ -510,6 +512,7 @@ extension WebKit.RemoteMeshProxy {
         }
         #endif
     }
+    #endif
 
     #if ENABLE_GPU_PROCESS_MODEL
     @cxx

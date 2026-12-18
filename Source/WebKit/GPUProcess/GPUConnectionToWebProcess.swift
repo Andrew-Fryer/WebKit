@@ -29,6 +29,7 @@
 import Dispatch
 #endif
 import WebKit_Internal
+import WebCore_Private
 #if hasFeature(Embedded)
 // Embedded Swift's MainActor is WebCore's.
 internal import WebCore

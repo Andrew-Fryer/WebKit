@@ -332,7 +332,11 @@ private:
     bool isDefaultFramebufferBoundForRead() const final;
     void rebindFramebuffers() final;
     bool validateNonDefaultFramebufferAttachment(ASCIILiteral functionName, GCGLenum attachment);
+public:
+    // Public, not protected or private: Swift (ImportNonPublicCxxMembers) crashes serializing references to the
+    // non-public nested types it uses into WebCore's x86_64 module (swiftlang-6.5.0.112.7, SerializeSILPass).
     enum ActiveQueryKey { SamplesPassed = 0, PrimitivesWritten = 1, TimeElapsed = 2, NumKeys = 3 };
+private:
     std::optional<ActiveQueryKey> validateQueryTarget(ASCIILiteral functionName, GCGLenum target);
     void renderbufferStorageImpl(GCGLenum target, GCGLsizei samples, GCGLenum internalformat, GCGLsizei width, GCGLsizei height, ASCIILiteral functionName) final;
     void renderbufferStorageHelper(GCGLenum target, GCGLsizei samples, GCGLenum internalformat, GCGLsizei width, GCGLsizei height);

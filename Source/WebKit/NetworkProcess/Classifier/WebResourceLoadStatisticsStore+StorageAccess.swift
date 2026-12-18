@@ -24,6 +24,7 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 
 import WebKit_Internal
+import WebCore_Private
 
 extension WebCore.FrameIdentifier {
     init(_ identifier: IPCTypes.FrameIdentifier) {

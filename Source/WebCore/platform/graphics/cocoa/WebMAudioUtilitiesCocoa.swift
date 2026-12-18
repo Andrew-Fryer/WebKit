@@ -54,6 +54,19 @@ extension WebCore.MediaParserByteVector {
     }
 }
 
+#if !ENABLE_MEDIA_SOURCE
+extension WebCore.MediaParserByteVector {
+    // ISOBMFFPreParser.swift defines this where MEDIA_SOURCE is on; Mac Catalyst doesn't have it. An empty Span may have
+    // no base address, which Cxx's std::span conversion traps on.
+    fileprivate mutating func appendParserBytes(contentsOf bytes: Span<UInt8>) {
+        guard !bytes.isEmpty else {
+            return
+        }
+        WebCore.appendBytes(&self, bytes)
+    }
+}
+#endif
+
 // The bytes of a 16-bit or 32-bit value in the host's byte order, which is little endian on every Cocoa platform.
 private func hostBytes(_ value: UInt16) -> [UInt8] {
     [UInt8(truncatingIfNeeded: value), UInt8(truncatingIfNeeded: value >> 8)]
@@ -428,7 +441,7 @@ extension WebCore {
             return result
         }
         mediaLog.debug(
-            "createAudioFormatDescriptionForFormat for layout \(makeSwiftString(WebCore.channelLayoutDescription(item.mChannelLayoutTag)))"
+            "createAudioFormatDescriptionForFormat for layout \(makeLogString(WebCore.channelLayoutDescription(item.mChannelLayoutTag)))"
         )
         let description = item.mASBD
         // Out-of-range values, undefined in C++, convert as on arm64.
@@ -496,7 +509,7 @@ private func firstPlayableFormat(_ formatID: UInt32, _ cookie: Span<UInt8>) -> A
 // What %.4s prints of an OSStatus's address: its bytes in memory order, up to the first zero.
 private func errorCharacters(_ error: OSStatus) -> Swift.String {
     let bytes = [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: UInt32(bitPattern: error) >> UInt32($0)) }
-    return Swift.String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+    return Swift.String(decoding: bytes.prefix { $0 != 0 }, as: Unicode.UTF8.self)
 }
 
 #endif // ENABLE_WEBCORE_SWIFT

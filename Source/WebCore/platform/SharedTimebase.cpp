@@ -61,7 +61,9 @@ std::unique_ptr<SharedTimebase> SharedTimebase::create()
     RefPtr sharedMemory = SharedMemory::allocate(sizeof(SnapshotBuffer));
     if (!sharedMemory || sharedMemory->size() < sizeof(SnapshotBuffer))
         return nullptr;
-    auto timebase = makeUnique<SharedTimebase>(sharedMemory.releaseNonNull());
+    // Not makeUnique, which a friend declaration of std::make_unique would have to reach: Swift's clang importer can see
+    // that friend before libc++'s make_unique and rejects libc++'s abi_tag on the later declaration.
+    std::unique_ptr<SharedTimebase> timebase { new SharedTimebase(sharedMemory.releaseNonNull()) };
     timebase->storeSnapshot({ });
     return timebase;
 }

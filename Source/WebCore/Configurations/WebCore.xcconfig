@@ -248,8 +248,14 @@ SWIFT_COMPILATION_MODE = wholemodule;
 // WTF's Swift module (BUILT_PRODUCTS_DIR/swift/wtf.swiftmodule) declares the CxxCompletionHandler protocol that every
 // WTF::CompletionHandler conforms to (SWIFT_CONFORMS_TO_PROTOCOL(wtf.CxxCompletionHandler)). WebCore's Swift imports
 // CompletionHandler specializations through C++ headers, so it has to find that module, as JavaScriptCore, WebGPU and
-// WebKit do; without it, "protocol 'CxxCompletionHandler' ... is not found in module 'wtf'".
-SWIFT_INCLUDE_PATHS = $(inherited) $(BUILT_PRODUCTS_DIR)/swift;
+// WebKit do; without it, "protocol 'CxxCompletionHandler' ... is not found in module 'wtf'". A build of WebCore on its
+// own, as B&I's, finds it where WTF installs it, in the SDK's library Swift folder (see WTF.xcconfig).
+// PAL is built with WebCore and not installed (SKIP_INSTALL), so an install build leaves PAL's Swift module in the
+// uninstalled products directory, not in BUILT_PRODUCTS_DIR. Without it, `import pal` finds only PAL's clang module
+// ("cannot find 'textEncodingUTF8' in scope").
+WK_PAL_SWIFT_MODULES_DIR = $(WK_PAL_SWIFT_MODULES_DIR_DEPLOYMENT_$(DEPLOYMENT_LOCATION));
+WK_PAL_SWIFT_MODULES_DIR_DEPLOYMENT_YES = $(UNINSTALLED_PRODUCTS_DIR)/swift;
+SWIFT_INCLUDE_PATHS = $(inherited) $(BUILT_PRODUCTS_DIR)/swift $(WK_PAL_SWIFT_MODULES_DIR) $(WK_PRIVATE_SDK_DIR)$(WK_ALTERNATE_WEBKIT_SDK_PATH)$(WK_LIBRARY_INSTALL_PATH)/swift;
 
 SWIFT_INSTALL_OBJC_HEADER = NO;
 // FIXME: Set `BUILD_LIBRARY_FOR_DISTRIBUTION` to `NO` when possible.

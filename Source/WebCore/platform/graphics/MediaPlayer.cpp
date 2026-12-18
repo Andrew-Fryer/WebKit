@@ -89,6 +89,10 @@
 
 #if PLATFORM(COCOA)
 
+// setVideoLayerSizeFenced() boxes a MachSendRightAnnotated, which needs its definition. The MEDIA_SOURCE headers bring it
+// in elsewhere, but Mac Catalyst has no MEDIA_SOURCE.
+#include <wtf/MachSendRightAnnotated.h>
+
 #if USE(AVFOUNDATION)
 #include "MediaPlayerPrivateAVFoundationObjC.h"
 #include "MediaSessionManagerCocoa.h"

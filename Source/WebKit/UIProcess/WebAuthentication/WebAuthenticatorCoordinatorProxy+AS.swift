@@ -550,7 +550,7 @@ private func authorizationReply(_ authorization: ASAuthorization?, _ error: NSEr
             exceptionData = WebCore.ExceptionData(code: .InvalidStateError, message: fido.emptyWTFString())
         #if HAVE_CROSS_DEVICE_FALLBACK_URL_API
         case .crossDeviceFallback?:
-            response.operationError = .CrossDeviceFallback
+            response.operationError = .init(WebCore.WebAuthnOperationErrorCode.CrossDeviceFallback)
             exceptionData = WebCore.ExceptionData(code: .NotAllowedError, message: fido.emptyWTFString())
         #endif
         case .canceled?:

@@ -21,6 +21,9 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 
+// MEDIA_SOURCE is off on Mac Catalyst, watchOS and tvOS.
+#if ENABLE_MEDIA_SOURCE
+
 import WebCore_Private.Core.SourceBufferParser
 import WebCore_Private.Core.SourceBufferParserAVFObjC
 import WebCore_Private.Core.SourceBufferParserWebM
@@ -48,3 +51,5 @@ extension WebCore.SourceBufferParser {
         m_callOnClientThreadCallback = consume callback
     }
 }
+
+#endif // ENABLE_MEDIA_SOURCE

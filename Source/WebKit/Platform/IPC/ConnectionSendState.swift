@@ -32,6 +32,10 @@ import Foundation
 import Synchronization
 import WebKit_Platform_IPC
 
+// DISPATCH_MACH_SEND_POSSIBLE: XPCSPI.h declares it only with the public SDK, and the internal SDK's private dispatch
+// header that declares it otherwise isn't in a module this file imports.
+private let machSendPossibleEvent: UInt = 0x8
+
 /// The send port and what the connection knows of its receiver.
 ///
 /// The connection owns the port's send right; a source's cancel handler releases it.
@@ -388,7 +392,7 @@ extension ConnectionSendLock {
             precondition(state.sendPortState.connectedPort == nil)
             let source = DispatchSource.makeMachSendSource(
                 port: sendPort,
-                eventMask: DispatchSource.MachSendEvent(rawValue: UInt(DISPATCH_MACH_SEND_POSSIBLE)),
+                eventMask: DispatchSource.MachSendEvent(rawValue: machSendPossibleEvent),
                 queue: queue
             )
             state.sendPortState = .connected(sendPort, source)

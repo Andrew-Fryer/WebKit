@@ -26,8 +26,6 @@
 
 internal import CxxStdlib
 internal import JSCSwiftBoundary
-// The boundary's headers reach JavaScriptCore classes that are defined in other private headers.
-internal import JavaScriptCore_Private.Cxx
 
 /// Temporal's arithmetic is in Swift's 128-bit integers, here and in the rest of JSCSwift. WTF's `Int128` and `UInt128`,
 /// which `using` declarations put in C++'s global namespace and so in Swift's, are the same types where WTF uses
